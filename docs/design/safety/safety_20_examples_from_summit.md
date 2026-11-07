@@ -390,7 +390,7 @@ class HoldsRc {
 
 fn CallsF(h: HoldsRc) -> i32 {
   // Only okay if `p1` and `p2` are not clones. The compiler assumes
-  // they may overlap since their (default) alias set parameters
+  // they may overlap since their (default) place set parameters
   // overlap (and in fact are the same).
   return F(h.p1.Get(), h.p2);
   // Error: `F` may write through its `p` parameter, which may overlap
@@ -411,8 +411,8 @@ fn Trouble() {
 
 **NOTE:** Shared ownership is different from the single ownership model of [Safety Unit No. 17: Box -\> owned](https://docs.google.com/document/d/1V1V-qzCFbgwU5z-7m1ACJPKavKFTKY2N5Rf4KyVhhYQ/edit?tab=t.0):
 
-* The alias set is not owned by the instance, and so doesn't have the disjointness properties  
-  * Maybe it could be owned by the global alias set?  
+* The place set is not owned by the instance, and so doesn't have the disjointness properties  
+  * Maybe it could be owned by the global place set?  
 * Copying, and therefore the immutability of value bindings, is shallow.
 
 &nbsp;
@@ -426,6 +426,6 @@ fn Trouble() {
 
 &nbsp;
 
-* Disjoint: associated with an owning alias set that is disjoint from all other owning alias sets  
-  * \* We may parameterize shared owners like RC with an owning alias set, see the question in the example above.  
+* Disjoint: associated with an owning place set that is disjoint from all other owning place sets  
+  * \* We may parameterize shared owners like RC with an owning place set, see the question in the example above.  
 * \*\* We could possibly make an immutable shared owner deep from a C++ const reference perspective, where mutation through the shared reference could be forbidden even though we might observe mutation through other references.

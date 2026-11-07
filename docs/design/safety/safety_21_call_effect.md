@@ -147,10 +147,10 @@ Different possible approaches to this were discussed in [open discussion on 2025
 
 Suggested resolution: `call` takes additional optional arguments that describe **restrictions on the possible effects** of the call. Observe that there is a hierarchy of possible effects, leading to the opposite hierarchy in restrictions:
 
-* (default) no-restriction / {free, move\_from, write, read} allowed: no uses of the alias set after any calls to the function named in the effect  
-* no-free / {move\_from, write, read} allowed: specified alias sets may be unformed after call to the function named in the effect  
-* no-move\_from / {write, read} allowed: specified alias sets may be read or written after call to the function named in the effect  
-* no-write / {read} allowed: specified alias sets may be immutably borrowed by a value acquisition during a call to the function named in the effect
+* (default) no-restriction / {free, move\_from, write, read} allowed: no uses of the place set after any calls to the function named in the effect  
+* no-free / {move\_from, write, read} allowed: specified place sets may be unformed after call to the function named in the effect  
+* no-move\_from / {write, read} allowed: specified place sets may be read or written after call to the function named in the effect  
+* no-write / {read} allowed: specified place sets may be immutably borrowed by a value acquisition during a call to the function named in the effect
 
 &nbsp;
 
@@ -162,7 +162,7 @@ Since we are not explicitly marking read effects, we are also not restricting th
 
 &nbsp;
 
-NOTE: These restrictions don't need to be part of the safety effect syntactically, they just need to happen after the function parameters are named so that the relevant alias sets can be named. They are technically a restriction on the input type parameters, not aspects of the return. This can be seen by how these restrictions must be observed before knowing whether the function returns an error. However, since they are closely related to `call` effect, I will be writing them in the `call` effect specification for now.
+NOTE: These restrictions don't need to be part of the safety effect syntactically, they just need to happen after the function parameters are named so that the relevant place sets can be named. They are technically a restriction on the input type parameters, not aspects of the return. This can be seen by how these restrictions must be observed before knowing whether the function returns an error. However, since they are closely related to `call` effect, I will be writing them in the `call` effect specification for now.
 
 ## **Other questions & concerns**
 

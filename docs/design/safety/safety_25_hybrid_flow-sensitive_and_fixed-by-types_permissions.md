@@ -31,7 +31,7 @@ the caller of a generic function arranges to pass it types that are only capable
 
 However, we do not want to completely give up the precision and expressiveness of flow-sensitive information tracking. So we adopt a hybrid approach:
 
-* We allow a small amount of per-object and per-alias-set state to be tracked in a flow-sensitive way within the local context of a single function body.  
+* We allow a small amount of per-object and per-place-set state to be tracked in a flow-sensitive way within the local context of a single function body.  
 * Types are used to represent permissions when calling a function or on class fields.  
 * As a consequence of the previous two points, some function calls may require their arguments to go through a type change to reflect the current flow-sensitive state.  
 * We have a reduced set of effect annotation on functions, primarily used when there is a point-in-time event rather than an enduring invariant. These events are outputs of the function, generally signaling an update to the flow-sensitive state being tracked in the caller. Keeping the flow-sensitive state small and simple reduces the complexity of the specification of these effects. We err on the side of using fewer effects and using types instead unless there is a clear benefit to using effects for a particular safety property or tracked information.  

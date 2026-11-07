@@ -1,4 +1,4 @@
-# Safety Unit No. 28: type equality and alias sets
+# Safety Unit No. 28: type equality and place sets
 
 <!--
 Part of the Carbon Language project, under the Apache License v2.0 with LLVM
@@ -12,27 +12,27 @@ Type equality is a key design constraint in the Carbon toolchain. Specifically t
 
 &nbsp;
 
-[Safety unit 24](https://docs.google.com/document/d/1sAMSF7rC9XqX2HtoieswvVygjcyzTcVmc4Bsg4XUtuU/edit?pli=1&tab=t.0) proposed the ability to annotate a type with alias set parameters, such as `class C |^A| {...}` and `fn F(c: C |^A|)`. In order to support replacing the `call` effect in generics, we think these alias sets need to be *part of the types*, subject to type conversions. Not just an annotation or higher level on top of types. This was [discussed on 2025-12-04](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.6k7rnspkx3mh#heading=h.zee2vsspwf4l).
+[Safety unit 24](https://docs.google.com/document/d/1sAMSF7rC9XqX2HtoieswvVygjcyzTcVmc4Bsg4XUtuU/edit?pli=1&tab=t.0) proposed the ability to annotate a type with place set parameters, such as `class C |^A| {...}` and `fn F(c: C |^A|)`. In order to support replacing the `call` effect in generics, we think these place sets need to be *part of the types*, subject to type conversions. Not just an annotation or higher level on top of types. This was [discussed on 2025-12-04](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.6k7rnspkx3mh#heading=h.zee2vsspwf4l).
 
 ## **Proposal**
 
-We propose here that alias set parameters (inferred or otherwise) are part of a type, and different alias sets are different types.
+We propose here that place set parameters (inferred or otherwise) are part of a type, and different place sets are different types.
 
-### **Alias sets in types**
+### **Place sets in types**
 
-A class that contains non-owning pointers must have at least one alias set parameter, which is used to name the alias set for those pointers. These are named in pipes at the end of the class declaration, such as `class C |^A|` or `class C(T:! type) |^A|`.
-
-&nbsp;
-
-Generic (symbolic) types do not have any alias set parameters, such as for `U` in `fn F[U:! Z](T:! U)`.
+A class that contains non-owning pointers must have at least one place set parameter, which is used to name the place set for those pointers. These are named in pipes at the end of the class declaration, such as `class C |^A|` or `class C(T:! type) |^A|`.
 
 &nbsp;
 
-Any time a concrete type appears, it may be followed by alias set parameters or they are inferred. The rules for inference are not specified here.
+Generic (symbolic) types do not have any place set parameters, such as for `U` in `fn F[U:! Z](T:! U)`.
 
 &nbsp;
 
-A `fn` can create alias set names by putting them in pipes after the function name.
+Any time a concrete type appears, it may be followed by place set parameters or they are inferred. The rules for inference are not specified here.
+
+&nbsp;
+
+A `fn` can create place set names by putting them in pipes after the function name.
 
 &nbsp;
 
@@ -56,14 +56,14 @@ fn F|^A|(var a: C(i32) |^A|) -> C {
 
 ### **Type equality**
 
-We say that give alias sets `^A` and `^B` that are not equal, the types `C |^A|` and `C |^B|` are also not equal.
+We say that give place sets `^A` and `^B` that are not equal, the types `C |^A|` and `C |^B|` are also not equal.
 
 &nbsp;
 
 A primary concern is that this will lead to friction as types become unwieldy. However we build on two ideas:
 
-1. [Safety unit 25](https://docs.google.com/document/d/1snTRAXs8AYGw0TCmKeiZQMR8suhLbpuhWJFbEohOf9Y/edit?tab=t.0) lays out that local alias sets (such as `^*p` in the above code) are expanded via conversion on function calls to match what the receiver requires.  
-2. When an alias set is named multiple times in a parameter list, it becomes the union of all incoming alias sets in those positions. The incoming alias sets are not required to be identical, instead they each convert to the union.
+1. [Safety unit 25](https://docs.google.com/document/d/1snTRAXs8AYGw0TCmKeiZQMR8suhLbpuhWJFbEohOf9Y/edit?tab=t.0) lays out that local place sets (such as `^*p` in the above code) are expanded via conversion on function calls to match what the receiver requires.  
+2. When a place set is named multiple times in a parameter list, it becomes the union of all incoming place sets in those positions. The incoming place sets are not required to be identical, instead they each convert to the union.
 
 &nbsp;
 
@@ -85,11 +85,11 @@ fn G() {
 
 &nbsp;
 
-This allows both C \|^A\| and C \|^B\| to be able to be passed to a C function parameter, unless it is constrained in some way to require disjoint alias sets and ^A and ^B are both passed and are not disjoint.
+This allows both C \|^A\| and C \|^B\| to be able to be passed to a C function parameter, unless it is constrained in some way to require disjoint place sets and ^A and ^B are both passed and are not disjoint.
 
 &nbsp;
 
-This will function much like the alias sets not being part of type equality. In particular, we use gadgets like the following to test for type equality in tests:
+This will function much like the place sets not being part of type equality. In particular, we use gadgets like the following to test for type equality in tests:
 
 &nbsp;
 
@@ -126,7 +126,7 @@ fn Test() {
 
 &nbsp;
 
-We propose to have deduce build the union of all argument alias sets as the deduced alias set for an alias set parameter.
+We propose to have deduce build the union of all argument place sets as the deduced place set for a place set parameter.
 
 &nbsp;
 
@@ -143,7 +143,7 @@ fn Test|^A, ^B|(a: i32* |^A|, b: i32* |^B|) {
 
 &nbsp;
 
-Then, while the types differ, they can deduce to the same type, keeping alias sets mostly outside of type equality in practice.
+Then, while the types differ, they can deduce to the same type, keeping place sets mostly outside of type equality in practice.
 
 &nbsp;
 
@@ -155,7 +155,7 @@ Then, while the types differ, they can deduce to the same type, keeping alias se
 
 &nbsp;
 
-When we see something of concrete type C with exactly one alias set parameter, we can invent a fresh name ^X and get C \|^X\|. When we do that again, we get a C \|^Y\|. At the level of syntax, there is no inherent meaning in the alias sets and for a crude syntactic equality, we have  
+When we see something of concrete type C with exactly one place set parameter, we can invent a fresh name ^X and get C \|^X\|. When we do that again, we get a C \|^Y\|. At the level of syntax, there is no inherent meaning in the place sets and for a crude syntactic equality, we have  
 &nbsp;C \|^X\| \!=\_syntax C \|^Y\|
 
 because the names are different.

@@ -8,9 +8,9 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
 ## **Background and problem**
 
-[Safety unit 19](https://docs.google.com/document/u/0/d/1_RemG4UWRir9K5CchAzBtLfJxHdbBo0D3L80mBNqYzY/edit) cataloged the effects and alias set expressions in the safety design up to that point, but a lot has changed since then.
+[Safety unit 19](https://docs.google.com/document/u/0/d/1_RemG4UWRir9K5CchAzBtLfJxHdbBo0D3L80mBNqYzY/edit) cataloged the effects and place set expressions in the safety design up to that point, but a lot has changed since then.
 
-## **Alias set expressions**
+## **Place set expressions**
 
 Given
 
@@ -18,8 +18,8 @@ Given
 fn F(^A ref x: C(^A), p: i32*);
 ```
 
-* `^x`: is an *object* alias set, referring to the unique place that was passed in to `F` as the `x` argument. See [safety unit 33](https://docs.google.com/document/d/198w8Zr6ZaLT7sTzp2zIb5mB_jRNYbP0Girhwqfnt85Y/edit?tab=t.0#heading=h.9ybga4jq1jxg).  
-* `^A`: is an *abstract* alias set that contains `^x` and the argument to `C`. See safety units [32](https://docs.google.com/document/d/1d0Vi6M72wemy2UWk10-QrZ_Gt9zf0lR1iXS-A2PH_S8/edit?tab=t.0#heading=h.n1ulgf1y6nlc) and 33 ([a](https://docs.google.com/document/d/198w8Zr6ZaLT7sTzp2zIb5mB_jRNYbP0Girhwqfnt85Y/edit?tab=t.0#heading=h.2sk6lizmmvy), [b](https://docs.google.com/document/d/198w8Zr6ZaLT7sTzp2zIb5mB_jRNYbP0Girhwqfnt85Y/edit?tab=t.0#heading=h.9ybga4jq1jxg)).  
+* `^x`: is an *object* place set, referring to the unique place that was passed in to `F` as the `x` argument. See [safety unit 33](https://docs.google.com/document/d/198w8Zr6ZaLT7sTzp2zIb5mB_jRNYbP0Girhwqfnt85Y/edit?tab=t.0#heading=h.9ybga4jq1jxg).  
+* `^A`: is an *abstract* place set that contains `^x` and the argument to `C`. See safety units [32](https://docs.google.com/document/d/1d0Vi6M72wemy2UWk10-QrZ_Gt9zf0lR1iXS-A2PH_S8/edit?tab=t.0#heading=h.n1ulgf1y6nlc) and 33 ([a](https://docs.google.com/document/d/198w8Zr6ZaLT7sTzp2zIb5mB_jRNYbP0Girhwqfnt85Y/edit?tab=t.0#heading=h.2sk6lizmmvy), [b](https://docs.google.com/document/d/198w8Zr6ZaLT7sTzp2zIb5mB_jRNYbP0Girhwqfnt85Y/edit?tab=t.0#heading=h.9ybga4jq1jxg)).  
 * `^*p`: is the place `p` points to upon entering the function. See safety unit [30](https://docs.google.com/document/d/1Hjr98zpZMz5FSku_IJfPLV8qs7RmrzmFjTB5oGScNgM/edit?pli=1&tab=t.0#heading=h.vyly0fd3q30w) and [33](https://docs.google.com/document/d/198w8Zr6ZaLT7sTzp2zIb5mB_jRNYbP0Girhwqfnt85Y/edit?tab=t.0#heading=h.y6303hwbwzrx).  
 * `^(x, *p)`: is the union of `^x` and `^*p`. See [safety unit 32](https://docs.google.com/document/d/1d0Vi6M72wemy2UWk10-QrZ_Gt9zf0lR1iXS-A2PH_S8/edit?tab=t.0#heading=h.1mynaoopt4o).
 
@@ -35,7 +35,7 @@ Conversions and subsets
 
 Members
 
-* `^A.B`: assuming `^A` is declared as having places of type `T`, the `T.B` members of places in alias set `^A`.  
+* `^A.B`: assuming `^A` is declared as having places of type `T`, the `T.B` members of places in place set `^A`.  
 * `^A.fields`: places of all fields, transitively, of the places in `^A`. These share fate with `^A`. See [safety unit 33](https://docs.google.com/document/d/198w8Zr6ZaLT7sTzp2zIb5mB_jRNYbP0Girhwqfnt85Y/edit?tab=t.0#heading=h.qqatpk1z2rvv).  
 * `^A.owned`: all places owned by places in `^A` or `^A.fields` (see safety units [33](https://docs.google.com/document/d/198w8Zr6ZaLT7sTzp2zIb5mB_jRNYbP0Girhwqfnt85Y/edit?tab=t.0#heading=h.qqatpk1z2rvv), [39](https://docs.google.com/document/d/144k9aoV7ABxcbJChjsuIwt7iRA5Jt-NIwpeW57de2xc/edit?tab=t.0#heading=h.r4p9ajv1uxy9)). This may or may not overlap `^A` and `^A.fields`.  
 * `^A.erased_external`: [safety unit 33b](https://docs.google.com/document/d/1Yflg3Mi59lnrM4YaFexdRI1qAbndOChRr8TTLQdXvis/edit?tab=t.0#heading=h.twhilwkuv2j1)  
@@ -49,35 +49,35 @@ Members
 
 In parameters
 
-* `^` (in parameters only): means a new disjoint alias set; see [safety unit 34](https://docs.google.com/document/d/1J3P_uEKtLFscz2zw1VWsBm4EBiHXd6yGJvjCLSeojJ8/edit?tab=t.0#heading=h.8jbw7w11h3q)  
-* `^any`: means an alias set that may overlap other parameter alias set; see [safety unit 34](https://docs.google.com/document/d/1J3P_uEKtLFscz2zw1VWsBm4EBiHXd6yGJvjCLSeojJ8/edit?tab=t.0#heading=h.ynlktizbt11x)
+* `^` (in parameters only): means a new disjoint place set; see [safety unit 34](https://docs.google.com/document/d/1J3P_uEKtLFscz2zw1VWsBm4EBiHXd6yGJvjCLSeojJ8/edit?tab=t.0#heading=h.8jbw7w11h3q)  
+* `^any`: means a place set that may overlap other parameter place set; see [safety unit 34](https://docs.google.com/document/d/1J3P_uEKtLFscz2zw1VWsBm4EBiHXd6yGJvjCLSeojJ8/edit?tab=t.0#heading=h.ynlktizbt11x)
 
 &nbsp;
 
 In returns \[updated 03-26-2026 removing ^var, ^val, ^permissive, updating ^default\]
 
-* `^default`: contains the alias sets for [`ref` parameters](https://docs.google.com/document/d/198w8Zr6ZaLT7sTzp2zIb5mB_jRNYbP0Girhwqfnt85Y/edit?tab=t.0#heading=h.q0eaxdeu8dk) and [external alias set type parameters](https://docs.google.com/document/d/198w8Zr6ZaLT7sTzp2zIb5mB_jRNYbP0Girhwqfnt85Y/edit?tab=t.0#heading=h.y6303hwbwzrx) that were not explicitly placed in an abstract alias set, along with all `var` and `val` parameters.  
+* `^default`: contains the place sets for [`ref` parameters](https://docs.google.com/document/d/198w8Zr6ZaLT7sTzp2zIb5mB_jRNYbP0Girhwqfnt85Y/edit?tab=t.0#heading=h.q0eaxdeu8dk) and [external place set type parameters](https://docs.google.com/document/d/198w8Zr6ZaLT7sTzp2zIb5mB_jRNYbP0Girhwqfnt85Y/edit?tab=t.0#heading=h.y6303hwbwzrx) that were not explicitly placed in an abstract place set, along with all `var` and `val` parameters.  
   * Note that `var` parameters cease existing before the return completes, but that their `erased_external` and `owned` members can affect the output.  
-  * Note that the alias sets for `val` parameters are immutable and have no addresses, so are skipped when used for non-`val` returns, but their `erased_external` members will not have the same restrictions.  
-* `^any`: means the union of `^X.any` for all the alias sets `^X` from the parameters; see [safety unit 33b](https://docs.google.com/document/d/1Yflg3Mi59lnrM4YaFexdRI1qAbndOChRr8TTLQdXvis/edit?tab=t.0#heading=h.r0ncm2z1m97a).
+  * Note that the place sets for `val` parameters are immutable and have no addresses, so are skipped when used for non-`val` returns, but their `erased_external` members will not have the same restrictions.  
+* `^any`: means the union of `^X.any` for all the place sets `^X` from the parameters; see [safety unit 33b](https://docs.google.com/document/d/1Yflg3Mi59lnrM4YaFexdRI1qAbndOChRr8TTLQdXvis/edit?tab=t.0#heading=h.r0ncm2z1m97a).
 
 &nbsp;
 
 In safety effects:
 
-* `^return`: Alias set of the return form; see [safety unit 39](https://docs.google.com/document/d/144k9aoV7ABxcbJChjsuIwt7iRA5Jt-NIwpeW57de2xc/edit?tab=t.0#heading=h.r4p9ajv1uxy9).
+* `^return`: Place set of the return form; see [safety unit 39](https://docs.google.com/document/d/144k9aoV7ABxcbJChjsuIwt7iRA5Jt-NIwpeW57de2xc/edit?tab=t.0#heading=h.r4p9ajv1uxy9).
 
 &nbsp;
 
 In general
 
-* `^none`: the alias set with no places. For example, `var p: Optional(i32*) = .None;` has `^*p = ^none`.
+* `^none`: the place set with no places. For example, `var p: Optional(i32*) = .None;` has `^*p = ^none`.
 
 &nbsp;
 
 Maybe, undecided: \[updated 03-26-2026 removing ^ref\]
 
-* `^A.external`: union of all external alias sets for all types of all places in `^A`; see [safety unit 33](https://docs.google.com/document/d/198w8Zr6ZaLT7sTzp2zIb5mB_jRNYbP0Girhwqfnt85Y/edit?tab=t.0#heading=h.qqatpk1z2rvv).  
+* `^A.external`: union of all external place sets for all types of all places in `^A`; see [safety unit 33](https://docs.google.com/document/d/198w8Zr6ZaLT7sTzp2zIb5mB_jRNYbP0Girhwqfnt85Y/edit?tab=t.0#heading=h.qqatpk1z2rvv).  
 * `^eternal`: from [safety unit 33b](https://docs.google.com/document/d/1Yflg3Mi59lnrM4YaFexdRI1qAbndOChRr8TTLQdXvis/edit?tab=t.0#heading=h.msr6ez4qn2jh), analogous to Rust's `'static`.
 
 ## **Types**
@@ -120,7 +120,7 @@ Overlap related, from safety units 30 ([may\_overlap](https://docs.google.com/do
 * `[[disjoint(^A, ^B)]]` means `^A` and `^B` are disjoint  
 * `[[^A <= ^B]]` means `^A` is contained within `^B` (`^A` ⊆ `^B`)
 
-These are modifications to the types of the named alias sets, and are not effects in the same sense as the other annotations that we put in `[[`...`]]`. In particular, these are not specific to the return and so can't depend on things like whether an error is generated. We may want to use a different syntax for them, like putting them in a `where` clause attached to the function instead of a parameter. Maybe: `fn F(`...`) where ^A <= ^B ->`...?
+These are modifications to the types of the named place sets, and are not effects in the same sense as the other annotations that we put in `[[`...`]]`. In particular, these are not specific to the return and so can't depend on things like whether an error is generated. We may want to use a different syntax for them, like putting them in a `where` clause attached to the function instead of a parameter. Maybe: `fn F(`...`) where ^A <= ^B ->`...?
 
 &nbsp;
 

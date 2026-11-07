@@ -75,7 +75,7 @@ There are a few big concerns:
 * Effects for specific implementations can vary widely, won't be accurately captured by effect annotations on the interface.  
 * Effects may come from a different interface than those mentioned in the function's constraints due to blanket `impl`s.  
 * Specialization adds further uncertainty about what an interface function can or does do.  
-* Some operations, like swap, affect individual alias sets without affecting the union we would use to summarize when you don't have the individual fields.
+* Some operations, like swap, affect individual place sets without affecting the union we would use to summarize when you don't have the individual fields.
 
 ### **Option: `template` effects**
 

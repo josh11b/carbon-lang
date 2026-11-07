@@ -8,7 +8,7 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
 | Google Doc URL | Local Markdown |
 | :--- | :--- |
-| https://docs.google.com/document/d/1wKtNR-x4YFfafpZ-XwObHwYPf1B3-cly8xNBbZ2zTvs/edit?tab=t.0 | [Safety Unit No. 6: singly linked list and infinite regular alias sets](safety_06_singly_linked_list_and_infinite_regular_alias_sets.md) |
+| https://docs.google.com/document/d/1wKtNR-x4YFfafpZ-XwObHwYPf1B3-cly8xNBbZ2zTvs/edit?tab=t.0 | [Safety Unit No. 6: singly linked list and infinite regular place sets](safety_06_singly_linked_list_and_infinite_regular_place_sets.md) |
 | https://docs.google.com/document/d/1ECKK-IGeyTQReEHXQSC-lrO1mTp700vzG-y8KXP_6sw/edit?tab=t.0 | [Safety Unit No. 9: linked \-\> owned](safety_09_linked_owned.md) |
 | https://docs.google.com/document/d/1nuNDjDOWhSAsSZ4aWOOYNwwjvDNjG573-1lJ-q0bj8Y/edit?tab=t.0 | [Safety Unit No. 11: type erasure](safety_11_type_erasure.md) |
 | https://docs.google.com/document/d/1vBgR-1hPExxj5QkqTPBRKIHg6WAY1gH-kfJlx1eGX1g/edit?tab=t.0 | [Safety Unit No. 14: interface effects](safety_14_interface_effects.md) |
@@ -18,15 +18,15 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 | https://docs.google.com/document/d/1snTRAXs8AYGw0TCmKeiZQMR8suhLbpuhWJFbEohOf9Y/edit?tab=t.0 | [Safety Unit No. 25: hybrid flow-sensitive and fixed-by-types permissions](safety_25_hybrid_flow-sensitive_and_fixed-by-types_permissions.md) |
 | https://docs.google.com/document/d/1Aegbp2LwLI8NuWCpfv8G8pOfBqTGWoczBM6Ej5M4WQA/edit?tab=t.0 | [Safety Unit No. 26: initialized and unformed state](safety_26_initialized_and_unformed_state.md) |
 | https://docs.google.com/document/d/1iaZYwiJBjUpoPqSNuUGAsG8SVRdlaLw3BKvDNTD81WE/edit?tab=t.0 | [Safety Unit No. 27: threads and unformed state](safety_27_threads_and_unformed_state.md) |
-| https://docs.google.com/document/d/1YFDgTB0ADN3MPkaExqK8mBrXq7vaKK0IvsOZn20d_F4/edit?tab=t.0 | [Safety Unit No. 28: type equality and alias sets](safety_28_type_equality_and_alias_sets.md) |
+| https://docs.google.com/document/d/1YFDgTB0ADN3MPkaExqK8mBrXq7vaKK0IvsOZn20d_F4/edit?tab=t.0 | [Safety Unit No. 28: type equality and place sets](safety_28_type_equality_and_place_sets.md) |
 | https://docs.google.com/document/d/1jUbB1FEvPI80dFqN9SQI6yETnan3wKB0k2zkSjLYB68/edit?tab=t.0 | [Safety Unit No. 29: flow sensitivity and `impl` selection](safety_29_flow_sensitivity_and_impl_selection.md) |
 | https://docs.google.com/document/d/1Hjr98zpZMz5FSku_IJfPLV8qs7RmrzmFjTB5oGScNgM/edit?tab=t.0 | [Safety Unit No. 30: points-to and aliasing](safety_30_points-to_and_aliasing.md) |
 | https://docs.google.com/document/d/11uPz2JFcq72v7pA8WnPvs98ntTDdfYO59ezygZbLwrE/edit?tab=t.0 | [Safety Unit No. 31: const and mutable](safety_31_const_and_mutable.md) |
-| https://docs.google.com/document/d/1d0Vi6M72wemy2UWk10-QrZ_Gt9zf0lR1iXS-A2PH_S8/edit?tab=t.0 | [Safety Unit No. 32: alias set argument syntax](safety_32_alias_set_argument_syntax.md) |
-| https://docs.google.com/document/d/198w8Zr6ZaLT7sTzp2zIb5mB_jRNYbP0Girhwqfnt85Y/edit?tab=t.0 | [Safety Unit No. 33: alias set parameter declarations](safety_33_alias_set_parameter_declarations.md) |
-| https://docs.google.com/document/d/1Yflg3Mi59lnrM4YaFexdRI1qAbndOChRr8TTLQdXvis/edit?tab=t.0 | [Safety Unit No. 33b: alias sets in returns](safety_33b_alias_sets_in_returns.md) |
-| https://docs.google.com/document/d/1J3P_uEKtLFscz2zw1VWsBm4EBiHXd6yGJvjCLSeojJ8/edit?tab=t.0 | [Safety Unit No. 34: alias set shortcuts](safety_34_alias_set_shortcuts.md) |
-| https://docs.google.com/document/d/1MDeYpubGoyJC0UyK4Dtbuop-iaB5JxDBmgpo1frivAc/edit?tab=t.0 | [Safety Unit No. 35: alias set associated constants](safety_35_alias_set_associated_constants.md) |
+| https://docs.google.com/document/d/1d0Vi6M72wemy2UWk10-QrZ_Gt9zf0lR1iXS-A2PH_S8/edit?tab=t.0 | [Safety Unit No. 32: place set argument syntax](safety_32_place_set_argument_syntax.md) |
+| https://docs.google.com/document/d/198w8Zr6ZaLT7sTzp2zIb5mB_jRNYbP0Girhwqfnt85Y/edit?tab=t.0 | [Safety Unit No. 33: place set parameter declarations](safety_33_place_set_parameter_declarations.md) |
+| https://docs.google.com/document/d/1Yflg3Mi59lnrM4YaFexdRI1qAbndOChRr8TTLQdXvis/edit?tab=t.0 | [Safety Unit No. 33b: place sets in returns](safety_33b_place_sets_in_returns.md) |
+| https://docs.google.com/document/d/1J3P_uEKtLFscz2zw1VWsBm4EBiHXd6yGJvjCLSeojJ8/edit?tab=t.0 | [Safety Unit No. 34: place set shortcuts](safety_34_place_set_shortcuts.md) |
+| https://docs.google.com/document/d/1MDeYpubGoyJC0UyK4Dtbuop-iaB5JxDBmgpo1frivAc/edit?tab=t.0 | [Safety Unit No. 35: place set associated constants](safety_35_place_set_associated_constants.md) |
 | https://docs.google.com/document/d/1iIdFpb_B9K9_uyB61PBvbYN-0OU9L06hiVGs3ESRTLs/edit?tab=t.0 | [Safety Unit No. 36: inheritance](safety_36_inheritance.md) |
 | https://docs.google.com/document/d/1WCpAS5RynIsV0g1Y8QNl0UYiN591gGYontr362mfbcw/edit?tab=t.0 | [Safety Unit No. 37: unstructured threads](safety_37_unstructured_threads.md) |
 | https://docs.google.com/document/d/19NO1pBXB8VUFb6kO08qssE6RkuW84SzLU8WjWT91mEg/edit?tab=t.0 | [Safety Unit No. 38: C++ const& params](safety_38_cpp_const_params.md) |

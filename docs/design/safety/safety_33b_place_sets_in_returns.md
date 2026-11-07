@@ -1,4 +1,4 @@
-# Safety Unit No. 33b: alias sets in returns
+# Safety Unit No. 33b: place sets in returns
 
 <!--
 Part of the Carbon Language project, under the Apache License v2.0 with LLVM
@@ -8,11 +8,11 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
 ## **Background**
 
-This safety unit covers the alias sets in the returns of functions. It was split out of [safety unit 33](https://docs.google.com/document/u/0/d/198w8Zr6ZaLT7sTzp2zIb5mB_jRNYbP0Girhwqfnt85Y/edit), which covers parameters.
+This safety unit covers the place sets in the returns of functions. It was split out of [safety unit 33](https://docs.google.com/document/u/0/d/198w8Zr6ZaLT7sTzp2zIb5mB_jRNYbP0Girhwqfnt85Y/edit), which covers parameters.
 
 ## **Problem and goals**
 
-We need to both define ways to specify the alias sets in returns, in addition to defaults. The defaults are particularly important in C++ since we don't currently have a way to override those defaults. We also want the defaults to generally match between C++ and permissive Carbon.
+We need to both define ways to specify the place sets in returns, in addition to defaults. The defaults are particularly important in C++ since we don't currently have a way to override those defaults. We also want the defaults to generally match between C++ and permissive Carbon.
 
 &nbsp;
 
@@ -22,7 +22,7 @@ The one difference from C++ is that we want to support [const-preserving](https:
 
 \[UPDATED 2026-03-06\]
 
-To connect the alias sets in the return to the alias sets named in the parameters (or, as future work, globals), we will use an alias set expression that specifies which alias set parameters could be referenced, and how. In this example:
+To connect the place sets in the return to the place sets named in the parameters (or, as future work, globals), we will use a place set expression that specifies which place set parameters could be referenced, and how. In this example:
 
 ```carbon
 interface I { ... }
@@ -31,15 +31,15 @@ interface I { ... }
 fn F[^A, T:! I](ref s: Core.Slice(^A i32), t: T, b: Core.Box(T)) -> ^?? ref i32;
 ```
 
-`^s` is an [object alias set](?tab=t.0#heading=h.9ybga4jq1jxg), representing the whole object, but we could also use `^b.owned` for places [owned](?tab=t.0#heading=h.qqatpk1z2rvv) by `b` (`^b.Elt`), or `^s.fields` for the union of the fields of `s`. We exclude the [external](?tab=t.0#heading=h.qqatpk1z2rvv) alias set of `s`, since that gets its own named alias set, in this case `^A`.
+`^s` is an [object place set](?tab=t.0#heading=h.9ybga4jq1jxg), representing the whole object, but we could also use `^b.owned` for places [owned](?tab=t.0#heading=h.qqatpk1z2rvv) by `b` (`^b.Elt`), or `^s.fields` for the union of the fields of `s`. We exclude the [external](?tab=t.0#heading=h.qqatpk1z2rvv) place set of `s`, since that gets its own named place set, in this case `^A`.
 
 ### **^x.erased\_external**
 
-However, when a type is symbolic, it might be instantiated with a type that has external alias sets that have no explicit name in the signature. And methods on that type may have returns that reference those external data sets, which might then in turn get returned by `F`. To be able to express those places, we introduce *placeholder* syntax: `^t.erased_external` is the union of the external (meaning type parameter) alias sets of the places in `t` that can't be referenced directly as an input since they are erased by generics. `erased_external` can be appended to any alias set expression that contains places with whose root type is symbolic (that is, the name of a symbolic binding like `T:! I`, not a concrete type or a type with a symbolic parameter like `buf(T)`). This includes `^t` in the example, but also `^b.Elt` or `^b.owned`. Unlike other external alias sets, `erased_external` are included in `^t.any`.
+However, when a type is symbolic, it might be instantiated with a type that has external place sets that have no explicit name in the signature. And methods on that type may have returns that reference those external data sets, which might then in turn get returned by `F`. To be able to express those places, we introduce *placeholder* syntax: `^t.erased_external` is the union of the external (meaning type parameter) place sets of the places in `t` that can't be referenced directly as an input since they are erased by generics. `erased_external` can be appended to any place set expression that contains places with whose root type is symbolic (that is, the name of a symbolic binding like `T:! I`, not a concrete type or a type with a symbolic parameter like `buf(T)`). This includes `^t` in the example, but also `^b.Elt` or `^b.owned`. Unlike other external place sets, `erased_external` are included in `^t.any`.
 
 &nbsp;
 
-**QUESTION** \[2026-03-10\]: Should `^A.erased_external` include all external alias sets if `^A` is untyped?
+**QUESTION** \[2026-03-10\]: Should `^A.erased_external` include all external place sets if `^A` is untyped?
 
 ### **^x.any**
 
@@ -86,7 +86,7 @@ let t: i32* = F(s);
 
 &nbsp;
 
-Note that for this to work (type checking passes and is sound) we will need to require that the associated alias set of `I` (namely `^B`) is contained within its `^self.any` for all implementations; see [safety unit 35: alias set associated constants](https://docs.google.com/document/d/1MDeYpubGoyJC0UyK4Dtbuop-iaB5JxDBmgpo1frivAc/edit?tab=t.0).
+Note that for this to work (type checking passes and is sound) we will need to require that the associated place set of `I` (namely `^B`) is contained within its `^self.any` for all implementations; see [safety unit 35: place set associated constants](https://docs.google.com/document/d/1MDeYpubGoyJC0UyK4Dtbuop-iaB5JxDBmgpo1frivAc/edit?tab=t.0).
 
 ### **`^default.any` is the default return in Carbon**
 
@@ -100,7 +100,7 @@ There was considerable discussion about what the default return should be for Ca
 
 &nbsp;
 
-We have defined `^default` to include only "unnamed" alias sets, that is places that are not explicitly marked as being contained in an abstract alias set. The idea is that parameters start included in the return, but when you give an explicit name to an alias set, the expectation is to label all the positions in the signature where it is used. If this isn't the desired behavior, [`^any`](#^any) is a terse way to get everything in the return.
+We have defined `^default` to include only "unnamed" place sets, that is places that are not explicitly marked as being contained in an abstract place set. The idea is that parameters start included in the return, but when you give an explicit name to a place set, the expectation is to label all the positions in the signature where it is used. If this isn't the desired behavior, [`^any`](#^any) is a terse way to get everything in the return.
 
 &nbsp;
 
@@ -110,14 +110,14 @@ Discussed [2026-03-03](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtc
 
 \[UPDATED 2026-03-26\]
 
-The alias set of a `ref` return or an alias set parameter to a type in the the return exclude the alias sets of value and `var` parameters:
+The place set of a `ref` return or a place set parameter to a type in the the return exclude the place sets of value and `var` parameters:
 
 * values don't have addresses, and so they may only be used with [value returns](#value-returns)  
-* `var` places are destroyed at the end of the function, and so are not in any alias set
+* `var` places are destroyed at the end of the function, and so are not in any place set
 
 &nbsp;
 
-In both cases, the default return of `^default.any` could reference the external alias sets of those arguments, including those that are erased by generics, as in the example at [the beginning of this section](?tab=t.0#heading=h.1sh034pzllng). For `var` returns, there is also the possibility of transferring ownership from the argument to the return, but ownership and its transfer is future work.
+In both cases, the default return of `^default.any` could reference the external place sets of those arguments, including those that are erased by generics, as in the example at [the beginning of this section](?tab=t.0#heading=h.1sh034pzllng). For `var` returns, there is also the possibility of transferring ownership from the argument to the return, but ownership and its transfer is future work.
 
 #### **Example**
 
@@ -143,7 +143,7 @@ fn F[^A](^A ref x: C, const ^A ref y: C,
 
 ### **Always const and preserve const**
 
-For those cases where the return has a `const` modifier or includes an alias set that is [marked `const` in its introduction](?tab=t.0#heading=h.2sk6lizmmvy), the result is always const. Without the `const` modifier or a const alias set, the mutability of the result is determined by the mutability of the alias sets in the caller, so the behavior preserves the caller's const. Note that a mutable alias set in the signature is always mutable in the caller as well, but a maybe\_const alias set in the signature can have different mutability in the caller. Always const and preserving const behavior is discussed in [safety unit 31](https://docs.google.com/document/d/11uPz2JFcq72v7pA8WnPvs98ntTDdfYO59ezygZbLwrE/edit?tab=t.0#heading=h.gr5ntuur38o1).
+For those cases where the return has a `const` modifier or includes a place set that is [marked `const` in its introduction](?tab=t.0#heading=h.2sk6lizmmvy), the result is always const. Without the `const` modifier or a const place set, the mutability of the result is determined by the mutability of the place sets in the caller, so the behavior preserves the caller's const. Note that a mutable place set in the signature is always mutable in the caller as well, but a maybe\_const place set in the signature can have different mutability in the caller. Always const and preserving const behavior is discussed in [safety unit 31](https://docs.google.com/document/d/11uPz2JFcq72v7pA8WnPvs98ntTDdfYO59ezygZbLwrE/edit?tab=t.0#heading=h.gr5ntuur38o1).
 
 &nbsp;
 
@@ -208,11 +208,11 @@ let const ref r9: i32 = F8(ref c, ref i);
 
 \[UPDATED 2026-03-26\]
 
-For `val` returns, in contrast to [`ref` returns](#type-parameters-and-ref-returns), we don't exclude values from the default of `^default.any`. The alias sets associated with `var` parameters are still excluded.
+For `val` returns, in contrast to [`ref` returns](#type-parameters-and-ref-returns), we don't exclude values from the default of `^default.any`. The place sets associated with `var` parameters are still excluded.
 
 &nbsp;
 
-The alias sets in a `val` return are immutably borrowed for the lifetime of the returned value, see [safety unit 31](https://docs.google.com/document/d/11uPz2JFcq72v7pA8WnPvs98ntTDdfYO59ezygZbLwrE/edit?pli=1&tab=t.0#heading=h.am9v0up2kerg).
+The place sets in a `val` return are immutably borrowed for the lifetime of the returned value, see [safety unit 31](https://docs.google.com/document/d/11uPz2JFcq72v7pA8WnPvs98ntTDdfYO59ezygZbLwrE/edit?pli=1&tab=t.0#heading=h.am9v0up2kerg).
 
 &nbsp;
 
@@ -233,15 +233,15 @@ fn ValReturn(ref x: C, const ref y: C, z: C) -> val C;
 
 Value returns were [discussed on 2026-02-10](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?pli=1&tab=t.rqzlfn8r9nep#heading=h.b1zq5ir8exkn).
 
-### **Question: new alias set names in return?**
+### **Question: new place set names in return?**
 
 \[UPDATED 2026-03-26\]
 
-We may want to be able to name the alias sets for parts of the return, in order to reference them from safety effects. [Safety unit 39](https://docs.google.com/document/d/144k9aoV7ABxcbJChjsuIwt7iRA5Jt-NIwpeW57de2xc/edit?tab=t.0#heading=h.r4p9ajv1uxy9) introduces `^return` in order to express functions transferring ownership from parameters to the returned initializing expression. However, it is unclear how this would work if the return has multiple forms. Perhaps `^return.0` or `^return.x`?
+We may want to be able to name the place sets for parts of the return, in order to reference them from safety effects. [Safety unit 39](https://docs.google.com/document/d/144k9aoV7ABxcbJChjsuIwt7iRA5Jt-NIwpeW57de2xc/edit?tab=t.0#heading=h.r4p9ajv1uxy9) introduces `^return` in order to express functions transferring ownership from parameters to the returned initializing expression. However, it is unclear how this would work if the return has multiple forms. Perhaps `^return.0` or `^return.x`?
 
 &nbsp;
 
-An alternative would be to allow a deduced alias set that only appears in the return. Presumably they would be deduced to contain the place the return object is constructed in. It might be useful to allow them to participate in deduction using the `<=` overlap note from [safety unit 33](https://docs.google.com/document/d/198w8Zr6ZaLT7sTzp2zIb5mB_jRNYbP0Girhwqfnt85Y/edit?tab=t.0#heading=h.xlnfnf2qo5z5).
+An alternative would be to allow a deduced place set that only appears in the return. Presumably they would be deduced to contain the place the return object is constructed in. It might be useful to allow them to participate in deduction using the `<=` overlap note from [safety unit 33](https://docs.google.com/document/d/198w8Zr6ZaLT7sTzp2zIb5mB_jRNYbP0Girhwqfnt85Y/edit?tab=t.0#heading=h.xlnfnf2qo5z5).
 
 ### **C++ returns**
 
@@ -251,13 +251,13 @@ This has been moved to [safety unit 44](https://docs.google.com/document/d/1sXzX
 
 \[UPDATED 2026-03-09\]
 
-The `^eternal` alias set would contain only forever immutable objects that will never be mutated or invalidated. This includes the objects backing global `let` values, read only memory like string literals, and maybe some immutable leaked things. Since places in `^eternal` are never going to be invalidated, it is pretty harmless to include it in a returned const alias set. `^eternal` would have been a plausible default for strict Carbon in the [narrow defaults option](#option:-narrow-defaults).
+The `^eternal` place set would contain only forever immutable objects that will never be mutated or invalidated. This includes the objects backing global `let` values, read only memory like string literals, and maybe some immutable leaked things. Since places in `^eternal` are never going to be invalidated, it is pretty harmless to include it in a returned const place set. `^eternal` would have been a plausible default for strict Carbon in the [narrow defaults option](#option:-narrow-defaults).
 
 ### **^any** {#^any}
 
 \[UPDATED 2026-03-13\]
 
-An `^any` in a return position would include places derived from any of the input alias sets. If the input alias sets are `^x`, `^y`, `^z`, then `^any` should include the union `^(x, y,` ...`).any`. We could potentially include some globals to really lean into the name "any;" for example it would be fine to include `^eternal` in `const ^any`. `^any` was an alternative default considered, a particularly broad choice for [the broad defaults option](?tab=t.0#heading=h.iyqtuuzlx71), which would have been relatively easy to explain, but didn't match the principle that if you mark an alias set explicitly, you should mark all places where it could be used, and so should not be included in the default.
+An `^any` in a return position would include places derived from any of the input place sets. If the input place sets are `^x`, `^y`, `^z`, then `^any` should include the union `^(x, y,` ...`).any`. We could potentially include some globals to really lean into the name "any;" for example it would be fine to include `^eternal` in `const ^any`. `^any` was an alternative default considered, a particularly broad choice for [the broad defaults option](?tab=t.0#heading=h.iyqtuuzlx71), which would have been relatively easy to explain, but didn't match the principle that if you mark a place set explicitly, you should mark all places where it could be used, and so should not be included in the default.
 
 &nbsp;
 
@@ -266,13 +266,13 @@ An `^any` in a return position would include places derived from any of the inpu
 This is both because:
 
 * We have use cases for `^any` in parameters, see [safety unit 34](https://docs.google.com/document/d/1J3P_uEKtLFscz2zw1VWsBm4EBiHXd6yGJvjCLSeojJ8/edit?tab=t.0#heading=h.ynlktizbt11x).  
-* This gives a path to include alias sets from parameters that are excluded from `^default` due to being given a name, for example to control the aliasing between parameters.
+* This gives a path to include place sets from parameters that are excluded from `^default` due to being given a name, for example to control the aliasing between parameters.
 
 ## **Alternatives considered**
 
 \[UPDATED 2026-03-31\]
 
-We considered different possibilities for the default alias set in returns in discussions on [2026-03-03](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.vpoawjki3gtb), [2026-03-06](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.ueff6xpzowqe), and 2026-03-12 ([a](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.zg007dlz4pq1), [b](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.1dvbbrp5a6t3), [c](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.tdfoi5f3nylo)), [\#safety starting on 2026-03-13](https://discord.com/channels/655572317891461132/708431848715452476/1482182671047065802) [2026-03-16](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.lh3pl3n8x23f).
+We considered different possibilities for the default place set in returns in discussions on [2026-03-03](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.vpoawjki3gtb), [2026-03-06](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.ueff6xpzowqe), and 2026-03-12 ([a](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.zg007dlz4pq1), [b](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.1dvbbrp5a6t3), [c](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.tdfoi5f3nylo)), [\#safety starting on 2026-03-13](https://discord.com/channels/655572317891461132/708431848715452476/1482182671047065802) [2026-03-16](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.lh3pl3n8x23f).
 
 ### **Option: narrow defaults** {#option:-narrow-defaults}
 
@@ -323,15 +323,15 @@ In a discussion on [2026-03-12](https://docs.google.com/document/d/1mjllGO3ZCL4q
 
 The most reliable way to ensure that the migration from permissive to strict was done correctly would be to have no default or a very narrow default in strict mode. This would lead to verbose contracts in strict mode, which we did not like. However, having the defaults for permissive Carbon and C++ be significantly different from strict Carbon would most likely lead to confusion for code readers. They would have to be aware of the mode context to understand the meaning of the code. Furthermore, we were a little concerned that `^permissive` was quite unsafe to use, and lead to compromising the safety checking of strict callers without ever marking something "unsafe."
 
-### **Option: C++ and permissive Carbon would default to unsafe alias sets**
+### **Option: C++ and permissive Carbon would default to unsafe place sets**
 
-This option is simple: an `^unsafe` default would be the `void*` of alias sets: any conversion to or from it would be unsafe, but allowed in permissive Carbon and C++ without being marked. Conversions adding or removing `^unsafe` would require `unsafe as` in strict Carbon. An `^unsafe` alias set has unknown contents, reflecting that we aren't attempting to model it. The problem is this would require too much `unsafe` in strict Carbon, when calling C++ or permissive Carbon. This would end up being boilerplate and would distract from the situations that would actually merit greater scrutiny.
+This option is simple: an `^unsafe` default would be the `void*` of place sets: any conversion to or from it would be unsafe, but allowed in permissive Carbon and C++ without being marked. Conversions adding or removing `^unsafe` would require `unsafe as` in strict Carbon. An `^unsafe` place set has unknown contents, reflecting that we aren't attempting to model it. The problem is this would require too much `unsafe` in strict Carbon, when calling C++ or permissive Carbon. This would end up being boilerplate and would distract from the situations that would actually merit greater scrutiny.
 
 ### **Option: ^volatile default in permissive and C++**
 
 \[UPDATED 2026-03-09\]
 
-A `^volatile` alias set would attempt to model what we could safely assume about a C++ return in the absence of bugs in the C++ code. Specifically, a `^volatile` pointer may be safely used immediately after a C++ function returns, until some operation that could possibly invalidate it. Dereferencing the pointer after any C++ call or any operation that invalidates any alias set would be unsafe (though possibly allowed in permissive mode). Something like this was suggested in a [discussion on 2026-03-06](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.ueff6xpzowqe).
+A `^volatile` place set would attempt to model what we could safely assume about a C++ return in the absence of bugs in the C++ code. Specifically, a `^volatile` pointer may be safely used immediately after a C++ function returns, until some operation that could possibly invalidate it. Dereferencing the pointer after any C++ call or any operation that invalidates any place set would be unsafe (though possibly allowed in permissive mode). Something like this was suggested in a [discussion on 2026-03-06](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.ueff6xpzowqe).
 
 ### **Option: ^self\_or\_solo default in permissive and C++**
 

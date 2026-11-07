@@ -15,9 +15,9 @@ We would like some examples of Core APIs written with safety annotations, and th
 Core
 
 ```carbon
-var ^DefaultRcAliasSet;
+var ^DefaultRcPlaceSet;
 
-// ^A is an alias set which Rc uses for the shared ownership of its payload,
+// ^A is a place set which Rc uses for the shared ownership of its payload,
 // and invalidates on destruction. On sharing Rc across a thread, the `^A` place
 // will be shared, and any non-shared pointers to `^A` are invalidated, which
 // includes `self.data` in other Rc objects.
@@ -38,7 +38,7 @@ var ^DefaultRcAliasSet;
 //
 // The `abstract` means the place set given for `A` must be abstact (have no `var`
 // place associated with it, initially an empty place set).
-class Rc(T: type, abstract unsafe owned ^A = ^DefaultRcAliasSet)
+class Rc(T: type, abstract unsafe owned ^A = ^DefaultRcPlaceSet)
   private class Data {
     var t: T;
     var refs: i32;
@@ -49,9 +49,9 @@ class Rc(T: type, abstract unsafe owned ^A = ^DefaultRcAliasSet)
   // TODO: But we need sharing Rc to invalidate both this and T references. How?
   // - Using ^A.(as Data)` would prevent Destroy invalidating but sharing would not
   //   see outstanding T references as invalidated?
-  // - Do we need sharing to share/invalidate any alias set in the class parameters
+  // - Do we need sharing to share/invalidate any place set in the class parameters
   //   instead of looking at field pointers? But doesn't it need to walk field types 
-  //   and recurse to find transitive alias sets? Or would they all be at the top
+  //   and recurse to find transitive place sets? Or would they all be at the top
   //   anyway? I guess so?
   private var data: ^A Data*;
 
@@ -71,7 +71,7 @@ class Rc(T: type, abstract unsafe owned ^A = ^DefaultRcAliasSet)
   }
 
   impl as Deref {
-    // TODO: Want ^A to inherit the const-ness of self, but it's a different alias set.
+    // TODO: Want ^A to inherit the const-ness of self, but it's a different place set.
     // TODO: How does sharing Rc across threads know to share/invalidate this?
     fn Op(self) -> ^A ref T;
   }

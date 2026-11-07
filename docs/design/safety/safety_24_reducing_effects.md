@@ -26,7 +26,7 @@ class C |^A| {
 }
 
 fn F(ref c: C |^|, a: const i32 ^ *) {
-  // error: assignment of pointer from a non-overlapping alias set
+  // error: assignment of pointer from a non-overlapping place set
   // note: `^*c` does not overlap `^*a`
   c.p = a;
 }
@@ -37,33 +37,33 @@ fn G|^A|(ref C: C |^A|, a: const i32 ^A *) {
 
 fn H() {
   var f: i32 = 0;
-  // C has implied alias set ^f which is applied to its field p.
+  // C has implied place set ^f which is applied to its field p.
   var c: C = { .f = &f };
   var f2: i32 = 1;
 
-  // Ok. Alias set ^f overlaps C|^f|.
+  // Ok. Place set ^f overlaps C|^f|.
   G(ref c, &f);
-  // G requires the alias sets of its parameters to overlap.
-  // C has an implied alias set, so we can add to it. It becomes |^f + ^f2|.
-  // Ok. Alias set ^f2 overlaps C|^f + ^f2|.
+  // G requires the place sets of its parameters to overlap.
+  // C has an implied place set, so we can add to it. It becomes |^f + ^f2|.
+  // Ok. Place set ^f2 overlaps C|^f + ^f2|.
   //
   // Stops being Ok if `C` is not trivially destructible (see bottom of scope).
   G(ref c, &f2);
 
   {
     let f3: i32 = 1;
-    // G requires the alias sets of its parameters to overlap.
-    // C has an implied alias set, so we can add to it. It becomes |^f + ^f2 + ^f3|.
-    // Ok. Alias set ^f2 overlaps C|^f2|.
+    // G requires the place sets of its parameters to overlap.
+    // C has an implied place set, so we can add to it. It becomes |^f + ^f2 + ^f3|.
+    // Ok. Place set ^f2 overlaps C|^f2|.
     G(ref c, &f3);
-    // `free(^f3 + ^f3.owned)` effect invalidates c.p with alias set `^f + ^f2 + ^f3`.
+    // `free(^f3 + ^f3.owned)` effect invalidates c.p with place set `^f + ^f2 + ^f3`.
   }
 
-  // error: free(^f3 + ^f3.owned) invalidated the alias set of `c.p`.
+  // error: free(^f3 + ^f3.owned) invalidated the place set of `c.p`.
   c.p;
 
   // If C as Destructible exists:
-  // error: free(^f2 + ^f2.owned) invalidated the alias set of `^c.any` which is written
+  // error: free(^f2 + ^f2.owned) invalidated the place set of `^c.any` which is written
   // to by c.(Destructible.Op).
 }
 

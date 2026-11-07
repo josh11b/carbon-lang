@@ -1,4 +1,4 @@
-# Safety Unit No. 34: alias set shortcuts 
+# Safety Unit No. 34: place set shortcuts 
 
 <!--
 Part of the Carbon Language project, under the Apache License v2.0 with LLVM
@@ -8,11 +8,11 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
 ## **Background and goals**
 
-[Safety unit \#32](https://docs.google.com/document/u/0/d/1d0Vi6M72wemy2UWk10-QrZ_Gt9zf0lR1iXS-A2PH_S8/edit) proposed a syntax for specifying alias set arguments. We would like to resolve questions about how alias set parameters are introduced, and how they can be specified with minimal ceremony
+[Safety unit \#32](https://docs.google.com/document/u/0/d/1d0Vi6M72wemy2UWk10-QrZ_Gt9zf0lR1iXS-A2PH_S8/edit) proposed a syntax for specifying place set arguments. We would like to resolve questions about how place set parameters are introduced, and how they can be specified with minimal ceremony
 
 &nbsp;
 
-[Discussion on 2026-01-20](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.t0arjrn0n81z) explored how we might implicitly declare alias set parameters on first use, and refine their implied declaration on future uses. The goal of this idea was to improve the ergonomics of safety annotations with the idea that Carbon's approach to safety annotations should be different than other syntactical considerations \-- we should focus on making them concise, and are willing to make them be more contextual and implicit in order to accomplish that. There are a few reasons for that:
+[Discussion on 2026-01-20](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.t0arjrn0n81z) explored how we might implicitly declare place set parameters on first use, and refine their implied declaration on future uses. The goal of this idea was to improve the ergonomics of safety annotations with the idea that Carbon's approach to safety annotations should be different than other syntactical considerations \-- we should focus on making them concise, and are willing to make them be more contextual and implicit in order to accomplish that. There are a few reasons for that:
 
 * The main goal for safety annotations is to prove that the code is safe *to the compiler*. Since the audience is not humans, we want to minimize the footprint of these annotations in the source to make them easier to author, and less of a distraction when reading the code. The compiler has less difficulty using context and validating the correctness of annotations.  
 * We want to greatly limit the semantic impact of safety annotations, they should largely be about validity. Safety properties are an input into `impl` selection, but the semantic impact should be minimized:  
@@ -27,17 +27,17 @@ There are a number of criteria for evaluating the ergonomic cost of a particular
 
 * Can we make the defaults sufficient as much as possible?  
 * Can we reduce the frequency of needing to disambiguate using parens `(`...`)`?  
-* Can we use [object alias sets](https://docs.google.com/document/d/198w8Zr6ZaLT7sTzp2zIb5mB_jRNYbP0Girhwqfnt85Y/edit?tab=t.0#heading=h.9ybga4jq1jxg) (`^`*param\_name* like `^x` in `ref x: C`) instead of introducing new names?  
-* To what extent can we rely on only using implicitly introduced alias set names instead of needing to explicitly declare them?  
-  * Particularly if using implicitly introduced alias sets is shorter, it would be good to have the consistency of generally using that approach in a particular context.  
+* Can we use [object place sets](https://docs.google.com/document/d/198w8Zr6ZaLT7sTzp2zIb5mB_jRNYbP0Girhwqfnt85Y/edit?tab=t.0#heading=h.9ybga4jq1jxg) (`^`*param\_name* like `^x` in `ref x: C`) instead of introducing new names?  
+* To what extent can we rely on only using implicitly introduced place set names instead of needing to explicitly declare them?  
+  * Particularly if using implicitly introduced place sets is shorter, it would be good to have the consistency of generally using that approach in a particular context.  
 * Can we avoid ever having to write `^default`? It is a long name and has a somewhat complex definition.  
   * We've already made changes to safety unit 33 to eliminate `maybe_const` and `^mutable_default` entirely, which suffered from similar problems.
 
 ## **Proposal**
 
-### **Alias sets may be declared implicitly by first use in parameters**
+### **Place sets may be declared implicitly by first use in parameters**
 
-In addition to alias sets automatically named for each parameter, you can implicitly declare an alias set in a (`fn`, `impl`, `class`, `interface`,...) declaration by using a `^`\-name without that name being previously defined. We say these alias sets are "implicitly introduced." This naming was [discussed on 2026-02-18](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.rqzlfn8r9nep#heading=h.ve4fx5rzox4a).
+In addition to place sets automatically named for each parameter, you can implicitly declare a place set in a (`fn`, `impl`, `class`, `interface`,...) declaration by using a `^`\-name without that name being previously defined. We say these place sets are "implicitly introduced." This naming was [discussed on 2026-02-18](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.rqzlfn8r9nep#heading=h.ve4fx5rzox4a).
 
 &nbsp;
 
@@ -72,11 +72,11 @@ fn F[^A mutable of i32](^A ref x: i32, ^A ref y: i32) -> ^A ref i32;
 
 &nbsp;
 
-**Question:** Do we want to restrict implicitly introduced alias sets to not start with a lowercase letter (just uppercase or `_`), to reduce accidentally introducing a new name due to misspelling?
+**Question:** Do we want to restrict implicitly introduced place sets to not start with a lowercase letter (just uppercase or `_`), to reduce accidentally introducing a new name due to misspelling?
 
 &nbsp;
 
-Note that there are situations where alias sets will need to be declared explicitly, such as when it is an explicit rather than deduced parameter, as happens commonly with types:
+Note that there are situations where place sets will need to be declared explicitly, such as when it is an explicit rather than deduced parameter, as happens commonly with types:
 
 ```carbon
 class C(^A of i32) {
@@ -88,15 +88,15 @@ and members of interfaces (as associated constants) and other types.
 
 &nbsp;
 
-Alias sets may be implicitly introduced in `impl` declarations, avoiding the need for `forall` unless types also vary. An `impl` declaration that is only parameterized by alias sets is effectively final. Otherwise if there were another with the same type structure, it would have to be together with that `impl` in a `match_first`.
+Place sets may be implicitly introduced in `impl` declarations, avoiding the need for `forall` unless types also vary. An `impl` declaration that is only parameterized by place sets is effectively final. Otherwise if there were another with the same type structure, it would have to be together with that `impl` in a `match_first`.
 
-### **`^` means disjoint alias set in parameters**
+### **`^` means disjoint place set in parameters**
 
-A `^` followed by a space instead of name or other expression, acts like a new alias set that is disjoint, as if it was followed by a new name. This can be used as a type parameter or before a binding to cause that object's alias set to be disjoint, as if the code had a `^`*\<name\>* not used anywhere else there.&nbsp;
+A `^` followed by a space instead of name or other expression, acts like a new place set that is disjoint, as if it was followed by a new name. This can be used as a type parameter or before a binding to cause that object's place set to be disjoint, as if the code had a `^`*\<name\>* not used anywhere else there.&nbsp;
 
-* Needs to have a space after `^`, otherwise things like `p: ^C*` would be ambiguous: is that `p: ^(C*)` where `C` is a type, or `p: (^C)*` where `^C` is a named alias set. With the space `p: ^ C*` is the first and `p: ^C*` is the second.  
+* Needs to have a space after `^`, otherwise things like `p: ^C*` would be ambiguous: is that `p: ^(C*)` where `C` is a type, or `p: (^C)*` where `^C` is a named place set. With the space `p: ^ C*` is the first and `p: ^C*` is the second.  
 * Compared to coming up with a new letter `^X`, using `^` instead means not having to make up a new name, not having two names to refer to the same thing, and makes it clearer that it doesn't overlap without having to check to see if the `^X` is repeated elsewhere in the declaration.  
-* Using `^` to exclude something from the default return didn't seem to be very clear when used in [examples](#examples). So unlike `^A`, `^` does not exclude an alias set from the default return.  
+* Using `^` to exclude something from the default return didn't seem to be very clear when used in [examples](#examples). So unlike `^A`, `^` does not exclude a place set from the default return.  
 * Example:
 
 ```carbon
@@ -108,7 +108,7 @@ fn F(ref x: C, ^ ref y: C, ref z: C);
 
 Discussed [2026-02-23](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.rqzlfn8r9nep#heading=h.oj25mux4jt2e), including how `^` parameters are excluded from the return, and what the benefit of `^` is over using a new name.
 
-### **`^any` means a possibly overlapping alias set in parameters**
+### **`^any` means a possibly overlapping place set in parameters**
 
 We have found, looking at examples, it is useful to support `^any` in parameters, in addition to [in returns](https://docs.google.com/document/d/1Yflg3Mi59lnrM4YaFexdRI1qAbndOChRr8TTLQdXvis/edit?tab=t.0#heading=h.r0ncm2z1m97a).
 
@@ -144,7 +144,7 @@ Discussed [2026-02-23](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIA
 
 ### **`^self.X` can be written `^X` in `class` scope**
 
-In class scope, it is common to want to reference fields and alias set members of `self`. Furthermore, we expect the name of the field or other class member to be found by name lookup in that context, but that the result would not have a defined meaning unless it was associated with an instance of the class that had a memory location. We felt it unsurprising to give `^X` the meaning `^self.X` in a method or other declaration like a `var` where there was a clear meaning for what the current instance is.
+In class scope, it is common to want to reference fields and place set members of `self`. Furthermore, we expect the name of the field or other class member to be found by name lookup in that context, but that the result would not have a defined meaning unless it was associated with an instance of the class that had a memory location. We felt it unsurprising to give `^X` the meaning `^self.X` in a method or other declaration like a `var` where there was a clear meaning for what the current instance is.
 
 &nbsp;
 
@@ -180,8 +180,8 @@ Here are some examples using this syntax from discussions on [2026-01-27](https:
 
 Note:
 
-* Examples with a yellow background use an explicit return alias set.  
-* Examples with a teal background use a default return alias set.
+* Examples with a yellow background use an explicit return place set.  
+* Examples with a teal background use a default return place set.
 
 &nbsp;
 
@@ -195,7 +195,7 @@ fn F(t: (^A i32*)*) -> ^A i32*;
 fn F(t: C()*) -> i32*;
 // Equivalent to:
 //   fn F(t: C(^A)*) -> ^A i32*;
-// since there are no other alias sets in the signature.
+// since there are no other place sets in the signature.
 
 // Field relationship to another pointer, disjoint from ^default.
 fn F(t: C(^A)*, ref u: i32) -> ^A i32*;
@@ -260,7 +260,7 @@ fn F(c: C(const)) -> i32*
 // Equivalent to:
 //   fn F(c: C(const ^A)) -> ^A*;
 
-// Inventing an alias set in the return (must be illegal)
+// Inventing a place set in the return (must be illegal)
 // ❌ fn F() -> ^A i32*
 
 // Using `ref self` and a non-self ^default.
@@ -358,7 +358,7 @@ fn GetMut[ref self: Self]() -> ref T;
 // where ^default = ^self, so this could also be written:
 //        fn GetMut[ref self: Self]() -> ^self.any ref T;
 
-// Default for slice alias set parameter is mutable unless you say `const`.
+// Default for slice place set parameter is mutable unless you say `const`.
 fn Args[T!: ToCStr, ref self: Self](args: slice(const T)) -> ref Command;
 // uses constraint ^self ⊆ ^default
 // so this is equivalent to:
@@ -378,14 +378,14 @@ fn New(buf: slice(u8)) -> BufWriter();
 
 ### **From safety unit 20**
 
-This is only looking at the syntax of declarations from the examples in [safety unit 20](https://docs.google.com/document/u/0/d/10mIOM3cOoR9Ewohjw5Qku4Hy6As53MupzF_EUUoktBU/edit). Some examples of invalid code have been skipped as being redundant or less informative. I've chosen the most concise option, including omitting the type of pointers when it is carried by an alias set.
+This is only looking at the syntax of declarations from the examples in [safety unit 20](https://docs.google.com/document/u/0/d/10mIOM3cOoR9Ewohjw5Qku4Hy6As53MupzF_EUUoktBU/edit). Some examples of invalid code have been skipped as being redundant or less informative. I've chosen the most concise option, including omitting the type of pointers when it is carried by a place set.
 
 #### **Returning pointers**
 
 Returning pointers directly.
 
 ```carbon
-// ❌ Invalid: no alias set in return, and no default since no parameters.
+// ❌ Invalid: no place set in return, and no default since no parameters.
 fn ReturnDangling() -> i32*;
 
 // Specifying the type of the pointee is optional.
@@ -564,7 +564,7 @@ fn ReturnGeneric[T:! type](var t: T) -> E(T);
 
 &nbsp;
 
-**Note:** This is using implicit alias set parameters instead of `forall` for `impl` declarations.
+**Note:** This is using implicit place set parameters instead of `forall` for `impl` declarations.
 
 ```carbon
 // Need ^F parameter, so `Result` can include references to `f`.
@@ -573,7 +573,7 @@ fn ReturnGeneric[T:! type](var t: T) -> E(T);
 // Alternatively we could make Result a generic associated type (GAT), as in
 // https://rust.godbolt.org/z/qP9KW74j6 and
 // https://discord.com/channels/655572317891461132/708431848715452476/1476974620220330054
-// This would have the advantage of reducing the scope of the alias set parameter
+// This would have the advantage of reducing the scope of the place set parameter
 // to just those methods that need it, rather than the whole interface, at the cost
 // of having to support the generic associated type feature in Carbon (which we will
 // likely eventually end up doing, but is additional language complexity).
@@ -582,7 +582,7 @@ interface Factory(^F of T:! type) {
   fn Make[self: Self](^F ref f: T) -> Result;
 }
 
-// Note: effectively final since only parameterized by alias sets
+// Note: effectively final since only parameterized by place sets
 // QUESTION: Can we leave off the `^F` and have it use `^default` instead?
 impl E(^A i32*) as Factory(^F i32) where .Result = ^A i32* {
 // Or:
@@ -597,7 +597,7 @@ fn F1(e1: E(i32*)) -> i32* {
   var i1: i32 = 1;
   // Returns the specific `Result` type from the impl.
   // Doesn't seem likely that we could leave off the `^i1` here.
-  // r1's flow type includes the alias set from `e1` not `i1`.
+  // r1's flow type includes the place set from `e1` not `i1`.
   let r1: i32* = e1.(Factory(^i1 i32).Make)(ref i1);
   return r1;
 }
@@ -638,15 +638,15 @@ fn F2[T:! type](p2: Ptr(T)) -> T* {
 
 // Note, not `E(i32*)` as above!
 // This is where we use the `^F` parameter to `Factory`. Without
-// it there would be no way to specify the alias set in `.Result`.
+// it there would be no way to specify the place set in `.Result`.
 // This is the same workaround as would be needed in Rust, see
 // https://rust.godbolt.org/z/Ka14cYP7G
 impl E(i32) as Factory(^F i32) where .Result = ^F i32* {
   fn Make[self: Self](^F ref p: i32) -> ^F i32* { return &p; }
 }
 
-// ❌ Invalid: only value alias sets in parameters, so nothing for
-// the default alias set in the return pointer.
+// ❌ Invalid: only value place sets in parameters, so nothing for
+// the default place set in the return pointer.
 fn F3(e3: E(i32)) -> i32* {
   var i3: i32 = 3;
   let r3: i32* = e3.(Factory(^i3 i32).Make)(ref i3);
@@ -657,7 +657,7 @@ fn F3(e3: E(i32)) -> i32* {
   // ❌ Error: return value may reference local variable `i3`.
 }
 
-// ❌ Invalid! Can't specify the relevant alias set in the argument
+// ❌ Invalid! Can't specify the relevant place set in the argument
 // to `Factory(i32)`. And we don't want to allow specifying `^i4`
 // since it won't live long enough to be used in the return.
 // In the generic associated type approach, the issue would arise
@@ -695,14 +695,14 @@ interface Iterate {
   fn Next[self: Self](cursor: i32) -> Optional(i32);
 
   // Returns a reference to the element identified by
-  // `cursor`. By using the default alias sets, we are
+  // `cursor`. By using the default place sets, we are
   // saying that the return can reference any part of
   // `self` or what it can externally reference.
   fn Ref[ref self: Self](cursor: i32) -> ref i32;
 
   // Returns the value of the element identified by
   // `cursor`. `i32` has a copying value representation
-  // so no need to mark its alias sets, but by default
+  // so no need to mark its place sets, but by default
   // it could come from any parameter `self` or `cursor`.
   fn Val[self: Self](cursor: i32) -> val i32;
 
@@ -715,7 +715,7 @@ interface Iterate {
 
 ```carbon
 class Vec {
-  // Public alias set is an alias for private owning alias set.
+  // Public place set is an alias for private owning place set.
   alias ^Elts = ^buf.Elts;
 
   // May reallocate, invalidating references to elements.

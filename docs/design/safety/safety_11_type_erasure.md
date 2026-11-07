@@ -68,7 +68,7 @@ How do we prevent this? The only point at which the trouble appears to be preven
 
 ### **Option: phantom data**
 
-Perhaps the referenced data should be included as an alias set parameter in the base class? This would allow the decision about which of the above two options to be delegated to a parameter that the consumer of the type can set.
+Perhaps the referenced data should be included as a place set parameter in the base class? This would allow the decision about which of the above two options to be delegated to a parameter that the consumer of the type can set.
 
 &nbsp;
 
@@ -135,10 +135,10 @@ fn Trouble() {
 
 ## **Observation & conclusion (2025-10-23)**
 
-The primary issue is that in the process of going from `BadTask` to `BaseTask`, we are losing the alias set that was tracking the capture of `context.count`. If we had that alias set:
+The primary issue is that in the process of going from `BadTask` to `BaseTask`, we are losing the place set that was tracking the capture of `context.count`. If we had that place set:
 
-* That alias set could be updated by effects, tracking the capture in a flow-sensitive way.  
-* The alias set could have a constraint, allowing us to express type capabilities.
+* That place set could be updated by effects, tracking the capture in a flow-sensitive way.  
+* The place set could have a constraint, allowing us to express type capabilities.
 
 In some situations we will want one, and other situations the other.
 
@@ -148,7 +148,7 @@ Furthermore, full fidelity precision of alias tracking through the derived-to-ba
 
 &nbsp;
 
-This makes it clear that the most specific name for that alias set is "the alias set of the `count_ptr` field after doint a base-to-derived conversion to `BadTask`" which we might write `^*`...`.(as BadTask).count_ptr`. If that is too specific to have a dedicated syntax, or because the developer doesn't want to represent the effect with that much detail and precision, we could also have a syntax for "in some field of some derived class" (maybe written `^`...`.derived` or something), which would be included in `^`...`.any`.
+This makes it clear that the most specific name for that place set is "the place set of the `count_ptr` field after doint a base-to-derived conversion to `BadTask`" which we might write `^*`...`.(as BadTask).count_ptr`. If that is too specific to have a dedicated syntax, or because the developer doesn't want to represent the effect with that much detail and precision, we could also have a syntax for "in some field of some derived class" (maybe written `^`...`.derived` or something), which would be included in `^`...`.any`.
 
 &nbsp;
 

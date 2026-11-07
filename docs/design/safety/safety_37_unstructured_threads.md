@@ -336,9 +336,9 @@ tl;dr Arc contains an “unowned pointer”, and follows the same rules as an [u
 Arc contains an “unowned” pointer (it’s shared-owned but represented as unowned with unsafe code in destroy). Previously we said “passing a pointer across threads must be understood as an unterminated value binding acquisition of the pointee (and everything within “copy depth”), as well as a mutable pointer to the pointee.” The same would hold here, the origin thread can only construct const pointers to the T.
 
 ```carbon
-var ^DefaultRCAliasSet;
+var ^DefaultRCPlaceSet;
 
-class Arc(^A of T:! type = ^DefaultRCAliasSet.(as T))
+class Arc(^A of T:! type = ^DefaultRCPlaceSet.(as T))
   class Data {
     var t: T;
     var refs: Atomic(i32);
@@ -382,9 +382,9 @@ tl;dr Rc can’t be copied/moved across threads at all
 &nbsp;
 
 ```carbon
-var ^DefaultRCAliasSet;
+var ^DefaultRCPlaceSet;
 
-class Rc(^A of T:! type = ^DefaultRCAliasSet.(as T))
+class Rc(^A of T:! type = ^DefaultRCPlaceSet.(as T))
   class Data {
     var t: T;
     var refs: i32;

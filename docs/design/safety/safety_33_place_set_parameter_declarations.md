@@ -1,4 +1,4 @@
-# Safety Unit No. 33: alias set parameter declarations
+# Safety Unit No. 33: place set parameter declarations
 
 <!--
 Part of the Carbon Language project, under the Apache License v2.0 with LLVM
@@ -8,11 +8,11 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
 ## **Background**
 
-[Safety unit \#32](https://docs.google.com/document/u/0/d/1d0Vi6M72wemy2UWk10-QrZ_Gt9zf0lR1iXS-A2PH_S8/edit) proposed a syntax for specifying alias set arguments. We would like to resolve questions about how alias set parameters are written.
+[Safety unit \#32](https://docs.google.com/document/u/0/d/1d0Vi6M72wemy2UWk10-QrZ_Gt9zf0lR1iXS-A2PH_S8/edit) proposed a syntax for specifying place set arguments. We would like to resolve questions about how place set parameters are written.
 
 &nbsp;
 
-Alias set declaration syntax was discussed in open discussion on [2026-01-29](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.6jfwdp24l4a1), [2026-02-02](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.rqzlfn8r9nep#heading=h.wpmfcwjutvne), [2026-02-03](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.rqzlfn8r9nep#heading=h.adg134w8kduj), and [2026-02-04](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.rqzlfn8r9nep#heading=h.gly3hpj8zb4o).
+Place set declaration syntax was discussed in open discussion on [2026-01-29](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.6jfwdp24l4a1), [2026-02-02](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.rqzlfn8r9nep#heading=h.wpmfcwjutvne), [2026-02-03](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.rqzlfn8r9nep#heading=h.adg134w8kduj), and [2026-02-04](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.rqzlfn8r9nep#heading=h.gly3hpj8zb4o).
 
 ## **Problem and goals**
 
@@ -61,7 +61,7 @@ And we can accomplish that by having it `const ref x` use `^default` which is de
 
 &nbsp;
 
-This is the same behavior we want when using explicit alias set annotations, as in:
+This is the same behavior we want when using explicit place set annotations, as in:
 
 ```carbon
 fn ExplicitDeduced[^A](const ^A ref x: i32, ^A ref y: i32);
@@ -87,14 +87,14 @@ We want the same behavior of accepting this call since this call should still be
 
 For clarity, I'm going to use these definitions from [Carbon Language \- Memory safety effects](https://docs.google.com/document/d/1VTZYFerXB1gH4e7YARwuHBz-a7qSqyw5omcSw1tTxO0/edit?tab=t.0#heading=h.xo8uxl1bpxd6) going forward:
 
-* an *external* alias set is a parameter to its type  
-  * An alias set parameter allows the object to reference objects at places contained by the argument, but otherwise the objects are independent.  
-* a *field* alias set is the place of the subobject storing a field of a type  
+* an *external* place set is a parameter to its type  
+  * A place set parameter allows the object to reference objects at places contained by the argument, but otherwise the objects are independent.  
+* a *field* place set is the place of the subobject storing a field of a type  
   * Fields have shared fate with their containing object, and so are invalidated at the same time  
-* an *owned* alias set is a place that can be invalidated by a mutation to the object (see safety units [9](https://docs.google.com/document/d/1ECKK-IGeyTQReEHXQSC-lrO1mTp700vzG-y8KXP_6sw/edit?tab=t.0) and [17](https://docs.google.com/document/d/1V1V-qzCFbgwU5z-7m1ACJPKavKFTKY2N5Rf4KyVhhYQ/edit?tab=t.0), and future work in [39](https://docs.google.com/document/d/144k9aoV7ABxcbJChjsuIwt7iRA5Jt-NIwpeW57de2xc/edit?tab=t.0))  
+* an *owned* place set is a place that can be invalidated by a mutation to the object (see safety units [9](https://docs.google.com/document/d/1ECKK-IGeyTQReEHXQSC-lrO1mTp700vzG-y8KXP_6sw/edit?tab=t.0) and [17](https://docs.google.com/document/d/1V1V-qzCFbgwU5z-7m1ACJPKavKFTKY2N5Rf4KyVhhYQ/edit?tab=t.0), and future work in [39](https://docs.google.com/document/d/144k9aoV7ABxcbJChjsuIwt7iRA5Jt-NIwpeW57de2xc/edit?tab=t.0))  
   * Generally speaking mutations to objects won't invalidate the fields of that object, but could invalidate allocated memory that this object is responsible for deallocating (or reallocating). A sum type owns its alternatives, since a `T*` pointing to the contents of an `Optional(T)` is invalidated by setting the optional to `None`.
 
-We use `^x.fields` to mean the alias set of all fields of `x`, and `^x.owned` to mean all the alias sets owned by `x`. (We might eventually define `^x.external` to be the union of all external alias sets, but this document doesn't use that, since they generally have their own names, though see `erased_external` in [alias sets in returns](?tab=t.0#heading=h.1sh034pzllng).)
+We use `^x.fields` to mean the place set of all fields of `x`, and `^x.owned` to mean all the place sets owned by `x`. (We might eventually define `^x.external` to be the union of all external place sets, but this document doesn't use that, since they generally have their own names, though see `erased_external` in [place sets in returns](?tab=t.0#heading=h.1sh034pzllng).)
 
 ```carbon
 // ^A is external
@@ -108,7 +108,7 @@ class IntPair {
   var b: i32;
 }
 var pair: IntPair = {.a = 1, .b = 2};
-// ^pair.a and ^pair.b are field alias sets
+// ^pair.a and ^pair.b are field place sets
 // ^pair.fields = ^pair.(a, b)
 
 var o: Optional(i32) = 3;
@@ -119,13 +119,13 @@ var p: ^o.owned i32* = o.GetPtr();
 
 ## **Proposal**
 
-### **Introduced alias set parameters** {#introduced-alias-set-parameters}
+### **Introduced place set parameters** {#introduced-place-set-parameters}
 
-Alias set parameters are either "explicit" when declared in parens `(`...`)` or "deduced" when declared in square brackets `[`...`]` like other compile-time parameters to types. These parameters are declared using one of the following forms:
+Place set parameters are either "explicit" when declared in parens `(`...`)` or "deduced" when declared in square brackets `[`...`]` like other compile-time parameters to types. These parameters are declared using one of the following forms:
 
 * `^`\<id\> \[`const` \| `mutable`\]  
-  * This declares `^`\<id\> to be an untyped alias set parameter  
-  * An untyped alias set parameter is similar to a typed alias set parameter with type `Core.CppCompat.VoidBase`, the base class of all object types, except that type can't be used to deduce a type parameter.  
+  * This declares `^`\<id\> to be an untyped place set parameter  
+  * An untyped place set parameter is similar to a typed place set parameter with type `Core.CppCompat.VoidBase`, the base class of all object types, except that type can't be used to deduce a type parameter.  
 * `^`\<id\> \[`const` \| `mutable`\] `of` \<type expression\>  
   * This declares `^`\<id\> to have the specified type.  
 * `^`\<id1\> \[`const` \| `mutable`\] `of` \<id2\>`:!` \<type constraint expression\>  
@@ -136,7 +136,7 @@ Alias set parameters are either "explicit" when declared in parens `(`...`)` or 
 
 &nbsp;
 
-The `^`\<id\> parameters are always checked-generic compile-time parameters, despite not using `:!`. Introduced alias set parameters default to being "maybe\_const" unless marked `const` or `mutable`.
+The `^`\<id\> parameters are always checked-generic compile-time parameters, despite not using `:!`. Introduced place set parameters default to being "maybe\_const" unless marked `const` or `mutable`.
 
 &nbsp;
 
@@ -150,7 +150,7 @@ In summary:
 
 &nbsp;
 
-The result of this introduction is `^A` is an *abstract* alias set. The idea is that it introduces an abstract `A` that references a notional arbitrary element of `^A`. This is a placeholder name, since we likely want something that doesn't cause confusion with abstract classes. This naming was [discussed on 2026-02-18](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.rqzlfn8r9nep#heading=h.ve4fx5rzox4a).
+The result of this introduction is `^A` is an *abstract* place set. The idea is that it introduces an abstract `A` that references a notional arbitrary element of `^A`. This is a placeholder name, since we likely want something that doesn't cause confusion with abstract classes. This naming was [discussed on 2026-02-18](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.rqzlfn8r9nep#heading=h.ve4fx5rzox4a).
 
 &nbsp;
 
@@ -160,16 +160,16 @@ The result of this introduction is `^A` is an *abstract* alias set. The idea is 
 
 **QUESTIONS:** There are a lot of things we are going to need names for:
 
-* an untyped alias set  
-* a typed alias set  
-  * an alias set with a specified type  
-  * an alias set with a type deduced from the argument  
-* the place part of the alias set described by a `^` expression  
-* the mutability aspect of an alias set
+* an untyped place set  
+* a typed place set  
+  * a place set with a specified type  
+  * a place set with a type deduced from the argument  
+* the place part of the place set described by a `^` expression  
+* the mutability aspect of a place set
 
-### **Explicit alias set parameters** {#explicit-alias-set-parameters}
+### **Explicit place set parameters** {#explicit-place-set-parameters}
 
-Here are some examples of using [the "introduced alias set parameters" syntax of the previous section](#introduced-alias-set-parameters) in the explicit parameter list:
+Here are some examples of using [the "introduced place set parameters" syntax of the previous section](#introduced-place-set-parameters) in the explicit parameter list:
 
 ```carbon
 // "maybe_const" parameter with deduced type:
@@ -213,24 +213,24 @@ Packaging the type together with the places that a pointer can point to has a nu
 * It makes it more convenient to omit aspects of the argument without the ambiguity created by omitting an argument entirely.  
 * This packaging reduces confusion when there are multiple independent aspects a type should be parameterized by. So if there are two types to specify, and each has a corresponding place, it is clearer if the type is specified together with the corresponding place rather than various ways of interleaving them (particularly if the places are optional and therefore would most naturally appear at the end). This is similar to how a C++ `std::span` packages together a pointer and a size to make it clear that the size corresponds to a particular pointer.
 
-### **Arguments to explicit alias set parameters**
+### **Arguments to explicit place set parameters**
 
-Arguments to these parameters are optional in calling contexts where there is a default alias set unless the argument needs to supply a type or the parameter is followed by required parameters.
+Arguments to these parameters are optional in calling contexts where there is a default place set unless the argument needs to supply a type or the parameter is followed by required parameters.
 
 * `^`\<id\> \[`const` \| `mutable`\]  
-  * Explicit parameters of this form are optional in calling contexts where there is a default alias set, if followed only by optional parameters.  
+  * Explicit parameters of this form are optional in calling contexts where there is a default place set, if followed only by optional parameters.  
 * `^`\<id\> \[`const` \| `mutable`\] `of` \<type expression\>  
-  * This parameter is optional in calling contexts where there is a default alias set if that type is concrete, or if the value of all symbolic components of that type expression can be deduced from earlier arguments. In this case, the argument can be an untyped `^A`. Otherwise the argument is required and must include a typed `^A` and/or an explicit type expression like `i32`.  
+  * This parameter is optional in calling contexts where there is a default place set if that type is concrete, or if the value of all symbolic components of that type expression can be deduced from earlier arguments. In this case, the argument can be an untyped `^A`. Otherwise the argument is required and must include a typed `^A` and/or an explicit type expression like `i32`.  
 * `^`\<id1\> \[`const` \| `mutable`\] `of` \<id2\>`:!` \<type constraint expression\>  
   * Arguments to this form of parameter declaration are not optional, due to the need to deduce the type \<id2\>, and must include a typed `^A` and/or an explicit type expression like `i32`.
 
 &nbsp;
 
-The `^` expression is optional in the argument [alias set expression](https://docs.google.com/document/d/1d0Vi6M72wemy2UWk10-QrZ_Gt9zf0lR1iXS-A2PH_S8/edit?tab=t.0#heading=h.f0q58hd8yg8m) if the argument is in a context with defaults even if the argument is required to specify a type. In the context of a function signature, the defaults are described in the "[alias set in the types of parameters](#alias-set-in-the-types-of-parameters)" section. In the context of a local in the body of a function definition, the default will be a flow-sensitive alias set (see [safety unit 29](https://docs.google.com/document/u/0/d/1jUbB1FEvPI80dFqN9SQI6yETnan3wKB0k2zkSjLYB68/edit)).
+The `^` expression is optional in the argument [place set expression](https://docs.google.com/document/d/1d0Vi6M72wemy2UWk10-QrZ_Gt9zf0lR1iXS-A2PH_S8/edit?tab=t.0#heading=h.f0q58hd8yg8m) if the argument is in a context with defaults even if the argument is required to specify a type. In the context of a function signature, the defaults are described in the "[place set in the types of parameters](#place-set-in-the-types-of-parameters)" section. In the context of a local in the body of a function definition, the default will be a flow-sensitive place set (see [safety unit 29](https://docs.google.com/document/u/0/d/1jUbB1FEvPI80dFqN9SQI6yETnan3wKB0k2zkSjLYB68/edit)).
 
 &nbsp;
 
-If the argument is omitted or consists only of a type, the argument defaults to being mutable unless the parameter is marked `const`. An argument including `const` is always const. Otherwise the mutability of the argument matches the named alias set expression.
+If the argument is omitted or consists only of a type, the argument defaults to being mutable unless the parameter is marked `const`. An argument including `const` is always const. Otherwise the mutability of the argument matches the named place set expression.
 
 &nbsp;
 
@@ -275,14 +275,14 @@ Str()
 
 &nbsp;
 
-Observation: `str` is a keyword, so it can have special syntax that makes the parens optional. For example, `str` could map to `Core.Str()`. Or `str` attaches alias sets in a different way, such as we do with pointers, so `^A str` maps to `Core.Str(^A)` (or something, since this doesn't seem so nice).
+Observation: `str` is a keyword, so it can have special syntax that makes the parens optional. For example, `str` could map to `Core.Str()`. Or `str` attaches place sets in a different way, such as we do with pointers, so `^A str` maps to `Core.Str(^A)` (or something, since this doesn't seem so nice).
 
 &nbsp;
 
-**QUESTION:** Do we have some way to say "use the default flow-sensitive value" for an alias set argument when there is no other information to specify and there is a later argument that will be written explicitly? Perhaps `^default`? Expectation is this is not going to be a common concern requiring a lot of additional machinery. However, for class types with many alias set parameters where the class is specifying the type not the caller, we may want to support a struct pattern parameter syntax that would allow choosing which to specify explicitly using names. We would need a syntax that supports only specifying a subset of them, similar to keyword parameters. See [\#syntax on 2026-01-26](https://discord.com/channels/655572317891461132/709488742942900284/1465520173707690188) and [the struct patterns design](https://docs.carbon-lang.dev/docs/design/pattern_matching.html#struct-patterns).
+**QUESTION:** Do we have some way to say "use the default flow-sensitive value" for a place set argument when there is no other information to specify and there is a later argument that will be written explicitly? Perhaps `^default`? Expectation is this is not going to be a common concern requiring a lot of additional machinery. However, for class types with many place set parameters where the class is specifying the type not the caller, we may want to support a struct pattern parameter syntax that would allow choosing which to specify explicitly using names. We would need a syntax that supports only specifying a subset of them, similar to keyword parameters. See [\#syntax on 2026-01-26](https://discord.com/channels/655572317891461132/709488742942900284/1465520173707690188) and [the struct patterns design](https://docs.carbon-lang.dev/docs/design/pattern_matching.html#struct-patterns).
 
 ```carbon
-// Convenience syntax for a struct of alias sets?
+// Convenience syntax for a struct of place sets?
 // Or: class ManyPointers(^{A const of char, B mutable of f32, C of i32})?
 class ManyPointers({^A const of char, ^B mutable of f32, ^C of i32}) {
   var s: str(^A);
@@ -290,18 +290,18 @@ class ManyPointers({^A const of char, ^B mutable of f32, ^C of i32}) {
   var p2: ^C i32*;
 }
 
-// Omitted alias sets get flow-sensitive default.
+// Omitted place sets get flow-sensitive default.
 // Alternatives: could write this `{^.B = ^x}` or `^{.B = x}`?
 var p: ManyPointers({.^B = ^x}) = ...;
 ```
 
-### **Alias set parameters to parameter forms**
+### **Place set parameters to parameter forms**
 
 #### **`ref` parameters**
 
 \[Update 2026-02-18\]&nbsp;
 
-Given a name introduced using a `ref` binding such as `ref x: C`, the expression `^x` refers to the alias set backing the expression `x`. This alias set will always contain at most one object, and have the same type `C` as the expression `x`.
+Given a name introduced using a `ref` binding such as `ref x: C`, the expression `^x` refers to the place set backing the expression `x`. This place set will always contain at most one object, and have the same type `C` as the expression `x`.
 
 &nbsp;
 
@@ -369,21 +369,21 @@ The `^x` for a name `x` may not be used in a deducible position in the parameter
 
 #### **`val` parameters** {#val-parameters}
 
-Assuming we go with the [decision from safety unit 32](https://docs.google.com/document/d/1d0Vi6M72wemy2UWk10-QrZ_Gt9zf0lR1iXS-A2PH_S8/edit?tab=t.0#bookmark=id.f5rr8suf2wrc) not to support an explicit alias set syntax on value parameters, then we have the following logic:
+Assuming we go with the [decision from safety unit 32](https://docs.google.com/document/d/1d0Vi6M72wemy2UWk10-QrZ_Gt9zf0lR1iXS-A2PH_S8/edit?tab=t.0#bookmark=id.f5rr8suf2wrc) not to support an explicit place set syntax on value parameters, then we have the following logic:
 
-* Every value parameter with a type not known to use a copying representation has an alias set named after the parameter. So `x` in `fn F(x: C,` ...`)` has alias set `^x`.  
-* That alias set has to be const for the duration of the function `F`, since `x` is an immutable borrow of `^x`.  
+* Every value parameter with a type not known to use a copying representation has a place set named after the parameter. So `x` in `fn F(x: C,` ...`)` has place set `^x`.  
+* That place set has to be const for the duration of the function `F`, since `x` is an immutable borrow of `^x`.  
 * The caller must therefore ensure that `F` can't mutate `^x`, which it does by rejecting any call with any overlapping mutable `^y` in an argument to `F`.  
 * Since strict Carbon does not (generally in strict Carbon code) allow capturing an address pointing into `^x` from `x`, only value returns will be able to reference `^x`.  
-* A const alias set may overlap with a value's alias set.
+* A const place set may overlap with a value's place set.
 
 &nbsp;
 
 From this we derive this policy: \[Updated 03-24-2026\]
 
-* The alias set of value parameters (such as `^x`) are included in `^default`. Those members are marked as being associated with values and so are excluded from reference returns and other return alias sets that require addresses.  
-* This supports the principle of assuming maximum aliasing by default. By default, values may\_overlap other non-mutable alias set parameters in `^default`.  
-* The alias set of value parameters are disjoint from mutable alias set parameters, though external (including erased external) alias sets of the value parameters need not be.
+* The place set of value parameters (such as `^x`) are included in `^default`. Those members are marked as being associated with values and so are excluded from reference returns and other return place sets that require addresses.  
+* This supports the principle of assuming maximum aliasing by default. By default, values may\_overlap other non-mutable place set parameters in `^default`.  
+* The place set of value parameters are disjoint from mutable place set parameters, though external (including erased external) place sets of the value parameters need not be.
 
 &nbsp;
 
@@ -400,11 +400,11 @@ fn F(x: C, ref y: C, const ref z: C);
 
 \[Added 2026-02-20\]
 
-The storage for a `var` parameter is a fresh allocation and so won't overlap other parameters. That allocation will be released by the callee and so will be invalidated before the caller receives the returns. As a result, the returns will not reference that allocation. What can be returned are references to external alias sets, and owned objects whose ownership is transferred out of the `var` inside the function body.
+The storage for a `var` parameter is a fresh allocation and so won't overlap other parameters. That allocation will be released by the callee and so will be invalidated before the caller receives the returns. As a result, the returns will not reference that allocation. What can be returned are references to external place sets, and owned objects whose ownership is transferred out of the `var` inside the function body.
 
 by the return (ownership transfer is future work to be addressed in a later safety unit). So we apply the following policy for a `var x: C` declaration:
 
-* No explicit alias set syntax on `var` parameters, same as value parameters.  
+* No explicit place set syntax on `var` parameters, same as value parameters.  
 * The storage associated with a `var` parameter matches the name of the parameters, so `^x` for `var x:`....
 
 \[Updated 03-25-2026\]
@@ -412,7 +412,7 @@ by the return (ownership transfer is future work to be addressed in a later safe
 * `^x` will be included in `^default`.  
 * The specific place `^x` won't exist for the return, but `^x.erased_external` will.  
 * Ownership may be transferred from `^x.owned` to the return or another parameter as part of the safety effects on the function, see [safety unit 39](https://docs.google.com/document/u/0/d/144k9aoV7ABxcbJChjsuIwt7iRA5Jt-NIwpeW57de2xc/edit).  
-* `^x` is disjoint from all other alias sets associated with parameters.
+* `^x` is disjoint from all other place sets associated with parameters.
 
 &nbsp;
 
@@ -424,17 +424,17 @@ This was [discussed on 2026-02-19](https://docs.google.com/document/d/1Yt-i5AmF7
 
 \[Added 2026-02-20\]
 
-For all three categories of binding `ref x: C`, `x: C`, or `var x: C`, there is a corresponding alias set `^x`. This alias set contains the single referenced object at the time of the call:
+For all three categories of binding `ref x: C`, `x: C`, or `var x: C`, there is a corresponding place set `^x`. This place set contains the single referenced object at the time of the call:
 
 * For `ref x: C`, this is the object that `x` is a reference to.  
 * For `x: C`, this is the object borrowed by the value acquisition, if any.  
 * For `var x: C`, this is the object created to store `x`.
 
-In all of these cases, and the similar cases of locals declared using `let` or `var`, `^x` is an "object alias set." An object alias set is `^`\<expression\> where that expression conceptually evaluates to a single runtime object (or a value that borrows from a single runtime object). \[Update 2026-03-10:\] Because it refers to a single object, it is possible to use it as the argument to an `[[init(^x)]]` effect.
+In all of these cases, and the similar cases of locals declared using `let` or `var`, `^x` is an "object place set." An object place set is `^`\<expression\> where that expression conceptually evaluates to a single runtime object (or a value that borrows from a single runtime object). \[Update 2026-03-10:\] Because it refers to a single object, it is possible to use it as the argument to an `[[init(^x)]]` effect.
 
 &nbsp;
 
-This is in contrast to an "abstract alias set" which involves names that were introduced to act as abstract representatives of alias sets, and can't be evaluated directly.
+This is in contrast to an "abstract place set" which involves names that were introduced to act as abstract representatives of place sets, and can't be evaluated directly.
 
 &nbsp;
 
@@ -442,9 +442,9 @@ This naming was [discussed on 2026-02-18](https://docs.google.com/document/d/1Yt
 
 &nbsp;
 
-### **Alias set in the types of parameters** {#alias-set-in-the-types-of-parameters}
+### **Place set in the types of parameters** {#place-set-in-the-types-of-parameters}
 
-An alias set argument to a type used in a parameter is either variant or invariant, see [safety unit 30](https://docs.google.com/document/d/1Hjr98zpZMz5FSku_IJfPLV8qs7RmrzmFjTB5oGScNgM/edit?tab=t.0#heading=h.s6vh9uu7fgj) which explains why an alias set may be invariant. For now, I propose saying only pointer types have variant alias set parameters, and only when it would be legal to perform an implicit cast on their type.
+A place set argument to a type used in a parameter is either variant or invariant, see [safety unit 30](https://docs.google.com/document/d/1Hjr98zpZMz5FSku_IJfPLV8qs7RmrzmFjTB5oGScNgM/edit?tab=t.0#heading=h.s6vh9uu7fgj) which explains why a place set may be invariant. For now, I propose saying only pointer types have variant place set parameters, and only when it would be legal to perform an implicit cast on their type.
 
 &nbsp;
 
@@ -472,11 +472,11 @@ fn F(..., x: C(^A), ...);
 
 &nbsp;
 
-**Future work:** Support variance in alias set type parameters other than pointer types, including the opposite variance.
+**Future work:** Support variance in place set type parameters other than pointer types, including the opposite variance.
 
 &nbsp;
 
-A `const` alias set parameter can't be passed as an argument to a type parameter with a `mutable` constraint:
+A `const` place set parameter can't be passed as an argument to a type parameter with a `mutable` constraint:
 
 ```carbon
 // ✅ maybe_const -> const
@@ -485,7 +485,7 @@ fn G1(^A, x: View(^A u8));
 fn G2(^A, x: Slice(^A u8));
 // ✅ maybe_const -> mutable
 // In this case, the actual argument type of `x` in the caller
-// must have a mutable alias set argument.
+// must have a mutable place set argument.
 fn G3(^A, x: RingQueue(^A u8));
 
 // ✅ const -> const
@@ -505,7 +505,7 @@ fn G9(^A mutable, x: RingQueue(^A u8));
 
 &nbsp;
 
-For an alias set parameter in a variant position of a type parameter, the parameter can be broader than the argument. There are two cases: an explicit `^` expression (as in `^A` in the previous examples) or using the default, which will be `^default`. In both cases, the parameter is required to contain the alias set from the argument's type.
+For a place set parameter in a variant position of a type parameter, the parameter can be broader than the argument. There are two cases: an explicit `^` expression (as in `^A` in the previous examples) or using the default, which will be `^default`. In both cases, the parameter is required to contain the place set from the argument's type.
 
 &nbsp;
 
@@ -525,7 +525,7 @@ VariantDefault(..., q, ...);
 
 &nbsp;
 
-For an alias set parameter in an invariant position, again we have the explicit and default cases. With an explicit `^` expression, the parameter will equal the argument. When the `^` expression is omitted, it is as if a new alias set parameter that is contained within `^default` is declared. That new alias set parameter is set equal to the argument.
+For a place set parameter in an invariant position, again we have the explicit and default cases. With an explicit `^` expression, the parameter will equal the argument. When the `^` expression is omitted, it is as if a new place set parameter that is contained within `^default` is declared. That new place set parameter is set equal to the argument.
 
 &nbsp;
 
@@ -540,7 +540,7 @@ InvariantExplicit(..., ref q, ...);
 
 // Equivalent to:
 //   fn InvariantDefault[^*p](..., ref p: ^*p i32*, ...) [[^*p <= ^default]];
-// For pointers we give the new alias set parameter a name like `^*p`.
+// For pointers we give the new place set parameter a name like `^*p`.
 fn InvariantDefault(..., ref p: i32*, ...);
 // ^B == ^*p ⊆ ^default
 InvariantDefault(..., ref q, ...);
@@ -556,15 +556,15 @@ InvariantTypeParameter(..., ref r, ...);
 
 &nbsp;
 
-**Note:** it would be reasonable to unify the two cases by introducing an alias set `^_1` / `^*p` that is a subset of `^default` whenever the `^` expression part is omitted, not just in the invariant case. I don't think this changes the semantics. And in general, we will want to be able to use `^*p` for in alias set expressions when there is a pointer parameter named `p`. For example, we might use it as the argument to an `[[init(^*p)]]` effect.
+**Note:** it would be reasonable to unify the two cases by introducing a place set `^_1` / `^*p` that is a subset of `^default` whenever the `^` expression part is omitted, not just in the invariant case. I don't think this changes the semantics. And in general, we will want to be able to use `^*p` for in place set expressions when there is a pointer parameter named `p`. For example, we might use it as the argument to an `[[init(^*p)]]` effect.
 
-### **Deduced alias set parameters** {#deduced-alias-set-parameters}
+### **Deduced place set parameters** {#deduced-place-set-parameters}
 
-A deduced alias set parameter (as in `fn F[^A,` ...`](`...`)`) is determined from the equality and subset constraints from the previous sections.
+A deduced place set parameter (as in `fn F[^A,` ...`](`...`)`) is determined from the equality and subset constraints from the previous sections.
 
 &nbsp;
 
-If there are any equality constraints, then that determines the argument value of the deduced alias set parameter directly. Then the remaining constraints are checked against it, producing an error diagnostic if those constraints are not satisfied.
+If there are any equality constraints, then that determines the argument value of the deduced place set parameter directly. Then the remaining constraints are checked against it, producing an error diagnostic if those constraints are not satisfied.
 
 ```carbon
 var x: i32 = 0;
@@ -602,7 +602,7 @@ F2(ref p, ref p);
 
 &nbsp;
 
-If there are no equality constraints, then we want the deduced parameter to be the minimum alias set that satisfies the containment constraints. It is therefore determined to be the union of all the alias sets it is required to contain.
+If there are no equality constraints, then we want the deduced parameter to be the minimum place set that satisfies the containment constraints. It is therefore determined to be the union of all the place sets it is required to contain.
 
 ```carbon
 var x: i32 = 0;
@@ -615,7 +615,7 @@ F3(&x, &y);
 
 &nbsp;
 
-If any `^` expression is omitted in the parameter list, then that implies a constraint on the `^default` alias set, which is deduced as if it was declared maybe\_const, as in `[^default]` (but `default` is a reserved keyword and only the compiler can declare `^default`).
+If any `^` expression is omitted in the parameter list, then that implies a constraint on the `^default` place set, which is deduced as if it was declared maybe\_const, as in `[^default]` (but `default` is a reserved keyword and only the compiler can declare `^default`).
 
 ```carbon
 var x: i32 = 0;
@@ -628,7 +628,7 @@ F4(&x, &y);
 
 &nbsp;
 
-We must forbid using the union of more than one deduced alias set in a parameter (though it is okay in a return). Otherwise we create an ambiguity in deduction:
+We must forbid using the union of more than one deduced place set in a parameter (though it is okay in a return). Otherwise we create an ambiguity in deduction:
 
 ```carbon
 var x: i32 = 0;
@@ -641,7 +641,7 @@ We can create a variety of situations where there are multiple ways to deduce. S
 
 &nbsp;
 
-**Question:** Do we want to allow unions with deduced alias sets at all in parameters? We could allow the union of one deduced alias set with an [explicit alias set parameter](#explicit-alias-set-parameters).
+**Question:** Do we want to allow unions with deduced place sets at all in parameters? We could allow the union of one deduced place set with an [explicit place set parameter](#explicit-place-set-parameters).
 
 ```carbon
 fn F6[^A](^B, p: ^(A, B) i32*);
@@ -653,19 +653,19 @@ F6(^x, p);
 // ^B = ^x, so the minimal ^A is ^y
 ```
 
-The policy of deducing the minimal set for alias set parameters would determine the behavior to be the set difference of the places in the argument minus those places in the explicit parameters. We likely want to forbid this as unnecessary complexity until we have a use case.
+The policy of deducing the minimal set for place set parameters would determine the behavior to be the set difference of the places in the argument minus those places in the explicit parameters. We likely want to forbid this as unnecessary complexity until we have a use case.
 
 ### **Disjoint or may overlap**
 
-By default, `^A` and `^B` will be assumed to overlap if one is contained within the other, or both are contained in an alias set `^C` (including `^default`). The main exception is that values are disjoint from mutable alias sets but overlap all the non-mutable places in `^default`, as noted in [value parameters](#val-parameters).
+By default, `^A` and `^B` will be assumed to overlap if one is contained within the other, or both are contained in a place set `^C` (including `^default`). The main exception is that values are disjoint from mutable place sets but overlap all the non-mutable places in `^default`, as noted in [value parameters](#val-parameters).
 
 We allow annotations to override these defaults:
 
 * `[[may_overlap(^A, ^B)]]` means `^A` and `^B` may overlap  
 * `[[disjoint(^A, ^B)]]` means `^A` and `^B` are disjoint  
-* `[[^A <= ^B]]` means `^A` is contained within `^B` (`^A` ⊆ `^B`). This means `^A` may overlaps `^B` (if non-empty) and any `^C` disjoint from `^B` is also disjoint from `^A`. Note that this constraint affects deduction when `^B` is a [deduced parameter](#deduced-alias-set-parameters).
+* `[[^A <= ^B]]` means `^A` is contained within `^B` (`^A` ⊆ `^B`). This means `^A` may overlaps `^B` (if non-empty) and any `^C` disjoint from `^B` is also disjoint from `^A`. Note that this constraint affects deduction when `^B` is a [deduced parameter](#deduced-place-set-parameters).
 
-This is outside of what was described as the role for the safety annotations in `[[`...`]]` by [safety unit 25](https://docs.google.com/document/u/0/d/1snTRAXs8AYGw0TCmKeiZQMR8suhLbpuhWJFbEohOf9Y/edit), since these are facts about or constraints on the inputs to the function, and not a result of the function or an additional constraint on the functions behavior (as we want for [assignment](https://docs.google.com/document/d/1Hjr98zpZMz5FSku_IJfPLV8qs7RmrzmFjTB5oGScNgM/edit?tab=t.0#heading=h.yfvjx5fqy440)). However, the syntax we've chosen introduces some alias sets without declarations to which we can attach these constraints. This makes putting these annotations anywhere but after the parameters difficult, and we generally want these safety annotations at the end to reduce distraction from the main content of the signature.
+This is outside of what was described as the role for the safety annotations in `[[`...`]]` by [safety unit 25](https://docs.google.com/document/u/0/d/1snTRAXs8AYGw0TCmKeiZQMR8suhLbpuhWJFbEohOf9Y/edit), since these are facts about or constraints on the inputs to the function, and not a result of the function or an additional constraint on the functions behavior (as we want for [assignment](https://docs.google.com/document/d/1Hjr98zpZMz5FSku_IJfPLV8qs7RmrzmFjTB5oGScNgM/edit?tab=t.0#heading=h.yfvjx5fqy440)). However, the syntax we've chosen introduces some place sets without declarations to which we can attach these constraints. This makes putting these annotations anywhere but after the parameters difficult, and we generally want these safety annotations at the end to reduce distraction from the main content of the signature.
 
 &nbsp;
 

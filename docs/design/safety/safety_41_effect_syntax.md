@@ -57,7 +57,7 @@ The `<effect>` will be an effect keyword, such as `invalidate(^a)` or `unknown`.
 
 &nbsp;
 
-We also have alias set overlap notes about the alias sets in the parameters that are part of a function signature, such as `^a <= ^b` or `disjoint(^a, ^b)`. These change how the alias sets in parameters are understood, but do not name an effect on the caller of the function.
+We also have place set overlap notes about the place sets in the parameters that are part of a function signature, such as `^a <= ^b` or `disjoint(^a, ^b)`. These change how the place sets in parameters are understood, but do not name an effect on the caller of the function.
 
 &nbsp;
 
@@ -208,9 +208,9 @@ Some possible keywords for the effect list: ~~`where`~~, `effect`, `effects`, `r
 
 &nbsp;
 
-For Option 2, some possible keywords for the alias set overlap notes: ~~`with`~~, ~~`where`~~, `for`, `when`, `need`\[`s`\]
+For Option 2, some possible keywords for the place set overlap notes: ~~`with`~~, ~~`where`~~, `for`, `when`, `need`\[`s`\]
 
-For Option 3, some possible keywords for the alias set overlap notes: ~~`with`~~, `where`, `for`, `when`, `need`\[`s`\]
+For Option 3, some possible keywords for the place set overlap notes: ~~`with`~~, `where`, `for`, `when`, `need`\[`s`\]
 
 An example of each:
 

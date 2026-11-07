@@ -22,7 +22,7 @@ Only the static type information, no flow-sensitive state, will be used in `impl
 
 &nbsp;
 
-Recall that we have two approaches to flow-sensitive state from [safety unit \#25](https://docs.google.com/document/u/0/d/1snTRAXs8AYGw0TCmKeiZQMR8suhLbpuhWJFbEohOf9Y/edit): either types have an optional component that is replaced by flow-sensitive state if not specified (as with alias set parameters), or flow-sensitive state is used to determine whether conversion between two types (such as between `T` and `MaybeUnformed(T)`) is allowed or required at a given point. We consider each of these approaches separately.
+Recall that we have two approaches to flow-sensitive state from [safety unit \#25](https://docs.google.com/document/u/0/d/1snTRAXs8AYGw0TCmKeiZQMR8suhLbpuhWJFbEohOf9Y/edit): either types have an optional component that is replaced by flow-sensitive state if not specified (as with place set parameters), or flow-sensitive state is used to determine whether conversion between two types (such as between `T` and `MaybeUnformed(T)`) is allowed or required at a given point. We consider each of these approaches separately.
 
 ### **Types with an optional component**
 
@@ -37,7 +37,7 @@ For types with an optional component, then `impl` lookup will ignore any constra
   * It doesn't seem possible to forbid at `impl` definition time, since two conflicting `impl`s could be defined in separate libraries, neither of which depends on the other. So this restriction would have to be enforced at `impl` lookup time, and could cause libraries developed independently to be incompatible.  
 * Do a forward-only analysis to determine an approximation to flow-sensitive state, and then assert that later refinements don't change any overload or impl selection decisions.  
   * This would require some sort of override&nbsp;  
-* Have separate flow-sensitive and static bound alias set parameters to pointers, and only use the static bound in impl selection.  
+* Have separate flow-sensitive and static bound place set parameters to pointers, and only use the static bound in impl selection.  
   * More to track, more to say.  
   * Not flow sensitive enough: Rejects impls based upon the (too conservative) bound that we want to be selected based on the flow-sensitive state.  
 * Complex analysis capable of handling cyclic dependencies between flow-sensitive state and `impl` selection.
@@ -52,7 +52,7 @@ Some of these were considered in [\#safety starting on 2025-12-11](https://disco
 * Avoids cyclic dependencies between flow-sensitive state and `impl` lookup.  
 * Avoids computing a forward-only approximation to the flow-sensitive state that will be extra work and inaccurate.  
 * Failures from selecting the wrong `impl` can be fixed by specifying the desired values of flow sensitive state by casting to a type. That cast will be checked in the second stage using the full flow-sensitive analysis. This reflects flow-sensitive state as mainly a convenience for conciseness, that is imperfect but doesn't add as much complexity since we have a fallback of expressing the information explicitly as static types.  
-* While we don't consider overloading on safety properties like alias set restrictions to be generally desirable, having a hard restriction against it is too onerous and inflexible. This proposal allows overloading, but with some increased friction of more required casts. The friction seems like an acceptable cost for avoiding a complex interaction between `impl` selection and flow-sensitive state, which would lead to slower compiles.
+* While we don't consider overloading on safety properties like place set restrictions to be generally desirable, having a hard restriction against it is too onerous and inflexible. This proposal allows overloading, but with some increased friction of more required casts. The friction seems like an acceptable cost for avoiding a complex interaction between `impl` selection and flow-sensitive state, which would lead to slower compiles.
 
 ### **Conversion between two types**
 
@@ -125,7 +125,7 @@ var p: auto = &i;
 We have a choice of what type to give `p`: either the static type `i32* |^i|` or the flow sensitive type `i32*`. With the above proposal, neither is without drawbacks:
 
 * The static type won't allow future assignments to `p`, such as `p = &j;`.  
-* The flow-sensitive type won't use the alias set information in `impl` selection.
+* The flow-sensitive type won't use the place set information in `impl` selection.
 
 &nbsp;
 
@@ -142,12 +142,12 @@ However, note that there will be times where the full static type is not availab
 
 ```carbon
 var x: C|^A|;
-// `p` has two flow-sensitive alias set arguments.
+// `p` has two flow-sensitive place set arguments.
 var p: C* = &x;
 
 // Lots of code that can change what `p` can point to.
 
-// F returns some pointer with an alias set derived
+// F returns some pointer with a place set derived
 // from the flow-sensitive arguments to `p`.
 var q: auto = F(p);
 ```
@@ -158,7 +158,7 @@ In those cases, we are forced to use a flow-sensitive type for `auto`.
 
 * If we don't expect much overloading on state that is sometimes flow-sensitive, then having `auto` be flow-sensitive might not be much of a cost and would allow more flexibility to assign to those variables.  
 * We could make there be two ways to write `auto` that would allow selecting between the two meanings (`auto` and `auto |auto|` for example).  
-  * This avoids `auto` meaning two different things depending on what code before it happened to do. And we can diagnose `auto |auto|` if there's no static alias set possible there.  
+  * This avoids `auto` meaning two different things depending on what code before it happened to do. And we can diagnose `auto |auto|` if there's no static place set possible there.  
   * This also ensures `auto` continues to be usable for unwritable types without also forcing a static state for flow-sensitive values.
 
 &nbsp;

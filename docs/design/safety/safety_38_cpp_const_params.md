@@ -20,7 +20,7 @@ This was discussed in [\#safety in Discord](https://discord.com/channels/6555723
 
 &nbsp;
 
-* As the type of a function parameter, a C++ const reference maps to a Carbon value parameter if not declared `[[lifetimebound]]` and maps to a Carbon const reference (with an alias set that overlaps that of the return value) if declared `[[lifetimebound]]`.  
+* As the type of a function parameter, a C++ const reference maps to a Carbon value parameter if not declared `[[lifetimebound]]` and maps to a Carbon const reference (with a place set that overlaps that of the return value) if declared `[[lifetimebound]]`.  
 * A Carbon function argument that is a value expression is mapped to a C++ rvalue expression when performing overload resolution to select the callee.
 
 &nbsp;

@@ -12,7 +12,7 @@ I think the issues with inheritance should basically be the same as with [Rust's
 
 &nbsp;
 
-Taking a stab at a Carbon story: I think we need the base class in the safe case to have an alias set parameter that contains all the alias sets of its derived classes.
+Taking a stab at a Carbon story: I think we need the base class in the safe case to have a place set parameter that contains all the place sets of its derived classes.
 
 &nbsp;
 
@@ -44,21 +44,21 @@ This would be particularly useful for extending C++ base classes in Carbon.
 
 &nbsp;
 
-Or to change the base class to include an alias set parameter that can encompass the derived class':
+Or to change the base class to include a place set parameter that can encompass the derived class':
 
 ```carbon
 base class B(^W) {}
 
 class D(^X, ^Y, ^Z) {
-  // Allowed and safe since base includes all external alias sets.
+  // Allowed and safe since base includes all external place sets.
   extend base: B(^(X, Y, Z));
 }
 ```
 
 &nbsp;
 
-The end result of the safe model is establishing the invariant that all external/non-owned pointers are included within the union of the external alias set parameters to the class. We need this to meet the requirements [discovered in safety unit 33b](https://docs.google.com/document/d/1Yflg3Mi59lnrM4YaFexdRI1qAbndOChRr8TTLQdXvis/edit?tab=t.0#heading=h.4s2zugz1e33l).
+The end result of the safe model is establishing the invariant that all external/non-owned pointers are included within the union of the external place set parameters to the class. We need this to meet the requirements [discovered in safety unit 33b](https://docs.google.com/document/d/1Yflg3Mi59lnrM4YaFexdRI1qAbndOChRr8TTLQdXvis/edit?tab=t.0#heading=h.4s2zugz1e33l).
 
 &nbsp;
 
-These same issues arise in `dyn` \<interface\>, as seen in [an example from the July 2025 summit](https://docs.google.com/document/d/1ta7ttfezNxsYdNmxx_cE7t5oMEfGgAN8jkoA_rZBfsc/edit?tab=t.0#heading=h.484giniadv4), which was revisited in [safety unit 20](https://docs.google.com/document/d/10mIOM3cOoR9Ewohjw5Qku4Hy6As53MupzF_EUUoktBU/edit?tab=t.0#heading=h.484giniadv4). So we will need a similar solution, perhaps `dyn` itself takes an alias set parameter that is required to encompass the union of external alias sets of any type that is converted to that type.
+These same issues arise in `dyn` \<interface\>, as seen in [an example from the July 2025 summit](https://docs.google.com/document/d/1ta7ttfezNxsYdNmxx_cE7t5oMEfGgAN8jkoA_rZBfsc/edit?tab=t.0#heading=h.484giniadv4), which was revisited in [safety unit 20](https://docs.google.com/document/d/10mIOM3cOoR9Ewohjw5Qku4Hy6As53MupzF_EUUoktBU/edit?tab=t.0#heading=h.484giniadv4). So we will need a similar solution, perhaps `dyn` itself takes a place set parameter that is required to encompass the union of external place sets of any type that is converted to that type.

@@ -22,12 +22,12 @@ Following the approach from [safety unit \#25](https://docs.google.com/document/
 * the `MaybeUnformed(T)` type from [proposal \#5913 Reworking unformed state](https://github.com/carbon-language/carbon-lang/pull/5913).  
 * two [safety effects](https://docs.google.com/document/d/1VTZYFerXB1gH4e7YARwuHBz-a7qSqyw5omcSw1tTxO0/edit?tab=t.0) that can be placed on a function signature:  
   * `[[init(^A)]]`: the function will definitely initialize all of the places in `^A`.  
-    * Note that initializing a place in `^A` is generally not sufficient to say that all the places in `^A` are definitely initialized. So this will only generally make sense for alias sets that correspond to a single place, like you get from a `ref` parameter.  
+    * Note that initializing a place in `^A` is generally not sufficient to say that all the places in `^A` are definitely initialized. So this will only generally make sense for place sets that correspond to a single place, like you get from a `ref` parameter.  
     * An `[[init]]` effect on an interface method *must* be matched on its implementation.  
     * An `[[init]]` effect on an implementation does not need to be reflected on the interface's declaration.  
     * The initialization could be gated by a condition such as "success return", if so indicated in the function's effect specification.  
   * `[[move_from(^A)]]`: the function may move from a place in `^A`.  
-    * Note that the possibility of moving from any place in `^A` is sufficient to say the alias set has places that may be unformed.  
+    * Note that the possibility of moving from any place in `^A` is sufficient to say the place set has places that may be unformed.  
     * A `[[move_from]]` effect on an interface method allows but doesn't require the corresponding effect to be matched on its implementation.  
     * A `[[move_from]]` effect on an implementation must be matched on the interface's declaration.  
     * This effect is required if it moves from a place in `^A`, even if that place has type `MaybeUnformed(T)` (see [the section on moving from an object with type `MaybeUnformed(T)`](#moving-from-an-object-with-type-maybeunformed\(t\))).
@@ -163,7 +163,7 @@ fn G(var i: i32) {}
 fn F(ref i: MaybeUnformed(i32)) [[move_from(^i)]] {
   G(~(i unsafe as i32));
   // Without unsafe, something like:
-  //   - The alias set of ^x is the same as ^i, and we moved from ^x so the alias
+  //   - The place set of ^x is the same as ^i, and we moved from ^x so the place
   //     set of ^i is affected, which should lead to requiring an effect.
   // if let ref x: i32 = i { G(~x); }
 }

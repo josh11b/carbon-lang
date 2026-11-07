@@ -18,7 +18,7 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
 We'd definitely like Carbon to be able to:
 
-* Prevent the objects in an alias set that are currently immutably borrowed for a value acquisition from being mutated.  
+* Prevent the objects in a place set that are currently immutably borrowed for a value acquisition from being mutated.  
 * Prevent objects in read-only memory, such as string literals, from being modified.  
 * Interoperate with C++ code that uses `const`.  
 * Interoperate with Rust code that uses immutable borrows.  
@@ -89,37 +89,37 @@ class Container {
 
 ## **Proposal**
 
-### **Mutability is an attribute of alias sets**
+### **Mutability is an attribute of place sets**
 
-The idea here is that mutability is a property of places, and so we want this marking on references and pointers, both of which are (semantically) parameterized by alias sets. Although sometimes the alias set will be omitted syntactically, there is still an implied alias set parameter.
+The idea here is that mutability is a property of places, and so we want this marking on references and pointers, both of which are (semantically) parameterized by place sets. Although sometimes the place set will be omitted syntactically, there is still an implied place set parameter.
 
 &nbsp;
 
-Using our current placeholder syntax, the `const` operator can be used to cast an alias set to being const. Declared alias sets must be marked with either the `maybe_const` or `mutable` constraint. `mutable` is for when there are mutating operations on that alias set in its scope, whereas `maybe_const` prevents mutation of that alias set through the annotated ref/pointer. `maybe_const` may also be placed in place of an alias set in `|`...`|`., otherwise references and pointers with no specified alias set default to mutable.&nbsp;
+Using our current placeholder syntax, the `const` operator can be used to cast a place set to being const. Declared place sets must be marked with either the `maybe_const` or `mutable` constraint. `mutable` is for when there are mutating operations on that place set in its scope, whereas `maybe_const` prevents mutation of that place set through the annotated ref/pointer. `maybe_const` may also be placed in place of a place set in `|`...`|`., otherwise references and pointers with no specified place set default to mutable.&nbsp;
 
 ```carbon
 // Function performs no mutation of `r`. `maybe_const` here is a
-// constraint on the alias set `^r`. Like C++ `...(const C& r);`.
-fn ConstRefNoAliasSet(ref |maybe_const| r: C);
+// constraint on the place set `^r`. Like C++ `...(const C& r);`.
+fn ConstRefNoPlaceSet(ref |maybe_const| r: C);
 
 // Function performs no mutation of `r` or `*p`.
-fn DeducedConstAliasSet[^A:! maybe_const](ref |^A| r: C, p: C* |^A|);
+fn DeducedConstPlaceSet[^A:! maybe_const](ref |^A| r: C, p: C* |^A|);
 
 // Function may mutate `r`. `^r` has default constraint of `mutable`.
 fn MutableRef(ref r: C);
 
 // Function may mutate `r` or `*p`.
-fn DeducedMutableAliasSet[^A:! mutable](ref |^A| r: C, p: C* |^A|);
+fn DeducedMutablePlaceSet[^A:! mutable](ref |^A| r: C, p: C* |^A|);
 
 // Function may mutate `r` but not `*p`, though they may overlap.
 // `const ^A` here means "`^A` but cast to be const."
 fn CastToConst[^A:! mutable](ref |^A| r: C, p: C* |const ^A|);
 
-// Invalid syntax: `const` only a modifier on alias sets, not a constraint.
+// Invalid syntax: `const` only a modifier on place sets, not a constraint.
 // ❌ fn Invalid[^A:! const](ref |^A| r: C);
 
 // Question if we should allow `const` in this context, modifying the
-// implicit alias set `^r`.
+// implicit place set `^r`.
 // ❓ fn Invalid(ref |const| r: C);
 
 // Invalid syntax: `maybe_const` is only a constraint, not a modifier.
@@ -144,7 +144,7 @@ var q: C* |maybe_const| = &x;
 
 &nbsp;
 
-With this placeholder syntax, alias sets are one of `const`, `mutable`, or `maybe_const`:
+With this placeholder syntax, place sets are one of `const`, `mutable`, or `maybe_const`:
 
 &nbsp;
 
@@ -152,18 +152,18 @@ With this placeholder syntax, alias sets are one of `const`, `mutable`, or `mayb
 | :---- | :---- |
 | `^A:! mutable` | `^A` is `mutable` |
 | `const ^A` | result is `const` ⊆ `^A` |
-| `fn F(v: C); let v: C =` ...`;` | `^v` is `const` ⊆ [`^default`](#default-const-alias-set) |
+| `fn F(v: C); let v: C =` ...`;` | `^v` is `const` ⊆ [`^default`](#default-const-place-set) |
 | `fn F(ref r: C); let ref r: C =` ...`;` | `^r` is `mutable` ⊆ [`^default`](https://docs.google.com/document/d/1VTZYFerXB1gH4e7YARwuHBz-a7qSqyw5omcSw1tTxO0/edit?tab=t.0#heading=h.xb6elrwocdcz) |
 | `fn F(var x: C); var x: C =` ...; | `^x` is `mutable` |
 | `fn F(`...`, ref |^A| r: C);` | `^r` matches `^A` constness and ⊆ `^A` |
 | `fn F(`...`, ref |const ^A| r: C);` | `^r` is `const` (matches `const ^A`) |
-| `fn F(ref |maybe_const| r: C); let ref |maybe_const| r: C =` ...`;` | `^r` is `maybe_const` ⊆ [`^default`](#default-const-alias-set) |
-| `fn F(ref |const| r: C); let ref |const| r: C =` ...`;` | `^r` is `const` ⊆ [`^default`](#default-const-alias-set) |
+| `fn F(ref |maybe_const| r: C); let ref |maybe_const| r: C =` ...`;` | `^r` is `maybe_const` ⊆ [`^default`](#default-const-place-set) |
+| `fn F(ref |const| r: C); let ref |const| r: C =` ...`;` | `^r` is `const` ⊆ [`^default`](#default-const-place-set) |
 | `fn F(`...`) -> C` | result `mutable` |
 | `fn F(`...`) -> ref C` | result `mutable` ⊆ [`^mutable_default`](https://docs.google.com/document/d/1VTZYFerXB1gH4e7YARwuHBz-a7qSqyw5omcSw1tTxO0/edit?tab=t.0#heading=h.xb6elrwocdcz) |
 | `fn F(`...`) -> ref |^A| C` | result matches `^A` |
-| `fn F(`...`) -> ref |const| C` | result `const` ⊆ [`^default`](#default-const-alias-set) |
-| `fn F(`...`) -> val C` | result `const` ⊆ [`^default`](#default-const-alias-set) |
+| `fn F(`...`) -> ref |const| C` | result `const` ⊆ [`^default`](#default-const-place-set) |
+| `fn F(`...`) -> val C` | result `const` ⊆ [`^default`](#default-const-place-set) |
 
 &nbsp;
 
@@ -171,7 +171,7 @@ With this placeholder syntax, alias sets are one of `const`, `mutable`, or `mayb
 
 &nbsp;
 
-When a place or alias set is immutably borrowed (a flow-sensitive attribute), then we prevent mutation to those places by requiring uses of objects that may overlap that place only be used through an alias set marked `const` or `maybe_const`.
+When a place or place set is immutably borrowed (a flow-sensitive attribute), then we prevent mutation to those places by requiring uses of objects that may overlap that place only be used through a place set marked `const` or `maybe_const`.
 
 &nbsp;
 
@@ -229,11 +229,11 @@ fn F[^A:! mutable](p: C* |^A|, q: C* |^A|) {
 
 &nbsp;
 
-**Observation:** Making mutability an attribute of alias sets instead of types addresses an issue in the ["Generic across forms" proposal \#5390](https://github.com/carbon-language/carbon-lang/pull/5389). In that proposal, the `.type` property of forms excludes `const` qualification. This leads to some complexity since some cases want the qualified type instead. This proposal avoids that issue.
+**Observation:** Making mutability an attribute of place sets instead of types addresses an issue in the ["Generic across forms" proposal \#5390](https://github.com/carbon-language/carbon-lang/pull/5389). In that proposal, the `.type` property of forms excludes `const` qualification. This leads to some complexity since some cases want the qualified type instead. This proposal avoids that issue.
 
-#### **Alternative considered: mutability part of the type of the object, not alias set**
+#### **Alternative considered: mutability part of the type of the object, not place set**
 
-The model used by C++ is that `const` is a modifier on object types. How would that look in Carbon? We do expect `impl` lookup to be sensitive to `const` at least some of the time; for example, it is common for C++ code to overload on `const`, generally to provide a `const`\-preserving API. So we want overloading on const at least for the call operator interface. We get this in the current proposal with form interfaces (which includesing the call operator interface) since a `ref` form has an alias set parameter.
+The model used by C++ is that `const` is a modifier on object types. How would that look in Carbon? We do expect `impl` lookup to be sensitive to `const` at least some of the time; for example, it is common for C++ code to overload on `const`, generally to provide a `const`\-preserving API. So we want overloading on const at least for the call operator interface. We get this in the current proposal with form interfaces (which includesing the call operator interface) since a `ref` form has a place set parameter.
 
 &nbsp;
 
@@ -302,7 +302,7 @@ The proposed approach of not having `const` as a modifier on object types has so
 * It avoids having to deal with `let x: T` and `let x: const T` being equivalent but different.  
 * It simplifies the `impl` lookup story, particularly for ordinary type interfaces.  
 * It provides a connection between the input and return that allows [const preserving](?tab=t.0#heading=h.lei00y5mxwzm).  
-* It is more natural in some cases. For example, when something is made immutable due to borrowing, everything at that place becomes immutable, including data members, and what links those together are alias sets.
+* It is more natural in some cases. For example, when something is made immutable due to borrowing, everything at that place becomes immutable, including data members, and what links those together are place sets.
 
 &nbsp;
 
@@ -323,8 +323,8 @@ We actually do use three types, since we have both `const` and `maybe_const`, bu
 
 In the two-type approach:
 
-* Following C++, `mutable ^A` is the "restrictive" alias set that has the capability to be written, whereas `maybe_const ^A` is the "uncertain" type.  
-* A mutable `^A` may be implicitly converted to an alias set with a maybe\_const requirement.  
+* Following C++, `mutable ^A` is the "restrictive" place set that has the capability to be written, whereas `maybe_const ^A` is the "uncertain" type.  
+* A mutable `^A` may be implicitly converted to a place set with a maybe\_const requirement.  
 * A const or maybe\_const `^A` **can't** be passed to something that has a mutable requirement.  
 * A mutable `^A` must be first converted to const or maybe\_const before use if there is a live overlapping immutable borrow.
 
@@ -356,16 +356,16 @@ The choice to use the two-type approach was discussed [2026-01-06 to \-07](https
 
 ### **Impl lookup**
 
-Impl lookup always uses the static type as written, not any flow-sensitive information. For `impl` lookup purposes, `const` and `maybe_const` alias sets are both treated as "const," with no distinction.
+Impl lookup always uses the static type as written, not any flow-sensitive information. For `impl` lookup purposes, `const` and `maybe_const` place sets are both treated as "const," with no distinction.
 
 &nbsp;
 
 We would like to minimize the cases where the developer gets an error because `impl` lookup picked the wrong `impl` due to not using the flow-sensitive information. The strategy is (discussed [2026-01-12](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.vk6mryk88drq)):
 
-* If a found impl requires a mutable alias set (for example, its alias set parameter is declared `mutable`), it can only be matched by an alias set query that is statically mutable. That `impl` will be selected, but the use of itwhich will fail if the alias set in the query is flow-sensitive const.  
+* If a found impl requires a mutable place set (for example, its place set parameter is declared `mutable`), it can only be matched by a place set query that is statically mutable. That `impl` will be selected, but the use of itwhich will fail if the place set in the query is flow-sensitive const.  
   * We don't have much choice here, since we decided in unit 29 to perform `impl` selection using only the static type.  
-* If the found impl is maybe\_const, it can be used for queries whose alias sets' static type is either const or mutable. We don't have to commit to whether the query is const until the flow checking phase.  
-  * Eg, if impl takes a maybe\_const `^A` and returns something involving `^A`, then if the actual alias set is mutable, the returned thing is also mutable because it's in that same alias set.  
+* If the found impl is maybe\_const, it can be used for queries whose place sets' static type is either const or mutable. We don't have to commit to whether the query is const until the flow checking phase.  
+  * Eg, if impl takes a maybe\_const `^A` and returns something involving `^A`, then if the actual place set is mutable, the returned thing is also mutable because it's in that same place set.  
   * The goal is to avoid committing early to using a mutable argument based on the static type in case the flow-sensitive information turns out to be const.
 
 &nbsp;
@@ -493,7 +493,7 @@ let b3: C3 = c3;
 // ❌ let p3_borrowed: auto = G(&c3);
 
 // ✅ Allowed, selects the second impl again, which allows the ^A
-// alias set to be const.
+// place set to be const.
 let p3_borrowed_const: auto = G(&c3 as C3* |const ^c3|);
 // Return type is `C3* |const ^c3|`, const.
 // `p3_const` and `p3_borrowed_const` have the same type.
@@ -504,38 +504,38 @@ Use(b3);
 
 &nbsp;
 
-Impls that differ only in constraints on an alias set do not have any difference in their type structure, so would be rejected by the [prioritization rule](https://docs.carbon-lang.dev/docs/design/generics/details.html#prioritization-rule) unless they are in a `match_first` block.
+Impls that differ only in constraints on a place set do not have any difference in their type structure, so would be rejected by the [prioritization rule](https://docs.carbon-lang.dev/docs/design/generics/details.html#prioritization-rule) unless they are in a `match_first` block.
 
 &nbsp;
 
 Note that [fine-grained const](#optional:-fine-grained-const), if we support that, is going to add a wrinkle to this, since that will mean there are different types for every field. In that case, an `impl` query would match any const-superset impl.
 
-### **Default const alias set** {#default-const-alias-set}
+### **Default const place set** {#default-const-place-set}
 
-**UPDATE:** Renamed old `^default` to `^mutable_default` and old `^const_default` to `^default`. This gives the more specific alias set the more specific name \-- it makes more sense to have `^mutable_default` ⊆ `^default` than `^default` ⊆ `^const_default`. It is also more consistent with the idea from [the discussion on 2026-01-20](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.t0arjrn0n81z) about accumulating constraints on implicitly introduced alias sets (in this case, adding the mutability restriction).
-
-&nbsp;
-
-We rename the `^default` alias set used as the default for mutable references and pointers from [Memory safety effects](https://docs.google.com/document/d/1VTZYFerXB1gH4e7YARwuHBz-a7qSqyw5omcSw1tTxO0/edit?tab=t.0#heading=h.xb6elrwocdcz) to `^mutable_default`.
+**UPDATE:** Renamed old `^default` to `^mutable_default` and old `^const_default` to `^default`. This gives the more specific place set the more specific name \-- it makes more sense to have `^mutable_default` ⊆ `^default` than `^default` ⊆ `^const_default`. It is also more consistent with the idea from [the discussion on 2026-01-20](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.t0arjrn0n81z) about accumulating constraints on implicitly introduced place sets (in this case, adding the mutability restriction).
 
 &nbsp;
 
-We instead make `^default` a `maybe_const` alias set used as the default for pointers and references to visibly `const` types in C++ parameter lists. For C++ `const` returns, the actually `const` alias set `const ^default` is used instead. Similarly, `^default` and `const ^default` are also used as the default for alias sets in Carbon where no alias set is specified explicitly but it is known to be or defaults to being `maybe_const` or `const`. `^default` is analogous to `^mutable_default` in that it provides a default that allows arguments to alias but can be overridden explicitly. This is disjoint from all explicit alias set parameters in the signature, but contains `^mutable_default` and the default alias sets of value parameters, as in this diagram:
+We rename the `^default` place set used as the default for mutable references and pointers from [Memory safety effects](https://docs.google.com/document/d/1VTZYFerXB1gH4e7YARwuHBz-a7qSqyw5omcSw1tTxO0/edit?tab=t.0#heading=h.xb6elrwocdcz) to `^mutable_default`.
+
+&nbsp;
+
+We instead make `^default` a `maybe_const` place set used as the default for pointers and references to visibly `const` types in C++ parameter lists. For C++ `const` returns, the actually `const` place set `const ^default` is used instead. Similarly, `^default` and `const ^default` are also used as the default for place sets in Carbon where no place set is specified explicitly but it is known to be or defaults to being `maybe_const` or `const`. `^default` is analogous to `^mutable_default` in that it provides a default that allows arguments to alias but can be overridden explicitly. This is disjoint from all explicit place set parameters in the signature, but contains `^mutable_default` and the default place sets of value parameters, as in this diagram:
 
 &nbsp;
 
 | `^default` |  |  |  |  |  |  |
 | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-|  | `^mutable_default` |  | value parameters |  |  | explicit alias set parameters |
+|  | `^mutable_default` |  | value parameters |  |  | explicit place set parameters |
 |  |  |  |  |  |  |  |
 
 &nbsp;
 
-Using `^default` for unspecified const alias sets gives the C++'s behavior of generally allowing overlap (with the main exception being rarely used annotations like `restrict`).
+Using `^default` for unspecified const place sets gives the C++'s behavior of generally allowing overlap (with the main exception being rarely used annotations like `restrict`).
 
 &nbsp;
 
-This `^default` alias set is used in the default translation of `const` on C++ function boundaries.
+This `^default` place set is used in the default translation of `const` on C++ function boundaries.
 
 ```c
 // C++
@@ -568,7 +568,7 @@ And this Carbon code uses `^default` implicitly:
 // ^x ⊆ const ^default
 fn ValueBindingIsAlwaysConst(x: C);
 
-// Return's alias set is `const ^default`
+// Return's place set is `const ^default`
 fn ValueReturnIsAlwaysConst(...) -> val C;
 
 // ^r ⊆ ^default
@@ -581,11 +581,11 @@ Alternative considered: I originally made `^default` `const` instead of `maybe_c
 
 ### **Value returns**
 
-Like a [`ref` return](https://docs.google.com/document/d/1Hjr98zpZMz5FSku_IJfPLV8qs7RmrzmFjTB5oGScNgM/edit?tab=t.0#heading=h.ny8dq4wzm4pk), a `val` return for a type that has a non-copying value representation will reference another object. So it also will need a return syntax that supports an annotation (like `|`...`|`) to indicate the alias sets that may be referenced, when the developer doesn't use the default. In this case, the default will be [`const ^default`](https://docs.google.com/document/d/11uPz2JFcq72v7pA8WnPvs98ntTDdfYO59ezygZbLwrE/edit?pli=1&tab=t.0#heading=h.58bzdmcfh493), which will generally overlap any `ref` or value input parameter that doesn't explicitly specify an alias set.
+Like a [`ref` return](https://docs.google.com/document/d/1Hjr98zpZMz5FSku_IJfPLV8qs7RmrzmFjTB5oGScNgM/edit?tab=t.0#heading=h.ny8dq4wzm4pk), a `val` return for a type that has a non-copying value representation will reference another object. So it also will need a return syntax that supports an annotation (like `|`...`|`) to indicate the place sets that may be referenced, when the developer doesn't use the default. In this case, the default will be [`const ^default`](https://docs.google.com/document/d/11uPz2JFcq72v7pA8WnPvs98ntTDdfYO59ezygZbLwrE/edit?pli=1&tab=t.0#heading=h.58bzdmcfh493), which will generally overlap any `ref` or value input parameter that doesn't explicitly specify a place set.
 
 &nbsp;
 
-Anything that overlaps the return value's alias set is immutably borrowed for the lifetime of the return value (and that can be extended by other values derived from it).
+Anything that overlaps the return value's place set is immutably borrowed for the lifetime of the return value (and that can be extended by other values derived from it).
 
 &nbsp;
 
@@ -599,7 +599,7 @@ class C {
   // ...
 }
 
-// Alias sets of value returns are implicitly `const`
+// Place sets of value returns are implicitly `const`
 fn GetD(c: C) -> val |^c.d| D {
   return c.d;
 }
@@ -647,7 +647,7 @@ class C {
   fn Make() -> Self;
 
   // Return is a value that may reference `self`. Using default
-  // alias set of `^default`, so returned `D` is assumed to
+  // place set of `^default`, so returned `D` is assumed to
   // reference something overlapping `^self`, but unspecified
   // what part.
   fn Read[self: Self]() -> val D;
@@ -655,7 +655,7 @@ class C {
   // Explicitly returning `D` from the `d` field of `self`.
   fn ReadD[self: Self]() -> val |^self.d| D;
 
-  // Using default alias sets, so returned `D` could overlap
+  // Using default place sets, so returned `D` could overlap
   // either `^self` or `^z`.
   fn ReadEither[self: Self](z: C) -> val D;
 
@@ -664,7 +664,7 @@ class C {
   // `ref` and value parameters.
   fn ReadExplicit[ref self: Self](z: C) -> val |^self.d + ^z.e.m| D;
 
-  // `self` and `z` are in a deduced alias set `^A`.
+  // `self` and `z` are in a deduced place set `^A`.
   fn ReadDeduced[^A:! maybe_const C, ref |^A| self: Self](z |^A|: C)
       -> val |^A.d + ^A.e.m| D;
 }
@@ -701,7 +701,7 @@ This was discussed on [2026-01-06 to \-07](https://docs.google.com/document/d/1Y
 
 ### **Not extending value bindings into non-value returns**
 
-Unlike a Rust shared borrow, a Carbon value can not appear as a field in an aggregate type. So a function taking a value as input and returning (an initialization of) an object (even if that object’s type has an alias set parameter that overlaps with the value’s place) does not [need to extend the borrow of the value](https://rust.godbolt.org/z/Edde94sTE), as if it were attached to that returned type.
+Unlike a Rust shared borrow, a Carbon value can not appear as a field in an aggregate type. So a function taking a value as input and returning (an initialization of) an object (even if that object’s type has a place set parameter that overlaps with the value’s place) does not [need to extend the borrow of the value](https://rust.godbolt.org/z/Edde94sTE), as if it were attached to that returned type.
 
 &nbsp;
 
@@ -772,7 +772,7 @@ We want to use generics to get const preserving behavior in Carbon, rather than 
 
 &nbsp;
 
-Our strategy is to use `maybe_const` alias set constraints to match either mutable or const arguments. The caller that specifies the alias set argument can use the alias set link between the inputs and outputs to determine the mutability of the result. This gives const-preserving behavior by default. For `impl`s, this can be seen in [the `C2` example in the "Impl lookup" section](?tab=t.0#bookmark=id.xlcnqw3puouv). Here is an example showing the same behavior on a method:
+Our strategy is to use `maybe_const` place set constraints to match either mutable or const arguments. The caller that specifies the place set argument can use the place set link between the inputs and outputs to determine the mutability of the result. This gives const-preserving behavior by default. For `impl`s, this can be seen in [the `C2` example in the "Impl lookup" section](?tab=t.0#bookmark=id.xlcnqw3puouv). Here is an example showing the same behavior on a method:
 
 ```carbon
 // Carbon
@@ -805,7 +805,7 @@ fn F() {
 
   let ref v_result2: D = v.M();
   // `v_result2` is identical to `v_result`. They both
-  // have alias set `^v.m` which is currently mutable.
+  // have place set `^v.m` which is currently mutable.
   // This relies on tracking const per field, which we
   // may only do if we support fine-grained const types.
 
@@ -834,7 +834,7 @@ class C {
   // ❓ fn Get[ref |maybe_const| self: Self]() -> ref |^fields| i32;
 
   // Return is a value that may reference `self`.
-  // Using default alias sets, so returned `D` is assumed to
+  // Using default place sets, so returned `D` is assumed to
   // reference something overlapping `^self`, but unspecified
   // what part.
   fn Read[self: Self]() -> val D;
@@ -876,14 +876,14 @@ class C {
   fn AccessConst[^A:! maybe_const, ref |^A| self: C]() -> ref |const ^A| D {
     return self.x;
   }
-  // Abbreviated alternative with implicit alias set:
+  // Abbreviated alternative with implicit place set:
   // fn AccessConst[ref |maybe_const| self: C]() -> ref |const| D { ... }
 
   // `const` preserving
   fn AccessConstPreserving[^A:! maybe_const, ref |^A| self: C]() -> ref |^A| D {
     return self.x;
   }
-  // Abbreviated alternative with implicit alias set:
+  // Abbreviated alternative with implicit place set:
   // fn AccessConstPreserving[ref |maybe_const| self: C]() -> ref D { ... }
 
   // Return is always `const`
@@ -891,7 +891,7 @@ class C {
     self.x = 42;
     return self.x;
   }
-  // Abbreviated alternative with implicit alias set:
+  // Abbreviated alternative with implicit place set:
   // fn MutateAndReturnConst[ref self: C]() -> ref |const| D { ... }
 
   // Return is always mutable
@@ -899,7 +899,7 @@ class C {
     self.x = 42;
     return self.x;
   }
-  // Abbreviated alternative with implicit alias set:
+  // Abbreviated alternative with implicit place set:
   // fn MutateAndReturnMutable[ref self: C]() -> ref D { ... }
 }
 ```
@@ -908,7 +908,7 @@ class C {
 
 ### **Always const**
 
-Note though that developers may make alias sets const for reasons other than immutable borrows. We need to respect that some functions will want to always return a const reference instead of being const preserving. This allows us, for instance, to construct a type whose public API only provides `const` references to a field, as in this case where `const` is used to protect an invariant across the fields of a class. For example:
+Note though that developers may make place sets const for reasons other than immutable borrows. We need to respect that some functions will want to always return a const reference instead of being const preserving. This allows us, for instance, to construct a type whose public API only provides `const` references to a field, as in this case where `const` is used to protect an invariant across the fields of a class. For example:
 
 ```carbon
 class Vector8 {
@@ -963,7 +963,7 @@ The use of `const` in the return form of this example is to maintain the class' 
 
 ### **Callbacks**
 
-A `maybe_const` alias set parameter may still be seen as mutable by a callback that uses the same alias set. Even though the function may not modify that place directly, calling the callback function may mutate unless it takes a `const` version of the parameter.&nbsp;
+A `maybe_const` place set parameter may still be seen as mutable by a callback that uses the same place set. Even though the function may not modify that place directly, calling the callback function may mutate unless it takes a `const` version of the parameter.&nbsp;
 
 &nbsp;
 
@@ -999,7 +999,7 @@ This was discussed on [2026-01-12](https://docs.google.com/document/d/1Yt-i5AmF7
 
 ### **`CppCompat.Const` type constructor for C++ interop**
 
-`Cpp.Compat.Const(T)` will construct a C++ `const` type that may be used to interact with C++. This is needed in cases where there is a C++ type that doesn't have an alias set in Carbon, including:
+`Cpp.Compat.Const(T)` will construct a C++ `const` type that may be used to interact with C++. This is needed in cases where there is a C++ type that doesn't have a place set in Carbon, including:
 
 * `const` fields,  
 * `const` template parameters.
@@ -1012,7 +1012,7 @@ I expect to place these type constructors in the same namespace (`CppCompat`) as
 
 ### **Optional: Fine-grained const** {#optional:-fine-grained-const}
 
-We can increase precision and expressivity by including a specific set of fields that may be mutated as an exception to the const-ness of an alias set (or a limit on its mutability). This would allow factoring code that relied on mutating a subset of the fields while other fields were being immutably borrowed into a separate function.
+We can increase precision and expressivity by including a specific set of fields that may be mutated as an exception to the const-ness of a place set (or a limit on its mutability). This would allow factoring code that relied on mutating a subset of the fields while other fields were being immutably borrowed into a separate function.
 
 &nbsp;
 
@@ -1033,7 +1033,7 @@ class C {
   var x: B;
   var y: B;
   // Some annotation that says that this function only needs the `^self`
-  // alias set to have the `x` field mutable. `F` can still read `self.y`,
+  // place set to have the `x` field mutable. `F` can still read `self.y`,
   // just not write to it.
   fn F[ref |maybe_const\{.x}| self: Self]();
 }
@@ -1080,7 +1080,7 @@ This would allow giving a public name for an evolvable group of private fields f
 
 &nbsp;
 
-Also not that names can be used as the values of associated alias sets in interfaces.
+Also not that names can be used as the values of associated place sets in interfaces.
 
 &nbsp;
 
@@ -1088,9 +1088,9 @@ QUESTION: In [discussion on 2026-01-06 to \-07](https://docs.google.com/document
 
 ### **Optional: more precise immutable borrowing using types**
 
-We could restrict an immutable borrow of something with type `T` at place `^x` to not just those pointers that could point to a place overlapping `^x`, but those that are pointing to something of a type that could be part of a `T` object. This includes adapters of `T`, descendants or bases of `T`, and types of fields of `T`. See safety units [11](https://docs.google.com/document/d/1nuNDjDOWhSAsSZ4aWOOYNwwjvDNjG573-1lJ-q0bj8Y/edit?tab=t.0#heading=h.aserz2cc1eio) and [19](https://docs.google.com/document/d/1_RemG4UWRir9K5CchAzBtLfJxHdbBo0D3L80mBNqYzY/edit?tab=t.0#heading=h.7hwbrvenqhof) (see "`.(as`...`)`" which is also relevant to the issues in [safety unit 6](https://docs.google.com/document/d/1wKtNR-x4YFfafpZ-XwObHwYPf1B3-cly8xNBbZ2zTvs/edit?pli=1&tab=t.0)), about how we can/need to use type information in conjunction with alias sets for increased precision or maintaining expressiveness without losing soundness. Basically, the borrow would be of `^x.(as T)` instead of just `^x`.
+We could restrict an immutable borrow of something with type `T` at place `^x` to not just those pointers that could point to a place overlapping `^x`, but those that are pointing to something of a type that could be part of a `T` object. This includes adapters of `T`, descendants or bases of `T`, and types of fields of `T`. See safety units [11](https://docs.google.com/document/d/1nuNDjDOWhSAsSZ4aWOOYNwwjvDNjG573-1lJ-q0bj8Y/edit?tab=t.0#heading=h.aserz2cc1eio) and [19](https://docs.google.com/document/d/1_RemG4UWRir9K5CchAzBtLfJxHdbBo0D3L80mBNqYzY/edit?tab=t.0#heading=h.7hwbrvenqhof) (see "`.(as`...`)`" which is also relevant to the issues in [safety unit 6](https://docs.google.com/document/d/1wKtNR-x4YFfafpZ-XwObHwYPf1B3-cly8xNBbZ2zTvs/edit?pli=1&tab=t.0)), about how we can/need to use type information in conjunction with place sets for increased precision or maintaining expressiveness without losing soundness. Basically, the borrow would be of `^x.(as T)` instead of just `^x`.
 
-### **TODO: alias sets of value bindings**
+### **TODO: place sets of value bindings**
 
 FIXME: in a generic context, don't always know the value representation. If it is a non-copy representation, there are associated places that are being immutably borrowed, but if it is a copy representation, won't have an address.
 
@@ -1104,7 +1104,7 @@ FIXME
 
 QUESTIONS:
 
-* Would a template be able to see the caller's mutability for just `maybe_const` alias set parameters, or also `const`?  
+* Would a template be able to see the caller's mutability for just `maybe_const` place set parameters, or also `const`?  
 * Would it see the caller's static or flow-sensitive type?
 
 &nbsp;

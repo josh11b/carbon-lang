@@ -1,4 +1,4 @@
-# Safety Unit No. 6: singly linked list and infinite regular alias sets
+# Safety Unit No. 6: singly linked list and infinite regular place sets
 
 <!--
 Part of the Carbon Language project, under the Apache License v2.0 with LLVM
@@ -63,19 +63,19 @@ class ListNode {
       // QUESTION: how could we write the effects here?
       [[^out.A = ^*n, ^out.??? = ^self.A, write(^self + ???)]] {
     var e: ListNode* = n;
-    // Alias set for `e` is the _infinite set_
+    // Place set for `e` is the _infinite set_
     // {^*n, ^*n.A, ^*n.A.A, ...}.
     // Is that represented or approximated?
     while let .Some(f: ListNode*) = e.next {
       e = f;
     }
-    // Pretty unclear what the alias set associated with `e` is here.
+    // Pretty unclear what the place set associated with `e` is here.
     e.next = self.next;
     self.next = n;
   }
 
   // QUESTION: How to write the effects here? Something is freed,
-  // something is written, and an alias sets is updated. 
+  // something is written, and a place sets is updated. 
   fn RemoveIth[ref self: Self](i: i32) [[???]] {
     var p: Self* = &self;
     // ^*p starts out as ^self
@@ -102,7 +102,7 @@ class ListNode {
 
 &nbsp;
 
-Could potentially represent an infinite alias set as long as it is [*regular*](https://en.wikipedia.org/wiki/Regular_language). This would allow loops and conditionals, with `break` and `continue`, but would be an approximation erasing the number of iterations and which branch is taken for conditionals.
+Could potentially represent an infinite place set as long as it is [*regular*](https://en.wikipedia.org/wiki/Regular_language). This would allow loops and conditionals, with `break` and `continue`, but would be an approximation erasing the number of iterations and which branch is taken for conditionals.
 
 &nbsp;
 
@@ -151,7 +151,7 @@ As an example, `InsertAfter` would be expressed as:
 
 &nbsp;
 
-**Insight:** Note that the destructor of `ListNode` imposes a requirement here that none of the `ListNode` pointers transitively referenced by `n` point to `self`. See [the discussion in \#safety on 2025-10-08](https://discord.com/channels/655572317891461132/708431848715452476/1425531969911128084). We might be able to get this requirement from the effects on the destructor itself, or an assumption that all linked alias sets represent ownership and so will be freed by the destructor. Not sure how to distinguish those two cases: maybe there is a type with an optional pointer that is asserted to be not present in the destructor instead of being freed so the destructor doesn't have a `free` effect? Or we find some other use for linked alias sets that isn't ownership and so isn't freed in the destructor?
+**Insight:** Note that the destructor of `ListNode` imposes a requirement here that none of the `ListNode` pointers transitively referenced by `n` point to `self`. See [the discussion in \#safety on 2025-10-08](https://discord.com/channels/655572317891461132/708431848715452476/1425531969911128084). We might be able to get this requirement from the effects on the destructor itself, or an assumption that all linked place sets represent ownership and so will be freed by the destructor. Not sure how to distinguish those two cases: maybe there is a type with an optional pointer that is asserted to be not present in the destructor instead of being freed so the destructor doesn't have a `free` effect? Or we find some other use for linked place sets that isn't ownership and so isn't freed in the destructor?
 
 &nbsp;
 
@@ -173,10 +173,10 @@ fn Caller() {
  // Effects:
 
  // ^4.*fst.A = ^3.*x
- // So 1 (a singleton alias set) now points to 10.
+ // So 1 (a singleton place set) now points to 10.
 
  // ^4.*x.?.(ListNode.A) = ^*3.fst.A
- // which has the effect of adding `^*3.fst.A` to all alias sets
+ // which has the effect of adding `^*3.fst.A` to all place sets
  // reachable from `*x`. So `^*snd` is added to `^*x.A` and `^*x2.A`.
  // So 10 and 11 could point to 2. They still could point to what
  // they previously pointed to.
@@ -204,10 +204,10 @@ fn Caller() {
 
 &nbsp;
 
-**Insight:** Alias set assignment effects are appends when applied to alias sets that are not singleton.
+**Insight:** Place set assignment effects are appends when applied to place sets that are not singleton.
 
-Rationale: When assigning a pointer, the alias set of that pointer is definitely updated. But for both containers and these paths with `.?.` or `.any`, only one member of the set is being assigned, and we don't know which one. Due to the uncertainty about both the source that was assigned and which destination is being replaced, or whether the other sources still have references to the destination place that was previously referenced by that source, we can't assume any place is removed. The change is therefore to add the new place to the alias set after the effect without removing anything.
+Rationale: When assigning a pointer, the place set of that pointer is definitely updated. But for both containers and these paths with `.?.` or `.any`, only one member of the set is being assigned, and we don't know which one. Due to the uncertainty about both the source that was assigned and which destination is being replaced, or whether the other sources still have references to the destination place that was previously referenced by that source, we can't assume any place is removed. The change is therefore to add the new place to the place set after the effect without removing anything.
 
 &nbsp;
 
-**Question:** Do we want to distinguish linked alias sets of a single pointer (and so can only ever point to a single place at a type) or optional pointer (can be empty likely in both cases due to unformed state.) vs. a container that can have multiple members at once?
+**Question:** Do we want to distinguish linked place sets of a single pointer (and so can only ever point to a single place at a type) or optional pointer (can be empty likely in both cases due to unformed state.) vs. a container that can have multiple members at once?

@@ -24,16 +24,16 @@ This doc discusses “pointers” but everything it has to say about them also a
 
 ## **Proposal**
 
-### **`shared` alias set modifier**
+### **`shared` place set modifier**
 
-We introduce an alias set modifier (like `const`), named `shared`. A `shared` alias set:
+We introduce a place set modifier (like `const`), named `shared`. A `shared` place set:
 
 * Includes anything *reachable* from its places.  
 * Precludes writing to any place it includes, except through interior mutability: it is deeply `const`.  
 * Precludes reading or writing to `guarded` places it includes (i.e. they are inaccessible), unless certain locks are acquired. See the [guarded var modifier](#guarded-var-modifier) section.  
 * Is mutually exclusive with non-`shared` place sets, but is compatible with *value* place sets.  
-  * Creating a `shared` alias set invalidates any non-`shared` alias set that it overlaps, that is non-`shared` references and pointers.&nbsp;  
-  * While a `shared` alias set exists, constructing a new reference to it will have a `shared` alias set.
+  * Creating a `shared` place set invalidates any non-`shared` place set that it overlaps, that is non-`shared` references and pointers.&nbsp;  
+  * While a `shared` place set exists, constructing a new reference to it will have a `shared` place set.
 
 &nbsp;
 
@@ -41,18 +41,18 @@ Values have an implicit place set which is neither `shared` nor non-`shared`, bu
 
 &nbsp;
 
-The intuition here is that non-`guarded` variables reached through a `shared` alias set are read-only and don't require synchronization, whereas the `guarded` variables are read-write but require synchronization.
+The intuition here is that non-`guarded` variables reached through a `shared` place set are read-only and don't require synchronization, whereas the `guarded` variables are read-write but require synchronization.
 
 &nbsp;
 
-**OPEN QUESTION**: What alias set contains `shared` alias sets without a name? Proposal: the `^shared_default` alias set (or `^shared` perhaps), not the `^default` alias set.
+**OPEN QUESTION**: What place set contains `shared` place sets without a name? Proposal: the `^shared_default` place set (or `^shared` perhaps), not the `^default` place set.
 
 &nbsp;
 
-**FUTURE**: We could relax the exclusivity rules of `shared` alias set construction slightly:
+**FUTURE**: We could relax the exclusivity rules of `shared` place set construction slightly:
 
-* An alias set that is `const`, for a place that does not contain a pointer nor a `guarded var` would not need to be invalidated by an overlapping `shared` alias set.  
-* Similarly, constructing a `const` alias set that does not contain a pointer nor `guarded var` from a place that is marked as `shared` could be allowed.  
+* A place set that is `const`, for a place that does not contain a pointer nor a `guarded var` would not need to be invalidated by an overlapping `shared` place set.  
+* Similarly, constructing a `const` place set that does not contain a pointer nor `guarded var` from a place that is marked as `shared` could be allowed.  
 * Note: The target place can not contain a pointer because `const` is shallow but `shared` is deep (traverses pointers, considers all things *reachable* from a place).
 
 &nbsp;
@@ -77,11 +77,11 @@ fn G(shared ref i: Atomic(i32)) -> i32 {
 
 &nbsp;
 
-**OPEN QUESTION**: Is the `shared` modifier flow sensitive? Is it applied to local unnamed alias sets by the `shared` effect, rather than having them be invalidated?
+**OPEN QUESTION**: Is the `shared` modifier flow sensitive? Is it applied to local unnamed place sets by the `shared` effect, rather than having them be invalidated?
 
 ### **`shared` effect**
 
-The `shared(^A)` effect invalidates any (non-`shared`) alias sets that overlap with `^A` and any place reachable from `^A`. It also marks the places in `^A` as being `shared` so any new alias set formed from those places will be modified to be `shared.`
+The `shared(^A)` effect invalidates any (non-`shared`) place sets that overlap with `^A` and any place reachable from `^A`. It also marks the places in `^A` as being `shared` so any new place set formed from those places will be modified to be `shared.`
 
 &nbsp;
 
@@ -278,7 +278,7 @@ Clang annotations include [`PT_GUARDED_BY`](https://clang.llvm.org/docs/ThreadSa
 
 &nbsp;
 
-A `ThreadGuard` object can be locked, which produces a `Core.ThreadGuardLock` object that is connected to the `ThreadGuard` by a place set parameter. When unlocked, it invalidates non-`shared` pointers to everything `guarded` by it through the `shared()` effect, and marks any places included in `shared` place sets as `shared` again. This may include invalidating pointers in callers, so we need to communicate this invalidation back up the call stack. To do so, we introduce a `^Guarded` alias set in `ThreadGuard`, which comes with a special `guarded` introducer. When unlocked, the guard object’s `^Guarded` alias set is invalidated, and this will need to appear in the effects of the function performing the unlock if the same function did not acquire that lock, and be passed up the call stack to where the lock was acquired. Every `guarded var` naming the same `ThreadGuard` object (place) that `^Guarded` comes from will have its place invalidated up to the point where the lock was acquired.
+A `ThreadGuard` object can be locked, which produces a `Core.ThreadGuardLock` object that is connected to the `ThreadGuard` by a place set parameter. When unlocked, it invalidates non-`shared` pointers to everything `guarded` by it through the `shared()` effect, and marks any places included in `shared` place sets as `shared` again. This may include invalidating pointers in callers, so we need to communicate this invalidation back up the call stack. To do so, we introduce a `^Guarded` place set in `ThreadGuard`, which comes with a special `guarded` introducer. When unlocked, the guard object’s `^Guarded` place set is invalidated, and this will need to appear in the effects of the function performing the unlock if the same function did not acquire that lock, and be passed up the call stack to where the lock was acquired. Every `guarded var` naming the same `ThreadGuard` object (place) that `^Guarded` comes from will have its place invalidated up to the point where the lock was acquired.
 
 &nbsp;
 
@@ -383,7 +383,7 @@ impl MutexLock(^M: Mutex) as Destroy {
 
 &nbsp;
 
-**QUESTION**: This function needs to be special in that it forbids receiving a lambda with any non-`shared` alias set bound within it. How would we denote that restriction on `CreateThread()`?
+**QUESTION**: This function needs to be special in that it forbids receiving a lambda with any non-`shared` place set bound within it. How would we denote that restriction on `CreateThread()`?
 
 ### **Vars and pointers**
 
@@ -395,11 +395,11 @@ tl;dr moving a box object across threads must invalidate pointers to the boxed o
 
 &nbsp;
 
-When moving an object across threads with an `owned` alias set, the alias set is invalidated on the origin thread. To do this, all existing (non-`shared)` references that overlap the alias set are invalidated, this is the same as for non-owned pointers. But the place owned by the `owned` alias set itself does not become shared (unlike unowned pointers), so future references made from the place are not `shared`.
+When moving an object across threads with an `owned` place set, the place set is invalidated on the origin thread. To do this, all existing (non-`shared)` references that overlap the place set are invalidated, this is the same as for non-owned pointers. But the place owned by the `owned` place set itself does not become shared (unlike unowned pointers), so future references made from the place are not `shared`.
 
 &nbsp;
 
-**QUESTION**: Should it make flow-sensitive alias sets `shared` instead of invalidating?
+**QUESTION**: Should it make flow-sensitive place sets `shared` instead of invalidating?
 
 * ANSWER: No. We must invalidate to prevent UAF and thread-races.
 
@@ -466,15 +466,15 @@ We have no valid use cases for passing/using a mutable pointer between threads. 
 
 &nbsp;
 
-**OPEN QUESTION**: Is it diagnosed as an error or it is converted to a const alias set? Here we just assume it is diagnosed as an error. If it’s converted to const, then it acts like the “Const unowned pointer” case below.
+**OPEN QUESTION**: Is it diagnosed as an error or it is converted to a const place set? Here we just assume it is diagnosed as an error. If it’s converted to const, then it acts like the “Const unowned pointer” case below.
 
 #### **Const unowned pointer** {#const-unowned-pointer}
 
-tl;dr passing a pointer with a non-`shared` alias set across threads is not valid.
+tl;dr passing a pointer with a non-`shared` place set across threads is not valid.
 
 &nbsp;
 
-The pointee must be treated as deeply const on both threads in order to prevent data races. And must be treated as deeply const on the origin thread to prevent value bindings of pointer representation on the created thread from being erroneously modified by the origin thread. By constructing a `shared` alias set for the pointer, we prevent any mutation on the origin thread without synchronization since non-`shared` overlapping alias sets are invalidated. By receiving a `shared` alias set on the created thread, there is no way to mutate anything reachable through the pointer without synchronization.
+The pointee must be treated as deeply const on both threads in order to prevent data races. And must be treated as deeply const on the origin thread to prevent value bindings of pointer representation on the created thread from being erroneously modified by the origin thread. By constructing a `shared` place set for the pointer, we prevent any mutation on the origin thread without synchronization since non-`shared` overlapping place sets are invalidated. By receiving a `shared` place set on the created thread, there is no way to mutate anything reachable through the pointer without synchronization.
 
 &nbsp;
 
@@ -482,7 +482,7 @@ The pointee must be treated as deeply const on both threads in order to prevent 
 
 &nbsp;
 
-**ANSWERED QUESTION**: How do you create a shared alias set? Proposal:
+**ANSWERED QUESTION**: How do you create a shared place set? Proposal:
 
 * Through explicit conversion with `as`.  
   Given `ref c: C`, you can write `shared ref s: C = c as shared`.  
@@ -504,26 +504,26 @@ fn F(ref c: C(^A)) [[shared(^c)]] {
   let ref r: i32 = c.i;
   var p: ^A i32* = c.p;
 
-  // Constructs a reference with the `shared ^c` alias set. This produces
+  // Constructs a reference with the `shared ^c` place set. This produces
   // a `shared(^c)` effect that invalidates ^r and ^*p since both places are
-  // reachable from ^c and the alias sets are not `shared`.
+  // reachable from ^c and the place sets are not `shared`.
   //
   // Both threads have access to `shared ^c`. They can read unguarded fields,
   // and can read/write guarded fields through a Core.Mutex.
   CreateThread(fn[shared ref c] => H(ref c));
 
   // Option 1:
-  // Error, ^r invalidated by creating `shared ^c` alias set.
+  // Error, ^r invalidated by creating `shared ^c` place set.
   Use(ref r);
   // Ok, just the local pointer.
   Use(p);
-  // Error, ^*p invaliated by creating `shared ^c` alias set.
+  // Error, ^*p invaliated by creating `shared ^c` place set.
   Use(*p);
-  // Error, ^c invalidated by creating `shared ^c` alias set.
+  // Error, ^c invalidated by creating `shared ^c` place set.
   Use(ref c);
 
   // Option 2:
-  // Ok, these unnamed local alias sets are now shared in a flow-sensitive
+  // Ok, these unnamed local place sets are now shared in a flow-sensitive
   // manner.
   Use(ref r);
   Use(ref c);
@@ -545,9 +545,9 @@ Since Arc’s pointer is `shared` the payload can be read across threads but can
 &nbsp;
 
 ```carbon
-var ^DefaultRCAliasSet;
+var ^DefaultRCPlaceSet;
 
-class Arc(^A of T:! type = ^DefaultRCAliasSet.(as T))
+class Arc(^A of T:! type = ^DefaultRCPlaceSet.(as T))
   class Data {
     var t: T;
     var refs: Atomic(i32);
@@ -611,7 +611,7 @@ tl;dr Rc can’t be usefully copied/moved across threads at all.
 
 &nbsp;
 
-Sending Rc across threads *shares* the place of its `Data`, which invalidates any existing (non-`shared`) alias sets to it, including the pointer member of any `Rc` with an overlapping place set. Then any operation on an `Rc` that has been sent across threads is an error since its data pointer is invalidated.
+Sending Rc across threads *shares* the place of its `Data`, which invalidates any existing (non-`shared`) place sets to it, including the pointer member of any `Rc` with an overlapping place set. Then any operation on an `Rc` that has been sent across threads is an error since its data pointer is invalidated.
 
 &nbsp;
 
@@ -620,9 +620,9 @@ Sending Rc across threads *shares* the place of its `Data`, which invalidates an
 &nbsp;
 
 ```carbon
-var ^DefaultRCAliasSet;
+var ^DefaultRCPlaceSet;
 
-class Rc(^A of T:! type = ^DefaultRCAliasSet.(as T))
+class Rc(^A of T:! type = ^DefaultRCPlaceSet.(as T))
   class Data {
     var t: T;
     var refs: i32;
@@ -638,7 +638,7 @@ class Rc(^A of T:! type = ^DefaultRCAliasSet.(as T))
 }
 
 fn F(var r: Rc(i32)) {
-  // Error: It's invalid to send a non-shared alias set to another thread.
+  // Error: It's invalid to send a non-shared place set to another thread.
   CreateThread(fn[var rcopy = r] => H(~rcopy));
 
   // Error: Same reason.

@@ -58,7 +58,7 @@ Motivation: We find it may be strange that a user could give the place set of a 
 
 ### **Owned place set parameters**
 
-We allow a place set class parameter to be marked `unsafe owned`. This allows the class to treat the alias set as if it owns the places it refers to, including to invalidate them. This is wildly unsafe, as it creates the opportunity for a double free if there are multiple places in a program that believe they uniquely own the same *place* in that place set.
+We allow a place set class parameter to be marked `unsafe owned`. This allows the class to treat the place set as if it owns the places it refers to, including to invalidate them. This is wildly unsafe, as it creates the opportunity for a double free if there are multiple places in a program that believe they uniquely own the same *place* in that place set.
 
 &nbsp;
 
@@ -312,8 +312,8 @@ fn F(ref r: Rc(C)) {
 
 &nbsp;The `Rc` protects the pointer given to the method as `self`. This follows from:
 
-- If a class wishes to destroy itself, it needs access to an unowned pointer, which means it needs an alias set parameter.  
-- That alias set parameter may be for the place of the class, or some intermediary, but it must provide access to the place that holds the class.  
+- If a class wishes to destroy itself, it needs access to an unowned pointer, which means it needs a place set parameter.  
+- That place set parameter may be for the place of the class, or some intermediary, but it must provide access to the place that holds the class.  
 - The `Rc` type must include the full type of the class within, which must include a place set that gives access to the place owning the `Rc`. It’s not possible to write this type at the place that owns the `Rc` since the place is currently being declared.  
 - If `auto` or elision of the place set is used, the compiler still needs to determine the place set, and it can not since it will have to refer to a place that does not yet exist.
 

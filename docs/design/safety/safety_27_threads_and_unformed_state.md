@@ -31,7 +31,7 @@ We do **not** concern ourselves with non-atomic types outside of lock-free synch
 There are (at least) two possible approaches to generating diagnostics for exposing another thread to a value in its unformed state.
 
 1. Type-based approach  
-2. Alias set approach
+2. Place set approach
 
 ## **Type-based approach**
 
@@ -111,12 +111,12 @@ For types other than Atomics, we don’t expect them to be seen across threads o
 
 &nbsp;
 
-TODO: We need a way to specify that references to Locks moving across a thread do not contain any unowned alias sets in order for the Lock’s guarantees to hold. If the lock contains a pointer to *some other place*, that place escapes the encapsulation of the Lock and may be modified without being in the Lock’s critical section.
+TODO: We need a way to specify that references to Locks moving across a thread do not contain any unowned place sets in order for the Lock’s guarantees to hold. If the lock contains a pointer to *some other place*, that place escapes the encapsulation of the Lock and may be modified without being in the Lock’s critical section.
 
 &nbsp;
 
 ```carbon
-// TODO: Compiler must ensure no unowned alias sets in `T` somehow when it goes across
+// TODO: Compiler must ensure no unowned place sets in `T` somehow when it goes across
 // a thread.
 class Lock(T:! type) {
   var t: T;
@@ -191,17 +191,17 @@ fn SwapWithAtomicForSomeReason(ref a: i32, ref b: i32, ref atomic: AtomicI32) {
 }
 ```
 
-## **Alias-set approach**
+## **Place-set approach**
 
-In the alias set approach, we mark a place in an alias set as `shared` if there are allowed to be references to it from multiple threads (like for a `Sync` type in Rust). For a `shared` alias set, we must not ever place it in an unformed state which could expose other threads to the state unsoundly, so it should be an error to move out of a shared alias set.
-
-&nbsp;
-
-This requires a `shared` modifier to be written on the alias set, and it can not be removed by conversion or we would allow code to assume a place was unshared unsoundly. This has a risk of colouring functions, where functions written against pointers can not generally be used for any data that is `shared`. But it may be that this is an acceptable or desirable form of function colouring?
+In the place set approach, we mark a place in a place set as `shared` if there are allowed to be references to it from multiple threads (like for a `Sync` type in Rust). For a `shared` place set, we must not ever place it in an unformed state which could expose other threads to the state unsoundly, so it should be an error to move out of a shared place set.
 
 &nbsp;
 
-An example to demonstrate that you can not soundly convert a shared alias set to an unshared one:
+This requires a `shared` modifier to be written on the place set, and it can not be removed by conversion or we would allow code to assume a place was unshared unsoundly. This has a risk of colouring functions, where functions written against pointers can not generally be used for any data that is `shared`. But it may be that this is an acceptable or desirable form of function colouring?
+
+&nbsp;
+
+An example to demonstrate that you can not soundly convert a shared place set to an unshared one:
 
 ```carbon
 // A function that works with pointers, and moves from them internally.
@@ -214,7 +214,7 @@ fn Swap[T:! type](ref a: T, ref b: T) {
 }
 
 fn SwapSharedPointers(ref ^{shared} A a: i32, ref ^{shared} A b: i32) {
-  // ❌ Error: References have incompatible alias sets. Can not convert
+  // ❌ Error: References have incompatible place sets. Can not convert
   // `^{shared A}` to `^a`, nor to `^b`.
   Swap(ref a, ref b);
 }
@@ -222,7 +222,7 @@ fn SwapSharedPointers(ref ^{shared} A a: i32, ref ^{shared} A b: i32) {
 
 &nbsp;
 
-However, the `shared` alias set must also not leave behind any unshared views of the same place *before* it is constructed.
+However, the `shared` place set must also not leave behind any unshared views of the same place *before* it is constructed.
 
 &nbsp;
 
@@ -241,7 +241,7 @@ fn Refs(ref a: i32, ref b: i32) {
 }
 
 fn Vars() {
-  // ^a and ^b are not `shared`, but are local inferred alias sets.
+  // ^a and ^b are not `shared`, but are local inferred place sets.
   var a: i32 = 0;
   var b: i32 = 1;
 
