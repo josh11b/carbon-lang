@@ -127,7 +127,7 @@ QUESTION: Can we give them a copy value representation without implementing Copy
 
 tl;dr moving a box object across threads must invalidate pointers to it, and make the original object unformed.
 
-```js
+```carbon
 fn F(var b: Box(i32);) {
   ref p: i32 = b.GetRef();
 
@@ -156,7 +156,7 @@ tl;dr moving an (unallocated) owned object across threads must invalidate pointe
 
 **QUESTION**: It’s possible that moving an object is a copy if its value repr is a copy, or by some other mechanism. Then this only applies to `var` objects that contain some object for which move is not a copy.
 
-```js
+```carbon
 fn F(var o: Option(i32);) {
   ref p: i32 = o.GetRef();
 
@@ -187,7 +187,7 @@ Normally these are contradictory. It prevents the origin thread from writing or 
 
 **QUESTION**: Do we want to prevent data races from reading through unowned pointers? If so, then it’s not a “mutable pointer to the pointee”, but a “thread-hostile mutable pointer to the pointee” which acts like destruction for types that are not thread-safe (atomic, mutex) and a mutable(?) pointer otherwise.
 
-```js
+```carbon
 class C {
   // Value copy repr.
   var cr: i32;
@@ -266,7 +266,7 @@ tl;dr a potential expressivity carve-out; if ownership is moved with the pointer
 
 &nbsp;
 
-```js
+```carbon
 fn F(var b: Box(i32)) {
   let ref p: i32 = b.GetRef();
 
@@ -300,7 +300,7 @@ We previously said “passing a pointer across threads must be understood as an 
 
 &nbsp;
 
-```js
+```carbon
 fn F(var b: Box(i32)) {
   let ref p: i32 = b.GetRef();
 
@@ -335,7 +335,7 @@ tl;dr Arc contains an “unowned pointer”, and follows the same rules as an [u
 
 Arc contains an “unowned” pointer (it’s shared-owned but represented as unowned with unsafe code in destroy). Previously we said “passing a pointer across threads must be understood as an unterminated value binding acquisition of the pointee (and everything within “copy depth”), as well as a mutable pointer to the pointee.” The same would hold here, the origin thread can only construct const pointers to the T.
 
-```js
+```carbon
 var ^DefaultRCAliasSet;
 
 class Arc(^A of T:! type = ^DefaultRCAliasSet.(as T))
@@ -381,7 +381,7 @@ tl;dr Rc can’t be copied/moved across threads at all
 
 &nbsp;
 
-```js
+```carbon
 var ^DefaultRCAliasSet;
 
 class Rc(^A of T:! type = ^DefaultRCAliasSet.(as T))
@@ -426,7 +426,7 @@ Previously we said “moving a box object across threads must invalidate pointer
 
 Previously we said “passing a pointer across threads must be understood as an unterminated value binding acquisition of the pointee (and everything within “copy depth”), as well as a mutable pointer to the pointee.”
 
-```js
+```carbon
 
 fn F(var r: Arc(Box(i32))) {
   // H can destroy the Arc at any time, or keep its Arc alive as long as it
@@ -461,7 +461,7 @@ tl;dr Mutex uses internal mutability, so it mutates through a `const ref` (not a
 
 How do we allow Mutex to be locked while another thread has mutable access? Its `Lock` method can’t work on a value since a value is incompatible with coexistent mutable access on another thread. Even if Mutex doesn’t happen to have any public mutation methods.
 
-```js
+```carbon
 class Mutex(T:! type) {
   fn Lock[const ref self: Self](f: fn(ref t: T));
 }

@@ -102,7 +102,7 @@ Returns a pointer with an `^unsafe` place set that is owning but without ownersh
 
 &nbsp;
 
-```c#
+```carbon
 private abstract ^DefaultRcPlaceSet;
 
 class Rc(T: type, abstract unsafe owned disjoint ^Q = ^DefaultRcPlaceSet);
@@ -120,7 +120,7 @@ As we will see below, we have both pointers to `Data` and `T` using the `^Q` pla
 
 &nbsp;
 
-```c#
+```carbon
 impl as Destroy {
   fn Op(ref self) [[invalidate(^Q)]];
 }
@@ -140,7 +140,7 @@ The `Rc` class contains a nested `Data` class and a pointer to it which points i
 
 &nbsp;
 
-```c#
+```carbon
 private class Data {
   var t: T;
   var refs: i32;
@@ -156,7 +156,7 @@ The `self.data` pointer uses the `^Q` parameter place set. Because the place set
 
 &nbsp;
 
-```c#
+```carbon
 impl as Deref {
   fn Op(self) -> ^Q ref T;
 }
@@ -175,7 +175,7 @@ The return type uses the `^Q` place set from the parameter. It is not marked `ab
 
 &nbsp;
 
-```c#
+```carbon
 impl as Copy {
   fn Op(self) -> Self {
     self.data->refs += 1;
@@ -192,7 +192,7 @@ The `Copy` interface is not fully designed yet, but we presume its existence in 
 
 &nbsp;
 
-```c#
+```carbon
 fn Make(var t: T) -> Self {
   var db: box(Data) = .Make({ .t = ~t, .refs = 1 });
   return { .data = db.Leak() unsafe as ^Q Data* };
@@ -217,7 +217,7 @@ The `Rc` is in charge of allocating its heap storage, since it uses a private `D
 
 &nbsp;
 
-```c#
+```carbon
 // TODO: Correct variadic syntax
 fn Make(... fwd args: ... Args) -> Self {
   var db: box(Data) = .Make(.Make(...each fwd args));
@@ -241,7 +241,7 @@ In safety unit [43](https://docs.google.com/document/d/1WVWcmJdVBlapza_kPj2l3mOO
 
 &nbsp;
 
-```
+```carbon
 class Box(T: type) {
   owned disjoint ^Q of T;
   var ptr: ^Q T*;
@@ -278,7 +278,7 @@ From the [Thread safety](#thread-safety) section, we can see how to design a thr
 
 &nbsp;
 
-```c#
+```carbon
 private class Data {
   var t: T;
   // Placeholder name for an atomic integer.
@@ -301,7 +301,7 @@ It is not possible to create a cycle where an `Rc` is destroyed while invoking a
 
 &nbsp;
 
-```c#
+```carbon
 fn F(ref r: Rc(C)) {
   // Not possible to cause `r` to be destroyed while executing Foo(), leading to UAF.
   r->Foo();
@@ -319,7 +319,7 @@ fn F(ref r: Rc(C)) {
 
 &nbsp;
 
-```c#
+```carbon
 class C(^R) {
   var p: ^R Optional(Rc(C(^R)))*;
   var i;
@@ -345,7 +345,7 @@ fn F() {
 
 &nbsp;
 
-```c#
+```carbon
 private abstract ^DefaultRcPlaceSet;
 
 class Rc(T: type, abstract unsafe owned disjoint ^Q = ^DefaultRcPlaceSet);
@@ -389,7 +389,7 @@ class Rc(T: type, abstract unsafe owned disjoint ^Q = ^DefaultRcPlaceSet);
 
 &nbsp;
 
-```c#
+```carbon
 fn WithPrimitive(var r: Core.Rc(i32)) {
   {
     var q: Core.Rc(i32) = r;
@@ -410,7 +410,7 @@ fn F() {
 
 &nbsp;
 
-```c#
+```carbon
 class Frog {
   var speed: i32;
   fn Make() -> Self;

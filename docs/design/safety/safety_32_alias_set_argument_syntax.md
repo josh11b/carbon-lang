@@ -49,7 +49,7 @@ We propose adopting these rules:
 
 Examples:
 
-```js
+```carbon
 x: const ^A i32*
 x: ^B (const ^A i32*)*
 x: const ^A*
@@ -72,7 +72,7 @@ Advantages:
 
 &nbsp;
 
-```js
+```carbon
 x: const i32*
 x: (const i32*)*
 const ref x: i32
@@ -90,7 +90,7 @@ Observation (from [2026-01-20 discussion](https://docs.google.com/document/d/1Yt
 
 &nbsp;
 
-```js
+```carbon
 x: const^A i32*
 x: ^B (const^A i32*)*
 const^A ref x: i32

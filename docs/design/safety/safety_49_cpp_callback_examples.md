@@ -291,7 +291,7 @@ int main() {
 
 &nbsp;
 
-```c#
+```carbon
 class C {
   fn Get(ref self) -> WeakPointer(^self) { return self.factory.GetWeakPointer(); }
 

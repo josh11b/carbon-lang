@@ -24,7 +24,7 @@ As an example of a non-mutating higher-order function, consider a `Map` function
 
 &nbsp;
 
-```js
+```carbon
 class buf(T: ...) {
   fn Map[FT: call(x: T)](self, f: FT) {
     let s: auto = self.ValueSpan();
@@ -48,7 +48,7 @@ For body checking, the concern is that an argument function `f` that mutates `se
 
 &nbsp;
 
-```js
+```carbon
 fn ExplicitCaller() {
   var a: buf(i32) = (1, 20, 300);
   class C(^A of i32) {
@@ -69,7 +69,7 @@ The code is rejected since `C` has a non-const place parameter, therefore `c` ca
 
 &nbsp;
 
-```js
+```carbon
 fn CallWithLambda() {
   var a: buf(i32) = (1, 20, 300);
   let p: i32* = &a[0];
@@ -85,7 +85,7 @@ This can be further hidden using a generic, but the problematic place set is sti
 
 &nbsp;
 
-```js
+```carbon
 fn Generic[FT: call(x: i32)](ref b: buf(i32), g: FT) {
   // ❌ Rejected
   b.Map(g);
@@ -105,7 +105,7 @@ The `b.Map(g)` call is rejected since it causes an immutable borrow of `b` and `
 
 &nbsp;
 
-```js
+```carbon
 // Okay now that `f` is marked as disjoint.
 fn GenericFixed[FT: call(x: i32)](ref b: buf(i32), ^ f: FT) {
   b.Map(f);
@@ -126,7 +126,7 @@ fn CallsFixedGeneric() {
 
 The above declaration of `Map` is safe but overly restrictive, not allowing any effects on `f`.
 
-```js
+```carbon
 fn EffectsTooRestricted() {
   var a: buf(i32) = (1, 20, 300);
   var b: buf(^a*) = (&a,);
@@ -145,7 +145,7 @@ fn EffectsTooRestricted() {
 
 By adding an effect declaration on function parameter type `FT` and a corresponding effect on the higher-order function, we allow more effects on `f` at the cost of overly broad invalidation.
 
-```js
+```carbon
 class buf(T: ...) {
   fn MapWithBroadEffect
         [FT: call(x: T) invalidate(^any)]
@@ -193,7 +193,7 @@ fn TooBroad() {
 
 What we want is *effect parameters*, where the effects of the function argument are captured in an effect parameter `E` which can be used to determine the effects of the higher-order function. This would give us effect propagation:
 
-```js
+```carbon
 class buf(T: ...) {
   fn MapWithEffectPropagation
         [E: ?EFFECT_DECL?,
@@ -211,7 +211,7 @@ Observe here that the effects of a function are part of the extended type of its
 
 The result is the effects of the `MapWithEffectPropagation` call scale with the effects of its function argument, giving precise effects:
 
-```js
+```carbon
 fn BigEffects() {
   var a: buf(i32) = (1, 20, 300);
   var p: ^a.Elts i32* = &a[0];
@@ -241,7 +241,7 @@ fn NoEffects() {
 
 Note that something interesting is happening here when `f` in `BigEffects` is passed to `b.MapWithEffectPropagation`. The type of `b` is `buf(^a*)` (equivalently `buf(^a buf(i32)*)`), so substituting `^a*` for `T` in the signature for `MapWithEffectPropagation` means we are looking for a function type implementing `call(x: ^a*)`. Combining that with the declaration `let f: auto = fn { $0->Clear(); }`, gives us the specific actually used as the argument in the call, as if `f` were originally declared:
 
-```js
+```carbon
 let f: auto = fn(x: ^a*) { x->Clear(); };
 ```
 
@@ -255,7 +255,7 @@ With the callback function allowed to have effects, we introduce a new body chec
 
 In this example, the lambda callback argument captures a reference to `a` and invalidates it before accessing `a` through elements of `b` passed through the `$0` parameter to the callback:
 
-```js
+```carbon
 fn CallbackInvalidatesArgument() {
   var a: buf(i32) = (1, 20, 300);
   var b: buf(^a.Elts*) = (&a[0], &a[1]);
@@ -280,7 +280,7 @@ This callback will be rejected as soon as the type of its parameter is resolved 
 
 &nbsp;
 
-```js
+```carbon
 fn CallbackInvalidatesArgument() {
   var a: buf(i32) = (1, 20, 300);
   var b: buf(^a.Elts*) = (&a[0], &a[1]);
@@ -302,7 +302,7 @@ fn CallbackInvalidatesArgument() {
 
 We can instead make a callback that is legal to call once, but has effects that prevent it from being called a second time:
 
-```js
+```carbon
 fn CallbackInvalidatesFutureCalls() {
   var a: buf(i32) = (1, 20, 300);
   var p: ^a.Elts* = &a[0];
@@ -320,7 +320,7 @@ Expanding this to a callback with an explicit signature:
 
 &nbsp;
 
-```js
+```carbon
 fn CallbackInvalidatesFutureCalls() {
   var a: buf(i32) = (1, 20, 300);
   var p: ^a.Elts* = &a[0];
@@ -342,7 +342,7 @@ fn CallbackInvalidatesFutureCalls() {
 
 So, the body of `MapWithEffectPropagation` doesn't check without some change to constrain the effect `E`:
 
-```js
+```carbon
 class buf(T: ...) {
   fn MapWithEffectPropagation
         [E: ?EFFECT_DECL?,
@@ -362,7 +362,7 @@ class buf(T: ...) {
 
 What we need is a restriction on `E` to exclude effects that can invalidate `^f.any`, which we will need some syntax for:
 
-```js
+```carbon
 class buf(T: ...) {
   fn MapWithEffectPropagationFixed
         [^F,
@@ -387,7 +387,7 @@ Next, consider a `Transform` function on a container like `buf(T)` that calls a 
 
 &nbsp;
 
-```js
+```carbon
 class buf(T: ...) {
   // (1)
   fn Transform[FT: call(ref x: T)](ref self, f: FT) {
@@ -408,7 +408,7 @@ This works and is safe, but doesn't have any effects in the declaration of `FT`,
 
 &nbsp;
 
-```js
+```carbon
 fn G() {
   var a: buf(i32) = (1, 20, 300);
   var b: buf(buf(i32)) = (a, (5, 4));
@@ -452,7 +452,7 @@ As with map, instead we will make `E` an [effect parameter](#effect-propagation-
 
 &nbsp;
 
-```js
+```carbon
 class buf(T: ...) {
   fn Transform[E: ?EFFECT_DECL?,
                FT: call(ref x: T) ?WITH_EFFECT?(E)]
@@ -467,7 +467,7 @@ For (3) and (4), the callback function has no effects so `E` is empty, and this 
 
 &nbsp;
 
-```js
+```carbon
 fn G() {
   var a: buf(i32) = (1, 20, 300);
   var b: buf(buf(i32)) = (a, (5, 4));
@@ -495,7 +495,7 @@ We didn't need effect parameterization for [the `BigEffects` example](#effect-pr
 
 The counter-argument has two parts. First, the concern with `forall` in constraints is about not being able to enforce `where` requirements on associated constants that could change with a specialization that is not visible at the call site. This concern doesn't apply to place parameters due to how we plan to erase them. Furthermore, `ref` parameters will naturally have free place parameters, though this will often be implicit:
 
-```js
+```carbon
 fn ClearBuf(ref b: buf(i32)) invalidate(^b.Elts) {
   b.Clear();
 }
@@ -507,7 +507,7 @@ In this example, the function could be applied to any `buf(i32)` object since th
 
 If we wanted to preserve this freedom when passing `ClearBuf` as an argument to a higher-order function while keeping effect propagation, we would need the effect to be parameterized by `^b`. That would allow it to be passed to this `Transform` implementation, deducing `E` to be `^b -> invalidate(^b.Elts)` and `^b` to be `^self.Elts` when `f` is called in the body of the definition of `Transform`:
 
-```js
+```carbon
 class buf(T: ...) {
   fn Transform[E: ?EFFECT_DECL_1_PARAM?,
                FT: call(ref x: T) ?WITH_EFFECT?(E(^x))]
@@ -520,7 +520,7 @@ class buf(T: ...) {
 
 With this, (3) (4) (5) and (8) would ignore the parameterization, and (7) would now work:
 
-```js
+```carbon
 fn G() {
   var a: buf(i32) = (1, 20, 300);
   var b: buf(buf(i32)) = (a, (5, 4));
@@ -547,7 +547,7 @@ fn G() {
 
 The alternative would be to require `ref` parameters to have a specific place in any `call` constraint:
 
-```js
+```carbon
 class buf(T: ...) {
   fn Transform[^S of buf(T), E: ?EFFECT_DECL?,
                FT: call(^S.Elts ref x: T) ?WITH_EFFECT?(E)]
@@ -560,7 +560,7 @@ class buf(T: ...) {
 
 This makes the effect values simpler, but would cause problems if you were trying to invoke this function on a place that can't be named in the function signature. Example:
 
-```ts
+```carbon
 fn CallsTransformOnALocal
     [E: ?EFFECT_DECL?,
      // no way to name place `^a.Elts` of local `a`
@@ -573,7 +573,7 @@ fn CallsTransformOnALocal
 
 with generic effects, this would be declared something like:
 
-```js
+```carbon
 fn CallsTransformOnALocal
     [E: ?EFFECT_DECL_1_PARAM?,
      FT: call(ref x: i32) ?WITH_EFFECT?(E(^x))]
@@ -594,7 +594,7 @@ The only way for memory owned by the local to be referenced by the callback func
 
 We need to limit the effects so that we can check `Transform`. In particular, we want to exclude the effects from (8) since they invalidate (2). This would be done via the type of the effect parameter (`E` in this example). In addition, we need to restrict `E` from having any effects that would prevent successive calls to `f`, as demonstrated in the [callback invalidates future calls to itself](#callback-invalidates-future-calls-to-itself) section:
 
-```ts
+```carbon
 class buf(T: ...) {
   // (1)
   // ?EFFECT_DECL_1_PARAM_RESTRICTED? somehow declares E as a mapping from
@@ -623,7 +623,7 @@ class buf(T: ...) {
 
 Additional constraints are needed in cases where effects generated by the higher-order function may conflict with the callback. Example:
 
-```js
+```carbon
 class buf(T: ...) {
   fn DeduplicateInvalid
       [^COMPARE, E: ?EFFECT_DECL_RESTRICTED?(^COMPARE.any),
@@ -659,7 +659,7 @@ FIXME: imagine a function that takes 2 callables, and passes the 1st as an argum
 
 FIXME: recursive if two arguments are the same, but no way to declare that:
 
-```
+```carbon
 fn F[FN1: call(❌), FN2: call(_: FN1)](f1: FN1, f2: FN2) -> FN2.ReturnT {
   return f2(f1);
 }
@@ -669,7 +669,7 @@ fn F[FN1: call(❌), FN2: call(_: FN1)](f1: FN1, f2: FN2) -> FN2.ReturnT {
 
 We can express the case where there is a single function that we call with itself:
 
-```
+```carbon
 fn Recursive[FN: call(_: .Self)](f: FN) {
   f(f);
 }
@@ -699,7 +699,7 @@ This does make it important to support effect literals, to be able to specify th
 
 An example of a problem this addresses came up in [a discussion on 2026-10-22](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.agbavytkv95s#heading=h.9eptfv44ad5), where different types would have different invalidation effects when moved:
 
-```js
+```carbon
 interface J {
   fn Deref(self) -> i32;
 }
@@ -756,7 +756,7 @@ The conservative answer here is that the move in a generic context invalidates. 
 
 So far we've written these higher-order function signatures with placeholder syntax:
 
-```js
+```carbon
 class buf(T: ...) {
  fn MapWithEffectPropagationFixed
         [^F,
@@ -783,7 +783,7 @@ As a starting point, for `MapWithEffectPropagation`, we can introduce a type for
 
 &nbsp;
 
-```ts
+```carbon
 class buf(T: ...) {
   fn MapWithEffectPropagation
         [E: Core.Effect, FT: call(x: T) effect(E)]
@@ -807,7 +807,7 @@ One possible solution is to:
 
 A sketch of what this might look like:
 
-```js
+```carbon
 class buf(T: ...) {
   fn Transform[^S, ^F,
                E(^y): Core.Effect - invalidate(^(S, S.Elts, F.any)),
@@ -878,7 +878,7 @@ The capability to write types for the place parameters in literal effect values 
 
 In the above approach, to deduce a generic effect parameter `E(^x, ^y, ^z)`, we are given a parameter pattern and a scrutinee type. For example, we might have a function like:
 
-```js
+```carbon
 fn Called[E(^B, ^C): Core.Effect,
           ^A,
           FT: call(ref x: buf(i32), ref y: buf(i32)) effect(E(^x, ^A))]
@@ -891,7 +891,7 @@ and a call to `Called` with some callback argument with specific effects. Deduct
 
 In this example, there are no effects on the callback, so `E` is empty:
 
-```js
+```carbon
 var z: buf(i32) = ();
 // Effect of callback is empty.
 // E(^B, ^C) is deduced to be empty.
@@ -902,7 +902,7 @@ Called(ref z, fn { });
 
 In this example, `^x.Elts` is invalidated by the callback, and the only way to name `^x` is through `^B`:
 
-```js
+```carbon
 var z: buf(i32) = ();
 // Effect of callback is `invalidate(^x.Elts)`.
 // E(^B, ^C) is deduced to be invalidate(^B.Elts).
@@ -913,7 +913,7 @@ Called(ref z, fn { $0.Clear(); });
 
 In this example, `^y.Elts` is invalidated by the callback, and there is no way to name `^y` in `E`, resulting in a failed deduction:
 
-```js
+```carbon
 var z: buf(i32) = ();
 // Effect of callback is `invalidate(^y.Elts)`.
 // Error: deduction of E(^B, ^C) fails.
@@ -924,7 +924,7 @@ Called(ref z, fn { $1.Clear(); });
 
 In this example, `^z.Elts` is invalidated by the callback, and there are two possible ways to deduce `E`:
 
-```js
+```carbon
 var z: buf(i32) = ();
 // Effect of callback is `invalidate(^z.Elts)`.
 // E(^B, ^C) could be deduced to be invalidate(^C.Elts)
@@ -936,7 +936,7 @@ Called(ref z, fn [ref z] { z.Clear(); });
 
 Furthermore, it is possible to use `E` in multiple places in the pattern, and have each use have multiple ways of being deduced. There may be zero, one, or multiple ways to deduce `E` that are consistent with all uses. Consider this example:
 
-```js
+```carbon
 FT: call(ref x: buf(T), ref y: buf(T)) effect(E(^x, ^x.Elts, ^y)) &
     call(ref a: T, ref b: buf(T)) effect(E(^b, ^a, ^b))
 ```
@@ -951,7 +951,7 @@ In addition to the discussion about whether we would allow effect parameters to 
 
 &nbsp;
 
-```js
+```carbon
 class buf(T: ...) {
   fn Transform[FT: call(x: ref T)]
               (ref self, f: FT)

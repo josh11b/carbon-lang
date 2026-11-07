@@ -27,7 +27,7 @@ Syntax: `let` `^`\<id\> \[ `const` \| `mutable` \] \[ `of` \<type expression\> \
 
 Example:
 
-```js
+```carbon
 interface Container {
   let T:! type;
   // Owned (via fields, Box, or Buf) or external.

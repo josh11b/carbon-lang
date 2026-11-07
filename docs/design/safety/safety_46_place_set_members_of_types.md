@@ -10,7 +10,7 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
 Instead of:
 
-```c#
+```carbon
 class C {
   // Fields declared first so they can be referenced
   private var x: i32;
@@ -35,7 +35,7 @@ class C {
 
 We should support declaring public member place sets before we define what they contain:
 
-```c#
+```carbon
 class C {
   // Public place sets
   let ^A of i32;
@@ -63,7 +63,7 @@ This allows the public API of the type to appear first, without having to refere
 
 In addition, this allows a pointer to reference a later field, as in this example:
 
-```c#
+```carbon
 class D {
   let ^A of i32;
   var p: ^A*;
@@ -93,7 +93,7 @@ This enables us to adopt a style rule for ordering declarations within a class:
 
 This approach also allows us to forward declare a place set in a function body to solve a problem of declaring a pointer type before all the things it will eventually point to, as in:
 
-```c#
+```carbon
 fn F() {
   let ^A of i32;
   ^A var x: i32 = 0;
@@ -126,7 +126,7 @@ To accomplish this, one approach would be to allow you to name a place set befor
 
 &nbsp;
 
-```c#
+```carbon
 // String with small-string optimization
 class String {
   // Public place set representing data could either

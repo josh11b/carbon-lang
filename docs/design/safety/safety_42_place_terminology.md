@@ -26,7 +26,7 @@ We replace "alias sets" with "places" and "place sets," where a "place" refers s
 
 For example, in this variable declaration:
 
-```
+```carbon
 var p: ^A i32*;
 ```
 

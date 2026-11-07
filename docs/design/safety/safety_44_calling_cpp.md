@@ -55,7 +55,7 @@ class C {
 
   is translated into this Carbon class:
 
-```c#
+```carbon
 class Cpp.C {
   var v: Cpp.std.vector(i32);
   var s: Cpp.std.string;
@@ -80,7 +80,7 @@ class D {
 
   is translated into this Carbon class:
 
-```c#
+```carbon
 class Cpp.D(^A of i32) {
   var p: ^A i32*;
   var q: ^A i32*;
@@ -104,7 +104,7 @@ We will need some mechanism for developers to define how their C++ types are tra
 
 &nbsp;
 
-```c#
+```carbon
 class Str(^A of char) {
   // `unsafe` required here since `Cpp.std.string_view`
   // doesn't use ^A parameter to `Str`.
@@ -142,7 +142,7 @@ class C {
 
 would be wrapped with a Carbon type using a `{`...`}` block at the end of an `adapt` declaration:
 
-```c#
+```carbon
 class CWrapped(^A of i32) {
   unsafe adapt Cpp.C {
     var p1: ^(x,y) i32*;
@@ -170,7 +170,7 @@ auto F(const C& a, const C& b, C& x, C& y);
 
 is translated to:
 
-```c#
+```carbon
 fn Cpp.F(const ref a: Cpp.C, const ref b: Cpp.C,
          ^ ref x: Cpp.C, ^ ref y: Cpp.C);
 ```
@@ -282,7 +282,7 @@ This C++ class `X` is automatically translated into Carbon class `Cpp.X(^A of Cp
 
 Now consider some Carbon code that interacts with an object of that class:
 
-```c#
+```carbon
 var v: Cpp.std.vector(i32);
 
 // `x` captures v's address using `&v` or `ref v`

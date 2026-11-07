@@ -24,7 +24,7 @@ The one difference from C++ is that we want to support [const-preserving](https:
 
 To connect the alias sets in the return to the alias sets named in the parameters (or, as future work, globals), we will use an alias set expression that specifies which alias set parameters could be referenced, and how. In this example:
 
-```
+```carbon
 interface I { ... }
 // `F` could return references to its parameters in a number of ways, `^?`
 // is a placeholder for what we select.
@@ -56,7 +56,7 @@ This gives a definition of `^x.any` as the union of:
 
 Including `erased_external` allows `^x.any` to include places derived from `x`, even those that can't be named directly due to generic erasure. This is needed for being able to check generic code, such as:
 
-```js
+```carbon
 // Rust: https://rust.godbolt.org/z/de58hYexT
 
 interface I {
@@ -123,7 +123,7 @@ In both cases, the default return of `^default.any` could reference the external
 
 In this example:
 
-```
+```carbon
 fn F[^A](^A ref x: C, const ^A ref y: C,
          ref z: C, const ref w: C, v: C)
   -> (^A ref C, const ^A ref C, ref i32, const ref i32);
@@ -149,7 +149,7 @@ For those cases where the return has a `const` modifier or includes an alias set
 
 For example:
 
-```js
+```carbon
 var i: i32 = 0;
 let const ref c: i32 = i;
 
@@ -220,7 +220,7 @@ Putting `const` on a `val` return is meaningless. **Question:** should it be inv
 
 &nbsp;
 
-```js
+```carbon
 base class C;
 // ^default = ^(x, y), ^val = ^z
 // ^y may overlap ^z

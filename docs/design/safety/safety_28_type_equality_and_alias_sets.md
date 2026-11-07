@@ -36,7 +36,7 @@ A `fn` can create alias set names by putting them in pipes after the function na
 
 &nbsp;
 
-```rust
+```carbon
 class C(T:! type) |^P| {
                   ^ defines the name ^P
   var t: T* |^P|;
@@ -67,7 +67,7 @@ A primary concern is that this will lead to friction as types become unwieldy. H
 
 &nbsp;
 
-```rust
+```carbon
 fn F|^A|(a: C(i32) |^A|* |^A|, b: i32* |^A|) {}
 
 fn G() {
@@ -93,7 +93,7 @@ This will function much like the alias sets not being part of type equality. In 
 
 &nbsp;
 
-```rust
+```carbon
 class WrapType(T:! type) {}
 fn AssertSame[T:! type](a: WrapType(T), b: WrapType(T)) {}
 fn Type(T:! type) -> WrapType(T) { return {}; }
@@ -113,7 +113,7 @@ Right now deduce does not allow the deduced type of an argument to be converted,
 
 &nbsp;
 
-```rust
+```carbon
 fn DeduceSame[T:! type](_: T, _: T) {}
 
 fn Test() {
@@ -130,7 +130,7 @@ We propose to have deduce build the union of all argument alias sets as the dedu
 
 &nbsp;
 
-```rust
+```carbon
 fn DeduceSame[T:! type](_: T, _: T) {}
 
 fn Test|^A, ^B|(a: i32* |^A|, b: i32* |^B|) {

@@ -94,7 +94,7 @@ While not perfect, this is about the best we can do without considering the flow
 
 Note that the methods in an interface may have different types than the explicit or `Self` parameter. The common case where this works well is when the function takes the unrestricted type even when the `impl` found based on the restricted type. This makes sense when the functions in the interface have different requirements, as in this example:
 
-```js
+```carbon
 interface Process {
   fn Start[ref self: MaybeUnformed(Self)]() [[init(^self)]];
   fn Step[ref self: Self]();
@@ -117,7 +117,7 @@ It is always safe to convert to the uncertain type, and if the flow-sensitive st
 
 Consider code like
 
-```js
+```carbon
 var i: i32 = 1;
 var p: auto = &i;
 ```
@@ -140,7 +140,7 @@ I propose that `auto` chooses the static type, for these reasons:
 
 However, note that there will be times where the full static type is not available before performing the flow-sensitive analysis and checking pass. Example:
 
-```js
+```carbon
 var x: C|^A|;
 // `p` has two flow-sensitive alias set arguments.
 var p: C* = &x;

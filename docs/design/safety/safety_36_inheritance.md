@@ -18,7 +18,7 @@ Taking a stab at a Carbon story: I think we need the base class in the safe case
 
 So we would forbid this:
 
-```js
+```carbon
 base class B {}
 
 class D(^X, ^Y, ^Z) {
@@ -31,7 +31,7 @@ class D(^X, ^Y, ^Z) {
 
 You would then have a choice of being unsafe:
 
-```js
+```carbon
 base class B {}
 
 class D(^X, ^Y, ^Z) {
@@ -46,7 +46,7 @@ This would be particularly useful for extending C++ base classes in Carbon.
 
 Or to change the base class to include an alias set parameter that can encompass the derived class':
 
-```js
+```carbon
 base class B(^W) {}
 
 class D(^X, ^Y, ^Z) {

@@ -14,7 +14,7 @@ We would like some examples of Core APIs written with safety annotations, and th
 
 Core
 
-```c#
+```carbon
 var ^DefaultRcAliasSet;
 
 // ^A is an alias set which Rc uses for the shared ownership of its payload,
@@ -89,7 +89,7 @@ Usage
 
 &nbsp;
 
-```c#
+```carbon
 fn WithPrimitive(var r: Core.Rc(i32)) {
   {
     var q: Core.Rc(i32) = r;
@@ -110,7 +110,7 @@ fn F() {
 
 &nbsp;
 
-```c#
+```carbon
 class Frog {
   var speed: i32;
   fn Make() -> Self;

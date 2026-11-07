@@ -20,7 +20,7 @@ Carbon:
 
 &nbsp;
 
-```js
+```carbon
 class C |^A| {
   p: const i32 ^A *;
 }

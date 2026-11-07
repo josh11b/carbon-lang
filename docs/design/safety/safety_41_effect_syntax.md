@@ -86,7 +86,7 @@ Option 3: Place overlap notes in a different position, such as after the paramet
 
 Option 1:
 
-```
+```carbon
 fn F(ref c: C) -> ref C
 <keyword>
     <effect>,
@@ -106,7 +106,7 @@ fn F(ref c: C) -> ref C
 
 Option 2:
 
-```
+```carbon
 fn F(ref c: C) -> ref C
 <keyword>
     <overlap note> 
@@ -128,7 +128,7 @@ fn F(ref c: C) -> ref C
 
 Option 3:
 
-```
+```carbon
 fn F(ref c: C) <keyword> <overlap note> -> ref C
 <keyword>
     <effect>,
@@ -147,7 +147,7 @@ fn F(ref c: C) <keyword> <overlap note> -> ref C
 
 With a long type signature:
 
-```
+```carbon
 fn FunctionWithLongName(
     ref a: ALongTypeName, ref b: BLongTypeName,
     ref c: CLongTypeName, ref d: DLongTypeName)
@@ -176,7 +176,7 @@ The formatting above matches [`where` in Rust](https://doc.rust-lang.org/std/key
 
 But there are other options, such as:
 
-```
+```carbon
 fn F(ref c: C) -> ref C
     <keyword>
 <effect>,
@@ -214,7 +214,7 @@ For Option 3, some possible keywords for the alias set overlap notes: ~~`with`~~
 
 An example of each:
 
-```c#
+```carbon
 fn F(ref c: C, ref d: D) -> ref C
 effect
     invalidate(^c),
@@ -226,7 +226,7 @@ effect
 
 &nbsp;
 
-```c#
+```carbon
 fn F(ref c: C, ref d: D) -> ref C
 effects
     invalidate(^c),
@@ -238,7 +238,7 @@ effects
 
 &nbsp;
 
-```c#
+```carbon
 fn F(ref c: C, ref d: D) -> ref C
 results
     invalidate(^c),
@@ -250,7 +250,7 @@ results
 
 &nbsp;
 
-```c#
+```carbon
 fn F(ref c: C, ref d: D) -> ref C
 which
     invalidate(^c),
@@ -262,7 +262,7 @@ which
 
 ##### Option 2
 
-```c#
+```carbon
 fn F(ref c: C, ref d: D) -> ref C
 with ^c <= ^d 
 after
@@ -274,7 +274,7 @@ after
 
 ##### Option 3
 
-```c#
+```carbon
 fn F(ref c: C, ref d: D) with ^c <= ^d -> ref C
 after
     invalidate(^c),
@@ -285,7 +285,7 @@ after
 
 &nbsp;
 
-```c#
+```carbon
 fn F(ref c: C, ref d: D) where ^c <= ^d -> ref C
 after
     invalidate(^c),

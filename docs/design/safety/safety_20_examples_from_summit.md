@@ -18,7 +18,7 @@ Desirable to diagnose these errors at compile time
 
 Returning pointers directly.
 
-```js
+```carbon
 fn ReturnDangling() -> i32* {
   var i: i32 = 1;
   // BAD! Returns a pointer to a stack object, which is destroyed.
@@ -39,7 +39,7 @@ fn ReturnSneakierDangling(var b: Core.Box(i32)) -> const i32 ^b.Elt * {
 
 Returned pointers can be part of a class, in which case the pointer is part of a class defn.
 
-```js
+```carbon
 class C {
   var i: const i32*;
 }
@@ -74,7 +74,7 @@ fn F() {
 
 Returned pointers can be part of an aggregate type (like a tuple), where the pointers are still written directly in the return type.
 
-```js
+```carbon
 fn SwapPointers(a: const i32 *, b: const i32 *) ->
     (const i32 ^*b *, const i32 ^*a *);
 
@@ -92,7 +92,7 @@ fn SwappedBad(long: const i32 *) -> const i32 * {
 
 ### **Preserving multiple lifetimes in a return**
 
-```js
+```carbon
 fn BadWork(ref context: Context) -> Work {
   // Initializes a new Scope object.
   var parent: Scope = context->MakeNewParentScope();
@@ -129,7 +129,7 @@ The QueueTask code wants to receive a generic task but it wants to be able to (s
 
 &nbsp;
 
-```js
+```carbon
 interface Task { ... }
 
 class Context {
@@ -215,7 +215,7 @@ fn StaticTask(ref context: Context) {
 
 Desirable to diagnose this as an error at compile time
 
-```rust
+```carbon
 fn UseAfterFree() {
   var v: Vec = Make();
   if let cursor: i32 = v.Start() {
@@ -253,7 +253,7 @@ fn UseAfterFree() {
 
 Desirable to allow this code
 
-```rust
+```carbon
 // Helper for `BubbleSort`, next.
 // Swaps elements of `v` starting with `right_cursor` with
 // `left_ref` to make `left_ref` the smallest.
@@ -295,7 +295,7 @@ fn BubbleSort[T:! Iterate](ref v: T) {
 
 Calls to `SetToAverage` should only be allowed if arguments don't alias.
 
-```rust
+```carbon
 fn SetToAverage[T:! Iterate](v: T, ref result: i32) [[write(^result)]];
 
 fn CallSetToAverageError[T:! Iterate](ref v: T) {
@@ -330,7 +330,7 @@ fn AllowedCallToSetToAverage() {
 
 Desirable to allow this code.
 
-```rust
+```carbon
 class BubbleParams(T:! Iterate) {
   var v: T*;
   // `left_ref` is a reference into (pointee is reachable from/aliases with) `v`.
@@ -369,7 +369,7 @@ fn Bubble[T:! Iterate](params: BubbleParams(T)) {
 
 Usage:
 
-```rust
+```carbon
 class C {
   value_rep = const ref;
   var i: i32;

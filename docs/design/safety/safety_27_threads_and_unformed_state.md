@@ -43,7 +43,7 @@ We say that **atomic types can not have a MaybeUnformed state** since no local a
 
 &nbsp;
 
-```rust
+```carbon
 class AtomicI32 {
   private adapt i32;
   fn Make(i: i32) -> Self { return i as Self; }
@@ -73,7 +73,7 @@ QUESTION: What does the compiler see differently about `AtomicI32` and `BadAtomi
 
 &nbsp;
 
-```rust
+```carbon
 class BadAtomicI32 {
   // Sets `i` to `i64.Max` when moved-from.
   var i: i64;
@@ -115,7 +115,7 @@ TODO: We need a way to specify that references to Locks moving across a thread d
 
 &nbsp;
 
-```rust
+```carbon
 // TODO: Compiler must ensure no unowned alias sets in `T` somehow when it goes across
 // a thread.
 class Lock(T:! type) {
@@ -148,7 +148,7 @@ QUESTION: This is unsound if the atomics are written incorrectly. So there must 
 
 &nbsp;
 
-```rust
+```carbon
 fn SwapWithAtomicGuard(ref guard: AtomicI32, ref a: i32, ref b: i32) {
   // When `guard` is less than 2, the other thread can use it. Request to use it and wait
   // for acknowledgement.
@@ -178,7 +178,7 @@ QUESTION: So any cross-thread synchronization would need to be an error while an
 
 &nbsp;
 
-```rust
+```carbon
 fn SwapWithAtomicForSomeReason(ref a: i32, ref b: i32, ref atomic: AtomicI32) {
   var c: i32 = ~a;
   a = ~b;
@@ -203,7 +203,7 @@ This requires a `shared` modifier to be written on the alias set, and it can not
 
 An example to demonstrate that you can not soundly convert a shared alias set to an unshared one:
 
-```rust
+```carbon
 // A function that works with pointers, and moves from them internally.
 fn Swap[T:! type](ref a: T, ref b: T) {
   var c: T = ~a;
@@ -226,7 +226,7 @@ However, the `shared` alias set must also not leave behind any unshared views of
 
 &nbsp;
 
-```rust
+```carbon
 // ^a and ^b are not `shared`, and the places are external to this function.
 fn Refs(ref a: i32, ref b: i32) {
   // The captured ^a and ^b would need to convert to shared when they move across

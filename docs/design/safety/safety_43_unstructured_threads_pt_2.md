@@ -57,7 +57,7 @@ The intuition here is that non-`guarded` variables reached through a `shared` al
 
 &nbsp;
 
-```c#
+```carbon
 fn F(shared ref i: i32) -> i32 {
   // Error: Can't write to i, since it can be shared with another thread.
   // Need a mutex to synchronize writes. See the Core.Mutex section.
@@ -132,7 +132,7 @@ Locking the guard object only requires a `const ref` so it can be done when the 
 
 Example showing errors trying to form value or ref binding outside of a lock on the guard mutex:
 
-```c#
+```carbon
 class C {
   var mu: Core.Mutex;
   ^mu.Guardedguarded(mu) var i: i32;
@@ -165,7 +165,7 @@ fn F(shared ref c: C) {
 
 Example showing a pointers to a guarded value are invalidated by the guard mutex lock ending:
 
-```c#
+```carbon
 class D;
 
 class C {
@@ -194,7 +194,7 @@ fn F(shared ref c: C) {
 
 Example showing a copy value binding is not invalidated by the guard mutex lock ending:
 
-```c#
+```carbon
 class C {
   var mu: Core.Mutex;
   guarded(mu) var i: i32;
@@ -215,7 +215,7 @@ fn F(shared ref c: C) {
 
 Example showing a separate `guarded var` and guard object.
 
-```c#
+```carbon
 fn F(shared ref mu: Core.Mutex, guarded(mu) shared ref i: i32) {
   // Error, can not form ref or value binding to `i` outside a lock on
   // the guard mutex `mu`.
@@ -241,7 +241,7 @@ fn F(shared ref mu: Core.Mutex, guarded(mu) shared ref i: i32) {
 
 The rules for `guarded` stated that accessing a `guarded` `var` through a `shared ref` is rejected, rather than producing another `shared ref`. This example motivates the rule, as it prevents `FThread1` and `FThread2` from concurrently holding a non-shared `ref` to `C`.
 
-```c#
+```carbon
 class A {
   Mutex mu;
   guarded(mu) b: B;
@@ -304,7 +304,7 @@ To support read-write locks we also need a `Core.ThreadGuardReadLock` interface,
 
 Potential interface definition:
 
-```c#
+```carbon
 // These use `unsafe interface` because the implementation must be done correctly to
 // prevent memory safety issues.
 
@@ -332,7 +332,7 @@ unsafe interface ThreadGuardReadLock(^T of ThreadGuard) {}
 
 Possible mutex declaration:
 
-```c#
+```carbon
 class Mutex;
 
 // The `^M` place set connects the MutexLock to a guard object, allowing the compiler
@@ -403,7 +403,7 @@ When moving an object across threads with an `owned` alias set, the alias set is
 
 * ANSWER: No. We must invalidate to prevent UAF and thread-races.
 
-```js
+```carbon
 fn F(var b: Box(i32)) {
   ref p: i32 = b.GetRef();
 
@@ -433,7 +433,7 @@ tl;dr moving an (unallocated) owned object across threads does not need to add a
 
 &nbsp;
 
-```js
+```carbon
 fn F(var o: Option(i32)) {
   ref p: i32 = o.GetRef();
 
@@ -494,7 +494,7 @@ The pointee must be treated as deeply const on both threads in order to prevent 
   Given `var c: C` or `ref c: C`, you can write `fn [shared ref c]() {...}`.  
   * We want to support this.
 
-```js
+```carbon
 class C(^A) {
   var i: i32;
   var p: ^A i32*;
@@ -544,7 +544,7 @@ Since Arc’s pointer is `shared` the payload can be read across threads but can
 
 &nbsp;
 
-```c#
+```carbon
 var ^DefaultRCAliasSet;
 
 class Arc(^A of T:! type = ^DefaultRCAliasSet.(as T))
@@ -564,7 +564,7 @@ class Arc(^A of T:! type = ^DefaultRCAliasSet.(as T))
 
 &nbsp;
 
-```c#
+```carbon
 fn F(var r: Arc(i32)) {
   // H can destroy the Arc at any time, or keep its Arc alive as long as
   // it likes. It can mutate T through GetRef(), or take a value binding
@@ -582,7 +582,7 @@ fn F(var r: Arc(i32)) {
 
 &nbsp;
 
-```c#
+```carbon
 class C {
   var mu: Core.Mutex;
   guarded(mu) var i: i32;
@@ -619,7 +619,7 @@ Sending Rc across threads *shares* the place of its `Data`, which invalidates an
 
 &nbsp;
 
-```js
+```carbon
 var ^DefaultRCAliasSet;
 
 class Rc(^A of T:! type = ^DefaultRCAliasSet.(as T))

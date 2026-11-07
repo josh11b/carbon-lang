@@ -31,7 +31,7 @@ F(p, p); ✅
 
 &nbsp;
 
-```js
+```carbon
 // Carbon
 fn F(_: i32*, _: i32*);
 F(p, p); ✅
@@ -49,7 +49,7 @@ The one difference from C++ is that we want to support [const-preserving](https:
 
 The other issue we'd like to address is that the suggestions up to this point have complicated defaults, involving `^default` containing `^mutable_default`, see [safety unit 31](https://docs.google.com/document/d/11uPz2JFcq72v7pA8WnPvs98ntTDdfYO59ezygZbLwrE/edit?pli=1&tab=t.0#heading=h.58bzdmcfh493). This allows us to have the expected behavior when mixing `const` and mutable parameters. For example, we want to accept this code:
 
-```js
+```carbon
 fn DefaultsWithMixedConst(const ref x: i32, ref y: i32);
 
 fn Caller1(^B const, ^C mutable, const ^B ref z: i32, ^C ref w: i32) {
@@ -63,7 +63,7 @@ And we can accomplish that by having it `const ref x` use `^default` which is de
 
 This is the same behavior we want when using explicit alias set annotations, as in:
 
-```js
+```carbon
 fn ExplicitDeduced[^A](const ^A ref x: i32, ^A ref y: i32);
 
 fn Caller2(^B const, ^C mutable, const ^B ref z: i32, ^C ref w: i32) {
@@ -96,7 +96,7 @@ For clarity, I'm going to use these definitions from [Carbon Language \- Memory 
 
 We use `^x.fields` to mean the alias set of all fields of `x`, and `^x.owned` to mean all the alias sets owned by `x`. (We might eventually define `^x.external` to be the union of all external alias sets, but this document doesn't use that, since they generally have their own names, though see `erased_external` in [alias sets in returns](?tab=t.0#heading=h.1sh034pzllng).)
 
-```
+```carbon
 // ^A is external
 class Ptr(^A of T:! type) {
   var p: ^A T*;
@@ -171,7 +171,7 @@ The result of this introduction is `^A` is an *abstract* alias set. The idea is 
 
 Here are some examples of using [the "introduced alias set parameters" syntax of the previous section](#introduced-alias-set-parameters) in the explicit parameter list:
 
-```js
+```carbon
 // "maybe_const" parameter with deduced type:
 // Alternative:
 //   class Slice[T:! type](^Elt of T) {
@@ -244,7 +244,7 @@ If the argument is omitted or consists only of a type, the argument defaults to 
 
 Example:
 
-```js
+```carbon
 // Explicit ^ expression, so not dependent on a default being
 // defined in this context. `T` is deduced to be `i32`, and
 // `^Elt` is deduced to be `const ^A.(as i32)`.
@@ -281,7 +281,7 @@ Observation: `str` is a keyword, so it can have special syntax that makes the pa
 
 **QUESTION:** Do we have some way to say "use the default flow-sensitive value" for an alias set argument when there is no other information to specify and there is a later argument that will be written explicitly? Perhaps `^default`? Expectation is this is not going to be a common concern requiring a lot of additional machinery. However, for class types with many alias set parameters where the class is specifying the type not the caller, we may want to support a struct pattern parameter syntax that would allow choosing which to specify explicitly using names. We would need a syntax that supports only specifying a subset of them, similar to keyword parameters. See [\#syntax on 2026-01-26](https://discord.com/channels/655572317891461132/709488742942900284/1465520173707690188) and [the struct patterns design](https://docs.carbon-lang.dev/docs/design/pattern_matching.html#struct-patterns).
 
-```js
+```carbon
 // Convenience syntax for a struct of alias sets?
 // Or: class ManyPointers(^{A const of char, B mutable of f32, C of i32})?
 class ManyPointers({^A const of char, ^B mutable of f32, ^C of i32}) {
@@ -305,7 +305,7 @@ Given a name introduced using a `ref` binding such as `ref x: C`, the expression
 
 &nbsp;
 
-```js
+```carbon
 fn F(ref x: C);
 
 var p: ^A C* = ...;
@@ -326,7 +326,7 @@ The `ref` can be preceded by `const`, an `^` expression, or both, with the follo
 
 Examples:
 
-```js
+```carbon
 fn F1(ref x: C);
 // ^x ⊆ ^default, ^x mutable
 // fn F1[^x mutable](^x ref x: C) [[^x <= default]];
@@ -389,7 +389,7 @@ From this we derive this policy: \[Updated 03-24-2026\]
 
 Applying this to an example:
 
-```js
+```carbon
 fn F(x: C, ref y: C, const ref z: C);
 ```
 
@@ -450,7 +450,7 @@ An alias set argument to a type used in a parameter is either variant or invaria
 
 Examples:
 
-```js
+```carbon
 // ^A in a variant position
 fn F(..., p: ^A i32*, ...);
 
@@ -478,7 +478,7 @@ fn F(..., x: C(^A), ...);
 
 A `const` alias set parameter can't be passed as an argument to a type parameter with a `mutable` constraint:
 
-```js
+```carbon
 // ✅ maybe_const -> const
 fn G1(^A, x: View(^A u8));
 // ✅ maybe_const -> maybe_const
@@ -511,7 +511,7 @@ For an alias set parameter in a variant position of a type parameter, the parame
 
 Examples:
 
-```js
+```carbon
 var q: ^B i32*;
 
 fn VariantExplicit(..., p: ^A i32*, ...);
@@ -531,7 +531,7 @@ For an alias set parameter in an invariant position, again we have the explicit 
 
 Examples:
 
-```js
+```carbon
 var q: ^B i32*;
 
 fn InvariantExplicit(..., ref p: ^A i32*, ...);
@@ -566,7 +566,7 @@ A deduced alias set parameter (as in `fn F[^A,` ...`](`...`)`) is determined fro
 
 If there are any equality constraints, then that determines the argument value of the deduced alias set parameter directly. Then the remaining constraints are checked against it, producing an error diagnostic if those constraints are not satisfied.
 
-```js
+```carbon
 var x: i32 = 0;
 var y: i32 = 1;
 var p: ^x i32* = &x;
@@ -604,7 +604,7 @@ F2(ref p, ref p);
 
 If there are no equality constraints, then we want the deduced parameter to be the minimum alias set that satisfies the containment constraints. It is therefore determined to be the union of all the alias sets it is required to contain.
 
-```js
+```carbon
 var x: i32 = 0;
 var y: i32 = 1;
 
@@ -617,7 +617,7 @@ F3(&x, &y);
 
 If any `^` expression is omitted in the parameter list, then that implies a constraint on the `^default` alias set, which is deduced as if it was declared maybe\_const, as in `[^default]` (but `default` is a reserved keyword and only the compiler can declare `^default`).
 
-```js
+```carbon
 var x: i32 = 0;
 var y: i32 = 1;
 
@@ -630,7 +630,7 @@ F4(&x, &y);
 
 We must forbid using the union of more than one deduced alias set in a parameter (though it is okay in a return). Otherwise we create an ambiguity in deduction:
 
-```js
+```carbon
 var x: i32 = 0;
 fn F5[^A, ^B](p: ^(A, B) i32*) -> (^A i32*, ^B i32*);
 // Is ^x in ^A or ^B? Both?
@@ -643,7 +643,7 @@ We can create a variety of situations where there are multiple ways to deduce. S
 
 **Question:** Do we want to allow unions with deduced alias sets at all in parameters? We could allow the union of one deduced alias set with an [explicit alias set parameter](#explicit-alias-set-parameters).
 
-```
+```carbon
 fn F6[^A](^B, p: ^(A, B) i32*);
 
 var x: i32 = 0;

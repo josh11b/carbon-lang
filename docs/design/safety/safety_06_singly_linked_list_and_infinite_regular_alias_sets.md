@@ -16,7 +16,7 @@ This may not be the way we recommend linked lists be implemented, but it is code
 
 &nbsp;
 
-```
+```carbon
 class ListNode {
   // Data
   var x: i32;
@@ -116,7 +116,7 @@ Or we could just have things like `^*n.any` to conservatively include everything
 
 As an example, `InsertAfter` would be expressed as:
 
-```
+```carbon
 
  // Inserts `n` (and its nexts) after `self`. The tail of `n` will point to `self.next`.
  fn InsertAfter[ref self: Self](n: ListNode *)
@@ -157,7 +157,7 @@ As an example, `InsertAfter` would be expressed as:
 
 Usage:
 
-```
+```carbon
 fn Caller() {
   var fst: ListNode* = ListNode.Make(1, 2, 3); // 1 -> 2 -> 3
 1: 

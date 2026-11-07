@@ -54,19 +54,19 @@ If `^A` is implicitly introduced, it is as if it was declared `[^A]`. This benef
 
 In this example:
 
-```c#
+```carbon
 fn F(^A ref x: i32, ^A ref y: i32) -> ^A ref i32;
 ```
 
 the `^A` parameter is implicitly introduced. It is as if it was declared explicitly, as in:
 
-```c#
+```carbon
 fn F[^A](^A ref x: i32, ^A ref y: i32) -> ^A ref i32;
 ```
 
 Since `^A` is only used for mutable references to `i32` objects, this is equivalent to:
 
-```c#
+```carbon
 fn F[^A mutable of i32](^A ref x: i32, ^A ref y: i32) -> ^A ref i32;
 ```
 
@@ -78,7 +78,7 @@ fn F[^A mutable of i32](^A ref x: i32, ^A ref y: i32) -> ^A ref i32;
 
 Note that there are situations where alias sets will need to be declared explicitly, such as when it is an explicit rather than deduced parameter, as happens commonly with types:
 
-```c#
+```carbon
 class C(^A of i32) {
   var p: ^A*;
 }
@@ -99,7 +99,7 @@ A `^` followed by a space instead of name or other expression, acts like a new a
 * Using `^` to exclude something from the default return didn't seem to be very clear when used in [examples](#examples). So unlike `^A`, `^` does not exclude an alias set from the default return.  
 * Example:
 
-```
+```carbon
 fn F(ref x: C, ^ ref y: C, ref z: C);
 ```
 
@@ -118,7 +118,7 @@ We have found, looking at examples, it is useful to support `^any` in parameters
 
 &nbsp;
 
-```
+```carbon
 // Better:
 fn F(t: (^A i32*)*) -> ^A i32*;
 // Confusing even if it was allowed:
@@ -154,7 +154,7 @@ This was the result of [discussions 2026-01-06 to \-07](https://docs.google.com/
 
 Common definitions assumed to be in the `Core` package for examples:
 
-```js
+```carbon
 
 package Core;
 
@@ -185,7 +185,7 @@ Note:
 
 &nbsp;
 
-```js
+```carbon
 // Overlap but disjoint from ^default
 fn F(t: (^A i32*)*) -> ^A i32*;
 // Considered, but we don't like using `^` to exclude parameters from return:
@@ -273,7 +273,7 @@ class C {
 
 &nbsp;
 
-```js
+```carbon
 class C {
   // Not invalidated since not resizable.
   private var a: array(i32, 10);
@@ -330,7 +330,7 @@ fn new<'a>(buf: &'a mut [u8]) -> BufWriter<'a>          // expanded
 
 Translated previous Rust examples to Carbon:
 
-```js
+```carbon
 fn Print(s: str);
 // means: fn Print(s: str(const ^default));
 
@@ -384,7 +384,7 @@ This is only looking at the syntax of declarations from the examples in [safety 
 
 Returning pointers directly.
 
-```js
+```carbon
 // ❌ Invalid: no alias set in return, and no default since no parameters.
 fn ReturnDangling() -> i32*;
 
@@ -396,7 +396,7 @@ fn ReturnSneakierOkay(ref b: Core.Box(i32)) -> const ^b.Elt*;
 
 Returned pointers can be part of a class, in which case the pointer is part of a class defn.
 
-```js
+```carbon
 class C(const ^A of i32) {
   // Specifying the type of the pointee is optional.
   var i: ^A*;
@@ -409,7 +409,7 @@ fn ReturnSmuggledOk(b: Core.Box(i32)) -> C(^b.Elt);
 
 Returned pointers can be part of an aggregate type (like a tuple), where the pointers are still written directly in the return type.
 
-```js
+```carbon
 fn SwapPointers(a: const i32*, b: const i32*) ->
     // Specifying the type of the pointee in return is optional
     // (though it makes this example look weird).
@@ -436,7 +436,7 @@ A class may want to safely hold a pointer to another field.
 
 &nbsp;
 
-```js
+```carbon
 class PacketValidation {
   class Packet {
     var header: array(i32, 64);
@@ -460,7 +460,7 @@ A class may want to safely hold a non-owning pointer into its owned heap data.
 
 &nbsp;
 
-```js
+```carbon
 class DataAndCursor {
   // Some non-trivial data structure. A graph or linked list would also do.
   var data: Core.RelBuf(Core.RelBuf(Core.RelBuf(Core.RelBuf(i32))));
@@ -479,7 +479,7 @@ A class may group together multiple non-owning pointers with different lifetimes
 
 &nbsp;
 
-```js
+```carbon
 class Scope {
   var id: i32;
 }
@@ -554,7 +554,7 @@ Specifics and specializations of an impl may create different behaviour wrt hold
 
 &nbsp;
 
-```js
+```carbon
 class E(T:! type) {
   var e: T;
 }
@@ -566,7 +566,7 @@ fn ReturnGeneric[T:! type](var t: T) -> E(T);
 
 **Note:** This is using implicit alias set parameters instead of `forall` for `impl` declarations.
 
-```js
+```carbon
 // Need ^F parameter, so `Result` can include references to `f`.
 // See discussion in #safety:
 // https://discord.com/channels/655572317891461132/708431848715452476/1476005452549587057
@@ -683,7 +683,7 @@ fn F4[T:! type](e4: E(T)) -> E(T).(Factory(i32).Result) {
 
 &nbsp;
 
-```js
+```carbon
 interface Iterate {
   // Returns `None` if container is empty, otherwise
   // returns a cursor identifying the first element.
@@ -713,7 +713,7 @@ interface Iterate {
 
 &nbsp;
 
-```js
+```carbon
 class Vec {
   // Public alias set is an alias for private owning alias set.
   alias ^Elts = ^buf.Elts;
@@ -757,7 +757,7 @@ These are examples of invalid code, and contain only trivial signatures.
 
 Desirable to allow this code
 
-```rust
+```carbon
 // `left_ref` is a reference into (is reachable from/aliases with) `v`.
 // Defaults allow them to overlap.
 fn Bubble[T:! Iterate]
@@ -772,7 +772,7 @@ fn BubbleSort[T:! Iterate](ref v: T);
 
 Desirable to allow this code
 
-```rust
+```carbon
 fn Find[T:! Iterate](v: T, element: i32) -> Optional(i32);
 
 fn CallFind[T:! Iterate](ref v: T, ref element: i32);
@@ -784,7 +784,7 @@ fn CallFind[T:! Iterate](ref v: T, ref element: i32);
 
 Calls to `SetToAverage` should only be allowed if arguments don't alias.
 
-```rust
+```carbon
 // Mutable reference `result` must not alias/overlap value `v`.
 fn SetToAverage[T:! Iterate](v: T, ref result: i32);
 
@@ -798,7 +798,7 @@ fn CallGenericFixed[T:! Iterate](^ ref v: T, ^ ref result: i32);
 
 Desirable to allow this code.
 
-```rust
+```carbon
 class BubbleParams(^A of T:! Iterate) {
   var v: ^A T*;
   // `left_ref` is a reference into (pointee is reachable from/aliases with) `v`.
@@ -836,7 +836,7 @@ Data structures may desire back-edges. Doubly-linked lists are another common ex
 
 &nbsp;
 
-```rust
+```carbon
 // ^A is the set containing **all ancestors**.
 class Node(^A) {
   // Non-owning pointer to the parent that has an owning pointer to `self`.

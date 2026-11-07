@@ -44,7 +44,7 @@ There are adapter (same representation, so preserving category) conversions betw
 
 (from [12-08-2025 discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.6k7rnspkx3mh#heading=h.4cs329h7qmlx))
 
-```js
+```carbon
 fn DoesInit(ref i: MaybeUnformed(i32)) [[init(^i)]];
 
 fn MovesFrom(ref i: i32) [[move_from(^i)]];
@@ -90,7 +90,7 @@ This is part of the general approach of [safety unit \#25](https://docs.google.c
 
 Example from [12-08-2025 discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.6k7rnspkx3mh#heading=h.4cs329h7qmlx):
 
-```js
+```carbon
 class PairOfPointers {
   // Not a `MaybeUnformed` type
   var a: i32*;
@@ -125,7 +125,7 @@ Example from [12-08-2025 discussion](https://docs.google.com/document/d/1Yt-i5Am
 
 &nbsp;
 
-```js
+```carbon
 class ArrayOfSizeAtMost2 {
   // In the range [0, 2]
   var size: i32;
@@ -156,7 +156,7 @@ Example from [12-08-2025 discussion](https://docs.google.com/document/d/1Yt-i5Am
 
 &nbsp;
 
-```js
+```carbon
 fn G(var i: i32) {}
 
 // [[move_from]] is required, even for objects with a `MaybeUnformed` type.

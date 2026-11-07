@@ -25,7 +25,7 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 * It may be sufficient to say ownership is unique, we may not need to forbid ownership cycles.  
   * Lets we have an ownership cycle A \-\> B \-\> C \-\> A, and we have a pointer to A and ask it to free what it owns. Either the code: null A's pointer before releasing it, breaking the cycle; or A becomes invalid and can't later be freed. As an example of the first case, if the destructor is the following, then the code will release B then C then A then stop.
 
-```
+```carbon
 fn destruct[ref self: Self]() {
   // Optional(T).Take() is { returned var ret: Self = ~self; self = .None; return var; }
   // Note that this transfers ownership, since `tmp` has type "optional pointer to
@@ -48,7 +48,7 @@ Added 2025-10-13: What triggers transfer of ownership? Is using owning alias set
 
 &nbsp;
 
-```
+```carbon
 fn Owns(T:! type) {
   var ^A: T;
   var owned: Buf(T*);
@@ -64,7 +64,7 @@ fn Owns(T:! type) {
 
 &nbsp;
 
-```
+```carbon
 fn Owns(T:! type) {
   var ^A: T;
   var owned: Buf(T ^A*);
@@ -89,7 +89,7 @@ Added 2025-10-15: Do we continue to support the "freshly allocated alias set" co
 
 &nbsp;
 
-```
+```carbon
 class ThreadSafeWorkQueue(Work: type) {
   // Invalidate any pointers to incoming work.
 

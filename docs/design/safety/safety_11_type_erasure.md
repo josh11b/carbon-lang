@@ -12,7 +12,7 @@ This example is modified from the "Generic types with non-owning pointers inside
 
 &nbsp;
 
-```java
+```carbon
 abstract class BaseTask {
   abstract fn Go[self: Self]();
 }
@@ -76,7 +76,7 @@ Perhaps the referenced data should be included as an alias set parameter in the 
 
 &nbsp;
 
-```java
+```carbon
 abstract class BaseTask(^A) {
   abstract fn Go[self: Self]();
   // Syntax TBD
@@ -160,7 +160,7 @@ The static/compile-time version of this issue is the erasing that happens in gen
 
 &nbsp;
 
-```java
+```carbon
 abstract class BaseTask {
   abstract fn Go[self: Self]();
 }

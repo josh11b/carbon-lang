@@ -32,7 +32,7 @@ Generalizing even further: a caller needs to verify that all functions and metho
 
 These functions call each of their arguments until they get a non-`None` result, which they return:
 
-```js
+```carbon
 fn ReturnFirst[FN1:! call[self: Self]() -> Optional(i32) [[unknown]],
                FN2:! call[self: Self]() -> Optional(i32) [[unknown]]]
                (f1: FN1, f2: FN2) -> Optional(i32) [[call(^f1()), call(^f2())]] {
@@ -59,7 +59,7 @@ Notice how some of the later arguments to these functions may not be called at a
 
 Both of these functions are considered safe by definition checking, since the only effects they can have are by calling their function parameters, and those are declared as `call` effects. However, calls to these functions need to do additional checking:
 
-```js
+```carbon
 fn F() {
   var b: Box(i32) = .Make(1);
   var p: i32* = &b.Get();
@@ -107,7 +107,7 @@ Concern: How should the compiler determine whether a read operation after a call
 
 Example:
 
-```js
+```carbon
 interface I {
   // Not allowed any other effects.
   fn GetPtr[ref self: Self]() -> i32 ^self.any*;
@@ -170,7 +170,7 @@ NOTE: These restrictions don't need to be part of the safety effect syntacticall
 
 &nbsp;
 
-```
+```carbon
 interface Interface {
   fn Method[var self: Self];
 }

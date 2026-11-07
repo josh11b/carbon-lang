@@ -95,7 +95,7 @@ We add the following to the Carbon grammar:
 
 Here is a simple example of ownership transfer marked using the `[[mix]]` safety effect:
 
-```js
+```carbon
 fn SwapBoxes(ref b1: Core.Box(i32), ref b2: Core.Box(i32))
     [[mix(^(b1, b2).Elt)]] {
   var temp: Core.Box(i32) = ~b1;
@@ -142,7 +142,7 @@ Assert(fsb == &ba.Ref());
 
 Another example is from the [`Core.Buf` example section](#buf):
 
-```js
+```carbon
 class Buf(T:! ...) {
   // ...
   fn PopBack[ref self: Self]() -> T
@@ -152,7 +152,7 @@ class Buf(T:! ...) {
 
 Here, the implementation of `PopBack` is moving the last element in its owned allocation to the return. This invalidates pointers to the elements themselves, since they could be pointers to the place that held the last element before the call, which is no longer valid. However, we have only moved the object, not destroyed it, so we don't have to invalidate `^Elts.any` (like we would for a function like `Clear()` that destroys elements). Instead, the objects it owns (if any) are still valid (as long as they don't overlap `^Elts`) and in fact at the same address. For example:
 
-```js
+```carbon
 var b: Buf(Core.Box(i32)) = MakeABoxOfInts();
 var pb: Core.Box(i32)* = &b.Ref(0);
 // `^*pb` is flow-sensitive, and currently equal to `^b.Elts`.
@@ -177,7 +177,7 @@ if (true) {
 
 Note that there is no requirement that a transfer of ownership occurs. Consider this function:
 
-```js
+```carbon
 // ❌ Invalid, see below.
 fn F(var b: Core.Box(i32), t: bool) -> Core.Box(i32)
     [[mix(^(b, return).Elt)]];
@@ -190,7 +190,7 @@ var result: Core.Box(i32) = F(~input, t);
 
 At the end of the call to `F`, the `mix` effect sets the flow-sensitive alias set `^*p` to `^(b, result).Elt`. But `^b.Elt` is invalid since `b` is destroyed at the end of the function call, so `p` is invalid. The issue here is that there is no guarantee that that `p` is still valid. For example, this could be the implementation of `F`:
 
-```js
+```carbon
 // ❌ Invalid, see below.
 fn F(var b: Core.Box(i32), t: bool) -> Core.Box(i32)
     [[mix(^(b, return).Elt)]] {
@@ -214,7 +214,7 @@ This needs the more restricted version of the ownership transfer effect `[[move(
 
 The `^A` parameter is from before the call and `^B` is after the call, so the swap function can be written with a more precise effect using `move`:
 
-```js
+```carbon
 fn SwapBoxes2(ref b1: Core.Box(i32), ref b2: Core.Box(i32))
     [[move(^b1, ^b2), move(^b2, ^b1)]] {
   var temp: Core.Box(i32) = ~b1;
@@ -242,7 +242,7 @@ Assert(fsb == &ba.Ref());
 
 The `move` effect can't be used in situations where the move happens conditionally, use the `mix` effect instead, as in:
 
-```js
+```carbon
 fn MaybeSwap(ref b1: Core.Box(i32), ref b2: Core.Box(i32), s: bool)
     // Can't use `move` effect here, since only happens conditionally
     [[mix(^(b1, b2).Elt)]] {
@@ -272,7 +272,7 @@ Example use case: Class with 5 arrays all of the same size.
 
 &nbsp;
 
-```js
+```carbon
 class UnsafeAlloc(T:! type) {
   disjoint owned ^Elts of T;
   private var ptr: ^Elts T*;
@@ -318,7 +318,7 @@ A safe abstraction built on `UnsafeAlloc` that stores the size in order to make 
 
 &nbsp;
 
-```js
+```carbon
 class SafeAlloc(T:! type) {
   private var alloc: UnsafeAlloc(T);
   private var size: i32;
@@ -360,7 +360,7 @@ An [arena](https://en.wikipedia.org/wiki/Region-based_memory_management) owns ev
 
 The simplest case is if it only allows types that have a trivial destructor, then allocation can return an ordinary pointer that is invalidated when `Reset` is called:
 
-```js
+```carbon
 class BumpArenaAllocatorTrivialDestroy {
   private allocs: buf(SafeAlloc(byte));
 
@@ -394,7 +394,7 @@ The idea here is that the smart pointer's destructor must run before it is inval
 
 &nbsp;
 
-```js
+```carbon
 interface BoxDeallocate { ... }
 
 class DefaultBoxDeallocate {
@@ -432,7 +432,7 @@ Carbon's analog of C++'s `std::vector`. Here written without the small-size opti
 
 &nbsp;
 
-```js
+```carbon
 class Buf(T:! HasUnformed & Move & ...) {
   // Invariant: the first `size` elements of `alloc` are formed
   // and the remaining elements are unformed.

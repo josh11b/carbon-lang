@@ -12,7 +12,7 @@ in [safety unit no. 11](https://docs.google.com/document/u/0/d/1nuNDjDOWhSAsSZ4a
 
 &nbsp;
 
-```java
+```carbon
 interface A {
   // Move allows For Swap().
   let T:! Core.Move;

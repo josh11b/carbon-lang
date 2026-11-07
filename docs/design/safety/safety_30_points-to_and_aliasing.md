@@ -67,7 +67,7 @@ We allow implicit conversions that expand alias sets as long as they don't allow
 
 &nbsp;
 
-```
+```carbon
 var a: T;
 var b: T;
 
@@ -138,7 +138,7 @@ Note: this is changing the model of deduce in that the deduce argument value for
 
 Here are some examples showing the different cases:
 
-```js
+```carbon
 var a: i32 = 1;
 var b: i32 = 2;
 // Static alias sets
@@ -272,7 +272,7 @@ We repeat the deduction process for calls from the typecheck pass with the follo
 
 Example:
 
-```js
+```carbon
 fn Assign|^X|(y: i32* |^X|, ref z: i32* |^X|) {
   z = y;
 }
@@ -317,7 +317,7 @@ Note the result of this is sound:
 
 This example shows that flow checking still needs to validate alias sets that are deduced to be "fixed" in the typecheck pass if matched to flow-sensitive alias sets:
 
-```js
+```carbon
 fn TwoRef[^X](ref y: i32* |^X|, ref z: i32* |^X|);
 
 var a: i32 = 1;
@@ -350,7 +350,7 @@ Note that indeed, there is no legal way to call `TwoRef` with `ref p1, ref p2` (
 
 Impl selection is done as part of the deduction step of the typecheck pass, as is currently implemented in the toolchain. Once selected, the arguments may need to perform an implicit alias set conversion as part of deducing the alias set arguments to the selected `impl`. For example (updated from [2025-12-04 discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.6k7rnspkx3mh#heading=h.zee2vsspwf4l)):
 
-```js
+```carbon
 // Two identical types, except they have different
 // implementations of the `Change` interface below.
 class Pair |may_overlap(^A, ^B)| {
@@ -455,7 +455,7 @@ NOTE: `^X` may overlap with `^Y` even if they have different types. For example,
 
 Only static alias sets will be checked against alias set restrictions for `impl` selection. Following [safety unit 29](https://docs.google.com/document/u/0/d/1jUbB1FEvPI80dFqN9SQI6yETnan3wKB0k2zkSjLYB68/edit), `impl` selection ignores flow-sensitive alias sets, considering them to always match whatever criteria is in the `impl` declaration. The members of flow-sensitive alias sets and whether they satisfy the selected `impl` is resolved in the flow-check pass, possibly producing an error. Example:
 
-```js
+```carbon
 interface I {
   fn F[self: Self]() -> Self;
 }
@@ -523,7 +523,7 @@ fn H() {
 
 If not an error, flow-sensitive alias sets in invariant positions will be updated to match the criteria of the selected `impl`, as part of deduce. Example:
 
-```js
+```carbon
 // Same `Pair` and `Change` as previous examples
 
 fn ChangeInPlace[T:! Change](ref x: T) {
@@ -555,7 +555,7 @@ This adds a big cost to having multiple versions of an `impl` handling different
 
 When given static alias sets, they can be used as input into the `impl` selection process. When there is a choice of using a broad `impl` or a specialized `impl`, but only if an implicit conversion is performed, it prefers the specialized `impl`. Example:
 
-```js
+```carbon
 fn UsesRefWithI[T:! I](ref x: T) {
   x = x.F();
 }
@@ -589,7 +589,7 @@ With the above rules, flow-sensitive alias sets would only grow. However, assign
 
 &nbsp;
 
-```js
+```carbon
 var a: i32 = 1;
 var b: i32 = 2;
 // Static alias sets.
@@ -635,7 +635,7 @@ p_static_ab = p_flow_1;
 
 However, the normal alias set rules here would get a different result:
 
-```js
+```carbon
 fn Assign|^X|(ref lhs: i32* |^X|, rhs: i32* |^X|) {
   lhs = rhs;
 }
@@ -686,7 +686,7 @@ A `ref` return will reference another object, typically reachable from an input 
 
 Example:
 
-```js
+```carbon
 class C {
   var d: D;
 }
@@ -737,7 +737,7 @@ class C {
 
 In Carbon, this would be declared with an alias set parameter, as in:
 
-```js
+```carbon
 class D;
 
 class C|^A: D| {

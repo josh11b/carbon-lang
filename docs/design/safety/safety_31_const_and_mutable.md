@@ -42,7 +42,7 @@ It is desirable that Carbon also:
 
 &nbsp;
 
-```js
+```carbon
 class C {
   value_rep = const ref;
   var i: i32;
@@ -97,7 +97,7 @@ The idea here is that mutability is a property of places, and so we want this ma
 
 Using our current placeholder syntax, the `const` operator can be used to cast an alias set to being const. Declared alias sets must be marked with either the `maybe_const` or `mutable` constraint. `mutable` is for when there are mutating operations on that alias set in its scope, whereas `maybe_const` prevents mutation of that alias set through the annotated ref/pointer. `maybe_const` may also be placed in place of an alias set in `|`...`|`., otherwise references and pointers with no specified alias set default to mutable.&nbsp;
 
-```js
+```carbon
 // Function performs no mutation of `r`. `maybe_const` here is a
 // constraint on the alias set `^r`. Like C++ `...(const C& r);`.
 fn ConstRefNoAliasSet(ref |maybe_const| r: C);
@@ -175,7 +175,7 @@ When a place or alias set is immutably borrowed (a flow-sensitive attribute), th
 
 &nbsp;
 
-```js
+```carbon
 fn UseValue(a: C);
 fn UseByConstRef(ref |maybe_const| r: C);
 fn UseByMutRef(ref r: C);
@@ -241,7 +241,7 @@ The question (see [2026-01-05 discussion](https://docs.google.com/document/d/1Yt
 
 &nbsp;
 
-```js
+```carbon
 interface I {
   fn F[ref self: Self]();
 
@@ -273,7 +273,7 @@ This creates some complexity and friction: now every implementation needs to con
 
 &nbsp;
 
-```js
+```carbon
 // No difference between `T=C` and `T=const C` for callers.
 fn UseGet[T:! I](x: T) -> i32 {
   return x.Get();
@@ -288,7 +288,7 @@ There is no difference between `T=C` and `T=const C` for callers, since value bi
 
 Only having some interfaces use the `const`\-qualification on types introduces additional complexity. For example, if we had two interfaces, `QTypeIface` that was sensitive to `const` qualification and `UTypeIface` that wasn't, then we had questions about how they would interact (see [2026-01-06 to \-07 discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.1j0j60hx0kfg)):
 
-```js
+```carbon
 ((const C) as QTypeIface) as type == const C
 ((const C) as UTypeIface) as type ==? C
 ((const C) as UTypeIface & QTypeIface) as type == ??
@@ -330,7 +330,7 @@ In the two-type approach:
 
 &nbsp;
 
-```js
+```carbon
 var p: C* |^A| = ...;
 
 // Immutable borrow of *p, adds *flow-sensitive*
@@ -372,7 +372,7 @@ We would like to minimize the cases where the developer gets an error because `i
 
 Example (modified from [2026-01-06 to \-07 discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.1j0j60hx0kfg)):
 
-```js
+```carbon
 // Common to `C1`..`C3`, which follow.
 interface I {
   fn F[self: Self]() -> Self;
@@ -387,7 +387,7 @@ fn G[T:! I](x: T) -> T {
 
 `C1*` has a mutable implementation of `I`:
 
-```js
+```carbon
 class C1 {}
 // ^A restricted to just being mutable
 impl forall [^A:! mutable] C1* |^A| as I {
@@ -422,7 +422,7 @@ Use(b1);
 
 `C2*` has a `maybe_const` implementation of `I`:
 
-```js
+```carbon
 class C2 {}
 // `^A` could be const or mutable.
 impl forall [^A:! maybe_const] C2* |^A| as I {
@@ -456,7 +456,7 @@ Use(b2);
 
 `C3*` has two `impl`s of `I` in a `match_first` block:
 
-```js
+```carbon
 class C3 {}
 match_first {
   // If statically mutable, use this impl.
@@ -550,7 +550,7 @@ auto H(const C* p);
 
 is equivalent to this Carbon:
 
-```js
+```carbon
 // Carbon
 class C {
   fn F[ref |^default| self: Self]();
@@ -564,7 +564,7 @@ fn H(p: C* |^default|);
 
 And this Carbon code uses `^default` implicitly:
 
-```js
+```carbon
 // ^x ⊆ const ^default
 fn ValueBindingIsAlwaysConst(x: C);
 
@@ -589,7 +589,7 @@ Anything that overlaps the return value's alias set is immutably borrowed for th
 
 &nbsp;
 
-```js
+```carbon
 class E { var m: D; ... }
 class C {
   var d: D;
@@ -638,7 +638,7 @@ fn FunctionReturnsBorrowOfField() {
 
 This example shows different ways a value return can borrow from its parameters:
 
-```js
+```carbon
 class C {
   // As before
   var d: D;
@@ -736,7 +736,7 @@ fn F() {
 
 Carbon does not need to extend the borrow of a value given to `G()`.
 
-```js
+```carbon
 // Carbon code
 class S |^A| {
   var y: i32* |^A|;
@@ -774,7 +774,7 @@ We want to use generics to get const preserving behavior in Carbon, rather than 
 
 Our strategy is to use `maybe_const` alias set constraints to match either mutable or const arguments. The caller that specifies the alias set argument can use the alias set link between the inputs and outputs to determine the mutability of the result. This gives const-preserving behavior by default. For `impl`s, this can be seen in [the `C2` example in the "Impl lookup" section](?tab=t.0#bookmark=id.xlcnqw3puouv). Here is an example showing the same behavior on a method:
 
-```js
+```carbon
 // Carbon
 class C {
   private var m_: D;
@@ -787,7 +787,7 @@ class C {
 
 The `^self.m_` will be const if any input place in `^self` (in this case that is just `self`) has a const `m_` field, otherwise not. So:
 
-```js
+```carbon
 fn F() {
   var v: C = {...};
   let ref |const ^v| c: C = v;
@@ -817,7 +817,7 @@ fn F() {
 
 Another example (modified from [2026-01-06 to \-07 discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.1j0j60hx0kfg)):
 
-```js
+```carbon
 class C {
   private var n: i32;
   private var m: i32;
@@ -867,7 +867,7 @@ fn F(ref |const| w: C) {
 
 Another example from [2026-01-12](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.vk6mryk88drq) shows the different combinations of mutable and const input and output:
 
-```js
+```carbon
 class C {
   private var x: D;
 
@@ -910,7 +910,7 @@ class C {
 
 Note though that developers may make alias sets const for reasons other than immutable borrows. We need to respect that some functions will want to always return a const reference instead of being const preserving. This allows us, for instance, to construct a type whose public API only provides `const` references to a field, as in this case where `const` is used to protect an invariant across the fields of a class. For example:
 
-```js
+```carbon
 class Vector8 {
   var a: array(f32, 8);
   fn MakeZero() -> Self;
@@ -967,7 +967,7 @@ A `maybe_const` alias set parameter may still be seen as mutable by a callback t
 
 &nbsp;
 
-```js
+```carbon
 // This function doesn't mutate, but callback `f` might.
 fn CallsCallbackThatCanMutate
     [T:! type, ^A:! maybe_const, FT:! call(T* |^A|)]
@@ -1025,7 +1025,7 @@ QUESTIONS:
 
 For example:
 
-```js
+```carbon
 // Base classes use non-copying representations for values to support poymorphism.
 base class B;
 

@@ -57,7 +57,7 @@ Note that we still run the same checking computations as strict mode Carbon, in 
 
 To this end, we shall say that permissive mode diagnoses when the code would definitely be undefined behavior if executed. Example:
 
-```
+```carbon
 fn ErrorEvenInPermissive() -> i32* {
   var x: i32 = 0;
   // ❌ returning address of local going out of scope

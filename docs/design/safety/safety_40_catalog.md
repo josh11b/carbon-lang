@@ -14,7 +14,7 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
 Given
 
-```
+```carbon
 fn F(^A ref x: C(^A), p: i32*);
 ```
 
