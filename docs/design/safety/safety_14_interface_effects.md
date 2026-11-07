@@ -1,0 +1,179 @@
+# Safety Unit No. 14: interface effects
+
+<!--
+Part of the Carbon Language project, under the Apache License v2.0 with LLVM
+Exceptions. See /LICENSE for license information.
+SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+-->
+
+## **Example**
+
+in [safety unit no. 11](https://docs.google.com/document/u/0/d/1nuNDjDOWhSAsSZ4aWOOYNwwjvDNjG573-1lJ-q0bj8Y/edit), we identified that instances where type information is erased need particular care.
+
+&nbsp;
+
+```java
+interface A {
+  // Move allows For Swap().
+  let T:! Core.Move;
+  fn B[ref self: Self]() -> ref T;
+  fn C[ref self: Self]() -> ref T;
+}
+
+interface D {
+  // QUESTION: What effects can we put here, given that we can't
+  // talk about the fields of `Self`?
+  fn F[ref self: Self]();
+}
+
+impl forall [U:! A] U as D {
+  fn F[ref self: Self]() {
+    Swap(ref self.B(), ref self.C());
+  }
+}
+
+// QUESTION: What are the effects of `G`?
+fn G[V:! A](ref x: V) {
+  x.(D.F)();
+}
+
+class E {
+  // pointers to be returned by B and C
+  var b: i32**;
+  var c: i32**;
+  // other pointers to be swapped by a specialization of `D`
+  var p: i32**;
+  
+  impl as A where .T = i32** {
+    fn B[ref self: Self]() -> ref T { return self.b; }
+    fn C[ref self: Self]() -> ref T { return self.c; }
+  }
+  // specialization overriding the blanket impl of D in terms of A
+  impl as D {
+    fn F[ref self: Self]()
+        // Can have specific effects here. Note: getting pretty verbose!
+        // Longer than the function itself.
+        [[^out.*self.c = ^*self.p, ^out.*self.p = ^*self.c,
+          write(...)]] {
+      Swap(ref *self.c, ref *self.p);
+    }
+  }
+}
+
+fn H() {
+  var e: E = {...};
+  // QUESTION: What are the effects of this call?
+  G(ref e);
+}
+```
+
+&nbsp;
+
+There are a few big concerns:
+
+* Difficulty of specifying effects on interfaces, since we can't reference specifics of the type.  
+* Effects for specific implementations can vary widely, won't be accurately captured by effect annotations on the interface.  
+* Effects may come from a different interface than those mentioned in the function's constraints due to blanket `impl`s.  
+* Specialization adds further uncertainty about what an interface function can or does do.  
+* Some operations, like swap, affect individual alias sets without affecting the union we would use to summarize when you don't have the individual fields.
+
+### **Option: `template` effects**
+
+Since the definitions of generic functions are visible to callers, we can delay checking of effects until after they are instantiated/monomorphized.
+
+&nbsp;
+
+Advantages:
+
+* Easier onramp to memory safety by avoiding the need to write down long and tricky function contracts.  
+* Precise effects based on the impls used for concrete types.
+
+Disadvantages
+
+* The usual problems with templates:  
+  * They can fail based on new uses.  
+  * Poor experience when there are compile failures: diagnostics can only say what happened, not what contract was violated nor whether the problem is in the caller or callee.  
+  * They expose the implementation as part of the function's contract, making evolution difficult.
+
+&nbsp;
+
+To avoid `template` being viral to all callers, it can be contained by an assertion that a set of effects are bounded by an explicit effects expression.
+
+&nbsp;
+
+My expectation is that we will have `template` effects but minimize their use, in line with our generics strategy.
+
+## **In Rust**
+
+[https\://rust.godbolt.org/z/xsY545Er4](https://rust.godbolt.org/z/xsY545Er4)
+
+```rust
+trait Write {
+    fn write(&mut self);
+}
+
+trait A {
+  type T : Write;
+  fn B(&mut self) -> &mut Self::T;
+  fn C(&mut self) -> &mut Self::T;
+}
+
+trait D {
+  fn F(&mut self);
+}
+
+impl<U: A> D for U {
+  fn F(&mut self) {
+    self.B().write();
+  }
+}
+
+// QUESTION: What are the effects of `G`?
+fn G<V: A>(x: &mut V) {
+  <V as D>::F(x);
+}
+
+struct E<'e> {
+  // pointers to be returned by B and C
+  b: &'e mut &'e mut i32,
+  c: &'e mut &'e mut i32,
+  // other pointers to be swapped by a specialization of `D`
+  p: &'e mut &'e mut i32,
+}
+impl<'e> A for E<'e> {
+  type T = &'e mut &'e mut i32;
+  fn B(&mut self) -> &mut Self::T { &mut self.b }
+  fn C(&mut self) -> &mut Self::T { &mut self.c }
+}
+
+impl Write for &'_ mut &'_ mut i32 {
+  fn write(&mut self) {
+    ***self *= 2;
+  }
+}
+
+// specialization overriding the blanket impl of D in terms of A
+/*
+impl as D {
+  fn F[ref self: Self]() {
+      Swap(ref *self.c, ref *self.p);
+  }
+}
+*/
+
+fn H() {
+  let mut i1 = 0;
+  let mut p1 = &mut i1;
+  let mut i2 = 0;
+  let mut p2 = &mut i2;
+  let mut i3 = 0;
+  let mut p3 = &mut i3;
+
+  let mut e = E{
+    b: &mut p1,
+    c: &mut p2,
+    p: &mut p3,
+  };
+  G(&mut e);
+}
+```

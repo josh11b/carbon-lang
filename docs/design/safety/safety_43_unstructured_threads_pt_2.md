@@ -1,0 +1,649 @@
+# Safety Unit No. 43: unstructured threads pt 2
+
+<!--
+Part of the Carbon Language project, under the Apache License v2.0 with LLVM
+Exceptions. See /LICENSE for license information.
+SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+-->
+
+## **Background and goals**
+
+There are at least 3 interesting multi-thread models to consider:
+
+- Unstructured: Creating a thread that runs independently until termination. Core primitive of thread construction.  
+- Structured: Creating a thread that runs within a fixed lexical scope from the origin thread. Enables [fork-join](https://en.wikipedia.org/wiki/Fork%E2%80%93join_model) parallelism, structured concurrency (like [Cilk](https://www.opencilk.org/doc/tutorials/introduction-to-cilk-programming/)).  
+- Channels: A thread exists apriori, and channels are used to communicate with the thread to control work and hear about state changes. Enables task queues, thread pools, message passing.
+
+&nbsp;
+
+[Safety unit 37](https://docs.google.com/document/d/1WCpAS5RynIsV0g1Y8QNl0UYiN591gGYontr362mfbcw/edit?tab=t.0) first introduced unstructured threads, and this is revisiting the topic in a new way, after feedback and [discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0).
+
+&nbsp;
+
+This doc discusses “pointers” but everything it has to say about them also applies to refs.
+
+## **Proposal**
+
+### **`shared` alias set modifier**
+
+We introduce an alias set modifier (like `const`), named `shared`. A `shared` alias set:
+
+* Includes anything *reachable* from its places.  
+* Precludes writing to any place it includes, except through interior mutability: it is deeply `const`.  
+* Precludes reading or writing to `guarded` places it includes (i.e. they are inaccessible), unless certain locks are acquired. See the [guarded var modifier](#guarded-var-modifier) section.  
+* Is mutually exclusive with non-`shared` place sets, but is compatible with *value* place sets.  
+  * Creating a `shared` alias set invalidates any non-`shared` alias set that it overlaps, that is non-`shared` references and pointers.&nbsp;  
+  * While a `shared` alias set exists, constructing a new reference to it will have a `shared` alias set.
+
+&nbsp;
+
+Values have an implicit place set which is neither `shared` nor non-`shared`, but is a *value* place set. Both `shared` and non-`shared` place sets can convert to *value* place sets. As such *value* place sets preclude reading from `guarded` places it includes. This is the case even if a lock covering the `guarded` place is acquired, since the *value* place set will not be invalidated when the lock expires.
+
+&nbsp;
+
+The intuition here is that non-`guarded` variables reached through a `shared` alias set are read-only and don't require synchronization, whereas the `guarded` variables are read-write but require synchronization.
+
+&nbsp;
+
+**OPEN QUESTION**: What alias set contains `shared` alias sets without a name? Proposal: the `^shared_default` alias set (or `^shared` perhaps), not the `^default` alias set.
+
+&nbsp;
+
+**FUTURE**: We could relax the exclusivity rules of `shared` alias set construction slightly:
+
+* An alias set that is `const`, for a place that does not contain a pointer nor a `guarded var` would not need to be invalidated by an overlapping `shared` alias set.  
+* Similarly, constructing a `const` alias set that does not contain a pointer nor `guarded var` from a place that is marked as `shared` could be allowed.  
+* Note: The target place can not contain a pointer because `const` is shallow but `shared` is deep (traverses pointers, considers all things *reachable* from a place).
+
+&nbsp;
+
+```c#
+fn F(shared ref i: i32) -> i32 {
+  // Error: Can't write to i, since it can be shared with another thread.
+  // Need a mutex to synchronize writes. See the Core.Mutex section.
+  i = 1;
+
+  // Ok, can read from i32 while being const (and shared).
+  return i;
+}
+
+fn G(shared ref i: Atomic(i32)) -> i32 {
+  // Ok, atomics will allow read/write while being const (and shared).
+  // TODO: This is a placeholder incomplete API to demonstrate writing
+  // into an atomic.
+  return i.FetchAdd(1);
+}
+```
+
+&nbsp;
+
+**OPEN QUESTION**: Is the `shared` modifier flow sensitive? Is it applied to local unnamed alias sets by the `shared` effect, rather than having them be invalidated?
+
+### **`shared` effect**
+
+The `shared(^A)` effect invalidates any (non-`shared`) alias sets that overlap with `^A` and any place reachable from `^A`. It also marks the places in `^A` as being `shared` so any new alias set formed from those places will be modified to be `shared.`
+
+&nbsp;
+
+**OPEN QUESTION**: For structured threads, a pointer may be shared to another thread within a fixed scope on the origin thread. At the end of the scope, we will need the equivalent of an `unshared` effect to remove the `shared` marking from places that were marked inside the scope. How does it know all those places?
+
+&nbsp;
+
+**TODO**: When a class is shared across threads, we need to act on the origin thread as if `Destroy` happened, and invoke its safety effects on the origin thread:
+
+- Make a class that impls Callable  
+- Move an owned thing into the class  
+- Get a pointer to the owned thing out of the class on the origin thread. Mark it `shared` so that it would outlive the sharing effect (it won’t be invalidated by sharing).  
+- Send the Callable class across threads  
+- Now the pointer must be *invalidated* as the other thread owns the place. Invalidating non-`shared` place sets is not enough.
+
+### **`guarded` var modifier** {#guarded-var-modifier}
+
+A `var` binding can be modified by `guarded(<relative path to guard object>)`. A guard object [implements `Core.ThreadGuard`](#core.threadguard,-core.mutex-and-locks). If a `var` is `guarded`, it can only be bound to a value or reference in one of two ways:
+
+1. through a non-`shared` pointer or reference binding, or  
+2. through a `shared` pointer or reference, while the guard object is locked.
+
+&nbsp;
+
+In either case, if forming a `ref` binding, the result has a non-`shared` place set. A value binding can be formed, but is considered neither `shared` nor non-`shared`.
+
+&nbsp;
+
+These rules prevent reading or writing a `guarded var` without holding a lock. And by preventing `shared` access without going through the lock, it also ensures nested locks are held in order.
+
+&nbsp;
+
+The relative path has the following properties:
+
+* It must not include any indirection through pointers of refs.  
+* If the binding is part of a class, the path can have an implicit `self.` at the start. The path can either refer to a subobject or a global variable.  
+* If the binding is a local variable, the path can refer to a local variable in scope or a global variable.
+
+&nbsp;
+
+While the named guard object is locked, we allow forming non-shared ref and value bindings to the guarded object, and read/write access is allowed to objects guarded by the guard object through shared bindings. This allows reading and writing while the lock is held. Dropping the lock invalidates any non-shared ref and value (pointer representation) bindings, and removes access to guarded objects through shared bindings.
+
+&nbsp;
+
+Locking the guard object only requires a `const ref` so it can be done when the guard object’s place is `shared` (assuming it is not guarded by something else).
+
+&nbsp;
+
+Example showing errors trying to form value or ref binding outside of a lock on the guard mutex:
+
+```c#
+class C {
+  var mu: Core.Mutex;
+  ^mu.Guardedguarded(mu) var i: i32;
+}
+
+fn F(shared ref c: C) {
+  // Error: Cannot form value binding to guarded `c.i` outside of lock on
+  // guard mutex `mu`.
+  c.i;
+  // Error: Cannot form ref binding to guarded `c.i` outside of lock on
+  // guard mutex `mu`.
+  c.i = 1;
+
+  {
+    var lock: MutexLock(^c.mu) = c.mu.AcquireLock();
+    // Ok, can read and write while guard lock `mu` is held.
+    c.i = c.i + 1;
+  }
+
+  // Error: Cannot form value binding to guarded `c.i` outside of lock on
+  // guard mutex `mu`.
+  c.i;
+  // Error: Cannot form ref binding to guarded `c.i` outside of lock on
+  // guard mutex `mu`.
+  c.i = 1;
+}
+```
+
+&nbsp;
+
+Example showing a pointers to a guarded value are invalidated by the guard mutex lock ending:
+
+```c#
+class D;
+
+class C {
+  var mu: Core.Mutex;
+  guarded(mu) var d: D;
+}
+
+fn F(shared ref c: C) {
+  var lock: auto = c.mu.AcquireLock();
+  let v: D = c.d;
+  let ref r: D = c.d;
+  // End the lock.
+  // Invalidates pointers to guarded fields: `c.d`.
+  ~lock;
+
+  // Error: D has pointer value repr and the pointer to `c.d` was
+  // invalidated by ending the lock on the guard mutex `mu`.
+  v + 1;
+  // Error: The reference to `c.d` was invalidated by ending the
+  // lock on the guard mutex `mu`.
+  r = 1;
+}
+```
+
+&nbsp;
+
+Example showing a copy value binding is not invalidated by the guard mutex lock ending:
+
+```c#
+class C {
+  var mu: Core.Mutex;
+  guarded(mu) var i: i32;
+}
+
+fn F(shared ref c: C) {
+  var lock: auto = c.mu.AcquireLock();
+  let v: i32 = c.i;
+  // End the lock.
+  ~lock;
+
+  // Ok, because `i32` has a copy value repr.
+  v + 1;
+}
+```
+
+&nbsp;
+
+Example showing a separate `guarded var` and guard object.
+
+```c#
+fn F(shared ref mu: Core.Mutex, guarded(mu) shared ref i: i32) {
+  // Error, can not form ref or value binding to `i` outside a lock on
+  // the guard mutex `mu`.
+  i + 1;
+
+  {
+    var lock: auto = mu.AcquireLock();
+    // Ok.
+    i = i + 1;
+  }
+
+  // Error, can not form ref or value binding to `i` outside a lock on
+  // the guard mutex `mu`.
+  i + 1;
+}
+```
+
+&nbsp;
+
+**TODO**: Example where you lock (or read-lock) and get a reference to a guarded thing, then pass the reference across threads, making the reference shared and now outliving the lock. This must make an error somewhere: The local (non-shared) reference is invalidated when shared across threads, which should become a UAF error when the lock is released. The lock release re-invalidates the same places, which is an error.
+
+##### Nesting `guarded` modifiers
+
+The rules for `guarded` stated that accessing a `guarded` `var` through a `shared ref` is rejected, rather than producing another `shared ref`. This example motivates the rule, as it prevents `FThread1` and `FThread2` from concurrently holding a non-shared `ref` to `C`.
+
+```c#
+class A {
+  Mutex mu;
+  guarded(mu) b: B;
+}
+
+class B {
+  Mutex mu;
+  guarded(mu) c: C;
+}
+
+fn FThread1(shared ref a: A) {
+  let lock: auto = a.mu.AcquireLock();
+  let ref b: B = a.b;
+  let ref c: C = b.c;
+}
+
+fn FThread2(shared ref a: A) {
+  // ERROR: Can not access a `guarded` var `a.b` through a shared ref `a`.
+  let shared ref b: B = a.b;
+  let lock: auto = b.mu.AcquireLock();
+  let ref c: C = b.c;
+}
+```
+
+&nbsp;
+
+##### Note about `PT_GUARDED_BY`
+
+Clang annotations include [`PT_GUARDED_BY`](https://clang.llvm.org/docs/ThreadSafetyAnalysis.html) for annotating a pointee. Almost all examples that I could find of usage for this is on an owning pointer. Annotating an unowned pointer would be unsound anyway, since that implies some non-local access to the same place which we do not know is guarded by the same mutex. The primary use of `PT_GUARDED_BY` is on a `unique_ptr`, but we can use `guarded` directly on a `Box` instead. The other use is on a raw pointer that is actually owned. To avoid `Box` and do the same in Carbon would require `unsafe`, so we can require `unsafe` for the synchronization of an unowned pointee as well. This leaves no solid use case for an equivalent annotation to `PT_GUARDED_BY` in the Carbon model.
+
+### **`Core.ThreadGuard`, `Core.Mutex` and Locks** {#core.threadguard,-core.mutex-and-locks}
+
+`Core.ThreadGuard` is an interface provided by the language. `Core.Mutex` is a class that implements `ThreadGuard`. We would expect implementations of `ThreadGuard` for C++ mutex types as well, in order to use them in migrated Carbon code. Any object that implements `Core.ThreadGuard` can be named in a `guarded` modifier on a `var` binding.
+
+&nbsp;
+
+A `ThreadGuard` object can be locked, which produces a `Core.ThreadGuardLock` object that is connected to the `ThreadGuard` by a place set parameter. When unlocked, it invalidates non-`shared` pointers to everything `guarded` by it through the `shared()` effect, and marks any places included in `shared` place sets as `shared` again. This may include invalidating pointers in callers, so we need to communicate this invalidation back up the call stack. To do so, we introduce a `^Guarded` alias set in `ThreadGuard`, which comes with a special `guarded` introducer. When unlocked, the guard object’s `^Guarded` alias set is invalidated, and this will need to appear in the effects of the function performing the unlock if the same function did not acquire that lock, and be passed up the call stack to where the lock was acquired. Every `guarded var` naming the same `ThreadGuard` object (place) that `^Guarded` comes from will have its place invalidated up to the point where the lock was acquired.
+
+&nbsp;
+
+To support read-write locks we also need a `Core.ThreadGuardReadLock` interface, which can be returned from `ThreadGuard` implementations. This object indicates that guarded objects can be accessed through `shared` bindings but only as `const`.
+
+&nbsp;
+
+**QUESTION**: Do we need an effect on `Lock`, that “unshares” the `^Guarded` place set to indicate you can access shared places that were part of the place set? Or should that just be hidden in the typesystem? If yes, how would we write it on `TryLock`? It would need to be attached to the `LockType` somehow? Or does the `MutexLock` somehow communicate this relationship between its `ThreadGuard` place set parameter and exposing its shared `^Guarded` places?
+
+* We **have to** use an effect on `Lock`. The `Optional(LockType)` return type doesn’t help us, the static analysis can’t tell if `Some` or `None` happened.  
+* The caller will *have* to branch on the return type choice (with `match`) to have the appropriate effect take place on each execution branch.  
+* **TODO**: Remove `ThreadGuardLock` and `ThreadGuardReadLock`, replace with effects.  
+* **TODO:** Add *constraints* for a `fn` that a given `ThreadGuard` is locked, instead of passing along a `ThreadGuardLock` object. Need both a constraint on locked (`locked()`) and a constraint on read-only-locked (`readlocked()`).  
+  * Example: `shared ref` to a class that contains two mutexes, want to know we can use the vars guarded by *one* of them.  
+  * Syntax: `fn F(shared ref self) where locked(mu)`.  
+  * `locked()` can have a path inside with the same rules as `guarded()`?  
+* **TODO**: May also want a constraint that a `ThreadGuard` is *not* locked (see [`EXCLUDES`](https://clang.llvm.org/docs/ThreadSafetyAnalysis.html)), which is used to prevent deadlock.  
+  * No, we will not do this. It would require tracking all locks that are held at all times, across all function calls (or locks that are not held). This would be very verbose, and it doesn’t protect against cross-thread data races and memory safety bugs, it just protects against deadlock. The Clang annotation also notes that it is not well enforced. If this is desired, it can be done through an external linter/annotation scheme.  
+* **TODO**: Need an `unsafe` operation to read/write through a `shared` ref without access. This is also needed for [globals](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.3ifnhz83n73d#heading=h.zo1oeawdwpd).  
+* **TODO**: TryAcquireLock needs two return paths/types with different effects.
+
+&nbsp;
+
+Potential interface definition:
+
+```c#
+// These use `unsafe interface` because the implementation must be done correctly to
+// prevent memory safety issues.
+
+// Implementors return a ThreadGuardLock(^self) (or ThreadGuardReadLock(^self)
+// when a lock is acquired, which signals to the type system that objects
+// guarded by ^self can be accessed through `shared` references until a
+// `shared()` effect occurs on them.
+unsafe interface ThreadGuard {
+  // Implementer must have `shared(^Guarded)` effect when unlocking (such
+  // as on ThreadGuardLock's Destroy).
+  //
+  // Implementer must invalidate any ThreadGuardLock objects (invalidate the ^T
+  // argument) when unlocking.
+  guarded ^Guarded;
+}
+
+// Existance gives RW access to places in ^Guarded through shared refs.
+unsafe interface ThreadGuardLock(^T of ThreadGuard) {}
+
+// Existance gives RO access to places in ^Guarded through shared refs.
+unsafe interface ThreadGuardReadLock(^T of ThreadGuard) {}
+```
+
+&nbsp;
+
+Possible mutex declaration:
+
+```c#
+class Mutex;
+
+// The `^M` place set connects the MutexLock to a guard object, allowing the compiler
+// to provide access to objects guarded by ^M until the `shared(^Guarded)` effect occurs.
+class MutexLock(^M: Mutex) {
+  // Could make this optional in order to allow
+  // unlocking before Destroy.
+  private var mu: const ^M Mutex*;
+  friend Mutex;
+}
+
+class Mutex {
+  unsafe impl as ThreadGuard {}
+
+  friend MutexLock(^self);
+
+  fn AcquireLock(const ref self) -> MutexLock(^self);
+  fn TryAcquireLock(const ref self) -> Optional(MutexLock(^self));
+
+  private fn ReleaseLock(const ref self);
+
+  // This is ^unsafe because it's going to come from some C api. It is owned and
+  // encapsulated by Mutex. (This is of course platform specific.)
+  private var sys: ^unsafe pthread_mutex_t*;
+}
+
+unsafe impl MutexLock(^M: Mutex) as ThreadGuardLock(^M) {}
+
+// Safety: The ^Guarded place set must be `shared()` when unlock occurs.
+impl MutexLock(^M: Mutex) as Destroy {
+  // shared(^Guarded) satisfies the ThreadGuardLock requirements.
+  fn Op(ref self) [[shared(^Guarded))]];
+}
+```
+
+&nbsp;
+
+**ANSWERED QUESTION**: Do we allow locking inside a lock? Then we need the invalidation to contain a sort of reference count. Each unlock would create an invalidate effect that would continue up to a different lock point.
+
+* For now, we are okay with not supporting a recursive mutex lock in the type system. It is very rarely used (1000:1) and has bad performance implications. If you want to re-enter you will need to either:  
+  * move around the LockGuard, which requires us to point the lock guard to a particular mutex and allow access to its guarded fields in that scope, or  
+  * track a `bool` about whether to lock or not (whether it’s already locked or not), and then we’ll need an unsafe way to gain access to the guarded fields without going through Lock.  
+* If we had a safe recursive Mutex, we would still require proper nesting of the lock/unlock calls so that the first lock is the last unlock. This seems to imply that you *cannot move the lock guards* for a recursive mutex (at least not safely).
+
+### **`CreateThread` function**
+
+`CreateThread()` is a function that starts another thread and hands off a function (or lambda) to run on that thread. The thread continues to run until the function returns. If given a lambda, it may bind state that is copied into the thread, including objects and pointers.
+
+&nbsp;
+
+**QUESTION**: This function needs to be special in that it forbids receiving a lambda with any non-`shared` alias set bound within it. How would we denote that restriction on `CreateThread()`?
+
+### **Vars and pointers**
+
+We consider various types which can be passed to another thread via a `CreateThread()` call, and determine what should be an error or be valid after the call to `CreateThread()`.
+
+#### **Allocated owned object**
+
+tl;dr moving a box object across threads must invalidate pointers to the boxed object.
+
+&nbsp;
+
+When moving an object across threads with an `owned` alias set, the alias set is invalidated on the origin thread. To do this, all existing (non-`shared)` references that overlap the alias set are invalidated, this is the same as for non-owned pointers. But the place owned by the `owned` alias set itself does not become shared (unlike unowned pointers), so future references made from the place are not `shared`.
+
+&nbsp;
+
+**QUESTION**: Should it make flow-sensitive alias sets `shared` instead of invalidating?
+
+* ANSWER: No. We must invalidate to prevent UAF and thread-races.
+
+```js
+fn F(var b: Box(i32)) {
+  ref p: i32 = b.GetRef();
+
+  // H can destroy or keep the allocated object from `b` alive an arbitrary
+  // amount of time.
+  CreateThread(fn[~b] => H(~b));
+  // Error regardless of threads since b is moved into the lambda.
+  Use(b);
+
+  // Error: p must be invalidated when ~b moves across threads (not
+  // when ~b is moved generally).
+  // Implied: CreateThread invalidates ^b.owned
+  //
+  // We don't allow `p` to be used afterward, even as `shared`. Reading from it would
+  // create a thread data-race. And the Box can be destroyed on the other thread at any
+  // time which would cause UAF.
+  Use(p);
+
+  // `b` is destroyed; must be a no-op regardless of threads since it
+  // is moved into the lambda.
+}
+```
+
+#### **Owned object not via allocation**
+
+tl;dr moving an (unallocated) owned object across threads does not need to add additional invalidation. This generalizes to all other `var`.
+
+&nbsp;
+
+```js
+fn F(var o: Option(i32)) {
+  ref p: i32 = o.GetRef();
+
+  // H has its own copy of `o`, and its (possible) i32 payload.
+  CreateThread(fn[~o] => H(~o));
+  // Must be error: p must be invalidated when ~o is moved regardless of
+  // threads.
+  Use(p);
+  // Maybe error: `o` may be usable (as `None`) depending on what ~o does.
+  Use(o);
+
+  // `o` is destroyed; either `o` was copied or destruction must be a no-op,
+  // regardless of threads.
+}
+```
+
+&nbsp;
+
+**OPEN QUESTION**: It’s possible that moving an object is a copy if its value repr is a copy, or by some other mechanism. Then this only applies to `var` objects that contain some object for which move is not a copy.
+
+* Dependency on the design of moving vars.
+
+#### **Mutable unowned pointer**
+
+tl;dr passing a mutable unowned pointer across threads is not valid.
+
+&nbsp;
+
+We have no valid use cases for passing/using a mutable pointer between threads. There must be some synchronization point between threads for this to ever be valid. And we won’t require a mutable pointer to synchronize through a `ThreadGuard` or atomic.
+
+&nbsp;
+
+**OPEN QUESTION**: Is it diagnosed as an error or it is converted to a const alias set? Here we just assume it is diagnosed as an error. If it’s converted to const, then it acts like the “Const unowned pointer” case below.
+
+#### **Const unowned pointer** {#const-unowned-pointer}
+
+tl;dr passing a pointer with a non-`shared` alias set across threads is not valid.
+
+&nbsp;
+
+The pointee must be treated as deeply const on both threads in order to prevent data races. And must be treated as deeply const on the origin thread to prevent value bindings of pointer representation on the created thread from being erroneously modified by the origin thread. By constructing a `shared` alias set for the pointer, we prevent any mutation on the origin thread without synchronization since non-`shared` overlapping alias sets are invalidated. By receiving a `shared` alias set on the created thread, there is no way to mutate anything reachable through the pointer without synchronization.
+
+&nbsp;
+
+[Safety unit 37](https://docs.google.com/document/d/1WCpAS5RynIsV0g1Y8QNl0UYiN591gGYontr362mfbcw/edit?tab=t.0) posed the question of whether we want to prevent data races generally through unowned pointers, and the feedback toward this was positive. So we will attempt to do so until it’s shown to be too problematic.
+
+&nbsp;
+
+**ANSWERED QUESTION**: How do you create a shared alias set? Proposal:
+
+* Through explicit conversion with `as`.  
+  Given `ref c: C`, you can write `shared ref s: C = c as shared`.  
+  * We decided **not to accept this**. `shared` is not a type, and `as` is for type conversion.  
+* Through a `ref` expression, modified as `shared ref`.  
+  Given `var c: C`, you can write `shared` `ref c`.  
+  * We want to support this.  
+* Through a lambda `shared ref` binding.  
+  Given `var c: C` or `ref c: C`, you can write `fn [shared ref c]() {...}`.  
+  * We want to support this.
+
+```js
+class C(^A) {
+  var i: i32;
+  var p: ^A i32*;
+}  
+
+fn F(ref c: C(^A)) [[shared(^c)]] {
+  let ref r: i32 = c.i;
+  var p: ^A i32* = c.p;
+
+  // Constructs a reference with the `shared ^c` alias set. This produces
+  // a `shared(^c)` effect that invalidates ^r and ^*p since both places are
+  // reachable from ^c and the alias sets are not `shared`.
+  //
+  // Both threads have access to `shared ^c`. They can read unguarded fields,
+  // and can read/write guarded fields through a Core.Mutex.
+  CreateThread(fn[shared ref c] => H(ref c));
+
+  // Option 1:
+  // Error, ^r invalidated by creating `shared ^c` alias set.
+  Use(ref r);
+  // Ok, just the local pointer.
+  Use(p);
+  // Error, ^*p invaliated by creating `shared ^c` alias set.
+  Use(*p);
+  // Error, ^c invalidated by creating `shared ^c` alias set.
+  Use(ref c);
+
+  // Option 2:
+  // Ok, these unnamed local alias sets are now shared in a flow-sensitive
+  // manner.
+  Use(ref r);
+  Use(ref c);
+  // Error: `^A i32` is not flow-sensitive so was invalidated.
+  Use(*p);
+}
+```
+
+### **Ref-counted ownership**
+
+#### **Arc (atomic ref counted)**
+
+tl;dr Arc contains an `shared` unowned pointer, and follows the same rules as an [Const unowned pointer](#const-unowned-pointer).
+
+&nbsp;
+
+Since Arc’s pointer is `shared` the payload can be read across threads but can not be mutated unless it is synchronized by storing a `ThreadGuard` object (or atomic) inside the `Arc` payload.
+
+&nbsp;
+
+```c#
+var ^DefaultRCAliasSet;
+
+class Arc(^A of T:! type = ^DefaultRCAliasSet.(as T))
+  class Data {
+    var t: T;
+    var refs: Atomic(i32);
+  }
+  var data: shared ^A Data*;
+
+  impl as Destroy {
+    fn Op() [[invalidate(^A)]];
+  }
+
+  fn GetRef[const ref self: Self]() -> shared ^A ref T;
+}
+```
+
+&nbsp;
+
+```c#
+fn F(var r: Arc(i32)) {
+  // H can destroy the Arc at any time, or keep its Arc alive as long as
+  // it likes. It can mutate T through GetRef(), or take a value binding
+  // of T at any time.
+  CreateThread(fn[var rcopy = r] => H(~rcopy));
+
+  // Valid, a value binding can be constructed to the i32, which reads
+  // from it.
+  let i: i32 = r.GetRef();
+
+  // Error. The API forbids it by returning a shared reference to the `i32`.
+  r.GetRef() = 1;
+}
+```
+
+&nbsp;
+
+```c#
+class C {
+  var mu: Core.Mutex;
+  guarded(mu) var i: i32;
+
+fn F(var r: Arc(C)) {
+  CreateThread(fn[var rcopy = r] => H(~rcopy));
+
+  // Error, can't access `guarded` var outside lock on the guard mutex `mu`.
+  let i: i32 = r.GetRef().i;
+
+  {
+    let lock: auto = r.GetRef().mu.AcquireLock();
+    // Ok, can read and write through a shared reference while guard mutex
+    // is locked.
+    r.GetRef().i = r.GetRef().i + 1;
+  }
+
+  // Error, can't access `guarded` var outside lock on the guard mutex `mu`.
+  r.GetRef().i;
+}
+```
+
+#### **Rc (ref-counted)**
+
+tl;dr Rc can’t be usefully copied/moved across threads at all.
+
+&nbsp;
+
+Sending Rc across threads *shares* the place of its `Data`, which invalidates any existing (non-`shared`) alias sets to it, including the pointer member of any `Rc` with an overlapping place set. Then any operation on an `Rc` that has been sent across threads is an error since its data pointer is invalidated.
+
+&nbsp;
+
+**TODO**: Update doc and example here to allow sending Rc but it’s an error to use/destroy it after.
+
+&nbsp;
+
+```js
+var ^DefaultRCAliasSet;
+
+class Rc(^A of T:! type = ^DefaultRCAliasSet.(as T))
+  class Data {
+    var t: T;
+    var refs: i32;
+  }
+  var data: ^A Data*;
+
+  impl as Destroy {
+    fn Op() [[invalidate(^A)]];
+  }
+
+  fn GetRef[ref self: Self]() -> ^A ref T;
+  fn GetCRef[const ref self: Self]() -> const ^A ref T;
+}
+
+fn F(var r: Rc(i32)) {
+  // Error: It's invalid to send a non-shared alias set to another thread.
+  CreateThread(fn[var rcopy = r] => H(~rcopy));
+
+  // Error: Same reason.
+  CreateThread(fn[~r] => H(~r));
+}
+```
+
+&nbsp;

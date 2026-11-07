@@ -1,0 +1,122 @@
+# Safety Unit No. 24: reducing effects
+
+<!--
+Part of the Carbon Language project, under the Apache License v2.0 with LLVM
+Exceptions. See /LICENSE for license information.
+SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+-->
+
+### **`<-`: Assigning pointers through pointers** {#<-:-assigning-pointers-through-pointers}
+
+To get rid of `<-` and `smoosh` assignment effects, require assigning a pointer `dst = src` satisfies that `^*dst.any` already overlaps `^*src.any`. If we require the function signature to already require this, it allows them to alias as inputs too. This removes some expressivity: The ability to say dst and src *must* not alias before, but they can alias after.
+
+&nbsp;
+
+This is similar to Rust, in that assigning to a pointer `dst = src` requires that the lifetime of `src` is not shorter than the lifetime of `dst`.
+
+&nbsp;
+
+Carbon:
+
+&nbsp;
+
+```js
+class C |^A| {
+  p: const i32 ^A *;
+}
+
+fn F(ref c: C |^|, a: const i32 ^ *) {
+  // error: assignment of pointer from a non-overlapping alias set
+  // note: `^*c` does not overlap `^*a`
+  c.p = a;
+}
+
+fn G|^A|(ref C: C |^A|, a: const i32 ^A *) {
+  c.p = a;
+}
+
+fn H() {
+  var f: i32 = 0;
+  // C has implied alias set ^f which is applied to its field p.
+  var c: C = { .f = &f };
+  var f2: i32 = 1;
+
+  // Ok. Alias set ^f overlaps C|^f|.
+  G(ref c, &f);
+  // G requires the alias sets of its parameters to overlap.
+  // C has an implied alias set, so we can add to it. It becomes |^f + ^f2|.
+  // Ok. Alias set ^f2 overlaps C|^f + ^f2|.
+  //
+  // Stops being Ok if `C` is not trivially destructible (see bottom of scope).
+  G(ref c, &f2);
+
+  {
+    let f3: i32 = 1;
+    // G requires the alias sets of its parameters to overlap.
+    // C has an implied alias set, so we can add to it. It becomes |^f + ^f2 + ^f3|.
+    // Ok. Alias set ^f2 overlaps C|^f2|.
+    G(ref c, &f3);
+    // `free(^f3 + ^f3.owned)` effect invalidates c.p with alias set `^f + ^f2 + ^f3`.
+  }
+
+  // error: free(^f3 + ^f3.owned) invalidated the alias set of `c.p`.
+  c.p;
+
+  // If C as Destructible exists:
+  // error: free(^f2 + ^f2.owned) invalidated the alias set of `^c.any` which is written
+  // to by c.(Destructible.Op).
+}
+
+impl C as Destructible {
+  // Self is C |^A|. As a ref, by default it has a `write(^self.any)` effect.
+  fn Op[ref self: Self]();
+}
+```
+
+&nbsp;
+
+Rust ([https\://rust.godbolt.org/z/T53eo7Te8](https://rust.godbolt.org/z/T53eo7Te8)):
+
+```rust
+struct C<'a> {
+  p: &'a i32
+}
+
+fn f(c: &mut C, a: &i32) {
+    // error: lifetime may not live long enough
+    c.p = a;
+}
+
+fn g<'a>(c: &mut C<'a>, a: &'a i32) {  //'
+    c.p = a;
+}
+
+fn h() {
+  let f: i32 = 0;
+  let mut c: C = C{ f: &f };
+  let f2: i32 = 1;
+
+  // Ok.
+  g(&mut c, &f);
+  // Also Ok, though `c` is written before `f`.
+  // Stops being Ok if `C` is not trivially destructible.
+  g(&mut c, &f2);
+
+  {
+    let f3: i32 = 1;
+    // error: `f3` does not live long enough, borrow used later as `c.p`
+    g(&mut c, &f3);
+  }
+
+  c.p;
+
+  // If Drop for C exists:
+  // error: `f2` does not live long enough, borrow used when `c` is dropped and
+  // runs the `Drop` code for type `C`
+}
+
+// This makes `g(&mut c, &f2)` an error, since it runs after `f2` is destroyed.
+impl Drop for C<'_> {
+    fn drop(&mut self) {}
+}
+```

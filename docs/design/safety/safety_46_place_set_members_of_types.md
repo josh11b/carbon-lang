@@ -1,0 +1,160 @@
+# Safety Unit No. 46: place set members of types
+
+<!--
+Part of the Carbon Language project, under the Apache License v2.0 with LLVM
+Exceptions. See /LICENSE for license information.
+SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+-->
+
+## **Proposal: Separate declaration and definition of place sets**
+
+Instead of:
+
+```c#
+class C {
+  // Fields declared first so they can be referenced
+  private var x: i32;
+  private var y: i32;
+  private var z: i32;
+  private var w: bool;
+
+  // Public place sets have to come after the variables the reference.
+
+  // Determined to be i32 based on the types of x and y.
+  alias ^A = ^(x, y);
+  // No type since z and w have different types.
+  alias ^B = ^(z, w);
+
+  // Public functions have to be after the place sets the reference.
+  fn F[ref self]() -> ^A*;
+  fn G[ref self]() -> ^B i32*;
+}
+```
+
+&nbsp;
+
+We should support declaring public member place sets before we define what they contain:
+
+```c#
+class C {
+  // Public place sets
+  let ^A of i32;
+  let ^B;
+
+  // Public functions can reference public place sets
+  fn F[ref self]() -> ^A*;
+  fn G[ref self]() -> ^B i32*;
+
+  // Private implementation details can come later.
+
+  private ^A var x: i32;
+  private ^A var y: i32;
+  // ^A = ^(x, y)
+
+  private ^B var z: i32;
+  private ^B var w: bool;
+  // ^B = ^(z, w)
+}
+```
+
+This allows the public API of the type to appear first, without having to reference any of the private implementation details. We should require that public functions only mention public place sets.
+
+&nbsp;
+
+In addition, this allows a pointer to reference a later field, as in this example:
+
+```c#
+class D {
+  let ^A of i32;
+  var p: ^A*;
+  ^A var x: i32;
+  ^A var y: i32;
+}
+```
+
+Without this proposed change, the pointer would have to be declared after the variables it points to, which may be undesirable from a layout or cyclic dependency issue.
+
+&nbsp;
+
+This was discussed [2026-03-30](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.avj550ies5c).
+
+### **Class member declaration ordering style**
+
+This enables us to adopt a style rule for ordering declarations within a class:
+
+* public place sets and fields  
+* public methods  
+* private place sets and fields  
+* private methods
+
+### **Forward declaration of a place set in a function body**
+
+\[UPDATE: 2026-04-02\]
+
+This approach also allows us to forward declare a place set in a function body to solve a problem of declaring a pointer type before all the things it will eventually point to, as in:
+
+```c#
+fn F() {
+  let ^A of i32;
+  ^A var x: i32 = 0;
+  var p: ^A* = &x;
+  while (G()) {
+    ^A var y: i32 = 1;
+    if (...) {
+      p = &y;
+    }
+    // ...
+  }
+}
+```
+
+This makes such pointers declarable without having to rely on flow-sensitive place sets.
+
+## **Question: Remove the modifier before owned place sets?**
+
+Instead of `disjoint owned ^Elts of T` or `may_overlap owned ^Elts of T`, perhaps:
+
+* We only support `owned ^Elts of T` and it is only for the disjoint, separate allocation case.  
+* For the case where the object itself provides the storage for the owned data, we give that storage its own owning place set. This would be used for things like sum types.  
+* In cases like a small-sized optimized container, where the owned data could be in either place, we represent that as a union of the above two cases: `alias ^Elts = ^(Allocation, InObjectBuffer);`.
+
+&nbsp;
+
+\[UPDATED 2026-04-01\]
+
+To accomplish this, one approach would be to allow you to name a place set before an `owned` declaration to say it is included. For example:
+
+&nbsp;
+
+```c#
+// String with small-string optimization
+class String {
+  // Public place set representing data could either
+  // be stored in a field or an owned allocation.
+  let ^Elts of char;
+
+  // public API uses `^Elts`
+  fn data() -> str(^Elts);
+
+  // ...
+
+  // Private implementation
+
+  // ^Allocated ⊆ ^Elts
+  // QUESTION: Do we even need this? I'm not aware of any different
+  // treatment of only inline storage vs. storage could either be
+  // inline or allocated.
+  private ^Elts owned ^Allocated of char;
+  private var p: slice(^Elt);
+
+  private choice InlineStorage {
+    // ^inline_buf ⊆ ^Elts
+    ^Elts inline_buf: array(char, 16),
+    allocated_capacity: size_t,
+  }
+  private var buf_or_capacity: InlineStorage;
+}
+
+```
+
+&nbsp;

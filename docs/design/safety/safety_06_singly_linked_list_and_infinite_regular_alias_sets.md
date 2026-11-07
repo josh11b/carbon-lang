@@ -1,0 +1,213 @@
+# Safety Unit No. 6: singly linked list and infinite regular alias sets
+
+<!--
+Part of the Carbon Language project, under the Apache License v2.0 with LLVM
+Exceptions. See /LICENSE for license information.
+SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+-->
+
+## **Example**
+
+Problem here is that we have loops that iterate through an unbounded set of place expressions.
+
+&nbsp;
+
+This may not be the way we recommend linked lists be implemented, but it is code that a developer might write and we should be prepared to handle in some way. Note the similarity to a linked list approach you might use in Rust as seen in [https\://rust-unofficial.github.io/too-many-lists/second-final.html](https://rust-unofficial.github.io/too-many-lists/second-final.html).
+
+&nbsp;
+
+```
+class ListNode {
+  // Data
+  var x: i32;
+
+  // Next node in list is owned by this node, and will
+  // be deallocated if this one is.
+  var ^A: ListNode;
+  var next: Optional(ListNode ^A *);
+  // Alternatively:
+  // var next: Optional(Box(ListNode));
+  // alias ^A = ^next.Elt;
+  
+  fn Make(x: i32) -> Self [[^returned.A = {}]] {
+    return {.x = x, .next = .None};
+  }
+
+  // Tricky thing here and in `RemoveTail` below is the recursive freeing.
+
+  // Unlike `RemoveTail`, here `^self` will be freed after this function
+  // returns.
+  fn destroy[self: Self]() [[free(^A, ^A.any)]] {
+    if let .Some(n: ListNode ^A *) = self.next {
+      Allocator.Release(n);
+    }
+  }
+
+  fn RemoveTail[ref self: Self]() [[free(^A, ^A.any)]] {
+    if let .Some(n: ListNode ^A *) = self.next {
+      Allocator.Release(n);
+      self.next = .None;
+    }
+  }
+
+  fn RemoveNext[ref self: Self]() [[free(^A), ^out.A = ^A.A]] {
+    if let .Some(n: ListNode ^A *) = self.next {
+      self.next = n.next;
+      Allocator.Release(n);
+    }
+  }
+
+  // Very tricky parts follow
+
+  fn InsertAfter[ref self: Self](n: ListNode *)
+      // QUESTION: how could we write the effects here?
+      [[^out.A = ^*n, ^out.??? = ^self.A, write(^self + ???)]] {
+    var e: ListNode* = n;
+    // Alias set for `e` is the _infinite set_
+    // {^*n, ^*n.A, ^*n.A.A, ...}.
+    // Is that represented or approximated?
+    while let .Some(f: ListNode*) = e.next {
+      e = f;
+    }
+    // Pretty unclear what the alias set associated with `e` is here.
+    e.next = self.next;
+    self.next = n;
+  }
+
+  // QUESTION: How to write the effects here? Something is freed,
+  // something is written, and an alias sets is updated. 
+  fn RemoveIth[ref self: Self](i: i32) [[???]] {
+    var p: Self* = &self;
+    // ^*p starts out as ^self
+
+    var .Some(q: Self*) = p->next else return;
+    // ^*q is ^self.A at this point
+
+    while (i > 0) {
+      if let .Some(n: Self*) = q->next {
+        p = q;
+        q = n;
+      } else {
+        return;
+      }
+      --i;
+    }
+    // `^*p` is `{^self(.A)*}`? `^q` is `{^self.A(.A)*}`?
+    p->next = q->next;
+    q->next = .None;
+    Allocator.Release(q);
+  }
+}
+```
+
+&nbsp;
+
+Could potentially represent an infinite alias set as long as it is [*regular*](https://en.wikipedia.org/wiki/Regular_language). This would allow loops and conditionals, with `break` and `continue`, but would be an approximation erasing the number of iterations and which branch is taken for conditionals.
+
+&nbsp;
+
+Or we could just have things like `^*n.any` to conservatively include everything possible.
+
+&nbsp;
+
+**Insight:** \[Added later\] A possible middle ground would be to represent the start and end of the path. Like `^self.?.(ListNode.A)`, where the `?` would match any name sequence that could appear with that start and end. The start could have multiple components, if they were all in the common prefix.
+
+&nbsp;
+
+As an example, `InsertAfter` would be expressed as:
+
+```
+
+ // Inserts `n` (and its nexts) after `self`. The tail of `n` will point to `self.next`.
+ fn InsertAfter[ref self: Self](n: ListNode *)
+      [[^out.self.A = ^*n, ^out.*n.?.(ListNode.A) = ^self.A,
+        write(^self + ^*n + ^*n.?.(ListNode.A))]] {
+    var e: ListNode* = n;
+    // ^*e = ^*n
+
+    while let .Some(f: ListNode*) = e.next {
+      // ^*f = ^*e.A, which is ^*n.?.(ListNode.A)
+
+      e = f;
+      // ^*e = ^*f, ^*n.?.(ListNode.A)
+    }
+    // ^*e = ^*n + ^*n.?.(ListNode.A)
+
+    e.next = self.next;
+    // Previous statement has effect:
+    //     `[[^out.*e.A = ^self.A, write(^*e)]]`
+    // ^out.*e.A is (^out.*n + ^out.*n.?.(ListNode.A)).A
+    //            = ^out.*n.A + ^out.*n.?.(ListNode.A).A
+    //            = ^out.*n.?.(ListNode.A)
+    // So this effect is
+    //     `[[^out.*n.?.(ListNode.A) = ^self.A,
+    //        write(^*n + ^*n.?.(ListNode.A))]]`
+
+    self.next = n;
+    // Previous statement has effect:
+    //     `[[^out.self.A = ^*n, write(^self)]]`
+  }
+```
+
+&nbsp;
+
+**Insight:** Note that the destructor of `ListNode` imposes a requirement here that none of the `ListNode` pointers transitively referenced by `n` point to `self`. See [the discussion in \#safety on 2025-10-08](https://discord.com/channels/655572317891461132/708431848715452476/1425531969911128084). We might be able to get this requirement from the effects on the destructor itself, or an assumption that all linked alias sets represent ownership and so will be freed by the destructor. Not sure how to distinguish those two cases: maybe there is a type with an optional pointer that is asserted to be not present in the destructor instead of being freed so the destructor doesn't have a `free` effect? Or we find some other use for linked alias sets that isn't ownership and so isn't freed in the destructor?
+
+&nbsp;
+
+Usage:
+
+```
+fn Caller() {
+  var fst: ListNode* = ListNode.Make(1, 2, 3); // 1 -> 2 -> 3
+1: 
+  let snd: ListNode* = &*fst->next.Unwrap();
+  // ^2.*snd == ^2.*fst.A
+2: 
+  var x: ListNode* = ListNode.Make(10, 11);  // 10 -> 11
+2b:
+  var x2: ListNode* = &*x->next.Unwrap();
+3:
+  fst->InsertAfter(x);  // 1 -> 10 -> 11 -> 2 -> 3
+4:
+ // Effects:
+
+ // ^4.*fst.A = ^3.*x
+ // So 1 (a singleton alias set) now points to 10.
+
+ // ^4.*x.?.(ListNode.A) = ^*3.fst.A
+ // which has the effect of adding `^*3.fst.A` to all alias sets
+ // reachable from `*x`. So `^*snd` is added to `^*x.A` and `^*x2.A`.
+ // So 10 and 11 could point to 2. They still could point to what
+ // they previously pointed to.
+ 
+  // Removing 2 means both 10.next and 11.next are invalidated.
+}
+
+{
+  var x = ListNode.Make(101, 102);
+  let x2 = x;
+  // ^x = ^x2 an x2.^A == x.^A
+  var y = ListNode.Make(103);
+  // Note: No free effect on x here, but ownership transfer.
+  // ^y.A will now include ^*x and ^*x2.
+  y->InsertAfter(x);
+  // x == y.A
+  use(x, x2);
+  ~y;
+  // frees y.A, x, so ^ is gone and so is ^x2
+  // Is x and x2 invaliated?
+}
+
+ // something that comes which? fst.next.A = snd.A
+```
+
+&nbsp;
+
+**Insight:** Alias set assignment effects are appends when applied to alias sets that are not singleton.
+
+Rationale: When assigning a pointer, the alias set of that pointer is definitely updated. But for both containers and these paths with `.?.` or `.any`, only one member of the set is being assigned, and we don't know which one. Due to the uncertainty about both the source that was assigned and which destination is being replaced, or whether the other sources still have references to the destination place that was previously referenced by that source, we can't assume any place is removed. The change is therefore to add the new place to the alias set after the effect without removing anything.
+
+&nbsp;
+
+**Question:** Do we want to distinguish linked alias sets of a single pointer (and so can only ever point to a single place at a type) or optional pointer (can be empty likely in both cases due to unformed state.) vs. a container that can have multiple members at once?

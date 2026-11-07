@@ -1,0 +1,490 @@
+# Safety Unit No. 39: ownership
+
+<!--
+Part of the Carbon Language project, under the Apache License v2.0 with LLVM
+Exceptions. See /LICENSE for license information.
+SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+-->
+
+## **Background and problem**
+
+Ownership was previously discussed in safety units [9](https://docs.google.com/document/d/1ECKK-IGeyTQReEHXQSC-lrO1mTp700vzG-y8KXP_6sw/edit?tab=t.0), [17](https://docs.google.com/document/d/1V1V-qzCFbgwU5z-7m1ACJPKavKFTKY2N5Rf4KyVhhYQ/edit?tab=t.0), and [20](https://docs.google.com/document/d/10mIOM3cOoR9Ewohjw5Qku4Hy6As53MupzF_EUUoktBU/edit?tab=t.0#heading=h.5y9itumh2szo). Most of that thinking is still sound, but we want to update it for the new approach of [safety unit 25](https://docs.google.com/document/d/1snTRAXs8AYGw0TCmKeiZQMR8suhLbpuhWJFbEohOf9Y/edit?tab=t.0) and the clearer definition of ownership from discussion on [2026-02-24](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.rqzlfn8r9nep#heading=h.rs549xyhshh0) and [safety unit 33](https://docs.google.com/document/d/198w8Zr6ZaLT7sTzp2zIb5mB_jRNYbP0Girhwqfnt85Y/edit?tab=t.0#heading=h.qqatpk1z2rvv).&nbsp;
+
+## **Proposal**
+
+We continue to use the rules from safety units [9](https://docs.google.com/document/d/1ECKK-IGeyTQReEHXQSC-lrO1mTp700vzG-y8KXP_6sw/edit?tab=t.0), [17](https://docs.google.com/document/d/1V1V-qzCFbgwU5z-7m1ACJPKavKFTKY2N5Rf4KyVhhYQ/edit?tab=t.0), and [20](https://docs.google.com/document/d/10mIOM3cOoR9Ewohjw5Qku4Hy6As53MupzF_EUUoktBU/edit?tab=t.0#heading=h.5y9itumh2szo):
+
+* There are few owning types, ownership operations can be unsafe as long as those types can export a safe api; see [safety unit 17](https://docs.google.com/document/d/1V1V-qzCFbgwU5z-7m1ACJPKavKFTKY2N5Rf4KyVhhYQ/edit?tab=t.0#heading=h.tf1w0uilfaxi).  
+* Generally objects follow a single ownership discipline.  
+  * A function's scope is the owner of local `var`s. It generates invalidations when the scope is exited.  
+  * Even if an unowned pointer is invalidated due to a conservative static approximation, can get that pointer again from the owner, and doing so gives you a valid pointer.  
+  * In safe strict code, every object has an owner or is leaked and won't be deallocated.  
+* Shared ownership is modelled as each of the multiple shared owners having a pointer into the single owning alias set they share; and using unsafe operations to ensure no use of the shared owner after free; see [safety unit 20](https://docs.google.com/document/d/10mIOM3cOoR9Ewohjw5Qku4Hy6As53MupzF_EUUoktBU/edit?tab=t.0#heading=h.5y9itumh2szo).  
+* Copying a single owning type, if the type allows copies, can't produce a second reference to the owned data, and so copying such types will necessarily be deep. Since value bindings cause copy-depth immutable borrows, a value binding of a copyable owning type will cause a deep immutable borrow.  
+  * Mutex is an example of type that prevents copies, and so may have shallow immutable borrows.  
+  * [Safety unit 20](https://docs.google.com/document/d/10mIOM3cOoR9Ewohjw5Qku4Hy6As53MupzF_EUUoktBU/edit?tab=t.0#heading=h.5y9itumh2szo) has a nice table.  
+* Heap allocation returns an owning type.  
+* Owning types declare that they have an owning alias set using a declaration in the class body, as in [safety unit 17](https://docs.google.com/document/d/1V1V-qzCFbgwU5z-7m1ACJPKavKFTKY2N5Rf4KyVhhYQ/edit?tab=t.0#heading=h.tf1w0uilfaxi).  
+  * \[UPDATED 2026-03-26\] The specific declaration changes from `unsafe owned ^A: T;` to \[`disjoint`\|`may_overlap`\] `owned ^A of T;`
+
+&nbsp;
+
+We add the following refinements:
+
+* We distinguish subobjects from ownership, reserving the ownership term for cases where lifetimes are decoupled. Examples of owning types include (from a [discussion on 2026-02-24](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.rqzlfn8r9nep#heading=h.rs549xyhshh0) and [safety unit 33](https://docs.google.com/document/d/198w8Zr6ZaLT7sTzp2zIb5mB_jRNYbP0Girhwqfnt85Y/edit?tab=t.0#heading=h.qqatpk1z2rvv)):  
+  * The standard box and `buf` types own allocated heap memory.  
+  * A mutex owns the data it guards, and invalidates references to that data when unlocked.  
+  * Sum types own their data, and invalidate references to that data when switching alternatives.  
+    * Similarly, a `T*` pointer to a `MaybeUnformed(T)` object is invalidated when the object is made unformed.  
+* Write access to the owner is required to have the permission/capability to invalidate what it owns. Invalidation can be due to deallocation, reallocation (like for `buf`), or switching to a different alternative of a sum type, for example.  
+* Heap allocation of a dynamically sized type returns an owning type, but it will need to be more primitive than `buf` (see [discussion on 2026-02-24](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.rqzlfn8r9nep#heading=h.rs549xyhshh0)). For now, let's call it `UnsafeAlloc`.  
+  * This primitive supports realloc, swap, and indexing.  
+  * From this we will make a safe abstraction `SafeAlloc(T)` that also stores the size of the allocation.  
+  * `SafeAlloc(T)` is unfortunately not appropriate for all users, who may need to [store one size for several allocations](https://en.wikipedia.org/wiki/Parallel_array), as would happen with [structure of arrays](https://en.wikipedia.org/wiki/AoS_and_SoA#Structure_of_arrays).  
+  * We can build `buf(T)` out of `SafeAlloc(MaybeUnformed(T))` plus the size.  
+* `^x` and `^x.fields` are invalidated when `x` is relocated, for example when a vector containing `x` is grown.  
+* \[UPDATED 2026-03-26\] Declaring an owning alias set in the scope of a `class` definition may now be done using `owned ^A of T` without `unsafe`, and with `of` instead of a colon (`:`). Instead of making the declaration itself `unsafe` we make the *operations* that add or remove objects from that alias set (like `Make`, `Swap`, deallocation, and so on) unsafe, possibly along with the ability to generate safety effects like ownership transfer on that alias set.  
+  * Instead of the `unsafe` prefix, it has a `disjoint` or `may_overlap` (placeholder names) prefix keyword modifier to specify whether the owned alias set includes subobjects of `self`, as happens with the small size optimization.
+
+&nbsp;
+
+Note that we have two paths to limiting invalidation effects when passing objects to generic code, which is the problem that motivated the change in [safety unit 25](https://docs.google.com/document/d/1snTRAXs8AYGw0TCmKeiZQMR8suhLbpuhWJFbEohOf9Y/edit?tab=t.0):
+
+* We can avoid giving write permission to the owner, for example by using a `const` reference or value binding.  
+* We can use view types instead of the owning type. For example, instead of passing in a `buf(T)` into a function, pass in a `slice(T)`.
+
+This is in addition to [the `template` effects option considered in safety unit 14](https://docs.google.com/document/d/1vBgR-1hPExxj5QkqTPBRKIHg6WAY1gH-kfJlx1eGX1g/edit?tab=t.0#heading=h.ny2ijs77anzs), which might be a part of our migration to safety story, but is not what we want to encourage in the end state for code.
+
+&nbsp;
+
+We add the following to the Carbon grammar:
+
+* `^A.mutable`: The subset of places in `^A` that are mutable \[FIXME: better link in 40 to this\]  
+* `^A.owned`: all places owned by places in `^A` or `^A.fields`.  
+  * Note that `^A.owned` may overlap `^A` and `^A.fields` for owned things that are subobjects, like sum types and things using a small-buffer optimization.  
+  * Rejected idea: I considered whether `^A.owned` be restricted to owned alias sets that are exposed by the type's API. The idea was that we would restrict returns to only use public owned alias sets. However, this left concerns that private usages of owned data still would need to be invalidated, for example when referring to another object of the same type. Example: [https\://carbon.godbolt.org/z/9qGdfxPrs](https://carbon.godbolt.org/z/9qGdfxPrs)  
+  * This is a refinement of the definition from [safety unit 33](https://docs.google.com/document/d/198w8Zr6ZaLT7sTzp2zIb5mB_jRNYbP0Girhwqfnt85Y/edit?tab=t.0#heading=h.qqatpk1z2rvv) to include places owned by fields.  
+  * \[FIXME: better link in 40 to this\]  
+* `[[invalidate(^A)]]`: Invalidates pointers to places in `^A`.  
+  * Only applies to places in `^A` that also match `^any.mutable.owned`.  
+  * Also invalidates any place that overlaps a place being invalidated (subobject, for example).  
+  * Invalidation applies to unowned pointers to `^A`, not owning pointers.  
+  * Invalidation does not apply to the returns of the function performing the invalidation.  
+* \[UPDATED 2026-03-14\] `[[mix(^A)]]`: Ownership transfer between places in `^A`.  
+  * Effect: For all pairs of places `a1.a2` and `b1.b2` in `^A` with compatible types, where `a1` and `b1` are mutable and own `a2` and `b2` respectively, we assume `a1` may have been mutated to point to `b2` and `b1` may have be mutated to point to `a2`. Once this happens, we need to invalidate a pointer to `a1.a2` unless it is also allowed to point to `b1.b2`, and vice versa.  
+  * As a result (after restricting to `^any.mutable.owned`), pointers to places overlapping `^A.X` are invalidated unless they are allowed to point to all of `^A.X`.  
+  * The `mix(^A)` effect will be diagnosed as an error if `^A` is known to include a place being invalidated by the call.  
+  * The flow-sensitive alias sets of pointers into `^A.X` in the caller are expanded to include all of `^A.X` instead of being invalidated.  
+  * Allows transfer of ownership within `^A`. Not everything has to be transferred, and the transfers can form a cycle (like `Swap`).  
+  * Note: External pointers and references will maintain their type, including the alias set that they point to, and so are not involved.  
+  * Since the only result of this is to invalidate some pointers and references, this effect is subsumed by any invalidation effect that affects a superset of places (at a loss of precision).  
+  * We could support a variadic form `[[mix(^A,`...`^Z)]]` that was equivalent to `[[mix(^(A,` ... `Z))]]`.  
+* \[UPDATED 2026-03-14\] `[[move(^A, ^B)]]`: Move everything in `^A` to `^B`, transferring ownership of any members.  
+  * Requirements: `^A` has to be mutable.  
+  * Effect: for all places `a` in `^A`, and all owned members `x1`, ..., `xn` of `a`, there is some `b` in `^B` with the same type as `a`, where `b.x1` takes ownership of `a.x1`, ..., and `b.xn` takes ownership of `a.xn`.  
+  * As a result, flow-sensitive pointers to `^A.xi` are updated to point to `^B.xi` instead.  
+  * Note: the elements of `^A` are added to `^B`, they don't replace the contents of `^B`, unless there is also a `move` effect from `^B`, as in `[[move(^B,` ...`)]]`.  
+  * Pointers with a fixed alias set overlapping `^A.xi` are invalidated unless they also contain `^B.xi`, for `i` in `1` to `n`.  
+  * This effect is subsumed by `[[mix(^(A, B).owned)]]`, with a loss of precision.  
+* `^return`: Alias set of the return form. Useful for referencing the return in safety effects.  
+* The `[[unknown]]` effect describing the broadest effect, for use in interfaces (originally from [safety unit 14](https://docs.google.com/document/d/1vBgR-1hPExxj5QkqTPBRKIHg6WAY1gH-kfJlx1eGX1g/edit?tab=t.0#heading=h.9saphngcyt3a)) should include `[[invalidate(^any)]]` \-- which is equivalent to `[[invalidate(^any.mutable.owned)]]`.
+
+### **Ownership transfer in detail**
+
+\[UPDATED 2026-03-14\]
+
+Here is a simple example of ownership transfer marked using the `[[mix]]` safety effect:
+
+```js
+fn SwapBoxes(ref b1: Core.Box(i32), ref b2: Core.Box(i32))
+    [[mix(^(b1, b2).Elt)]] {
+  var temp: Core.Box(i32) = ~b1;
+  b1 = ~b2;
+  b2 = ~temp;
+}
+
+var ba: Core.Box(i32) = .Make(3);
+var bb: Core.Box(i32) = .Make(4);
+
+var pa: ^(ba, bb).Elt i32* = &ba.Ref();
+var pb: ^(ba, bb).Elt i32* = &bb.Ref();
+
+var fsa: i32* = &ba.Ref();
+// `^*fsa` is flow-sensitive, currently equals `^ba.Elt`.
+var fsb: i32* = &bb.Ref();
+// `^*fsb` is flow-sensitive, currently equals `^bb.Elt`.
+
+var ia: ^ba.Elt i32* = &ba.Ref();
+var ib: ^bb.Elt i32* = &bb.Ref();
+
+SwapBoxes(ref ba, ref bb);
+
+// Contents of the boxes have now swapped.
+Assert(ba.Ref() == 4);
+Assert(bb.Ref() == 3);
+
+// Swap happend by swapping ownership of the contents,
+// so now the addresses of each box points to the
+// contents the other used to contain before the swap.
+Assert(pa == &bb.Ref());
+Assert(pb == &ba.Ref());
+
+// `^*fsa` and `^*fsb` are both now equal to `^(ba, bb).Elt`.
+Assert(fsa == &bb.Ref());
+Assert(fsb == &ba.Ref());
+
+// `ia` and `ib` are now invalid.
+// ❌ Use(ia);
+// ❌ Use(ib);
+```
+
+&nbsp;
+
+Another example is from the [`Core.Buf` example section](#buf):
+
+```js
+class Buf(T:! ...) {
+  // ...
+  fn PopBack[ref self: Self]() -> T
+      [[invalidate(^Elts), mix(^Elts.owned, ^return.owned)]];
+}
+```
+
+Here, the implementation of `PopBack` is moving the last element in its owned allocation to the return. This invalidates pointers to the elements themselves, since they could be pointers to the place that held the last element before the call, which is no longer valid. However, we have only moved the object, not destroyed it, so we don't have to invalidate `^Elts.any` (like we would for a function like `Clear()` that destroys elements). Instead, the objects it owns (if any) are still valid (as long as they don't overlap `^Elts`) and in fact at the same address. For example:
+
+```js
+var b: Buf(Core.Box(i32)) = MakeABoxOfInts();
+var pb: Core.Box(i32)* = &b.Ref(0);
+// `^*pb` is flow-sensitive, and currently equal to `^b.Elts`.
+var pc: i32* = &pb->Ref();
+// `^*pc` is flow-sensitive, and currently equal to `^b.Elts.Elt`.
+
+if (true) {
+  var r: Core.Box(i32) = b.PopBack();
+  // `pb` is now invalid
+  // ❌ Use(*pb);
+
+  // `pc` is valid, and `^*pc` is now `^(b.Elts, r).Elt`
+  Use(pc);
+
+  // `r` is destroyed at the end of the scope, invalidating `^r.any`.
+}
+// `pc` is now invalid
+// ❌ Use(*pc);
+```
+
+&nbsp;
+
+Note that there is no requirement that a transfer of ownership occurs. Consider this function:
+
+```js
+// ❌ Invalid, see below.
+fn F(var b: Core.Box(i32), t: bool) -> Core.Box(i32)
+    [[mix(^(b, return).Elt)]];
+
+var input: Core.Box(i32) = .Make(7);
+var p: i32* = &input.Ref();
+var t: bool = ...;
+var result: Core.Box(i32) = F(~input, t);
+```
+
+At the end of the call to `F`, the `mix` effect sets the flow-sensitive alias set `^*p` to `^(b, result).Elt`. But `^b.Elt` is invalid since `b` is destroyed at the end of the function call, so `p` is invalid. The issue here is that there is no guarantee that that `p` is still valid. For example, this could be the implementation of `F`:
+
+```js
+// ❌ Invalid, see below.
+fn F(var b: Core.Box(i32), t: bool) -> Core.Box(i32)
+    [[mix(^(b, return).Elt)]] {
+  if (t) {
+    // Transfer ownership
+    return ~b;
+  } else {
+    // Copy
+    return Core.Box(i32).Make(*b);
+  }
+}
+```
+
+In this particular case, the `mix` effect is not doing anything helpful, since this function would be treated the same with just the implicit `[[invalidate(^b.any)]]` effect that comes from the `b` being declared a `var`, since no pointers to the contents will remain valid. For this reason, we give an error if the union alias set named in the `[[mix]]` safety effect is invalid at the end of the call, for example due to including a `var` that is invalidated.
+
+&nbsp;
+
+This needs the more restricted version of the ownership transfer effect `[[move(^A, ^B)]]` in order to be able to have a pointer to that object like `p` survive. The `move` effect requires that all the places in `^A` are moved, and so generally would be used with singleton alias sets.
+
+&nbsp;
+
+The `^A` parameter is from before the call and `^B` is after the call, so the swap function can be written with a more precise effect using `move`:
+
+```js
+fn SwapBoxes2(ref b1: Core.Box(i32), ref b2: Core.Box(i32))
+    [[move(^b1, ^b2), move(^b2, ^b1)]] {
+  var temp: Core.Box(i32) = ~b1;
+  b1 = ~b2;
+  b2 = ~temp;
+}
+
+var ba: Core.Box(i32) = .Make(3);
+var bb: Core.Box(i32) = .Make(4);
+
+var fsa: i32* = &ba.Ref();
+// `^*fsa` is flow-sensitive, currently equals `^ba.Elt`.
+var fsb: i32* = &bb.Ref();
+// `^*fsb` is flow-sensitive, currently equals `^bb.Elt`.
+
+SwapBoxes2(ref ba, ref bb);
+
+// `^*fsa` is now equal to `^bb.Elt`.
+Assert(fsa == &bb.Ref());
+// `^*fsb` is now equal to `^ba.Elt`.
+Assert(fsb == &ba.Ref());
+```
+
+&nbsp;
+
+The `move` effect can't be used in situations where the move happens conditionally, use the `mix` effect instead, as in:
+
+```js
+fn MaybeSwap(ref b1: Core.Box(i32), ref b2: Core.Box(i32), s: bool)
+    // Can't use `move` effect here, since only happens conditionally
+    [[mix(^(b1, b2).Elt)]] {
+  if (s) {
+    SwapBoxes2(ref b1, ref b2);
+  }
+}
+```
+
+&nbsp;
+
+Some of this was discussed on [2025-11-20](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.1ji9ixn9bbnn#heading=h.2u8rz5qkkl8t). Note also that the `[[mix]]` effect has some similarities to the `[[smoosh]]` safety effect from [safety unit 19](https://docs.google.com/document/d/1_RemG4UWRir9K5CchAzBtLfJxHdbBo0D3L80mBNqYzY/edit?tab=t.0#heading=h.6wt2ehyl0sp7).
+
+## **Examples**
+
+### **UnsafeAlloc**
+
+This is a primitive owning type, along with `Core.Box`, returned by the allocator when asking for a dynamically sized array of elements.
+
+&nbsp;
+
+Like [`SafeAlloc`](#safealloc) but does not store the size inline. The correct size needs to be passed in to be safe.
+
+&nbsp;
+
+Example use case: Class with 5 arrays all of the same size.
+
+&nbsp;
+
+```js
+class UnsafeAlloc(T:! type) {
+  disjoint owned ^Elts of T;
+  private var ptr: ^Elts T*;
+
+  // Non-safety issue: how do we allocate without requiring `T` to be
+  // `Copy` or something?
+  fn Make(size: i32, init_with: T) -> Self;
+
+  // Will destroy elements if shrinking
+  unsafe fn Realloc[ref self: Self](old_size: i32, new_size: i32, init_with: T)
+      [[invalidate(^Elts.any)]];
+
+  // Only grows, so elements are moved at most. Only invalidates `^Elts`
+  // not `^Elts.any`.
+  unsafe fn Grow[ref self: Self](old_size: i32, new_size: i32, init_with: T)
+      [[invalidate(^Elts)]];
+
+  fn Swap[ref self: Self](ref x: Self) [[move(^self, ^x), move(^x, ^self)]];
+
+  // No bounds checks
+  // Should probably have a way of making this form generic
+  unsafe fn UnsafeGet[self: Self](i: i32) -> T;
+  unsafe fn UnsafeVal[self: Self](i: i32) -> ^Elts val T;
+  unsafe fn UnsafeRef[ref self: Self](i: i32) -> ^Elts ref T;
+
+  // Also: destruction
+}
+```
+
+&nbsp;
+
+#### **Resolved question**
+
+Previously we had `^x.fields` disjoint from `^x.owned`, but that did not properly invalidate owned objects backed by storage within `x`, as happens with a sum type or the small-size optimization, when calling the `Grow` method in this class. We considered having another effect called `move` (before that was an ownership transfer effect) that knew what to invalidate, but that didn't account for the fact that we also needed to understand this distinction when returning a pointer or reference to something owned. We then considered creating a new alias set to represent the parts of `^x.owned` that either were or were not invalidated by relocation of `x`, but ultimately we realized it was simpler to allow `^x.fields` and `^x.owned` to overlap, and define `^x` as all the parts of `x` that are invalidated by relocation of `x`.
+
+### **SafeAlloc** {#safealloc}
+
+\[UPDATE 2026-04-15\] Probably should just be spelled `Alloc` not `SafeAlloc`.
+
+&nbsp;
+
+A safe abstraction built on `UnsafeAlloc` that stores the size in order to make sure it stays in sync with the allocation. Used by `Core.Buf(T)` and might be used by an array type that does not support resizing after it is allocated.
+
+&nbsp;
+
+```js
+class SafeAlloc(T:! type) {
+  private var alloc: UnsafeAlloc(T);
+  private var size: i32;
+  alias ^Elts = ^alloc.Elts;
+
+  fn Make(size: i32, init_with: T) -> Self {
+    return {.alloc = UnsafeAlloc(T).Make(size, init_with), .size = size};
+  }
+
+  fn Size[self: Self]() -> i32 { return self.size; }
+
+  // Safe versions of the methods of UnsafeAlloc:
+
+  fn Realloc[ref self: Self](new_size: i32, init_with: T)
+      [[invalidate(^Elts.any)]] {
+    self.alloc.Realloc(self.size, new_size, init_with);
+    self.size = new_size;
+  }
+  fn Grow[ref self: Self](new_size: i32, init_with: T)
+      [[invalidate(^Elts)]];
+  fn Swap[ref self: Self](ref x: Self) [[move(^self, ^x), move(^x, ^self)]];
+
+  // Bounds checked
+  fn Get[self: Self](i: i32) -> T;
+  fn Val[self: Self](i: i32) -> ^Elts val T;
+  fn Ref[ref self: Self](i: i32) -> ^Elts ref T;
+
+  // Also: iteration
+}
+```
+
+&nbsp;
+
+### **Arena**
+
+An [arena](https://en.wikipedia.org/wiki/Region-based_memory_management) owns everything it allocates, and so can invalidate everything it has returned.
+
+&nbsp;
+
+The simplest case is if it only allows types that have a trivial destructor, then allocation can return an ordinary pointer that is invalidated when `Reset` is called:
+
+```js
+class BumpArenaAllocatorTrivialDestroy {
+  private allocs: buf(SafeAlloc(byte));
+
+  // `.(as Core.CppCompat.VoidBase)` removes the type from the alias set
+  alias ^Elts = ^allocs.Elts.Elts.(as Core.CppCompat.VoidBase);
+
+  // ^Elts is short for ^self.Elts in the following.
+
+  fn Allocate[T:! Core.TrivialDestroy,
+              ref self: Self](x: T) -> ^Elts T*;
+  fn Reset[ref self: Self]() [[invalidate(^Elts)]];
+}
+```
+
+&nbsp;
+
+Note: A `Reset` call only invalidates pointers returned from `Allocate` before the `Reset` call, not pointers returned by calls to `Allocate` afterwards.
+
+&nbsp;
+
+To support types with non-trivial destructors, we need to ensure that those destructors have all been run by the time `Reset` is called. We do this using two ingredients:
+
+* A smart pointer responsible for destroying what it points to when it is destroyed.  
+* An alias set parameter to the smart pointer that is set to the alias set the arena owns.
+
+The idea here is that the smart pointer's destructor must run before it is invalidated, otherwise the compiler will complain about use after invalidation.
+
+&nbsp;
+
+`Box` might be that smart pointer type, since we might want it to have a second parameter specifying how to deallocate anyway, similar to [C++'s `std::unique_ptr`](https://en.cppreference.com/w/cpp/memory/unique_ptr.html). With this the example becomes:
+
+&nbsp;
+
+```js
+interface BoxDeallocate { ... }
+
+class DefaultBoxDeallocate {
+  impl as BoxDeallocate fn [T:! type](p: T*) { ... }
+}
+
+class Box(T:! type, Dealloc:! BoxDeallocate = DefaultBoxDeallocate) {
+  disjoint owned ^Elt of T;
+  ...
+}
+
+class BumpArenaAllocator {
+  private allocs: buf(SafeAlloc(byte));
+  alias ^Elts = ^allocs.Elts.Elts.(as Core.CppCompat.VoidBase);
+
+  class Deallocator(^A) {
+    impl as BoxDeallocate fn [T:! type](p: T*) { p->(Destroy.Op)(); }
+  }
+
+  fn Allocate[T:! type, ref self: Self](x: T) -> Box(T, Deallocator(^Elts));
+  // All of the allocated boxes must be destroyed before `Reset`. The box
+  // instances can't be invalidated because then their destructors would be
+  // invalid to run.
+  fn Reset[ref self: Self]() [[invalidate(^Elts)]];
+}
+```
+
+&nbsp;
+
+This approach was discussed [2026-03-12](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.tdfoi5f3nylo).
+
+### **Buf** {#buf}
+
+Carbon's analog of C++'s `std::vector`. Here written without the small-size optimization. With the small size optimization, `^Elts` would be a union with the inline buffer, and so would no longer be disjoint. It uses `alloc.Grow` instead of `alloc.Realloc` to reduce invalidation where it can.
+
+&nbsp;
+
+```js
+class Buf(T:! HasUnformed & Move & ...) {
+  // Invariant: the first `size` elements of `alloc` are formed
+  // and the remaining elements are unformed.
+  private var alloc: SafeAlloc(MaybeUnformed(T));
+  private var size: i32;
+
+  alias ^Elts = ^alloc.Elts.(as T);
+
+  fn Make() -> Self {
+    // Create an empty Buf with capacity 8.
+    return {
+      .alloc = SafeAlloc(MaybeUnformed(T)).Make(8, MaybeUnformed(T).MakeUnformed()),
+      .size = 0
+    };
+  }
+
+  fn Size[self: Self]() -> i32 { return self.size; }
+  fn Capacity[self: Self]() -> i32 { return self.alloc.Size(); }
+
+  // Reallocates when `size` grows beyond `Capacity()`.
+  // Uses `alloc.Grow()` to avoid invalidating `^Elts.any`.
+  fn PushBack[ref self: Self](x: T) [[invalidate(^Elts)]];
+
+  // Increases `Capacity()` to be at least `capacity`.
+  // Uses `alloc.Grow()` to avoid invalidating `^Elts.any`.
+  fn Reserve[ref self: Self](capacity: i32) [[invalidate(^Elts)]];
+
+  // Can avoid invalidation if you know you have enough capacity already.
+  // Crashes if self.Size() == self.Capacity().
+  fn PushBackWithinCapacity[ref self: Self](x: T);
+
+  // Changes the last element to unformed by moving from it to the return.
+  fn PopBack[ref self: Self]() -> T
+      [[invalidate(^Elts), mix(^Elts.owned, ^return.owned)]];
+
+  // Destroys all elements, so invalidates `^Elts.any`.
+  fn Clear[ref self: Self] [[invalidate(^Elts.any)]];
+
+  // Does bounds checking against `self.size` (== Size())
+  // not `alloc->Size()` (== Capacity()).
+  fn Get[self: Self](i: i32) -> T;
+  fn Val[self: Self](i: i32) -> ^Elts val T;
+  fn Ref[ref self: Self](i: i32) -> ^Elts ref T;
+
+  // Transfers ownership
+  fn Swap(ref self, ref other: Self)
+      [[move(^Elts, ^other.Elts), move(^other.Elts, ^Elts)]];
+
+  // Also: iteration
+}
+```
+
+&nbsp;
+
+&nbsp;
