@@ -76,7 +76,7 @@ These are out of scope for this document:
 
 Prerequisites from Core:
 
-```rust
+```carbon
 // A heap allocated T object. Like std::unique_ptr, but constructed
 // from `T` not `T*`.
 //
@@ -109,7 +109,7 @@ Desirable to diagnose these errors at compile time
 
 Returning pointers directly.
 
-```rust
+```carbon
 fn ReturnDangling() -> i32* {
   var i: i32 = 1;
   // BAD! Returns a pointer to a stack object, which is destroyed.
@@ -131,7 +131,7 @@ fn ReturnSneakierDangling(var b: Core.Box(i32)) -> const i32 * {
 
 Returned pointers can be part of a class, in which case the pointer is part of a class defn.
 
-```rust
+```carbon
 class C {
   var i: const i32 *;
 }
@@ -163,7 +163,7 @@ fn F() {
 
 Returned pointers can be part of an aggregate type (like a tuple), where the pointers are still written directly in the return type.
 
-```rust
+```carbon
 fn SwapPointers(a: const i32 *, b: const i32 *) ->
     (const i32 *, const i32 *) {
   // Okay. The pointers have been swapped but that's fine.
@@ -193,7 +193,7 @@ A class may want to safely hold a pointer to another field.
 
 &nbsp;
 
-```rust
+```carbon
 class PacketValidation {
   class Packet {
     var header: array(i32, 64);
@@ -216,7 +216,7 @@ A class may want to safely hold a non-owning pointer into its owned heap data.
 
 &nbsp;
 
-```rust
+```carbon
 class DataAndCursor {
   // Some non-trivial data structure. A graph or linked list would also do.
   var data: Core.RelBuf(Core.RelBuf(Core.RelBuf(Core.RelBuf(i32))));
@@ -234,7 +234,7 @@ A class may group together multiple non-owning pointers with different lifetimes
 
 &nbsp;
 
-```rust
+```carbon
 class Scope {
   var id: i32;
 }
@@ -332,7 +332,7 @@ The QueueTask code wants to receive a generic task but it wants to be able to (s
 
 &nbsp;
 
-```rust
+```carbon
 interface Task { ... }
 
 class Context {
@@ -408,7 +408,7 @@ Specifics and specializations of an impl may create different behaviour wrt hold
 
 &nbsp;
 
-```rust
+```carbon
 // E contains a pointer iff `T` does.
 class E(T:! type) {
   // This may be, or contain, a pointer.
@@ -423,7 +423,7 @@ fn ReturnGeneric[T:! type](var t: T) -> E(T) {
 
 &nbsp;
 
-```rust
+```carbon
 
 interface Factory(T:! type) {
   let Result:! type;
@@ -507,7 +507,7 @@ Rust
 
 Common definitions
 
-```rust
+```carbon
 interface Iterate {
   // Returns `None` if container is empty, otherwise
   // returns a cursor identifying the first element.
@@ -574,7 +574,7 @@ fn Make() -> Vec;
 
 Desirable to diagnose this as an error at compile time
 
-```rust
+```carbon
 fn UseAfterFree() {
   var v: Vec = Make();
   if let cursor: i32 = v.Start() {
@@ -606,7 +606,7 @@ fn UseAfterFree() {
 
 Desirable to allow this code
 
-```rust
+```carbon
 // Helper for `BubbleSort`, next.
 // Swaps elements of `v` starting with `right_cursor` with
 // `left_ref` to make `left_ref` the smallest.
@@ -648,7 +648,7 @@ fn BubbleSort[T:! Iterate](ref v: T) {
 
 Desirable to allow this code
 
-```rust
+```carbon
 fn Find[T:! Iterate](v: T, element: i32) -> Optional(i32);
 
 fn CallFind[T:! Iterate](ref v: T, ref element: i32) {
@@ -663,7 +663,7 @@ fn CallFind[T:! Iterate](ref v: T, ref element: i32) {
 
 Calls to `SetToAverage` should only be allowed if arguments don't alias.
 
-```rust
+```carbon
 
 fn SetToAverage[T:! Iterate](v: T, ref result: i32);
 
@@ -722,44 +722,44 @@ Note: we might merge const and immutable later, but we are going to consider tha
 
 &nbsp;
 
-In addition to the lifetime information that all pointers and references have, `shared` pointers and references need to specify whether they reference anything that (potentially) overlaps another `shared` pointer/reference. So `shared` pointers are additionally parameterized by an *alias set*.
+In addition to the lifetime information that all pointers and references have, `shared` pointers and references need to specify whether they reference anything that (potentially) overlaps another `shared` pointer/reference. So `shared` pointers are additionally parameterized by a *place set*.
 
-#### **AliasSet**
+#### **PlaceSet**
 
-An `AliasSet` is a non-empty set of `var`s or their data members. Each element is identified by the name part of a `var` binding, followed by an optional sequence of member names (each naming a data member of the type of the previous).
+A `PlaceSet` is a non-empty set of `var`s or their data members. Each element is identified by the name part of a `var` binding, followed by an optional sequence of member names (each naming a data member of the type of the previous).
 
 &nbsp;
 
-Only shared pointers and references have `AliasSet`.
+Only shared pointers and references have `PlaceSet`.
 
 ##### Bindings
 
-* A `var` binding creates a new `AliasSet`, with itself as its only element.  
-* A `ref` or non-copying `val` binding is associated with the `AliasSet` of its scrutinee.
+* A `var` binding creates a new `PlaceSet`, with itself as its only element.  
+* A `ref` or non-copying `val` binding is associated with the `PlaceSet` of its scrutinee.
 
 ##### Returns
 
-* An initializing return has the `AliasSet` of the `var` that it initializes. Inside the body of the function this is the `var` of the `returned var`.  
-* A `ref` or non-copying `val` return has the union of the `AliasSet` of `bound` parameters.  
-  * This is part of why the `AliasSet` is a set.  
-  * Specifying `AliasSet` explicitly in the return will be discussed as part of [Data structures and shared ownership](#proposed-safety-model-\(data-structures\)).  
+* An initializing return has the `PlaceSet` of the `var` that it initializes. Inside the body of the function this is the `var` of the `returned var`.  
+* A `ref` or non-copying `val` return has the union of the `PlaceSet` of `bound` parameters.  
+  * This is part of why the `PlaceSet` is a set.  
+  * Specifying `PlaceSet` explicitly in the return will be discussed as part of [Data structures and shared ownership](#proposed-safety-model-\(data-structures\)).  
 * A return type with multiple lifetime bounds inside would require naming which `bound` each one can alias in the return type signature.
 
 ##### Classes
 
-* A class has an implicit `AliasSet` parameter that gives the `AliasSet` of the `var` it is stored in.  
-* A `var` field of a class has its own `AliasSet` that has the class' `AliasSet` as a parent/prefix.
+* A class has an implicit `PlaceSet` parameter that gives the `PlaceSet` of the `var` it is stored in.  
+* A `var` field of a class has its own `PlaceSet` that has the class' `PlaceSet` as a parent/prefix.
 
 &nbsp;
 
 Example:
 
-```js
-// Has implicit `AliasSet` parameter, call it `A` (associated with `self`).
+```carbon
+// Has implicit `PlaceSet` parameter, call it `A` (associated with `self`).
 class C {
-  // The `AliasSet` for `d` is `A.d` which means {`a.d` forall `a` in A}.
+  // The `PlaceSet` for `d` is `A.d` which means {`a.d` forall `a` in A}.
   var d: D;
-  // The `AliasSet` for `e` is `A.e` which means {`a.e` forall `a` in A}.
+  // The `PlaceSet` for `e` is `A.e` which means {`a.e` forall `a` in A}.
   var e: E;
 }
 
@@ -773,29 +773,29 @@ var c: C = ...;
 
 &nbsp;
 
-Following a shared pointer member of a class gives something with the `AliasSet` of the pointer, and is independent of the `AliasSet` of the containing class.
+Following a shared pointer member of a class gives something with the `PlaceSet` of the pointer, and is independent of the `PlaceSet` of the containing class.
 
 ##### Covering and implicit conversions {#covering-and-implicit-conversions}
 
 Assigning a shared pointer to another, you can gain more aliasing in the resulting view of the pointee, but you can not reduce aliasing. Stated another way: you can assign shared pointers when the aliasing of the right hand side is in some sense a subset of the memory of the left side.
 
-* `AliasSet` `A` *covers* `AliasSet B` if for every element of `b` in `B`, there is an element `a` of `A` that is a prefix of (or equal to) `b`.  
-* The `AliasSet` of a class covers all of its data members.  
-* This example is allowed if `AliasSet` `A` covers `AliasSet B`, due to an implicit conversion defined for `shared` pointers and references:&nbsp;
+* `PlaceSet` `A` *covers* `PlaceSet B` if for every element of `b` in `B`, there is an element `a` of `A` that is a prefix of (or equal to) `b`.  
+* The `PlaceSet` of a class covers all of its data members.  
+* This example is allowed if `PlaceSet` `A` covers `PlaceSet B`, due to an implicit conversion defined for `shared` pointers and references:&nbsp;
 
-```js
+```carbon
 let q: T shared(B) * = ...;
 let p: T shared(A) * = q;
 ```
 
-* This defines how `AliasSet` interacts with variance.
+* This defines how `PlaceSet` interacts with variance.
 
 ##### Overlap, disjoint, and borrowing {#overlap,-disjoint,-and-borrowing}
 
-* Two `AliasSet`s `A` and `B` *overlap* if there exists some element `a` of `A` and `b` of `B` where `a` is a prefix of `b` or `b` is a prefix of `a` (or they are the same).  
+* Two `PlaceSet`s `A` and `B` *overlap* if there exists some element `a` of `A` and `b` of `B` where `a` is a prefix of `b` or `b` is a prefix of `a` (or they are the same).  
 * Otherwise  `A` and `B` are *disjoint*.  
 * An `exclusive` pointer or reference may be reborrowed as a `shared` pointer or reference.  
-  * The `exclusive` binding is the `AliasSet` of the result.  
+  * The `exclusive` binding is the `PlaceSet` of the result.  
   * While there is a `shared` borrow of an `exclusive` binding, you can continue to make new `shared` borrows of it.  
   * The `exclusive` binding may then not be used until all `shared` reborrows are done, which is to say none of the live `shared` references and pointers overlap the `exclusive` binding.  
     * Can't interleave shared and exclusive access, just like you can't interleave exclusive and immutable access.  
@@ -808,7 +808,7 @@ let p: T shared(A) * = q;
     * Can't interleave shared and immutable access, just like you can't interleave shared and exclusive or exclusive and immutable access.  
     * Receiving a returned `immutable` pointer from a function also reborrows any shared pointer parameter it aliases. So anything that aliases can't be used until the return value is no longer live.
 
-```
+```carbon
 fn F(bound ref shared r: R) -> ref immutable Q;
 
 fn G(ref shared r: R) {
@@ -826,15 +826,15 @@ fn G(ref shared r: R) {
 
 ##### Aliasing constraints
 
-Functions will need the ability to restrict the relationship between the `AliasSet` of their different parameters.
+Functions will need the ability to restrict the relationship between the `PlaceSet` of their different parameters.
 
 &nbsp;
 
-* By default, parameters are unconstrained, and so each pair of parameters may have [overlapping](#overlap,-disjoint,-and-borrowing) `AliasSet`.  
+* By default, parameters are unconstrained, and so each pair of parameters may have [overlapping](#overlap,-disjoint,-and-borrowing) `PlaceSet`.  
   * Expectation is that the compiler can give a diagnostic if constraints are needed by the body of the function definition.  
-* To support calling a function that has both value and shared reference/pointer parameters, we will want some way to say a parameter (or set of parameters?) is [disjoint](#overlap,-disjoint,-and-borrowing) from another parameter's (or set of parameters') `AliasSet`.  
+* To support calling a function that has both value and shared reference/pointer parameters, we will want some way to say a parameter (or set of parameters?) is [disjoint](#overlap,-disjoint,-and-borrowing) from another parameter's (or set of parameters') `PlaceSet`.  
   * Placeholder syntax: `fn F(x: .., y: ...) require disjoint(x, y) -> ...`  
-* We may also want to have a way to specify that one parameter's `AliasSet` [covers](#covering-and-implicit-conversions) another's, to support assignments between them, or as part of saying one parameter overlaps two others that do not overlap.
+* We may also want to have a way to specify that one parameter's `PlaceSet` [covers](#covering-and-implicit-conversions) another's, to support assignments between them, or as part of saying one parameter overlaps two others that do not overlap.
 
 ## **Data structures and shared ownership**
 
@@ -844,7 +844,7 @@ Functions will need the ability to restrict the relationship between the `AliasS
 
 Desirable to allow this code.
 
-```rust
+```carbon
 class BubbleParams(T:! Iterate) {
   var v: T*;
   // `left_ref` is a reference into (pointee is reachable from/aliases with) `v`.
@@ -896,7 +896,7 @@ Shared ownership of an object allows aliasing in long-lived heap objects that ar
 
 &nbsp;
 
-```rust
+```carbon
 // Shared ref-counted ownership of T.
 class Rc(T:! type) {
   fn Make(t: T) -> Self;
@@ -949,7 +949,7 @@ Data structures may desire back-edges. Doubly-linked lists are another common ex
 
 &nbsp;
 
-```rust
+```carbon
 class Node {
   // Non-owning pointer to the parent that has an owning pointer to `self`.
   //
