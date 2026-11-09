@@ -8,38 +8,59 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
 ## **Background**
 
-Initialization and unformed state is discussed in [safety unit 26](https://docs.google.com/document/d/1Aegbp2LwLI8NuWCpfv8G8pOfBqTGWoczBM6Ej5M4WQA/edit?pli=1&tab=t.0#heading=h.4ihwgdhalr71), and this expands it to include concerns about multiple threads.
+Initialization and unformed state is discussed in
+[safety unit 26](https://docs.google.com/document/d/1Aegbp2LwLI8NuWCpfv8G8pOfBqTGWoczBM6Ej5M4WQA/edit?pli=1&tab=t.0#heading=h.4ihwgdhalr71),
+and this expands it to include concerns about multiple threads.
 
 ## **Proposal**
 
-Unsoundness occurs if we allow a thread to see a value of type `T` in an unformed state unexpectedly. We must either prevent these data races with errors, or require `unsafe`.
+Unsoundness occurs if we allow a thread to see a value of type `T` in an
+unformed state unexpectedly. We must either prevent these data races with
+errors, or require `unsafe`.
 
 &nbsp;
 
 There are three situations we concern ourselves with:
 
-1. Atomic types, such as an `AtomicI32`, which can be freely accessed between threads.  
-2. Values inside a `Lock(T:! type)` which are owned by a lock and for which access is guarded, so each thread has exclusive access when writing (at least) and thus each thread gets a consistent view of the `T` value.  
-3. Non-atomic types in lock-free data structures. Memory barriers and synchronization must happen out-of-band through something like an atomic, a channel message, a posted task, etc.
+1.  Atomic types, such as an `AtomicI32`, which can be freely accessed between
+    threads.
+2.  Values inside a `Lock(T:! type)` which are owned by a lock and for which
+    access is guarded, so each thread has exclusive access when writing (at
+    least) and thus each thread gets a consistent view of the `T` value.
+3.  Non-atomic types in lock-free data structures. Memory barriers and
+    synchronization must happen out-of-band through something like an atomic, a
+    channel message, a posted task, etc.
 
 &nbsp;
 
-We do **not** concern ourselves with non-atomic types outside of lock-free synchronization. Shared access to a non-atomic type in a way that can be mutated by either thread is unsound and will need to be prevented at the thread-crossing boundary and `TODO:` is the concern of another safety unit.
+We do **not** concern ourselves with non-atomic types outside of lock-free
+synchronization. Shared access to a non-atomic type in a way that can be mutated
+by either thread is unsound and will need to be prevented at the thread-crossing
+boundary and `TODO:` is the concern of another safety unit.
 
 &nbsp;
 
-There are (at least) two possible approaches to generating diagnostics for exposing another thread to a value in its unformed state.
+There are (at least) two possible approaches to generating diagnostics for
+exposing another thread to a value in its unformed state.
 
-1. Type-based approach  
-2. Place set approach
+1.  Type-based approach
+2.  Place set approach
 
 ## **Type-based approach**
 
-In the type-based approach, we assume that types which are able to be accessed across threads safely will be accessed at any time, because we have no local information to tell us otherwise. This applies specifically to Atomic types, and allows us to assume for all *other* types that there is no concurrent access.
+In the type-based approach, we assume that types which are able to be accessed
+across threads safely will be accessed at any time, because we have no local
+information to tell us otherwise. This applies specifically to Atomic types, and
+allows us to assume for all _other_ types that there is no concurrent access.
 
 ### **Atomics**
 
-We say that **atomic types can not have a MaybeUnformed state** since no local analysis could guarantee one thread didn’t see the type in an unformed state after moving from it in another thread. Since they have no MaybeUnformed state, they also must not track a flow-sensitive unformed bit. Moving them must either copy or perform an atomic update of some sort to a valid state. They must also always be provably fully initialized before use.
+We say that **atomic types can not have a MaybeUnformed state** since no local
+analysis could guarantee one thread didn’t see the type in an unformed state
+after moving from it in another thread. Since they have no MaybeUnformed state,
+they also must not track a flow-sensitive unformed bit. Moving them must either
+copy or perform an atomic update of some sort to a valid state. They must also
+always be provably fully initialized before use.
 
 &nbsp;
 
@@ -65,11 +86,18 @@ fn Swap(ref a: AtomicI32, ref b: AtomicI32) {
 
 &nbsp;
 
-A `BadAtomicI32` class acts like an `AtomicI32` but it becomes an invalid value when moved-from. We could even assume that the move implementation changes the value to an invalid thing in an atomic way. But it allows another thread to see a value outside the expected range of an `i32`.
+A `BadAtomicI32` class acts like an `AtomicI32` but it becomes an invalid value
+when moved-from. We could even assume that the move implementation changes the
+value to an invalid thing in an atomic way. But it allows another thread to see
+a value outside the expected range of an `i32`.
 
 &nbsp;
 
-QUESTION: What does the compiler see differently about `AtomicI32` and `BadAtomicI32` that allows it to produce an error when unsoundness occurs? Presumably it needs to prevent shared references to `BadAtomicI32` across threads, but not for `AtomicI32`. Is there an `unsafe` marker trait (like `Sync`) that `AtomicI32` implements?
+QUESTION: What does the compiler see differently about `AtomicI32` and
+`BadAtomicI32` that allows it to produce an error when unsoundness occurs?
+Presumably it needs to prevent shared references to `BadAtomicI32` across
+threads, but not for `AtomicI32`. Is there an `unsafe` marker trait (like
+`Sync`) that `AtomicI32` implements?
 
 &nbsp;
 
@@ -103,15 +131,23 @@ fn OtherThread(ref a: BadAtomicI32) -> i32 {
 
 ### **Locks**
 
-A lock is a type which provides exclusive access to (at least write to) a place that it owns.
+A lock is a type which provides exclusive access to (at least write to) a place
+that it owns.
 
 &nbsp;
 
-For types other than Atomics, we don’t expect them to be seen across threads outside of some external synchronization such as a lock, a guard atomic, or message passing, that prevents overlapping access between threads. Locks provide exclusive access by construction.
+For types other than Atomics, we don’t expect them to be seen across threads
+outside of some external synchronization such as a lock, a guard atomic, or
+message passing, that prevents overlapping access between threads. Locks provide
+exclusive access by construction.
 
 &nbsp;
 
-TODO: We need a way to specify that references to Locks moving across a thread do not contain any unowned place sets in order for the Lock’s guarantees to hold. If the lock contains a pointer to *some other place*, that place escapes the encapsulation of the Lock and may be modified without being in the Lock’s critical section.
+TODO: We need a way to specify that references to Locks moving across a thread
+do not contain any unowned place sets in order for the Lock’s guarantees to
+hold. If the lock contains a pointer to _some other place_, that place escapes
+the encapsulation of the Lock and may be modified without being in the Lock’s
+critical section.
 
 &nbsp;
 
@@ -140,11 +176,14 @@ fn Swap(ref guard: Lock((a: i32, b: i32)) {
 
 ### **Lock-free synchronization**
 
-This example uses an atomic to track which of two threads have access to some other non-atomic data.
+This example uses an atomic to track which of two threads have access to some
+other non-atomic data.
 
 &nbsp;
 
-QUESTION: This is unsound if the atomics are written incorrectly. So there must be some unsafe involved, but where? What would be the diagnostic that would require it?
+QUESTION: This is unsound if the atomics are written incorrectly. So there must
+be some unsafe involved, but where? What would be the diagnostic that would
+require it?
 
 &nbsp;
 
@@ -170,11 +209,14 @@ fn SwapWithAtomicGuard(ref guard: AtomicI32, ref a: i32, ref b: i32) {
 
 &nbsp;
 
-The existence of cross-thread synchronization while an object has its unformed bit set could lead to another thread reading that unformed state, resulting in unsoundness.
+The existence of cross-thread synchronization while an object has its unformed
+bit set could lead to another thread reading that unformed state, resulting in
+unsoundness.
 
 &nbsp;
 
-QUESTION: So any cross-thread synchronization would need to be an error while an unformed bit is set?
+QUESTION: So any cross-thread synchronization would need to be an error while an
+unformed bit is set?
 
 &nbsp;
 
@@ -193,15 +235,24 @@ fn SwapWithAtomicForSomeReason(ref a: i32, ref b: i32, ref atomic: AtomicI32) {
 
 ## **Place-set approach**
 
-In the place set approach, we mark a place in a place set as `shared` if there are allowed to be references to it from multiple threads (like for a `Sync` type in Rust). For a `shared` place set, we must not ever place it in an unformed state which could expose other threads to the state unsoundly, so it should be an error to move out of a shared place set.
+In the place set approach, we mark a place in a place set as `shared` if there
+are allowed to be references to it from multiple threads (like for a `Sync` type
+in Rust). For a `shared` place set, we must not ever place it in an unformed
+state which could expose other threads to the state unsoundly, so it should be
+an error to move out of a shared place set.
 
 &nbsp;
 
-This requires a `shared` modifier to be written on the place set, and it can not be removed by conversion or we would allow code to assume a place was unshared unsoundly. This has a risk of colouring functions, where functions written against pointers can not generally be used for any data that is `shared`. But it may be that this is an acceptable or desirable form of function colouring?
+This requires a `shared` modifier to be written on the place set, and it can not
+be removed by conversion or we would allow code to assume a place was unshared
+unsoundly. This has a risk of colouring functions, where functions written
+against pointers can not generally be used for any data that is `shared`. But it
+may be that this is an acceptable or desirable form of function colouring?
 
 &nbsp;
 
-An example to demonstrate that you can not soundly convert a shared place set to an unshared one:
+An example to demonstrate that you can not soundly convert a shared place set to
+an unshared one:
 
 ```carbon
 // A function that works with pointers, and moves from them internally.
@@ -222,7 +273,8 @@ fn SwapSharedPointers(ref ^{shared} A a: i32, ref ^{shared} A b: i32) {
 
 &nbsp;
 
-However, the `shared` place set must also not leave behind any unshared views of the same place *before* it is constructed.
+However, the `shared` place set must also not leave behind any unshared views of
+the same place _before_ it is constructed.
 
 &nbsp;
 

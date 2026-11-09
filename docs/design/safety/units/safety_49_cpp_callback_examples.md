@@ -8,7 +8,8 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
 ## **Background**
 
-We recently presented at Google about the Carbon memory safety model. One of the feedback we got on the safety model is wanting some C++ examples where:
+We recently presented at Google about the Carbon memory safety model. One of the
+feedback we got on the safety model is wanting some C++ examples where:
 
 a) Callbacks that replace (remove) themselves
 
@@ -16,7 +17,9 @@ b) Callbacks modify shared mutable state that owns them
 
 &nbsp;
 
-I put together an example from my experience in Chromium, which is a system entirely built around these sorts of behaviours. So we can then think about what that looks like in our memory safety story: what is unsafe, what is not, etc.
+I put together an example from my experience in Chromium, which is a system
+entirely built around these sorts of behaviours. So we can then think about what
+that looks like in our memory safety story: what is unsafe, what is not, etc.
 
 ## **C++ example**
 
@@ -248,21 +251,29 @@ int main() {
 
 ## **Carbon version**
 
-* `CheckedObserverAdapter` and `ObserverList` are parameterized by the same place set, since they have non-owning references to `ObserverType` objects  
-  * Place set must encompass all observers that are ever added to the `ObserverList`.  
-  * Requires that no uses of their methods after `ObserverType` objects are destroyed  
-  * In this case `ObserverType` is `WebContentsObserver`, of which `MyObserver` is a derived class.  
-* `MyObserver` created and owned by `ObserverOwner`.  
-  * `ObserverOwner`'s destructor invalidates the place of the `MyObserver`.  
-* Requirement that will be enforced is that `Notify` is not called after any observer or `ObserverOwner` is destroyed.  
-* Example code is fine, since no call to `Notify` after `ObserverOwner` is destroyed, but real code has notifies after destructions and would not check.
+-   `CheckedObserverAdapter` and `ObserverList` are parameterized by the same
+    place set, since they have non-owning references to `ObserverType` objects
+    -   Place set must encompass all observers that are ever added to the
+        `ObserverList`.
+    -   Requires that no uses of their methods after `ObserverType` objects
+        are destroyed
+    -   In this case `ObserverType` is `WebContentsObserver`, of which
+        `MyObserver` is a derived class.
+-   `MyObserver` created and owned by `ObserverOwner`.
+    -   `ObserverOwner`'s destructor invalidates the place of the
+        `MyObserver`.
+-   Requirement that will be enforced is that `Notify` is not called after any
+    observer or `ObserverOwner` is destroyed.
+-   Example code is fine, since no call to `Notify` after `ObserverOwner` is
+    destroyed, but real code has notifies after destructions and would not
+    check.
 
 &nbsp;
 
 ```c
 {
   ...
-  
+
   {
     ObserverOwner owner(&impl);
 
@@ -270,7 +281,7 @@ int main() {
     impl.LoadEvent(/*complete=*/false);
     std::cerr << "Loaded: " << owner.loaded() << "\n";
   }
-  
+
   // Calls WebContentsObserver::DidStopLoading() after ObserverOwner is gone, and
   // MyObserver is removed.
   impl.DoneLoadEvent();
@@ -280,14 +291,23 @@ int main() {
 
 &nbsp;
 
-* Goal: any `Notify` call will not invoke a method on a destroyed observer  
-  * `Notify` implementation dynamically ensures it does not invoke methods on observers if they have been "removed", whether or not they have been erased from `observers_`.  
-  * Relies on the `CheckedObserverAdapter` continuing to exist even if the observer is destroyed.  
-* An idea: If AddObserver returns a witnessing object with a place of the Observer internally. (A pointer to the observer). And RemoveObserver consumes this witnessing object. Then the Observer can’t be destroyed before removing it, because destroying this witnessing object would try to use an invalidated pointer to the Observer.  
-  * Relies on the witnessing object to not be leaked.  
-* An idea: The pointers in the ObserverList should be WeakPointers that wrap the observer, and know if it’s destroyed.  
-  * Perhaps we can define a `WeakPointer` that has a safe API  
-  * Relies on the `WeakPointer` having a place set that it returns pointers to, and invalidates, but is itself not invalidated, like RC.
+-   Goal: any `Notify` call will not invoke a method on a destroyed observer
+    -   `Notify` implementation dynamically ensures it does not invoke methods
+        on observers if they have been "removed", whether or not they have
+        been erased from `observers_`.
+    -   Relies on the `CheckedObserverAdapter` continuing to exist even if the
+        observer is destroyed.
+-   An idea: If AddObserver returns a witnessing object with a place of the
+    Observer internally. (A pointer to the observer). And RemoveObserver
+    consumes this witnessing object. Then the Observer can’t be destroyed before
+    removing it, because destroying this witnessing object would try to use an
+    invalidated pointer to the Observer.
+    -   Relies on the witnessing object to not be leaked.
+-   An idea: The pointers in the ObserverList should be WeakPointers that wrap
+    the observer, and know if it’s destroyed.
+    -   Perhaps we can define a `WeakPointer` that has a safe API
+    -   Relies on the `WeakPointer` having a place set that it returns
+        pointers to, and invalidates, but is itself not invalidated, like RC.
 
 &nbsp;
 
@@ -301,9 +321,14 @@ class C {
 }
 ```
 
-  * Have an implicit cast from `WeakPointer(^A)` to `WeakPointer(^B)` if `^A <= ^B`.  
-  * Safety relies on correct notification to the `WeakPointer` object that the pointer can no longer be used. This relies on `factory` being the last field, which also requires that no derived class adding a field afterward.  
-* Can add an assert that elements of the observer list are either removed or the `WeakPointer` is still valid.  
-  * Ultimately a dynamic check of a dynamic invariant that we can't statically prove.
+-   Have an implicit cast from `WeakPointer(^A)` to `WeakPointer(^B)` if
+    `^A <= ^B`.
+-   Safety relies on correct notification to the `WeakPointer` object that the
+    pointer can no longer be used. This relies on `factory` being the last
+    field, which also requires that no derived class adding a field afterward.
+-   Can add an assert that elements of the observer list are either removed or
+    the `WeakPointer` is still valid.
+    -   Ultimately a dynamic check of a dynamic invariant that we can't
+        statically prove.
 
 &nbsp;

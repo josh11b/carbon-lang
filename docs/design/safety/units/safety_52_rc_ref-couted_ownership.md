@@ -8,95 +8,171 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
 ## **Background**
 
-We have designed the concept of single ownership in safety unit [39](https://docs.google.com/document/d/144k9aoV7ABxcbJChjsuIwt7iRA5Jt-NIwpeW57de2xc/edit?tab=t.0), and it was previously discussed in safety units [9](https://docs.google.com/document/d/1ECKK-IGeyTQReEHXQSC-lrO1mTp700vzG-y8KXP_6sw/edit?tab=t.0), [17](https://docs.google.com/document/d/1V1V-qzCFbgwU5z-7m1ACJPKavKFTKY2N5Rf4KyVhhYQ/edit?tab=t.0), and [20](https://docs.google.com/document/d/10mIOM3cOoR9Ewohjw5Qku4Hy6As53MupzF_EUUoktBU/edit?tab=t.0#heading=h.5y9itumh2szo). In [39](https://docs.google.com/document/d/144k9aoV7ABxcbJChjsuIwt7iRA5Jt-NIwpeW57de2xc/edit?tab=t.0#heading=h.r4p9ajv1uxy9) we introduced the `owned` keyword to [define a place set](https://docs.google.com/document/d/144k9aoV7ABxcbJChjsuIwt7iRA5Jt-NIwpeW57de2xc/edit?tab=t.0#heading=h.4fov24nbidls) in the scope of a class that is owned by `self`, and which either is `disjoint` from or `may_overlap` with `^self.any`.
+We have designed the concept of single ownership in safety unit
+[39](https://docs.google.com/document/d/144k9aoV7ABxcbJChjsuIwt7iRA5Jt-NIwpeW57de2xc/edit?tab=t.0),
+and it was previously discussed in safety units
+[9](https://docs.google.com/document/d/1ECKK-IGeyTQReEHXQSC-lrO1mTp700vzG-y8KXP_6sw/edit?tab=t.0),
+[17](https://docs.google.com/document/d/1V1V-qzCFbgwU5z-7m1ACJPKavKFTKY2N5Rf4KyVhhYQ/edit?tab=t.0),
+and
+[20](https://docs.google.com/document/d/10mIOM3cOoR9Ewohjw5Qku4Hy6As53MupzF_EUUoktBU/edit?tab=t.0#heading=h.5y9itumh2szo).
+In
+[39](https://docs.google.com/document/d/144k9aoV7ABxcbJChjsuIwt7iRA5Jt-NIwpeW57de2xc/edit?tab=t.0#heading=h.r4p9ajv1uxy9)
+we introduced the `owned` keyword to
+[define a place set](https://docs.google.com/document/d/144k9aoV7ABxcbJChjsuIwt7iRA5Jt-NIwpeW57de2xc/edit?tab=t.0#heading=h.4fov24nbidls)
+in the scope of a class that is owned by `self`, and which either is `disjoint`
+from or `may_overlap` with `^self.any`.
 
 &nbsp;
 
-We have designed cross-thread sharing effects and place set modifiers in safety unit [43](https://docs.google.com/document/d/1WVWcmJdVBlapza_kPj2l3mOO-yw_hNXpb2u-Ren-I5M/edit). In particular the `shared` modifier for a place set, and the shared effect applied to any place named by a place set that crosses to another thread. The shared effect makes the place `shared`, which does two things:
+We have designed cross-thread sharing effects and place set modifiers in safety
+unit
+[43](https://docs.google.com/document/d/1WVWcmJdVBlapza_kPj2l3mOO-yw_hNXpb2u-Ren-I5M/edit).
+In particular the `shared` modifier for a place set, and the shared effect
+applied to any place named by a place set that crosses to another thread. The
+shared effect makes the place `shared`, which does two things:
 
-- Any pointer with a place set that overlaps with the place, and which is not modified as `shared` is invalidated (flow sensitive place sets may be updated to be `shared`).  
-- Any place set derived from the place thereafter is modified as `shared`.
+-   Any pointer with a place set that overlaps with the place, and which is not
+    modified as `shared` is invalidated (flow sensitive place sets may be
+    updated to be `shared`).
+-   Any place set derived from the place thereafter is modified as `shared`.
 
 &nbsp;
 
-Prior safety units on ownership introduced `Core.Box` for heap-based single ownership. Here we introduce heap-based shared ownership through reference counting.
+Prior safety units on ownership introduced `Core.Box` for heap-based single
+ownership. Here we introduce heap-based shared ownership through reference
+counting.
 
 ## **Proposal**
 
-We introduce the type `Core.Rc`, a generic class that provides shared ownership of a heap-allocated object. Constructing a new `Core.Rc` allocates a new place on the heap and takes ownership of it. Copying `Core.Rc` adds a reference count on the heap place, and destroying `Core.Rc` removes a reference. The object on the heap is destroyed and the heap place is deallocated when the reference count drops to 0\. This should sound perfectly familiar and analogous to `std::shared_ptr` in C++.
+We introduce the type `Core.Rc`, a generic class that provides shared ownership
+of a heap-allocated object. Constructing a new `Core.Rc` allocates a new place
+on the heap and takes ownership of it. Copying `Core.Rc` adds a reference count
+on the heap place, and destroying `Core.Rc` removes a reference. The object on
+the heap is destroyed and the heap place is deallocated when the reference count
+drops to 0\. This should sound perfectly familiar and analogous to
+`std::shared_ptr` in C++.
 
 &nbsp;
 
-We introduce some new functionality in the type system for place sets in order to support the shared owner model:
+We introduce some new functionality in the type system for place sets in order
+to support the shared owner model:
 
 ### **Abstract place sets**
 
-We allow defining an empty place set with an `abstract` keyword. An `abstract ^A;` statement defines an empty place set `^A` within the current name scope.
+We allow defining an empty place set with an `abstract` keyword. An `abstract
+^A;` statement defines an empty place set `^A` within the current name scope.
 
 &nbsp;
 
-We allow modifying a place set to be `abstract`. Place sets cannot convert to `abstract`, and the union of an `abstract` place set with any non-`abstract` place set is another non-`abstract` place set. This means a `class C(abstract ^A)` can only be monomorphized with a class argument that is an `abstract` place set.
+We allow modifying a place set to be `abstract`. Place sets cannot convert to
+`abstract`, and the union of an `abstract` place set with any non-`abstract`
+place set is another non-`abstract` place set. This means a `class C(abstract
+^A)` can only be monomorphized with a class argument that is an `abstract` place
+set.
 
 &nbsp;
 
-We note that this also means an `abstract ^A T*` pointer can only be assigned from a pointer that has an `abstract` place set. However this is largely nonsensical to write, as a pointer implies an intention for a place set that is not empty, in order to point to an object in some place.
+We note that this also means an `abstract ^A T*` pointer can only be assigned
+from a pointer that has an `abstract` place set. However this is largely
+nonsensical to write, as a pointer implies an intention for a place set that is
+not empty, in order to point to an object in some place.
 
 &nbsp;
 
-An `abstract` place set can convert to a regular place set, and can be unioned with other regular place sets. Writing the name of the `abstract` place set, without modifying it, makes a regular place set from the `abstract` one. Given the definitions `abstract ^A; abstract ^B;` we get
+An `abstract` place set can convert to a regular place set, and can be unioned
+with other regular place sets. Writing the name of the `abstract` place set,
+without modifying it, makes a regular place set from the `abstract` one. Given
+the definitions `abstract ^A; abstract ^B;` we get
 
-* `(abstract ^A, abstract ^B) T*` \=\> `abstract (^A, ^B) T*`  
-  * The resulting place set is abstract.  
-* `(abstract ^A, ^B) T*` \=\> `(^A, ^B) T*`  
-  * The resulting place set is *not* abstract.  
-* `^A T*` \=\> `^A T*`  
-  * The resulting place set is *not* abstract.
+-   `(abstract ^A, abstract ^B) T*` \=\> `abstract (^A, ^B) T*`
+    -   The resulting place set is abstract.
+-   `(abstract ^A, ^B) T*` \=\> `(^A, ^B) T*`
+    -   The resulting place set is _not_ abstract.
+-   `^A T*` \=\> `^A T*`
+    -   The resulting place set is _not_ abstract.
 
 &nbsp;
 
-Motivation: We find it may be strange that a user could give the place set of a `var` within some scope to an `Rc` to use. When the `var` goes out of scope, and its place is destroyed, the `Rc` could continue to exist and still be using that place set for its owned heap-allocated payloads. By requiring the `Rc` to be given an `abstract` place set, we remove the possibility of this scenario.
+Motivation: We find it may be strange that a user could give the place set of a
+`var` within some scope to an `Rc` to use. When the `var` goes out of scope, and
+its place is destroyed, the `Rc` could continue to exist and still be using that
+place set for its owned heap-allocated payloads. By requiring the `Rc` to be
+given an `abstract` place set, we remove the possibility of this scenario.
 
 ### **Owned place set parameters**
 
-We allow a place set class parameter to be marked `unsafe owned`. This allows the class to treat the place set as if it owns the places it refers to, including to invalidate them. This is wildly unsafe, as it creates the opportunity for a double free if there are multiple places in a program that believe they uniquely own the same *place* in that place set.
+We allow a place set class parameter to be marked `unsafe owned`. This allows
+the class to treat the place set as if it owns the places it refers to,
+including to invalidate them. This is wildly unsafe, as it creates the
+opportunity for a double free if there are multiple places in a program that
+believe they uniquely own the same _place_ in that place set.
 
 &nbsp;
 
-It also means that when the place set is invalidated by an `invalidate` effect, any fields in the class using the owned place set are *not* invalidated. If all the place sets in the type of fields are `owned` place sets, the `^self.any` place set remains intact until all of `^self` is invalidated.
+It also means that when the place set is invalidated by an `invalidate` effect,
+any fields in the class using the owned place set are _not_ invalidated. If all
+the place sets in the type of fields are `owned` place sets, the `^self.any`
+place set remains intact until all of `^self` is invalidated.
 
 &nbsp;
 
-Motivation This allows for shared ownership of a place in the place set where that ownership is coordinated between all owners. The coordination and ownership must be encapsulated in order to provide a safe API in order to avoid memory safety bugs.
+Motivation This allows for shared ownership of a place in the place set where
+that ownership is coordinated between all owners. The coordination and ownership
+must be encapsulated in order to provide a safe API in order to avoid memory
+safety bugs.
 
 ### **Unsafe place sets**
 
 `^unsafe T*` is a pointer to `T` that:
 
-- Is never invalidated.  
-- Can convert to any other place set with `unsafe as`.
+-   Is never invalidated.
+-   Can convert to any other place set with `unsafe as`.
 
 &nbsp;
 
-Both of these can cause memory safety bugs, which makes it unsafe, thus we call the place set `^unsafe`.
+Both of these can cause memory safety bugs, which makes it unsafe, thus we call
+the place set `^unsafe`.
 
-- By never being invalidated, the object can be freed and the compiler will not prevent UAF through the pointer.  
-- By converting to another place set, the pointer becomes attached to the invalidation events of that place set. But if that place set is not invalidated when the object is destroyed, it leads to UAF through the pointer. And the compiler can not guarantee that the invalidation will be correctly signaled to the new place set for this pointed-to object being destroyed.
+-   By never being invalidated, the object can be freed and the compiler will
+    not prevent UAF through the pointer.
+-   By converting to another place set, the pointer becomes attached to the
+    invalidation events of that place set. But if that place set is not
+    invalidated when the object is destroyed, it leads to UAF through the
+    pointer. And the compiler can not guarantee that the invalidation will be
+    correctly signaled to the new place set for this pointed-to object being
+    destroyed.
 
 &nbsp;
 
-Careful encapsulation, as done with the `Rc` smart pointer, can soundly use an `^unsafe` place set without exposing any unsafety or unsoundness through its API.
+Careful encapsulation, as done with the `Rc` smart pointer, can soundly use an
+`^unsafe` place set without exposing any unsafety or unsoundness through its
+API.
 
 &nbsp;
 
-An `^unsafe` place set is restricted from other interactions with non-unsafe place sets. It can not be unioned with another place set except with `^unsafe`. Otherwise, the resulting place set may be partially unable to be invalidated, which increases the complexity of the type system.
+An `^unsafe` place set is restricted from other interactions with non-unsafe
+place sets. It can not be unioned with another place set except with `^unsafe`.
+Otherwise, the resulting place set may be partially unable to be invalidated,
+which increases the complexity of the type system.
 
 ### **Box.Leak**
 
-Returns a pointer with an `^unsafe` place set that is owning but without ownership annotation. It can’t be invalidated, so it needs to be attached to a place set to be used soundly, and that place set must be invalidated when the pointed-to heap memory is freed.
+Returns a pointer with an `^unsafe` place set that is owning but without
+ownership annotation. It can’t be invalidated, so it needs to be attached to a
+place set to be used soundly, and that place set must be invalidated when the
+pointed-to heap memory is freed.
 
 &nbsp;
 
-**Alternative**: We considered having `^unsafe` able to convert to another place set without writing `unsafe as`. That required calling the `Leak()` function to be an `unsafe` operation because otherwise it would be possible to call the `Leak()` method and attach the pointer to a new place set, without writing `unsafe` anywhere. And after that point, destroying the heap memory could cause a memory safety bug by using the pointer. However we now require the use of `unsafe as` to convert the returned place set. And notably destroying the memory pointed to by the returned `^unsafe T*` will require an `unsafe` operation, as the allocator will be an `unsafe` api.
+**Alternative**: We considered having `^unsafe` able to convert to another place
+set without writing `unsafe as`. That required calling the `Leak()` function to
+be an `unsafe` operation because otherwise it would be possible to call the
+`Leak()` method and attach the pointer to a new place set, without writing
+`unsafe` anywhere. And after that point, destroying the heap memory could cause
+a memory safety bug by using the pointer. However we now require the use of
+`unsafe as` to convert the returned place set. And notably destroying the memory
+pointed to by the returned `^unsafe T*` will require an `unsafe` operation, as
+the allocator will be an `unsafe` api.
 
 ### **Rc signature**
 
@@ -110,11 +186,16 @@ class Rc(T: type, abstract unsafe owned disjoint ^Q = ^DefaultRcPlaceSet);
 
 &nbsp;
 
-The `Rc` class owns an object of type `T`, and takes an `abstract` place set. The heap allocated object owned by `Rc` is added to the place set, and the place set is invalidated when `Rc` is destroyed. This invalidation is allowed because the place set has been marked `owned` where it’s declared.
+The `Rc` class owns an object of type `T`, and takes an `abstract` place set.
+The heap allocated object owned by `Rc` is added to the place set, and the place
+set is invalidated when `Rc` is destroyed. This invalidation is allowed because
+the place set has been marked `owned` where it’s declared.
 
 &nbsp;
 
-As we will see below, we have both pointers to `Data` and `T` using the `^Q` place set parameter. As such, the place set parameter is untyped and separated into its own parameter from `T`.
+As we will see below, we have both pointers to `Data` and `T` using the `^Q`
+place set parameter. As such, the place set parameter is untyped and separated
+into its own parameter from `T`.
 
 ### **Destroy impl**
 
@@ -128,15 +209,23 @@ impl as Destroy {
 
 &nbsp;
 
-By default all `Rc` objects overlap through `^DefaultRcPlaceSet`. Destroying any `Rc` object will invalidate pointers retrieved from any `Rc` object. The user can provide their own `abstract` place set to partition objects of an `Rc` type, if they need to prevent indirect invalidation of raw pointers.
+By default all `Rc` objects overlap through `^DefaultRcPlaceSet`. Destroying any
+`Rc` object will invalidate pointers retrieved from any `Rc` object. The user
+can provide their own `abstract` place set to partition objects of an `Rc` type,
+if they need to prevent indirect invalidation of raw pointers.
 
 &nbsp;
 
-By working with the `Rc` object directly, such as `rc->Foo()` the user never has to think about invalidation, as the pointer retrieved from the `rc` is only used once and not held.
+By working with the `Rc` object directly, such as `rc->Foo()` the user never has
+to think about invalidation, as the pointer retrieved from the `rc` is only used
+once and not held.
 
 ### **Heap-allocated storage**
 
-The `Rc` class contains a nested `Data` class and a pointer to it which points into the heap. The heap-based `Data` object contains the owned `T` object as well as an ownership reference count, representing the number of `Rc` objects pointing to and sharing ownership of the `T` object.
+The `Rc` class contains a nested `Data` class and a pointer to it which points
+into the heap. The heap-based `Data` object contains the owned `T` object as
+well as an ownership reference count, representing the number of `Rc` objects
+pointing to and sharing ownership of the `T` object.
 
 &nbsp;
 
@@ -150,7 +239,10 @@ private var data: ^Q Data*;
 
 &nbsp;
 
-The `self.data` pointer uses the `^Q` parameter place set. Because the place set is marked `owned`, the `^self.data` place set is *not invalidated* when `^Q` is invalidated by the `Destroy` impl. This allows each `Rc` to maintain ownership and continue to be used after another `Rc` object is destroyed.
+The `self.data` pointer uses the `^Q` parameter place set. Because the place set
+is marked `owned`, the `^self.data` place set is _not invalidated_ when `^Q` is
+invalidated by the `Destroy` impl. This allows each `Rc` to maintain ownership
+and continue to be used after another `Rc` object is destroyed.
 
 ### **Deref impl**
 
@@ -165,11 +257,19 @@ impl as Deref {
 
 &nbsp;
 
-The `Deref` interface is not fully designed yet, but we presume its existence in this form for now as a placeholder. It represents the output of the dereferencing `*` operator, and is also used as part of the `->` member access operator.
+The `Deref` interface is not fully designed yet, but we presume its existence in
+this form for now as a placeholder. It represents the output of the
+dereferencing `*` operator, and is also used as part of the `->` member access
+operator.
 
 &nbsp;
 
-The return type uses the `^Q` place set from the parameter. It is not marked `abstract` here, as we’ve attached the place of the `Rc`’s heap-allocated payload to that place set. Because `^Q` is considered owned, it can be invalidated by the `Destroy` impl seen above. This ensures that when an `Rc` is destroyed and the refcount is decremented, which may cause destruction of the underlying `T`, that references to the `T` are invalidated.
+The return type uses the `^Q` place set from the parameter. It is not marked
+`abstract` here, as we’ve attached the place of the `Rc`’s heap-allocated
+payload to that place set. Because `^Q` is considered owned, it can be
+invalidated by the `Destroy` impl seen above. This ensures that when an `Rc` is
+destroyed and the refcount is decremented, which may cause destruction of the
+underlying `T`, that references to the `T` are invalidated.
 
 ### **Copy impl**
 
@@ -186,7 +286,10 @@ impl as Copy {
 
 &nbsp;
 
-The `Copy` interface is not fully designed yet, but we presume its existence in this form for now as a placeholder. Copying an `Rc` object forms a new `Rc` object that also owns the underlying `T` on the heap, and that means the reference count is incremented.
+The `Copy` interface is not fully designed yet, but we presume its existence in
+this form for now as a placeholder. Copying an `Rc` object forms a new `Rc`
+object that also owns the underlying `T` on the heap, and that means the
+reference count is incremented.
 
 ### **Construction**
 
@@ -201,19 +304,31 @@ fn Make(var t: T) -> Self {
 
 &nbsp;
 
-The `Rc` is in charge of allocating its heap storage, since it uses a private `Data` type to hold the ref-counted object and the reference count. The construction does some new things introduced in this safety unit:
+The `Rc` is in charge of allocating its heap storage, since it uses a private
+`Data` type to hold the ref-counted object and the reference count. The
+construction does some new things introduced in this safety unit:
 
-1. It uses a `box` to do the heap allocation, but it gets an owning raw pointer from the `box` via `Leak()`.  
-2. An owning raw pointer has no useful place set on its own. It must never be invalidated, since it is the owning pointer. So the place set returned from `Leak()` is `^unsafe`.  
-3. The `Rc` class then modifies the place set on the pointer by making it part of its `owned` `^Q` place set. An `^unsafe` place set can be converted to any other place set with `unsafe as`.
+1.  It uses a `box` to do the heap allocation, but it gets an owning raw pointer
+    from the `box` by way of `Leak()`.
+2.  An owning raw pointer has no useful place set on its own. It must never be
+    invalidated, since it is the owning pointer. So the place set returned from
+    `Leak()` is `^unsafe`.
+3.  The `Rc` class then modifies the place set on the pointer by making it part
+    of its `owned` `^Q` place set. An `^unsafe` place set can be converted to
+    any other place set with `unsafe as`.
 
 &nbsp;
 
-**Alternative**: Intrusive ref-counting is possible where all objects owned by `Rc` must subclass some `RcData` class which provides the storage for the reference count. However this ties the ability to ref-count across threads into the type of the object, instead of just the type of the smart pointer, as the reference count must be atomic for cross-thread sharing.
+**Alternative**: Intrusive ref-counting is possible where all objects owned by
+`Rc` must subclass some `RcData` class which provides the storage for the
+reference count. However this ties the ability to ref-count across threads into
+the type of the object, instead of just the type of the smart pointer, as the
+reference count must be atomic for cross-thread sharing.
 
 &nbsp;
 
-**Alternative**: We could provide a `Make` that receives the arguments for a constructor on `T` and forwards them through.
+**Alternative**: We could provide a `Make` that receives the arguments for a
+constructor on `T` and forwards them through.
 
 &nbsp;
 
@@ -229,15 +344,21 @@ fn Make(... fwd args: ... Args) -> Self {
 
 ### **Thread safety** {#thread-safety}
 
-`Rc` is explicitly not thread-safe, but we need to prevent creating a copy of an `Rc` on two threads at the same time, as their shared access to the reference count would create data races, and could result in UAF from either thread.
+`Rc` is explicitly not thread-safe, but we need to prevent creating a copy of an
+`Rc` on two threads at the same time, as their shared access to the reference
+count would create data races, and could result in UAF from either thread.
 
 &nbsp;
 
-In safety unit [43](https://docs.google.com/document/d/1WVWcmJdVBlapza_kPj2l3mOO-yw_hNXpb2u-Ren-I5M/edit?pli=1&tab=t.0) we describe what happens when an object is sent across threads, by capturing it in a lambda and giving that lambda to a function like `CreateThread`.
+In safety unit
+[43](https://docs.google.com/document/d/1WVWcmJdVBlapza_kPj2l3mOO-yw_hNXpb2u-Ren-I5M/edit?pli=1&tab=t.0)
+we describe what happens when an object is sent across threads, by capturing it
+in a lambda and giving that lambda to a function like `CreateThread`.
 
 &nbsp;
 
-`Box` has a similar structure to `Rc` but has an `owned` place set for its pointer field, like:
+`Box` has a similar structure to `Rc` but has an `owned` place set for its
+pointer field, like:
 
 &nbsp;
 
@@ -251,30 +372,46 @@ class Box(T: type) {
 
 &nbsp;
 
-The `Box` class declares an owned place `Q`, which since it is `owned` by the class being sent across threads, is not made `shared`. But the `shared` effect occurs on the `Box` which:
+The `Box` class declares an owned place `Q`, which since it is `owned` by the
+class being sent across threads, is not made `shared`. But the `shared` effect
+occurs on the `Box` which:
 
-- Makes any place set that overlaps with its `ptr` field’s place set `^Q` (and isn’t also being sent across threads) become modified as `shared`. Any place set written without `shared` is thus invalidated.  
-- Invokes the effects of `Destroy` on the origin thread, which further invalidates all pointers overlapping with `^Q`.
+-   Makes any place set that overlaps with its `ptr` field’s place set `^Q` (and
+    isn’t also being sent across threads) become modified as `shared`. Any place
+    set written without `shared` is thus invalidated.
+-   Invokes the effects of `Destroy` on the origin thread, which further
+    invalidates all pointers overlapping with `^Q`.
 
 &nbsp;
 
-The sharing effect in `Box` seems redundant since the `Destroy` invalidates all pointers overlapping `^Q` on the origin thread. But it is more important for `Rc`.
+The sharing effect in `Box` seems redundant since the `Destroy` invalidates all
+pointers overlapping `^Q` on the origin thread. But it is more important for
+`Rc`.
 
 &nbsp;
 
-`Rc` has a similar structure, so it behaves similarly. When sent to another thread, the `shared` effect occurs on the `Rc` which:
+`Rc` has a similar structure, so it behaves similarly. When sent to another
+thread, the `shared` effect occurs on the `Rc` which:
 
-- Makes any place set that overlaps with its `data` field’s place set `^Q` (and isn’t also being sent across threads) become modified as `shared`. Any place set without `shared` is thus invalidated.  
-  - In particular, **this invalidates the `data` field in other `Rc` objects**, even though they consider the place set to be `owned`.  
-- Invokes the effects of `Destroy` on the origin thread, which invalidates all pointers held outside of `Rc` that are overlapping with `^Q`.
+-   Makes any place set that overlaps with its `data` field’s place set `^Q`
+    (and isn’t also being sent across threads) become modified as `shared`. Any
+    place set without `shared` is thus invalidated.
+    -   In particular, **this invalidates the `data` field in other `Rc`
+        objects**, even though they consider the place set to be `owned`.
+-   Invokes the effects of `Destroy` on the origin thread, which invalidates all
+    pointers held outside of `Rc` that are overlapping with `^Q`.
 
 ### **Arc (Thread-safe ref-counted ownership)**
 
-From the [Thread safety](#thread-safety) section, we can see how to design a thread-safe reference counted class. We need the following modifications:
+From the [Thread safety](#thread-safety) section, we can see how to design a
+thread-safe reference counted class. We need the following modifications:
 
-- The `data` field is given a `shared` place set, so it is not invalidated by sending another `Arc` across threads.  
-- The reference count is made atomic, so that it can be used/modified through `shared`.  
-- The pointer returned by `Deref` has a `shared` place set, since it is accessed through a `shared` pointer.
+-   The `data` field is given a `shared` place set, so it is not invalidated by
+    sending another `Arc` across threads.
+-   The reference count is made atomic, so that it can be used/modified through
+    `shared`.
+-   The pointer returned by `Deref` has a `shared` place set, since it is
+    accessed through a `shared` pointer.
 
 &nbsp;
 
@@ -289,15 +426,22 @@ private var data: shared ^Q Data*;
 
 &nbsp;
 
-In order to be useful, the `T` type will also need to be useful through a `shared` pointer, like an atomic or a class with a `Core.Mutex` guarding its data.
+In order to be useful, the `T` type will also need to be useful through a
+`shared` pointer, like an atomic or a class with a `Core.Mutex` guarding its
+data.
 
 &nbsp;
 
-Then, when an `Arc` is shared across threads, there is a `shared` effect on the `Arc`. This invalidates any raw pointers outside of `Arc` that overlap with `^Q`, but has no side effects on other `Arc` objects.
+Then, when an `Arc` is shared across threads, there is a `shared` effect on the
+`Arc`. This invalidates any raw pointers outside of `Arc` that overlap with
+`^Q`, but has no side effects on other `Arc` objects.
 
 ## **Smart pointer destruction cycles**
 
-It is not possible to create a cycle where an `Rc` is destroyed while invoking a method through it. The same must be true for `Core.Box` for the same reasons. Both `Rc` and `Box` will invalidate the `Deref` pointer on destruction, so it must not be in use as a parameter to some function.
+It is not possible to create a cycle where an `Rc` is destroyed while invoking a
+method through it. The same must be true for `Core.Box` for the same reasons.
+Both `Rc` and `Box` will invalidate the `Deref` pointer on destruction, so it
+must not be in use as a parameter to some function.
 
 &nbsp;
 
@@ -310,12 +454,20 @@ fn F(ref r: Rc(C)) {
 
 &nbsp;
 
-&nbsp;The `Rc` protects the pointer given to the method as `self`. This follows from:
+&nbsp;The `Rc` protects the pointer given to the method as `self`. This follows
+from:
 
-- If a class wishes to destroy itself, it needs access to an unowned pointer, which means it needs a place set parameter.  
-- That place set parameter may be for the place of the class, or some intermediary, but it must provide access to the place that holds the class.  
-- The `Rc` type must include the full type of the class within, which must include a place set that gives access to the place owning the `Rc`. It’s not possible to write this type at the place that owns the `Rc` since the place is currently being declared.  
-- If `auto` or elision of the place set is used, the compiler still needs to determine the place set, and it can not since it will have to refer to a place that does not yet exist.
+-   If a class wishes to destroy itself, it needs access to an unowned pointer,
+    which means it needs a place set parameter.
+-   That place set parameter may be for the place of the class, or some
+    intermediary, but it must provide access to the place that holds the class.
+-   The `Rc` type must include the full type of the class within, which must
+    include a place set that gives access to the place owning the `Rc`. It’s not
+    possible to write this type at the place that owns the `Rc` since the place
+    is currently being declared.
+-   If `auto` or elision of the place set is used, the compiler still needs to
+    determine the place set, and it can not since it will have to refer to a
+    place that does not yet exist.
 
 &nbsp;
 
@@ -367,7 +519,7 @@ class Rc(T: type, abstract unsafe owned disjoint ^Q = ^DefaultRcPlaceSet);
         unsafe Allocator.Delete(self.data);
       } else {
         self.data->refs -= 1;
-      }      
+      }
   }
 
   impl as Deref {

@@ -8,7 +8,8 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
 ## **Background**
 
-We would like some examples of Core APIs written with safety annotations, and their usage, so that we can understand the ergonomics a bit more.
+We would like some examples of Core APIs written with safety annotations, and
+their usage, so that we can understand the ergonomics a bit more.
 
 ## **Rc**
 
@@ -50,7 +51,7 @@ class Rc(T: type, abstract unsafe owned ^A = ^DefaultRcPlaceSet)
   // - Using ^A.(as Data)` would prevent Destroy invalidating but sharing would not
   //   see outstanding T references as invalidated?
   // - Do we need sharing to share/invalidate any place set in the class parameters
-  //   instead of looking at field pointers? But doesn't it need to walk field types 
+  //   instead of looking at field pointers? But doesn't it need to walk field types
   //   and recurse to find transitive place sets? Or would they all be at the top
   //   anyway? I guess so?
   private var data: ^A Data*;

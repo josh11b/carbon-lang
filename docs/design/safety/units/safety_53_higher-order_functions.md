@@ -8,19 +8,27 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
 ## **Higher-Order Functions**
 
-A higher-order function takes a function as an argument and applies it. For example, a container might have methods like map, reduce, transform, and so on that apply a function to each of the elements of the container. There are two concerns, but related to the side effects of calling an unknown function.
+A higher-order function takes a function as an argument and applies it. For
+example, a container might have methods like map, reduce, transform, and so on
+that apply a function to each of the elements of the container. There are two
+concerns, but related to the side effects of calling an unknown function.
 
 &nbsp;
 
-**Body checking**: We need to be able to verify that those unknown effects of the called function are not in conflict with the operations in the body of the higher-order function.
+**Body checking**: We need to be able to verify that those unknown effects of
+the called function are not in conflict with the operations in the body of the
+higher-order function.
 
 &nbsp;
 
-**Effect propagation**: The effects of the called function parameter need to be visible as effects of the higher-order function.
+**Effect propagation**: The effects of the called function parameter need to be
+visible as effects of the higher-order function.
 
 ## **Map**
 
-As an example of a non-mutating higher-order function, consider a `Map` function that takes a value of a container like type `buf(T)` as `self` and a function callback parameter, and applies that function to each element of the container.
+As an example of a non-mutating higher-order function, consider a `Map` function
+that takes a value of a container like type `buf(T)` as `self` and a function
+callback parameter, and applies that function to each element of the container.
 
 &nbsp;
 
@@ -44,7 +52,9 @@ fn SumReduce(ref a: buf(i32)) -> i32 {
 
 ### **Body checking Map**
 
-For body checking, the concern is that an argument function `f` that mutates `self` in some way can't be called in the body of `Map` where `self` is immutably borrowed. Any such caller will be rejected. Consider:
+For body checking, the concern is that an argument function `f` that mutates
+`self` in some way can't be called in the body of `Map` where `self` is
+immutably borrowed. Any such caller will be rejected. Consider:
 
 &nbsp;
 
@@ -65,7 +75,12 @@ fn ExplicitCaller() {
 
 &nbsp;
 
-The code is rejected since `C` has a non-const place parameter, therefore `c` can possibly be used to mutate that place. So while `a` is immutably borrowed to be passed as the `self` parameter to `Map`, `c` is unusable and can't be passed as an argument. The exact same thing happens when using a lambda function, except that the place parameter is hidden in its type which is never written in the source code:
+The code is rejected since `C` has a non-const place parameter, therefore `c`
+can possibly be used to mutate that place. So while `a` is immutably borrowed to
+be passed as the `self` parameter to `Map`, `c` is unusable and can't be passed
+as an argument. The exact same thing happens when using a lambda function,
+except that the place parameter is hidden in its type which is never written in
+the source code:
 
 &nbsp;
 
@@ -81,7 +96,10 @@ fn CallWithLambda() {
 
 &nbsp;
 
-This can be further hidden using a generic, but the problematic place set is still present in `^erased_external` see [safety unit 33b](https://docs.google.com/document/d/1Yflg3Mi59lnrM4YaFexdRI1qAbndOChRr8TTLQdXvis/edit?tab=t.0#heading=h.twhilwkuv2j1). For example:
+This can be further hidden using a generic, but the problematic place set is
+still present in `^erased_external` see
+[safety unit 33b](https://docs.google.com/document/d/1Yflg3Mi59lnrM4YaFexdRI1qAbndOChRr8TTLQdXvis/edit?tab=t.0#heading=h.twhilwkuv2j1).
+For example:
 
 &nbsp;
 
@@ -101,7 +119,10 @@ fn CallsGeneric() {
 
 &nbsp;
 
-The `b.Map(g)` call is rejected since it causes an immutable borrow of `b` and `g` is not known to be disjoint, in particular `^g.erased_external` in this case is all external place sets of `f`, which includes `^a.Elts`. Fixing `Generic` moves the error to its caller.
+The `b.Map(g)` call is rejected since it causes an immutable borrow of `b` and
+`g` is not known to be disjoint, in particular `^g.erased_external` in this case
+is all external place sets of `f`, which includes `^a.Elts`. Fixing `Generic`
+moves the error to its caller.
 
 &nbsp;
 
@@ -124,7 +145,8 @@ fn CallsFixedGeneric() {
 
 ### **Effect propagation with effect parameters** {#effect-propagation-with-effect-parameters}
 
-The above declaration of `Map` is safe but overly restrictive, not allowing any effects on `f`.
+The above declaration of `Map` is safe but overly restrictive, not allowing any
+effects on `f`.
 
 ```carbon
 fn EffectsTooRestricted() {
@@ -139,11 +161,15 @@ fn EffectsTooRestricted() {
 
 &nbsp;
 
-**Open question**: I'm assuming in these examples that lambdas will determine their effects automatically from the body instead of declared explicitly, but that has not been decided. That question is out of scope for this safety unit.
+**Open question**: I'm assuming in these examples that lambdas will determine
+their effects automatically from the body instead of declared explicitly, but
+that has not been decided. That question is out of scope for this safety unit.
 
 &nbsp;
 
-By adding an effect declaration on function parameter type `FT` and a corresponding effect on the higher-order function, we allow more effects on `f` at the cost of overly broad invalidation.
+By adding an effect declaration on function parameter type `FT` and a
+corresponding effect on the higher-order function, we allow more effects on `f`
+at the cost of overly broad invalidation.
 
 ```carbon
 class buf(T: ...) {
@@ -191,7 +217,9 @@ fn TooBroad() {
 
 &nbsp;
 
-What we want is *effect parameters*, where the effects of the function argument are captured in an effect parameter `E` which can be used to determine the effects of the higher-order function. This would give us effect propagation:
+What we want is _effect parameters_, where the effects of the function argument
+are captured in an effect parameter `E` which can be used to determine the
+effects of the higher-order function. This would give us effect propagation:
 
 ```carbon
 class buf(T: ...) {
@@ -205,11 +233,14 @@ class buf(T: ...) {
 }
 ```
 
-Observe here that the effects of a function are part of the extended type of its return. The return extended type is an associated constant of the `Core.Call` interface, and so is an output that can be captured by deduction into `E`.
+Observe here that the effects of a function are part of the extended type of its
+return. The return extended type is an associated constant of the `Core.Call`
+interface, and so is an output that can be captured by deduction into `E`.
 
 &nbsp;
 
-The result is the effects of the `MapWithEffectPropagation` call scale with the effects of its function argument, giving precise effects:
+The result is the effects of the `MapWithEffectPropagation` call scale with the
+effects of its function argument, giving precise effects:
 
 ```carbon
 fn BigEffects() {
@@ -239,21 +270,32 @@ fn NoEffects() {
 
 &nbsp;
 
-Note that something interesting is happening here when `f` in `BigEffects` is passed to `b.MapWithEffectPropagation`. The type of `b` is `buf(^a*)` (equivalently `buf(^a buf(i32)*)`), so substituting `^a*` for `T` in the signature for `MapWithEffectPropagation` means we are looking for a function type implementing `call(x: ^a*)`. Combining that with the declaration `let f: auto = fn { $0->Clear(); }`, gives us the specific actually used as the argument in the call, as if `f` were originally declared:
+Note that something interesting is happening here when `f` in `BigEffects` is
+passed to `b.MapWithEffectPropagation`. The type of `b` is `buf(^a*)`
+(equivalently `buf(^a buf(i32)*)`), so substituting `^a*` for `T` in the
+signature for `MapWithEffectPropagation` means we are looking for a function
+type implementing `call(x: ^a*)`. Combining that with the declaration `let f:
+auto = fn { $0->Clear(); }`, gives us the specific actually used as the argument
+in the call, as if `f` were originally declared:
 
 ```carbon
 let f: auto = fn(x: ^a*) { x->Clear(); };
 ```
 
-For this specific, it is clear the effect is `invalidate(^a.Elts)`, even though there is no mention of `^a` in the original lambda expression for `f`.
+For this specific, it is clear the effect is `invalidate(^a.Elts)`, even though
+there is no mention of `^a` in the original lambda expression for `f`.
 
 ### **Body checking when callbacks have effects**
 
-With the callback function allowed to have effects, we introduce a new body checking concern. The callback `f` can't affect `self` while it is immutable, but its effects could invalidate places `f` itself could reach.
+With the callback function allowed to have effects, we introduce a new body
+checking concern. The callback `f` can't affect `self` while it is immutable,
+but its effects could invalidate places `f` itself could reach.
 
 #### **Callback invalidates its argument**
 
-In this example, the lambda callback argument captures a reference to `a` and invalidates it before accessing `a` through elements of `b` passed through the `$0` parameter to the callback:
+In this example, the lambda callback argument captures a reference to `a` and
+invalidates it before accessing `a` through elements of `b` passed through the
+`$0` parameter to the callback:
 
 ```carbon
 fn CallbackInvalidatesArgument() {
@@ -261,7 +303,7 @@ fn CallbackInvalidatesArgument() {
   var b: buf(^a.Elts*) = (&a[0], &a[1]);
 
   // Should be rejected: Call to `a.Clear()` invalidates `^a.Elts`,
-  // and makes `*$0` a use after free.  
+  // and makes `*$0` a use after free.
   b.MapWithEffectPropagation(fn [ref a] { a.Clear(); *$0 += 1; });
 
   // Equivalent to
@@ -276,7 +318,8 @@ fn CallbackInvalidatesArgument() {
 
 &nbsp;
 
-This callback will be rejected as soon as the type of its parameter is resolved by being passed in. This can be seen by seeing what it is equivalent to:
+This callback will be rejected as soon as the type of its parameter is resolved
+by being passed in. This can be seen by seeing what it is equivalent to:
 
 &nbsp;
 
@@ -300,7 +343,8 @@ fn CallbackInvalidatesArgument() {
 
 #### **Callback invalidates future calls to itself** {#callback-invalidates-future-calls-to-itself}
 
-We can instead make a callback that is legal to call once, but has effects that prevent it from being called a second time:
+We can instead make a callback that is legal to call once, but has effects that
+prevent it from being called a second time:
 
 ```carbon
 fn CallbackInvalidatesFutureCalls() {
@@ -340,7 +384,8 @@ fn CallbackInvalidatesFutureCalls() {
 
 &nbsp;
 
-So, the body of `MapWithEffectPropagation` doesn't check without some change to constrain the effect `E`:
+So, the body of `MapWithEffectPropagation` doesn't check without some change to
+constrain the effect `E`:
 
 ```carbon
 class buf(T: ...) {
@@ -360,7 +405,8 @@ class buf(T: ...) {
 
 &nbsp;
 
-What we need is a restriction on `E` to exclude effects that can invalidate `^f.any`, which we will need some syntax for:
+What we need is a restriction on `E` to exclude effects that can invalidate
+`^f.any`, which we will need some syntax for:
 
 ```carbon
 class buf(T: ...) {
@@ -383,7 +429,9 @@ class buf(T: ...) {
 
 ## **Transform**
 
-Next, consider a `Transform` function on a container like `buf(T)` that calls a function on each element of the container, giving it a reference to allow mutation of the element.
+Next, consider a `Transform` function on a container like `buf(T)` that calls a
+function on each element of the container, giving it a reference to allow
+mutation of the element.
 
 &nbsp;
 
@@ -404,7 +452,9 @@ class buf(T: ...) {
 
 &nbsp;
 
-This works and is safe, but doesn't have any effects in the declaration of `FT`, and so only functions without effects can be passed in. Consider some example uses:
+This works and is safe, but doesn't have any effects in the declaration of `FT`,
+and so only functions without effects can be passed in. Consider some example
+uses:
 
 &nbsp;
 
@@ -440,15 +490,27 @@ fn G() {
 
 &nbsp;
 
-Calls (3) and (4) would be allowed, but none of the others would be. We would like some way to change the declaration of `Transform` in (1) to get effect propagation to allow calls with effects like (5) and (7), while realizing those effects in the caller so we can forbid (6). We want body checking to prevent (8) since the callback function has an effect that invalidates (2).
+Calls (3) and (4) would be allowed, but none of the others would be. We would
+like some way to change the declaration of `Transform` in (1) to get effect
+propagation to allow calls with effects like (5) and (7), while realizing those
+effects in the caller so we can forbid (6). We want body checking to prevent (8)
+since the callback function has an effect that invalidates (2).
 
 ### **Transform effect propagation**
 
-We could declare `FT` in (1) with some effects `E`. This would allow any caller with a subset of those effects, at the cost of `Transform` being declared with `E`. Making `E` small reduces unnecessary effects (such as the original example where `E` is empty), but limits which calls are allowed. Making `E` large means `Transform` will invalidate a lot, even when it isn't needed.
+We could declare `FT` in (1) with some effects `E`. This would allow any caller
+with a subset of those effects, at the cost of `Transform` being declared with
+`E`. Making `E` small reduces unnecessary effects (such as the original example
+where `E` is empty), but limits which calls are allowed. Making `E` large means
+`Transform` will invalidate a lot, even when it isn't needed.
 
 &nbsp;
 
-As with map, instead we will make `E` an [effect parameter](#effect-propagation-with-effect-parameters) to propagate effects from the function `f` to the signature of `Transform`, giving both expressivity (allowing `FT` to have a range of effects) and precision (no unnecessary additional effects on `Transform`).
+As with map, instead we will make `E` an
+[effect parameter](#effect-propagation-with-effect-parameters) to propagate
+effects from the function `f` to the signature of `Transform`, giving both
+expressivity (allowing `FT` to have a range of effects) and precision (no
+unnecessary additional effects on `Transform`).
 
 &nbsp;
 
@@ -463,7 +525,9 @@ class buf(T: ...) {
 
 &nbsp;
 
-For (3) and (4), the callback function has no effects so `E` is empty, and this works as before. For (5) (as well as (8), but that example has additional concerns), `E` is set to an `invalidate(^a.Elts)` effect:
+For (3) and (4), the callback function has no effects so `E` is empty, and this
+works as before. For (5) (as well as (8), but that example has additional
+concerns), `E` is set to an `invalidate(^a.Elts)` effect:
 
 &nbsp;
 
@@ -485,15 +549,26 @@ fn G() {
 
 #### **Generic effect parameters** {#generic-effect-parameters}
 
-For callback functions with `ref` parameters, like `Transform` has, we likely need the effect parameter `E` to be *generic*, that is parameterized by places.
+For callback functions with `ref` parameters, like `Transform` has, we likely
+need the effect parameter `E` to be _generic_, that is parameterized by places.
 
 &nbsp;
 
-We didn't need effect parameterization for [the `BigEffects` example](#effect-propagation-with-effect-parameters), and there is an argument that we don't need it in general. The idea is that since we don't allow `forall` in facet types, we are going to need every `call` constraint to include specific places. Hence there is no need to have `forall` for effect parameters either. We saw this work out well in
+We didn't need effect parameterization for
+[the `BigEffects` example](#effect-propagation-with-effect-parameters), and
+there is an argument that we don't need it in general. The idea is that since we
+don't allow `forall` in facet types, we are going to need every `call`
+constraint to include specific places. Hence there is no need to have `forall`
+for effect parameters either. We saw this work out well in
 
 &nbsp;
 
-The counter-argument has two parts. First, the concern with `forall` in constraints is about not being able to enforce `where` requirements on associated constants that could change with a specialization that is not visible at the call site. This concern doesn't apply to place parameters due to how we plan to erase them. Furthermore, `ref` parameters will naturally have free place parameters, though this will often be implicit:
+The counter-argument has two parts. First, the concern with `forall` in
+constraints is about not being able to enforce `where` requirements on
+associated constants that could change with a specialization that is not visible
+at the call site. This concern doesn't apply to place parameters due to how we
+plan to erase them. Furthermore, `ref` parameters will naturally have free place
+parameters, though this will often be implicit:
 
 ```carbon
 fn ClearBuf(ref b: buf(i32)) invalidate(^b.Elts) {
@@ -501,11 +576,18 @@ fn ClearBuf(ref b: buf(i32)) invalidate(^b.Elts) {
 }
 ```
 
-In this example, the function could be applied to any `buf(i32)` object since the implicit `^b` parameter is free to vary. This is implicitly what is happening in (7) above.
+In this example, the function could be applied to any `buf(i32)` object since
+the implicit `^b` parameter is free to vary. This is implicitly what is
+happening in (7) above.
 
 &nbsp;
 
-If we wanted to preserve this freedom when passing `ClearBuf` as an argument to a higher-order function while keeping effect propagation, we would need the effect to be parameterized by `^b`. That would allow it to be passed to this `Transform` implementation, deducing `E` to be `^b -> invalidate(^b.Elts)` and `^b` to be `^self.Elts` when `f` is called in the body of the definition of `Transform`:
+If we wanted to preserve this freedom when passing `ClearBuf` as an argument to
+a higher-order function while keeping effect propagation, we would need the
+effect to be parameterized by `^b`. That would allow it to be passed to this
+`Transform` implementation, deducing `E` to be `^b -> invalidate(^b.Elts)` and
+`^b` to be `^self.Elts` when `f` is called in the body of the definition of
+`Transform`:
 
 ```carbon
 class buf(T: ...) {
@@ -518,7 +600,8 @@ class buf(T: ...) {
 
 &nbsp;
 
-With this, (3) (4) (5) and (8) would ignore the parameterization, and (7) would now work:
+With this, (3) (4) (5) and (8) would ignore the parameterization, and (7) would
+now work:
 
 ```carbon
 fn G() {
@@ -545,7 +628,8 @@ fn G() {
 
 &nbsp;
 
-The alternative would be to require `ref` parameters to have a specific place in any `call` constraint:
+The alternative would be to require `ref` parameters to have a specific place in
+any `call` constraint:
 
 ```carbon
 class buf(T: ...) {
@@ -558,7 +642,9 @@ class buf(T: ...) {
 
 &nbsp;
 
-This makes the effect values simpler, but would cause problems if you were trying to invoke this function on a place that can't be named in the function signature. Example:
+This makes the effect values simpler, but would cause problems if you were
+trying to invoke this function on a place that can't be named in the function
+signature. Example:
 
 ```carbon
 fn CallsTransformOnALocal
@@ -583,16 +669,32 @@ fn CallsTransformOnALocal
 }
 ```
 
-This would allow any effects from objects referenced by `f`, but skip any from `a` since those don't affect callers of `CallsTransformOnALocal`. Note that `E(^none)` can still have effects:
+This would allow any effects from objects referenced by `f`, but skip any from
+`a` since those don't affect callers of `CallsTransformOnALocal`. Note that
+`E(^none)` can still have effects:
 
-* It could be from something captured by `f`, not through the argument supplied to `f`.  
-* In the case that the local has an external reference to something in the caller, that would be reflected in a place argument in the type of the local passed to `f`. That type will be included in the deduction of `E` when writing `?WITH_EFFECT?(E(^x))`.
+-   It could be from something captured by `f`, not through the argument
+    supplied to `f`.
+-   In the case that the local has an external reference to something in the
+    caller, that would be reflected in a place argument in the type of the local
+    passed to `f`. That type will be included in the deduction of `E` when
+    writing `?WITH_EFFECT?(E(^x))`.
 
-The only way for memory owned by the local to be referenced by the callback function is if its ownership was transferred from something reachable by the caller, such as a parameter. The compiler can always treat that ownership transfer as an invalidation if it can't prove that treating it as a move is safe, due to `^none` being too narrow.
+The only way for memory owned by the local to be referenced by the callback
+function is if its ownership was transferred from something reachable by the
+caller, such as a parameter. The compiler can always treat that ownership
+transfer as an invalidation if it can't prove that treating it as a move is
+safe, due to `^none` being too narrow.
 
 ### **Body checking Transform** {#body-checking-transform}
 
-We need to limit the effects so that we can check `Transform`. In particular, we want to exclude the effects from (8) since they invalidate (2). This would be done via the type of the effect parameter (`E` in this example). In addition, we need to restrict `E` from having any effects that would prevent successive calls to `f`, as demonstrated in the [callback invalidates future calls to itself](#callback-invalidates-future-calls-to-itself) section:
+We need to limit the effects so that we can check `Transform`. In particular, we
+want to exclude the effects from (8) since they invalidate (2). This would be
+done by way of the type of the effect parameter (`E` in this example). In
+addition, we need to restrict `E` from having any effects that would prevent
+successive calls to `f`, as demonstrated in the
+[callback invalidates future calls to itself](#callback-invalidates-future-calls-to-itself)
+section:
 
 ```carbon
 class buf(T: ...) {
@@ -621,7 +723,8 @@ class buf(T: ...) {
 
 ## **Deduplicate**
 
-Additional constraints are needed in cases where effects generated by the higher-order function may conflict with the callback. Example:
+Additional constraints are needed in cases where effects generated by the
+higher-order function may conflict with the callback. Example:
 
 ```carbon
 class buf(T: ...) {
@@ -655,7 +758,8 @@ The fix is to require `^COMPARE.any` and `^self.Elts` to be disjoint.
 
 FIXME: Requested by Chandler
 
-FIXME: imagine a function that takes 2 callables, and passes the 1st as an argument to the 2nd
+FIXME: imagine a function that takes 2 callables, and passes the 1st as an
+argument to the 2nd
 
 FIXME: recursive if two arguments are the same, but no way to declare that:
 
@@ -667,7 +771,8 @@ fn F[FN1: call(❌), FN2: call(_: FN1)](f1: FN1, f2: FN2) -> FN2.ReturnT {
 
 &nbsp;
 
-We can express the case where there is a single function that we call with itself:
+We can express the case where there is a single function that we call with
+itself:
 
 ```carbon
 fn Recursive[FN: call(_: .Self)](f: FN) {
@@ -685,19 +790,28 @@ FIXME: Requested by Chandler
 
 FIXME: Requested by Chandler
 
-FIXME: a type like C++ `std::any` where the actual type is erased, along with any external places.
+FIXME: a type like C++ `std::any` where the actual type is erased, along with
+any external places.
 
 ## **Extension: Associated effects** {#extension:-associated-effects}
 
-Once we have effect parameters, we can use values of `Core.Effect` as associated constants in interfaces, in order to get similar increased precision when the effects of an interface method are unknown. This increased precision does come at the cost of tracking effects more verbosely in signatures. Some interfaces may not opt for this additional complexity, and use a broad `unknown` or `invalidate(^any)` effect instead.
+Once we have effect parameters, we can use values of `Core.Effect` as associated
+constants in interfaces, in order to get similar increased precision when the
+effects of an interface method are unknown. This increased precision does come
+at the cost of tracking effects more verbosely in signatures. Some interfaces
+may not opt for this additional complexity, and use a broad `unknown` or
+`invalidate(^any)` effect instead.
 
 &nbsp;
 
-This does make it important to support effect literals, to be able to specify the value of associated effects when implementing an interface with them.
+This does make it important to support effect literals, to be able to specify
+the value of associated effects when implementing an interface with them.
 
 &nbsp;
 
-An example of a problem this addresses came up in [a discussion on 2026-10-22](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.agbavytkv95s#heading=h.9eptfv44ad5), where different types would have different invalidation effects when moved:
+An example of a problem this addresses came up in
+[a discussion on 2026-10-22](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.agbavytkv95s#heading=h.9eptfv44ad5),
+where different types would have different invalidation effects when moved:
 
 ```carbon
 interface J {
@@ -747,14 +861,24 @@ fn G(generic U: Core.Move & I, var u: U) {
 }
 ```
 
-The conservative answer here is that the move in a generic context invalidates. It would be desirable to be able to write a constraint that restricts to cases where this code would be allowed. There are two approaches here:
+The conservative answer here is that the move in a generic context invalidates.
+It would be desirable to be able to write a constraint that restricts to cases
+where this code would be allowed. There are two approaches here:
 
-* `Core.Move`'s effect could be limited to `^self`, and we give `G` a constraint that `^u.(I.F)()` is disjoint from `^u`. This constraint is satisfied for `buf(i32)` since its `^Self.Elts` is declared as `disjoint`, but not for `Core.Optional(i32)` which `may_overlap`.  
-* `Core.Move`'s effect could be an associated effect and we could add a constraint on `G` that the effect is disjoint from `^u.(I.F)`. This would give more freedom and precision, but more complicated contracts. This option was [discussed on 2026-11-05](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?pli=1&tab=t.uvyw2c4zrz9e#heading=h.blybmhq0k9uu).
+-   `Core.Move`'s effect could be limited to `^self`, and we give `G` a
+    constraint that `^u.(I.F)()` is disjoint from `^u`. This constraint is
+    satisfied for `buf(i32)` since its `^Self.Elts` is declared as `disjoint`,
+    but not for `Core.Optional(i32)` which `may_overlap`.
+-   `Core.Move`'s effect could be an associated effect and we could add a
+    constraint on `G` that the effect is disjoint from `^u.(I.F)`. This would
+    give more freedom and precision, but more complicated contracts. This option
+    was
+    [discussed on 2026-11-05](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?pli=1&tab=t.uvyw2c4zrz9e#heading=h.blybmhq0k9uu).
 
 ## **Syntax proposals**
 
-So far we've written these higher-order function signatures with placeholder syntax:
+So far we've written these higher-order function signatures with placeholder
+syntax:
 
 ```carbon
 class buf(T: ...) {
@@ -775,11 +899,17 @@ class buf(T: ...) {
 
 &nbsp;
 
-**Question**: What do we do instead of these placeholders `?EFFECT_DECL`...`_RESTRICTED?`, `?WITH_EFFECT?`, and `?APPLY_EFFECT?`?
+**Question**: What do we do instead of these placeholders
+`?EFFECT_DECL`...`_RESTRICTED?`, `?WITH_EFFECT?`, and `?APPLY_EFFECT?`?
 
 &nbsp;
 
-As a starting point, for `MapWithEffectPropagation`, we can introduce a type for effect values, such as `Core.Effect`, to use for `?EFFECT_DECL?`. `?WITH_EFFECT?` and `?APPLY_EFFECT?` should arguably be the same since we are aiming for `call` constraints to mirror function declarations as closely as is practical. They should also be introduced with a keyword like other effects. This gives us something like:
+As a starting point, for `MapWithEffectPropagation`, we can introduce a type for
+effect values, such as `Core.Effect`, to use for `?EFFECT_DECL?`.
+`?WITH_EFFECT?` and `?APPLY_EFFECT?` should arguably be the same since we are
+aiming for `call` constraints to mirror function declarations as closely as is
+practical. They should also be introduced with a keyword like other effects.
+This gives us something like:
 
 &nbsp;
 
@@ -794,14 +924,25 @@ class buf(T: ...) {
 
 &nbsp;
 
-This isn't sufficient, though, since we also need the restriction that `E` not invalidate `^f.any`, from the [callback invalidates future calls to itself](#callback-invalidates-future-calls-to-itself) section. `Transform` though has the additional concerns that `?EFFECT_DECL_1_PARAM_RESTRICTED?` is declaring a [mapping](#generic-effect-parameters), and has [additional invalidation restrictions](#body-checking-transform).
+This isn't sufficient, though, since we also need the restriction that `E` not
+invalidate `^f.any`, from the
+[callback invalidates future calls to itself](#callback-invalidates-future-calls-to-itself)
+section. `Transform` though has the additional concerns that
+`?EFFECT_DECL_1_PARAM_RESTRICTED?` is declaring a
+[mapping](#generic-effect-parameters), and has
+[additional invalidation restrictions](#body-checking-transform).
 
 ### **Option: parameters in the name declaration**
 
 One possible solution is to:
 
-* Declare `E` as a generic by giving it place parameters as part of its name, establishing the inputs to the mapping.  
-* Allow subtraction (or some other operator like `/`) of effects from the `Core.Effect` type to represent excluded effects. Note that the usual case for describing effects (such as on a function's return) is to say which ones are included, whereas in this case we want to describe effects that are excluded.
+-   Declare `E` as a generic by giving it place parameters as part of its name,
+    establishing the inputs to the mapping.
+-   Allow subtraction (or some other operator like `/`) of effects from the
+    `Core.Effect` type to represent excluded effects. Note that the usual case
+    for describing effects (such as on a function's return) is to say which ones
+    are included, whereas in this case we want to describe effects that are
+    excluded.
 
 &nbsp;
 
@@ -840,43 +981,78 @@ fn G() {
 
 ### **Option: positional parameters to effects**
 
-It would be disruptive and inconsistent to support writing expressions like `E(^y)` before a colon (`:`) in the name part of a pattern declaration. We could instead make the type include the number of parameters, like `Core.Effect(1)`.
+It would be disruptive and inconsistent to support writing expressions like
+`E(^y)` before a colon (`:`) in the name part of a pattern declaration. We could
+instead make the type include the number of parameters, like `Core.Effect(1)`.
 
 &nbsp;
 
-**Concern:** this means that any exclusions on that effect would have to be written in terms of `^$0` and so on.
+**Concern:** this means that any exclusions on that effect would have to be
+written in terms of `^$0` and so on.
 
 ### **Option: dedicated effect type starts with keyword and includes parameter list**
 
-In this option, we would use the `effect` keyword to describe the type of an effect value instead of marking the use of an effect value on functions (we'd make that `with_effect` or something). The `effect` keyword would be followed by a parameter list, as in `E: effect(^y) - invalidate(^S.Elts)`. Those parameter names would be in scope for the rest of the subexpression, for use in describing exclusions.
+In this option, we would use the `effect` keyword to describe the type of an
+effect value instead of marking the use of an effect value on functions (we'd
+make that `with_effect` or something). The `effect` keyword would be followed by
+a parameter list, as in `E: effect(^y) - invalidate(^S.Elts)`. Those parameter
+names would be in scope for the rest of the subexpression, for use in describing
+exclusions.
 
 ### **Restricting mutations by callback**
 
-**OPEN QUESTION**: How do we declare which mutations that a function argument is allowed to do vs. those that would conflict with an immutable borrow that is held during the time the function argument is invoked?
+**OPEN QUESTION**: How do we declare which mutations that a function argument is
+allowed to do versus those that would conflict with an immutable borrow that is
+held during the time the function argument is invoked?
 
 &nbsp;
 
-**Rejected alternative**: One approach would be some extension to the restriction specification of effect types in order to exclude mutations. Perhaps something like `Core.Effect + const ^A`? The problem with this is that mutations are not tracked in the effect system.
+**Rejected alternative**: One approach would be some extension to the
+restriction specification of effect types in order to exclude mutations. Perhaps
+something like `Core.Effect + const ^A`? The problem with this is that mutations
+are not tracked in the effect system.
 
 &nbsp;
 
-Since mutations are restricted only by place capabilities, not effects, what we need is a way to say is "the intersection of the places transitively reachable by the callback argument `f` only overlap `^X` in `const` places." Restricting the arguments passed to `f` would instead be done in the types of the parameters in the signature of `f` declared in its `call` facet type.
+Since mutations are restricted only by place capabilities, not effects, what we
+need is a way to say is "the intersection of the places transitively reachable
+by the callback argument `f` only overlap `^X` in `const` places." Restricting
+the arguments passed to `f` would instead be done in the types of the parameters
+in the signature of `f` declared in its `call` facet type.
 
 ### **Alternative: typed place parameters on effects**
 
-In the above, there are no types on the effect place parameters for effect types. Concrete effect values have concrete places as their arguments, including all the information we have about those places, including types. In the examples above, those place types carried external places that the effects operate on. [Effect deduction](#effect-deduction) can determine those types, in much the same way that positional parameters in lambdas start out without types and only gain types when matching against a pattern with a specific `call` constraint.&nbsp;
+In the above, there are no types on the effect place parameters for effect
+types. Concrete effect values have concrete places as their arguments, including
+all the information we have about those places, including types. In the examples
+above, those place types carried external places that the effects operate on.
+[Effect deduction](#effect-deduction) can determine those types, in much the
+same way that positional parameters in lambdas start out without types and only
+gain types when matching against a pattern with a specific `call`
+constraint.&nbsp;
 
 &nbsp;
 
-However there is a choice, and writing the place types in effect types may turn out to be valuable in particular cases the same way that writing parameter types in function signatures is valuable, even though we often skip them for lambdas where brevity is important. I don't think they should be required, since the normal case has enough ceremony without them, and in the examples so far all the context is local to a single function declaration. Having types for parameters might make sense for [associated effects](#extension:-associated-effects), particularly if the effect will be used with multiple function members.
+However there is a choice, and writing the place types in effect types may turn
+out to be valuable in particular cases the same way that writing parameter types
+in function signatures is valuable, even though we often skip them for lambdas
+where brevity is important. I don't think they should be required, since the
+normal case has enough ceremony without them, and in the examples so far all the
+context is local to a single function declaration. Having types for parameters
+might make sense for [associated effects](#extension:-associated-effects),
+particularly if the effect will be used with multiple function members.
 
 &nbsp;
 
-The capability to write types for the place parameters in literal effect values is likely to be important, however. For example, this would enable accessing the members of those places.
+The capability to write types for the place parameters in literal effect values
+is likely to be important, however. For example, this would enable accessing the
+members of those places.
 
 ## **Effect deduction** {#effect-deduction}
 
-In the above approach, to deduce a generic effect parameter `E(^x, ^y, ^z)`, we are given a parameter pattern and a scrutinee type. For example, we might have a function like:
+In the above approach, to deduce a generic effect parameter `E(^x, ^y, ^z)`, we
+are given a parameter pattern and a scrutinee type. For example, we might have a
+function like:
 
 ```carbon
 fn Called[E(^B, ^C): Core.Effect,
@@ -885,7 +1061,12 @@ fn Called[E(^B, ^C): Core.Effect,
          (^A ref a: buf(i32), f: FT) ...
 ```
 
-and a call to `Called` with some callback argument with specific effects. Deduction needs to come up with some mapping from parameters `^B`, `^C` to an effect for `E` such that substituting `^x` in for `^B`, and `^A` in for `^C` gives the effects on the callback. In some cases this will be easy, in some cases this will be clearly impossible and so the call will be rejected, and in some cases things will be less clear.
+and a call to `Called` with some callback argument with specific effects.
+Deduction needs to come up with some mapping from parameters `^B`, `^C` to an
+effect for `E` such that substituting `^x` in for `^B`, and `^A` in for `^C`
+gives the effects on the callback. In some cases this will be easy, in some
+cases this will be clearly impossible and so the call will be rejected, and in
+some cases things will be less clear.
 
 &nbsp;
 
@@ -900,7 +1081,8 @@ Called(ref z, fn { });
 
 &nbsp;
 
-In this example, `^x.Elts` is invalidated by the callback, and the only way to name `^x` is through `^B`:
+In this example, `^x.Elts` is invalidated by the callback, and the only way to
+name `^x` is through `^B`:
 
 ```carbon
 var z: buf(i32) = ();
@@ -911,7 +1093,8 @@ Called(ref z, fn { $0.Clear(); });
 
 &nbsp;
 
-In this example, `^y.Elts` is invalidated by the callback, and there is no way to name `^y` in `E`, resulting in a failed deduction:
+In this example, `^y.Elts` is invalidated by the callback, and there is no way
+to name `^y` in `E`, resulting in a failed deduction:
 
 ```carbon
 var z: buf(i32) = ();
@@ -922,7 +1105,8 @@ Called(ref z, fn { $1.Clear(); });
 
 &nbsp;
 
-In this example, `^z.Elts` is invalidated by the callback, and there are two possible ways to deduce `E`:
+In this example, `^z.Elts` is invalidated by the callback, and there are two
+possible ways to deduce `E`:
 
 ```carbon
 var z: buf(i32) = ();
@@ -934,20 +1118,37 @@ Called(ref z, fn [ref z] { z.Clear(); });
 
 &nbsp;
 
-Furthermore, it is possible to use `E` in multiple places in the pattern, and have each use have multiple ways of being deduced. There may be zero, one, or multiple ways to deduce `E` that are consistent with all uses. Consider this example:
+Furthermore, it is possible to use `E` in multiple places in the pattern, and
+have each use have multiple ways of being deduced. There may be zero, one, or
+multiple ways to deduce `E` that are consistent with all uses. Consider this
+example:
 
 ```carbon
 FT: call(ref x: buf(T), ref y: buf(T)) effect(E(^x, ^x.Elts, ^y)) &
     call(ref a: T, ref b: buf(T)) effect(E(^b, ^a, ^b))
 ```
 
-Since the arguments to `E` don't have a unique prefix, there is a choice of which to use to represent an effect in the function argument that starts with `^x` or `^b`. This situation is rare, but with significant compiler effort we could find the choice that works across all the uses of `E` in `FT`, if any. If there is still ambiguity, maybe need some tie breakers (prefer not using `^any`, prefer using a more specific parameter). Ideally you would choose whichever gives the most-specific effect on the higher-order function, though they might not be ordered.
+Since the arguments to `E` don't have a unique prefix, there is a choice of
+which to use to represent an effect in the function argument that starts with
+`^x` or `^b`. This situation is rare, but with significant compiler effort we
+could find the choice that works across all the uses of `E` in `FT`, if any. If
+there is still ambiguity, maybe need some tie breakers (prefer not using `^any`,
+prefer using a more specific parameter). Ideally you would choose whichever
+gives the most-specific effect on the higher-order function, though they might
+not be ordered.
 
-**OPEN QUESTION:** It would be better if there was a simpler algorithm for the compiler that didn't try and handle this case automatically, but perhaps allowed the user to provide `E` in those cases. Not sure how the user would specify that though. Automatic deduction is much friendlier to the user.
+**OPEN QUESTION:** It would be better if there was a simpler algorithm for the
+compiler that didn't try and handle this case automatically, but perhaps allowed
+the user to provide `E` in those cases. Not sure how the user would specify that
+though. Automatic deduction is much friendlier to the user.
 
 ## **Alternative considered: Apply effect**
 
-In addition to the discussion about whether we would allow effect parameters to be generic, I also considered another approach to propagating effects. The idea is that we would say "`Transform` has effects matching whatever the effects of calling a function with type `FT` would have when called with an object with place in `^self.Elts`."
+In addition to the discussion about whether we would allow effect parameters to
+be generic, I also considered another approach to propagating effects. The idea
+is that we would say "`Transform` has effects matching whatever the effects of
+calling a function with type `FT` would have when called with an object with
+place in `^self.Elts`."
 
 &nbsp;
 
@@ -963,8 +1164,16 @@ class buf(T: ...) {
 
 This has a number of problems:
 
-* Does not give a way to add constraints on the effects to support [body checking](#body-checking-transform).  
-* Mixes types with values of those types, and places with objects in those places. To make this work, we would need some way to manufacture a notional value of a type, like C++'s `std::declval<FT>()` (for example if we only had `FT` available in the signature and not `f`), along with something similar for places.  
-* It also has the problem that [generic effect parameters](#generic-effect-parameters) solves: namely that the places we want to refer to in this effect may be locals that are unnamable in the function signature.
+-   Does not give a way to add constraints on the effects to support
+    [body checking](#body-checking-transform).
+-   Mixes types with values of those types, and places with objects in those
+    places. To make this work, we would need some way to manufacture a notional
+    value of a type, like C++'s `std::declval<FT>()` (for example if we only had
+    `FT` available in the signature and not `f`), along with something similar
+    for places.
+-   It also has the problem that
+    [generic effect parameters](#generic-effect-parameters) solves: namely that
+    the places we want to refer to in this effect may be locals that are
+    unnamable in the function signature.
 
 &nbsp;

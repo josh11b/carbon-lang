@@ -8,7 +8,10 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
 ## **Example**
 
-in [safety unit no. 11](https://docs.google.com/document/u/0/d/1nuNDjDOWhSAsSZ4aWOOYNwwjvDNjG573-1lJ-q0bj8Y/edit), we identified that instances where type information is erased need particular care.
+in
+[safety unit no. 11](https://docs.google.com/document/u/0/d/1nuNDjDOWhSAsSZ4aWOOYNwwjvDNjG573-1lJ-q0bj8Y/edit),
+we identified that instances where type information is erased need particular
+care.
 
 &nbsp;
 
@@ -43,7 +46,7 @@ class E {
   var c: i32**;
   // other pointers to be swapped by a specialization of `D`
   var p: i32**;
-  
+
   impl as A where .T = i32** {
     fn B[ref self: Self]() -> ref T { return self.b; }
     fn C[ref self: Self]() -> ref T { return self.c; }
@@ -71,37 +74,50 @@ fn H() {
 
 There are a few big concerns:
 
-* Difficulty of specifying effects on interfaces, since we can't reference specifics of the type.  
-* Effects for specific implementations can vary widely, won't be accurately captured by effect annotations on the interface.  
-* Effects may come from a different interface than those mentioned in the function's constraints due to blanket `impl`s.  
-* Specialization adds further uncertainty about what an interface function can or does do.  
-* Some operations, like swap, affect individual place sets without affecting the union we would use to summarize when you don't have the individual fields.
+-   Difficulty of specifying effects on interfaces, since we can't reference
+    specifics of the type.
+-   Effects for specific implementations can vary widely, won't be accurately
+    captured by effect annotations on the interface.
+-   Effects may come from a different interface than those mentioned in the
+    function's constraints due to blanket `impl`s.
+-   Specialization adds further uncertainty about what an interface function can
+    or does do.
+-   Some operations, like swap, affect individual place sets without affecting
+    the union we would use to summarize when you don't have the individual
+    fields.
 
 ### **Option: `template` effects**
 
-Since the definitions of generic functions are visible to callers, we can delay checking of effects until after they are instantiated/monomorphized.
+Since the definitions of generic functions are visible to callers, we can delay
+checking of effects until after they are instantiated/monomorphized.
 
 &nbsp;
 
 Advantages:
 
-* Easier onramp to memory safety by avoiding the need to write down long and tricky function contracts.  
-* Precise effects based on the impls used for concrete types.
+-   Easier onramp to memory safety by avoiding the need to write down long and
+    tricky function contracts.
+-   Precise effects based on the impls used for concrete types.
 
 Disadvantages
 
-* The usual problems with templates:  
-  * They can fail based on new uses.  
-  * Poor experience when there are compile failures: diagnostics can only say what happened, not what contract was violated nor whether the problem is in the caller or callee.  
-  * They expose the implementation as part of the function's contract, making evolution difficult.
+-   The usual problems with templates:
+    -   They can fail based on new uses.
+    -   Poor experience when there are compile failures: diagnostics can only
+        say what happened, not what contract was violated nor whether the
+        problem is in the caller or callee.
+    -   They expose the implementation as part of the function's contract,
+        making evolution difficult.
 
 &nbsp;
 
-To avoid `template` being viral to all callers, it can be contained by an assertion that a set of effects are bounded by an explicit effects expression.
+To avoid `template` being viral to all callers, it can be contained by an
+assertion that a set of effects are bounded by an explicit effects expression.
 
 &nbsp;
 
-My expectation is that we will have `template` effects but minimize their use, in line with our generics strategy.
+My expectation is that we will have `template` effects but minimize their use,
+in line with our generics strategy.
 
 ## **In Rust**
 

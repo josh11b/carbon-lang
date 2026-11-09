@@ -6,112 +6,192 @@ Exceptions. See /LICENSE for license information.
 SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 -->
 
-This is a conversion of https://docs.google.com/document/d/1VTZYFerXB1gH4e7YARwuHBz-a7qSqyw5omcSw1tTxO0/edit?tab=t.0 to Markdown.
+This is a conversion of
+https://docs.google.com/document/d/1VTZYFerXB1gH4e7YARwuHBz-a7qSqyw5omcSw1tTxO0/edit?tab=t.0
+to Markdown.
 
 ## **Problem**
 
-FIXME: What problem are you trying to solve? How important is that problem? Who is impacted by it?
+FIXME: What problem are you trying to solve? How important is that problem? Who
+is impacted by it?
 
 ## **Background** {#background}
 
-* Group Borrowing: Zero-Cost Memory Safety with Fewer Restrictions [https\://verdagon.dev/blog/group-borrowing](https://verdagon.dev/blog/group-borrowing)  
-* An alternative model for "lifetimes" in Mojo: [https\://gist.github.com/nmsmith/cdaa94aa74e8e0611221e65db8e41f7b](https://gist.github.com/nmsmith/cdaa94aa74e8e0611221e65db8e41f7b)  
-* [https\://github.com/google/crubit/blob/main/docs/design/lifetimes\_static\_analysis.md](https://github.com/google/crubit/blob/main/docs/design/lifetimes_static_analysis.md)  
-* Type-capability safety model proposed in Carbon 2025 summit: [Carbon Language - Temporal memory safety (2025 summit)](https://docs.google.com/document/d/1ta7ttfezNxsYdNmxx_cE7t5oMEfGgAN8jkoA_rZBfsc/edit?tab=t.0)
+-   Group Borrowing: Zero-Cost Memory Safety with Fewer Restrictions
+    [https\://verdagon.dev/blog/group-borrowing](https://verdagon.dev/blog/group-borrowing)
+-   An alternative model for "lifetimes" in Mojo:
+    [https\://gist.github.com/nmsmith/cdaa94aa74e8e0611221e65db8e41f7b](https://gist.github.com/nmsmith/cdaa94aa74e8e0611221e65db8e41f7b)
+-   [https\://github.com/google/crubit/blob/main/docs/design/lifetimes\_static\_analysis.md](https://github.com/google/crubit/blob/main/docs/design/lifetimes_static_analysis.md)
+-   Type-capability safety model proposed in Carbon 2025 summit:
+    [Carbon Language - Temporal memory safety (2025 summit)](https://docs.google.com/document/d/1ta7ttfezNxsYdNmxx_cE7t5oMEfGgAN8jkoA_rZBfsc/edit?tab=t.0)
 
 &nbsp;
 
-Rules from [Verdagon blog post about group borrows](https://verdagon.dev/blog/group-borrowing)
+Rules from
+[Verdagon blog post about group borrows](https://verdagon.dev/blog/group-borrowing)
 
-if an object (even indirectly) owns something that could be independently destroyed, it must be in a child group
+if an object (even indirectly) owns something that could be independently
+destroyed, it must be in a child group
 
-* includes variants and things pointed to  
-  When you might have used a reference to mutate an object, don't invalidate any other references to the object's group, but do invalidate any references to child groups.
+-   includes variants and things pointed to When you might have used a reference
+    to mutate an object, don't invalidate any other references to the object's
+    group, but do invalidate any references to child groups.
 
 ## **Proposal**
 
 ### **Place** {#place}
 
-A *place* is memory address with an object of a particular type `T`. For purposes of this section, `T` is not an aggregate.
+A _place_ is memory address with an object of a particular type `T`. For
+purposes of this section, `T` is not an aggregate.
 
-* Need to accommodate some different types:  
-  * Need to be able to support accessing that object through another type that is an adapter of `T`.  
-  * Dynamically the memory address could hold a type that extends `T`.  
-  * We can statically convert to a type that is a base of `T`.  
-* Dynamically at a given point it is either:  
-  * **formed**  
-  * **unformed**: though this is only allowed if `T` has an unformed state that supports destruction and initializing. In some sense this is saying that the memory could hold the `MaybeUnformed(T)` type  
-  * **freed**  
-* Statically at a given point, it is one of these states:  
-  * **AlwaysFormed**: {formed}  
-  * **MaybeUnformed**: {formed, unformed}  
-  * **Invalid**: not considered a valid state  
-  * **ErrorReported**: not considered a valid state  
-* Operations:  
-  * mutate or not  
-  * can given a compile-time error if the value is MaybeUnformed or Invalid and the operation requires it to be AlwaysFormed (like a read or write)  
-    * the state becomes ErrorReported  
-  * any (non-trivial) operation on an Invalid state triggers a compile-time error and makes the state ErrorReported  
-  * can  
-    * "init" (initialize) to make a valid state formed,  
-    * "move\_from" to make a valid state unformed,  
-    * "free" to make a valid state Invalid.  
-      * Destructive moves would “free” the origin place.  
-    * All of these are considered mutations.  
-  * for types `T` that implement `IsUnformed`,  can do a dynamic test on a MaybeUnformed object, running first branch of code if formed, second if unformed  
-  * Examples:  
-    * read: gives an error if input is not AlwaysFormed  
-    * write: like read, but also mutates  
-* There are a (relatively small) finite number of possible "net effects" by the different ways of combining operations, as determined by:  
-  * For MaybeUnformed inputs, what the result is on formed input and on unformed inputs  
-  * For AlwaysFormed inputs, what the result is on formed input  
-  * Where the result includes both whether it mutates and the final state  
-  * For operations with ErrorReported for any input, the result is always ErrorReported  
-    * Otherwise if any input is Invalid, the result is always Invalid or ErrorReported  
-* The result is a set of "net effects" that is closed under the different ways that operations may be composed such as sequence, merging across branches, and loops  
-  * One such is "Maybe(operation)", which gives the result of "if (\_\_\_) { operation }"  
-  * Expect to be able to compute the net effect of a function body relatively efficiently, along with errors  
-    * Every basic block can be merged into a single operation, state can then flow from the parameter types through the data flow between basic blocks until a fixed point is reached. Since there are not many possible states at any given point, convergence should be quick.  
-* These net effects are conservative, but hopefully predictable. No attempt is made to understand more complicated control flow, such as where two branches have the same condition.
+-   Need to accommodate some different types:
+    -   Need to be able to support accessing that object through another type
+        that is an adapter of `T`.
+    -   Dynamically the memory address could hold a type that extends `T`.
+    -   We can statically convert to a type that is a base of `T`.
+-   Dynamically at a given point it is either:
+    -   **formed**
+    -   **unformed**: though this is only allowed if `T` has an unformed state
+        that supports destruction and initializing. In some sense this is
+        saying that the memory could hold the `MaybeUnformed(T)` type
+    -   **freed**
+-   Statically at a given point, it is one of these states:
+    -   **AlwaysFormed**: {formed}
+    -   **MaybeUnformed**: {formed, unformed}
+    -   **Invalid**: not considered a valid state
+    -   **ErrorReported**: not considered a valid state
+-   Operations:
+    -   mutate or not
+    -   can given a compile-time error if the value is MaybeUnformed or
+        Invalid and the operation requires it to be AlwaysFormed (like a read
+        or write)
+        -   the state becomes ErrorReported
+    -   any (non-trivial) operation on an Invalid state triggers a
+        compile-time error and makes the state ErrorReported
+    -   can
+        -   "init" (initialize) to make a valid state formed,
+        -   "move\_from" to make a valid state unformed,
+        -   "free" to make a valid state Invalid.
+            -   Destructive moves would “free” the origin place.
+        -   All of these are considered mutations.
+    -   for types `T` that implement `IsUnformed`, can do a dynamic test on a
+        MaybeUnformed object, running first branch of code if formed, second
+        if unformed
+    -   Examples:
+        -   read: gives an error if input is not AlwaysFormed
+        -   write: like read, but also mutates
+-   There are a (relatively small) finite number of possible "net effects" by
+    the different ways of combining operations, as determined by:
+    -   For MaybeUnformed inputs, what the result is on formed input and on
+        unformed inputs
+    -   For AlwaysFormed inputs, what the result is on formed input
+    -   Where the result includes both whether it mutates and the final state
+    -   For operations with ErrorReported for any input, the result is always
+        ErrorReported
+        -   Otherwise if any input is Invalid, the result is always Invalid
+            or ErrorReported
+-   The result is a set of "net effects" that is closed under the different ways
+    that operations may be composed such as sequence, merging across branches,
+    and loops
+    -   One such is "Maybe(operation)", which gives the result of "if (\_\_\_)
+        { operation }"
+    -   Expect to be able to compute the net effect of a function body
+        relatively efficiently, along with errors
+        -   Every basic block can be merged into a single operation, state
+            can then flow from the parameter types through the data flow
+            between basic blocks until a fixed point is reached. Since there
+            are not many possible states at any given point, convergence
+            should be quick.
+-   These net effects are conservative, but hopefully predictable. No attempt is
+    made to understand more complicated control flow, such as where two branches
+    have the same condition.
 
 ### **Alias sets** {#alias-sets}
 
-TODO: Terminology has unfortunate overlap with the `alias` keyword, which is sometimes used with alias sets, but is an unrelated feature.
+TODO: Terminology has unfortunate overlap with the `alias` keyword, which is
+sometimes used with alias sets, but is an unrelated feature.
 
-* An *alias set* is a compile-time collection of places, representing a conservative (superset) approximation of a dynamic (runtime) set of places, for example those places a pointer might point to.  
-  * It may optionally have a type, in which cases all those places will have that same type.  
-  * However, we may access those same places with different types, due to inheritance or adapters.  
-  * Adding a type to an untyped alias set, implicitly restricting to the subset of those places that are compatible with having that type, is safe. We won't statically a priori know what part of the alias set are objects with that type, but as long as Carbon pointers are type safe, we will never access an object with an incorrect type. So restricting to the cases where the pointer has the same type as the alias set allows us to consider only objects with the correct type.  
-* In our current placeholder syntax, the names of alias sets start with `^`. The namespace of alias sets is a superset of the default namespace (so names from the default namespace may be found when looking up a name after a `^`, but some names only exist after a `^`).  
-  * If reference `r` of type `T` contains `^A` as a linked member alias set, then we will refer to `^r.A` not `^r.^A`.  
-* If the alias set is not known to only contain a single place, since a given operation X will only affect one of the places on the set, the effect of that operation on the alias set will be Maybe(X). This is a big loss in precision, so it is quite valuable to be able to identify when alias sets have a single element and track additional refined alias sets with single elements.  
-* For example, we can automatically say that a pointer `p` passed into a function has an associated alias set describing just the element `p` points to when the function was entered, which is contained within the alias set associated with the pointer type of `p`.  
-* It is beneficial to delay applying the operations on the single elements with a containing alias set as long as you can. Better to first combine all the operations on the individual element.  
-  * This improves precision: if a singleton place within is "moved\_from" and then "init" the net effect is "write"; using "write" instead of "moved\_from" and "init" means not being overly conservative and assuming something could be unformed  
-  * Ideally, we would only touch the state of a containing alias set if it is operated on outside of those operations known to operate on a contained single element alias set.  
-  * If not operated on, can compute the state of a containing alias set by the combined operations that have been performed on overlapping alias sets since the last operation on the containing alias set
+-   An _alias set_ is a compile-time collection of places, representing a
+    conservative (superset) approximation of a dynamic (runtime) set of places,
+    for example those places a pointer might point to.
+    -   It may optionally have a type, in which cases all those places will
+        have that same type.
+    -   However, we may access those same places with different types, due to
+        inheritance or adapters.
+    -   Adding a type to an untyped alias set, implicitly restricting to the
+        subset of those places that are compatible with having that type, is
+        safe. We won't statically a priori know what part of the alias set are
+        objects with that type, but as long as Carbon pointers are type safe,
+        we will never access an object with an incorrect type. So restricting
+        to the cases where the pointer has the same type as the alias set
+        allows us to consider only objects with the correct type.
+-   In our current placeholder syntax, the names of alias sets start with `^`.
+    The namespace of alias sets is a superset of the default namespace (so names
+    from the default namespace may be found when looking up a name after a `^`,
+    but some names only exist after a `^`).
+    -   If reference `r` of type `T` contains `^A` as a linked member alias
+        set, then we will refer to `^r.A` not `^r.^A`.
+-   If the alias set is not known to only contain a single place, since a given
+    operation X will only affect one of the places on the set, the effect of
+    that operation on the alias set will be Maybe(X). This is a big loss in
+    precision, so it is quite valuable to be able to identify when alias sets
+    have a single element and track additional refined alias sets with single
+    elements.
+-   For example, we can automatically say that a pointer `p` passed into a
+    function has an associated alias set describing just the element `p` points
+    to when the function was entered, which is contained within the alias set
+    associated with the pointer type of `p`.
+-   It is beneficial to delay applying the operations on the single elements
+    with a containing alias set as long as you can. Better to first combine all
+    the operations on the individual element.
+    -   This improves precision: if a singleton place within is "moved\_from"
+        and then "init" the net effect is "write"; using "write" instead of
+        "moved\_from" and "init" means not being overly conservative and
+        assuming something could be unformed
+    -   Ideally, we would only touch the state of a containing alias set if it
+        is operated on outside of those operations known to operate on a
+        contained single element alias set.
+    -   If not operated on, can compute the state of a containing alias set by
+        the combined operations that have been performed on overlapping alias
+        sets since the last operation on the containing alias set
 
 ### **Aggregate types**
 
-* Aggregate types will have alias sets for objects of those types, but also alias sets for their fields. The alias sets for the fields do not overlap each other, but they all overlap the aggregate.  
-* Aggregate types have similar concerns with respect to operations as alias sets, but with a known finite set of fields that can be tracked independently.  
-  * Best to track operations on fields individually until some operation operates on the aggregate as a whole  
-* If fields are pointers or variants (maybe also interior mutable types like Cell or Mutex?), there will be additional alias sets to describe those objects that may be freed separately.
+-   Aggregate types will have alias sets for objects of those types, but also
+    alias sets for their fields. The alias sets for the fields do not overlap
+    each other, but they all overlap the aggregate.
+-   Aggregate types have similar concerns with respect to operations as alias
+    sets, but with a known finite set of fields that can be tracked
+    independently.
+    -   Best to track operations on fields individually until some operation
+        operates on the aggregate as a whole
+-   If fields are pointers or variants (maybe also interior mutable types like
+    Cell or Mutex?), there will be additional alias sets to describe those
+    objects that may be freed separately.
 
 ### **Placeholder function declaration syntax**
 
-Parameters without specified alias sets default to "may alias." This reflects the expectation of unannotated code from C++. This also encourages broader applicability of the function, trusting that the compiler can identify cases where disjointness is needed.
+Parameters without specified alias sets default to "may alias." This reflects
+the expectation of unannotated code from C++. This also encourages broader
+applicability of the function, trusting that the compiler can identify cases
+where disjointness is needed.
 
-* `fn F(p: i32*)`:  
-  &nbsp;`p` is a pointer to a singleton alias set `^*p`, which represents the place `p` points to upon entering the function. `^*p` is a subset of the alias set `^default`.  
-* `fn F(var p: i32*)`:  
-  &nbsp;`p` is a pointer to a singleton alias set `^*p`, which represents the place `p` points to upon entering the function, but can be reassigned to anything in the alias set `^default`, which is a super set of `^*p`.  
-* `fn F(ref r: i32)`:  
-  &nbsp;`r` is a reference to a singleton alias set `^r`, which is a subset of the alias set `^default`.  
-* `fn F(v: C)`:  
-  &nbsp;`^v` is a singleton alias set referencing the storage of `v` when the type `C` has a const reference/pointer value representation.  
-* `fn F(p: i32**)`:  
-  &nbsp;`p` is a pointer to a singleton alias set `^*p`, which represents the place `p` points to upon entering the function. `*p` is a pointer to a singleton alias set `^**p`, which represents the place `*p` points to upon entering the function. `^*p` and `^**p` are subsets of the alias set `^default`. Generalized:
+-   `fn F(p: i32*)`: &nbsp;`p` is a pointer to a singleton alias set `^*p`,
+    which represents the place `p` points to upon entering the function. `^*p`
+    is a subset of the alias set `^default`.
+-   `fn F(var p: i32*)`: &nbsp;`p` is a pointer to a singleton alias set `^*p`,
+    which represents the place `p` points to upon entering the function, but can
+    be reassigned to anything in the alias set `^default`, which is a super set
+    of `^*p`.
+-   `fn F(ref r: i32)`: &nbsp;`r` is a reference to a singleton alias set `^r`,
+    which is a subset of the alias set `^default`.
+-   `fn F(v: C)`: &nbsp;`^v` is a singleton alias set referencing the storage of
+    `v` when the type `C` has a const reference/pointer value representation.
+-   `fn F(p: i32**)`: &nbsp;`p` is a pointer to a singleton alias set `^*p`,
+    which represents the place `p` points to upon entering the function. `*p` is
+    a pointer to a singleton alias set `^**p`, which represents the place `*p`
+    points to upon entering the function. `^*p` and `^**p` are subsets of the
+    alias set `^default`. Generalized:
 
 ```
 fn Id(p: i32****) -> i32 ^****p * ^***p * ^**p * ^*p * {
@@ -121,46 +201,65 @@ fn Id(p: i32****) -> i32 ^****p * ^***p * ^**p * ^*p * {
 
 &nbsp;
 
-In all of these cases, `^*p`, `^**p`, and `^r` may overlap any other alias sets that overlap `^default`. `^default` is a temporary alias set that only exists for the function's declaration and only encompasses the parameters that use it. If no parameters use `^default`, it is an error to reference it.
+In all of these cases, `^*p`, `^**p`, and `^r` may overlap any other alias sets
+that overlap `^default`. `^default` is a temporary alias set that only exists
+for the function's declaration and only encompasses the parameters that use it.
+If no parameters use `^default`, it is an error to reference it.
 
 &nbsp;
 
-**Concern:** There is a syntax problem here having something between the type and the `*`, as well as having a space before the `*` even though it is a postfix operator.
+**Concern:** There is a syntax problem here having something between the type
+and the `*`, as well as having a space before the `*` even though it is a
+postfix operator.
 
 &nbsp;
 
-Note: It is tempting to make the place that `p` points to in `F(p: i32*)` be called `^p` instead of `^*p`, but this has some downsides:
+Note: It is tempting to make the place that `p` points to in `F(p: i32*)` be
+called `^p` instead of `^*p`, but this has some downsides:
 
-* It isn't consistent with other types. For example, if the function is changed to a generic `fn F[T:! type](p: T)`, then `^p` would mean the location of `p`, not where it points.  
-* If the parameter's category is `var` or `ref`, as in `fn F(ref p: i32 *)`, then using `^p` for the destination of the pointer doesn't leave a good name for the place where `p` itself is stored.  
-* `^*p` more accurately describes the expression with the place `p` points to than `^p`.
+-   It isn't consistent with other types. For example, if the function is
+    changed to a generic `fn F[T:! type](p: T)`, then `^p` would mean the
+    location of `p`, not where it points.
+-   If the parameter's category is `var` or `ref`, as in `fn F(ref p: i32 *)`,
+    then using `^p` for the destination of the pointer doesn't leave a good name
+    for the place where `p` itself is stored.
+-   `^*p` more accurately describes the expression with the place `p` points to
+    than `^p`.
 
 &nbsp;
 
 non-aliasing parameters
 
-* `fn F(p: i32 ^ *)` and `fn F(var p: i32 ^ *)`:  
-  &nbsp;`p` is a pointer to a singleton alias set `^*p`, which represents the place `p` points to upon entering the function. `^*p` does not overlap any other alias set.  
-* `fn F(p: i32 ^ * ^ *)`:  
-  &nbsp;`p` is a pointer to a singleton alias set `^*p`, which represents the place `p` points to upon entering the function. `*p` is a pointer to a singleton alias set `^**p`, which represents the place `*p` points to upon entering the function. `^*p` and `^**p` do not overlap each other, nor other alias sets.  
-* `fn F(ref ^ r: i32)`:  
-  &nbsp;`r` is a reference to a singleton alias set `^r`, which does not overlap any other alias set.
+-   `fn F(p: i32 ^ *)` and `fn F(var p: i32 ^ *)`: &nbsp;`p` is a pointer to a
+    singleton alias set `^*p`, which represents the place `p` points to upon
+    entering the function. `^*p` does not overlap any other alias set.
+-   `fn F(p: i32 ^ * ^ *)`: &nbsp;`p` is a pointer to a singleton alias set
+    `^*p`, which represents the place `p` points to upon entering the function.
+    `*p` is a pointer to a singleton alias set `^**p`, which represents the
+    place `*p` points to upon entering the function. `^*p` and `^**p` do not
+    overlap each other, nor other alias sets.
+-   `fn F(ref ^ r: i32)`: &nbsp;`r` is a reference to a singleton alias set
+    `^r`, which does not overlap any other alias set.
 
 &nbsp;
 
 explicit alias sets
 
-* `fn F[^a](p: i32 ^a *)` and `fn F[^a](var p: i32 ^a *)`:  
-  &nbsp;`p` is a pointer to a singleton alias set `^*p`, which represents the place `p` points to upon entering the function. `^*p` is a subset of the alias set `^a`, and may overlap other members of `^a`. `^a` is assumed to be disjoint from other alias sets from the signature, including `^default`.  
-* `fn F[^a](ref ^a r: i32)`:  
-  &nbsp;`r` is a reference to a singleton alias set `^r`. `^r` is a subset of the alias set `^a`, and may overlap other members of `^a`.
+-   `fn F[^a](p: i32 ^a *)` and `fn F[^a](var p: i32 ^a *)`: &nbsp;`p` is a
+    pointer to a singleton alias set `^*p`, which represents the place `p`
+    points to upon entering the function. `^*p` is a subset of the alias set
+    `^a`, and may overlap other members of `^a`. `^a` is assumed to be disjoint
+    from other alias sets from the signature, including `^default`.
+-   `fn F[^a](ref ^a r: i32)`: &nbsp;`r` is a reference to a singleton alias set
+    `^r`. `^r` is a subset of the alias set `^a`, and may overlap other members
+    of `^a`.
 
 &nbsp;
 
 returned alias sets
 
-* `fn F() -> {.x: i32, .y: i32 ^returned.x * }`  
-  &nbsp;`^returned` represents the place the initializing expression of the return is initializing.
+-   `fn F() -> {.x: i32, .y: i32 ^returned.x * }` &nbsp;`^returned` represents
+    the place the initializing expression of the return is initializing.
 
 ```
 fn F() -> {.x: i32, .y: i32 ^returned.x *} {
@@ -173,102 +272,117 @@ fn F() -> {.x: i32, .y: i32 ^returned.x *} {
 
 &nbsp;
 
-* `fn F[^new]() -> i32 ^new *` and  
-  `fn F[^new: i32]() -> i32 ^new *`  
-  &nbsp;`^new` represents a fresh allocation that doesn't alias anything else.  
-* `fn F() -> i32 ^ *`  
-  &nbsp;Like the previous example, except the alias set is not named. Every `T ^ *` in the return will get its own disjoint alias set.
+-   `fn F[^new]() -> i32 ^new *` and
+    `fn F[^new: i32]() -> i32 ^new *`
+    &nbsp;`^new` represents a fresh allocation that doesn't alias anything else.
+-   `fn F() -> i32 ^ *` &nbsp;Like the previous example, except the alias set is
+    not named. Every `T ^ *` in the return will get its own disjoint alias set.
 
 &nbsp;
 
 Note that `^x` can mean different things depending on `x` and the context:
 
-* if `x` is the name of an earlier binding (including `self`), it references an alias set associated with that binding  
-* if `x` is a keyword, like `default` or `returned`, it can reference a compiler-created alias set (or be invalid)  
-* if `x` is the name of an alias set introduced in the implicit parameter list, it uses that  
-  * and a later use of `^x` will reference that alias set
+-   if `x` is the name of an earlier binding (including `self`), it references
+    an alias set associated with that binding
+-   if `x` is a keyword, like `default` or `returned`, it can reference a
+    compiler-created alias set (or be invalid)
+-   if `x` is the name of an alias set introduced in the implicit parameter
+    list, it uses that
+    -   and a later use of `^x` will reference that alias set
 
 &nbsp;
 
 aliasing
 
-* `fn F[^a](p: i32 ^a *, q: i32 ^a *)`:  
-  &nbsp;`*p` may be the same place as `*q`, that is `p` is allowed to be equal to `q`.  
-* `fn F[^a](p: i32 ^a *, ref q: C(^a))` and  
-  `fn F(p: i32 *, ref q: C(^*p))`:  
-  &nbsp;`p` may be captured/stored in `q`  
-* `fn F[^a](p: i32 ^a *) -> i32 ^a *`,  
-  `fn F(p: i32 ^ *) -> i32 ^*p *`, and  
-  `fn F(p: i32 *) -> i32 ^*p *`:  
-  &nbsp;`p` may be returned  
-* `fn F[^a](p: i32 ^a *, q: i32 ^a *) -> i32 ^a *` and  
-  `fn F(p: i32 *, q: i32 *) -> i32 ^*p+^*q *`:  
-  &nbsp;`p` or `q` may be returned
+-   `fn F[^a](p: i32 ^a *, q: i32 ^a *)`: &nbsp;`*p` may be the same place as
+    `*q`, that is `p` is allowed to be equal to `q`.
+-   `fn F[^a](p: i32 ^a *, ref q: C(^a))` and
+    `fn F(p: i32 *, ref q: C(^*p))`:
+    &nbsp;`p` may be captured/stored in `q`
+-   `fn F[^a](p: i32 ^a *) -> i32 ^a *`,
+    `fn F(p: i32 ^ *) -> i32 ^*p *`, and
+    `fn F(p: i32 *) -> i32 ^*p *`:
+    &nbsp;`p` may be returned
+-   `fn F[^a](p: i32 ^a *, q: i32 ^a *) -> i32 ^a *` and
+    `fn F(p: i32 *, q: i32 *) -> i32 ^*p+^*q *`:
+    &nbsp;`p` or `q` may be returned
 
 &nbsp;
 
 safety effects, formed inputs
 
-* `fn F[^a](p: i32 ^a *)`,  
-  `fn F(p: i32 ^ *)`, and  
-  `fn F(p: i32 *)`:  
-  &nbsp;`*p` may be read  
-* `fn F[^a](p: i32 ^a *) [[write(^a)]]`:  
-* `fn F[^a](p: i32 ^a *) [[write(^*p)]]`,  
-  `fn F(p: i32 ^ *) [[write(^*p)]]`, and  
-  `fn F(p: i32 *) [[write(^*p)]]`:  
-  &nbsp;the place(s) in `^*p` / `^a`, meaning just `*p`, may be read and/or mutated  
-* `fn F[^a](p: i32 ^a *, q: i32 ^a *) [[write(^a)]]`, and  
-  `fn F(p: i32 *, q: i32 *) [[write(^*p + ^*q)]]`:  
-  &nbsp;any place in `^a` , or equivalently `^*p + ^*q`, may be read or mutated  
-  QUESTION: should we allow you to use a `,` instead of `+`, as in:  
-  `fn F(p: i32*, q: i32*) [[write(^*p, ^*q)]]`?  
-  &nbsp;It seems equivalent to `[[write(^*p + ^*q)]]`.&nbsp;  
-* `fn F[^a](p: i32 ^a *) [[move_from(^*p)]]`,  
-  `fn F(p: i32 ^ *) [[move_from(^*p)]]`, and  
-  `fn F(p: i32 *) [[move_from(^*p)]]`:  
-  &nbsp;the place in `^*p` may be unformed after the call to `F`, and may also have been mutated  
-* `fn F(p: i32*, q: i32*) [[write(^*p), move_from(^*q)]]`:  
-  &nbsp;the place in `^*p` may be read or mutated, `^*q` may be unformed
+-   `fn F[^a](p: i32 ^a *)`,
+    `fn F(p: i32 ^ *)`, and
+    `fn F(p: i32 *)`:
+    &nbsp;`*p` may be read
+-   `fn F[^a](p: i32 ^a *) [[write(^a)]]`:
+-   `fn F[^a](p: i32 ^a *) [[write(^*p)]]`, `fn F(p: i32 ^ *) [[write(^*p)]]`,
+    and `fn F(p: i32 *) [[write(^*p)]]`: &nbsp;the place(s) in `^*p` / `^a`,
+    meaning just `*p`, may be read and/or mutated
+-   `fn F[^a](p: i32 ^a *, q: i32 ^a *) [[write(^a)]]`, and
+    `fn F(p: i32 *, q: i32 *) [[write(^*p + ^*q)]]`: &nbsp;any place in `^a` ,
+    or equivalently `^*p + ^*q`, may be read or mutated QUESTION: should we
+    allow you to use a `,` instead of `+`, as in:
+    `fn F(p: i32*, q: i32*) [[write(^*p, ^*q)]]`? &nbsp;It seems equivalent to
+    `[[write(^*p + ^*q)]]`.&nbsp;
+-   `fn F[^a](p: i32 ^a *) [[move_from(^*p)]]`,
+    `fn F(p: i32 ^ *) [[move_from(^*p)]]`, and
+    `fn F(p: i32 *) [[move_from(^*p)]]`: &nbsp;the place in `^*p` may be
+    unformed after the call to `F`, and may also have been mutated
+-   `fn F(p: i32*, q: i32*) [[write(^*p), move_from(^*q)]]`:
+    &nbsp;the place in `^*p` may be read or mutated, `^*q` may be unformed
 
 &nbsp;
 
 safety effects, unformed inputs
 
-* `fn F[^a](p: MaybeUnformed(i32) ^a *) [[init(^*p)]]`,  
-  `fn F(p: MaybeUnformed(i32) ^ *) [[init(^*p)]]`, and  
-  `fn F(p: MaybeUnformed(i32) *) [[init(^*p)]]`:  
-  &nbsp;the place in `^*p` is initialized by `F`.  
-* `fn F[^a](p: MaybeUnformed(i32) ^a *) [[obscure(^*p)]]`,  
-  `fn F(p: MaybeUnformed(i32) ^ *) [[obscure(^*p)]]`, and  
-  `fn F(p: MaybeUnformed(i32) *) [[obscure(^*p)]]`:  
-  &nbsp;the place in `^*p` may have been written, and may are may not be formed  
-* likely others, but this should get us started
+-   `fn F[^a](p: MaybeUnformed(i32) ^a *) [[init(^*p)]]`,
+    `fn F(p: MaybeUnformed(i32) ^ *) [[init(^*p)]]`, and
+    `fn F(p: MaybeUnformed(i32) *) [[init(^*p)]]`:
+    &nbsp;the place in `^*p` is initialized by `F`.
+-   `fn F[^a](p: MaybeUnformed(i32) ^a *) [[obscure(^*p)]]`,
+    `fn F(p: MaybeUnformed(i32) ^ *) [[obscure(^*p)]]`, and
+    `fn F(p: MaybeUnformed(i32) *) [[obscure(^*p)]]`: &nbsp;the place in `^*p`
+    may have been written, and may are may not be formed
+-   likely others, but this should get us started
 
 &nbsp;
 
 safety effects, others
 
-* `fn F[^a](p: i32 ^a *) [[free(^*p)]]`,  
-  `fn F(p: i32 ^ *) [[free(^*p)]]`,  
-  `fn F(p: i32 *) [[free(^*p)]]`,  
-  `fn F[^a](p: MaybeUnformed(i32) ^a *) [[free(^*p)]]`,  
-  `fn F(p: MaybeUnformed(i32) ^ *) [[free(^*p)]]`, and  
-  `fn F(p: MaybeUnformed(i32) *) [[free(^*p)]]`:  
-  &nbsp;some part of `^*p` may have been freed/deallocated and all references to that place must be invalidated  
-  * An invalidated pointer may not be safely dereferenced nor deallocated (again). Since read effects are not marked on functions, it is generally unsafe to call functions with an invalidated pointer. However, unsafe operations may bypass these restrictions; for example, the developer may be able to know that some place was not freed/deallocated dynamically, perhaps due to reference counting or more knowledge about the aliasing than the compiler has.  
-* QUESTION: Do we want to distinguish between `free` and `revoke` which just has the pointer invalidation, but allows new pointers to be derived into that alias set and used. For example, `Buf` might `revoke` its elements on reallocation.
+-   `fn F[^a](p: i32 ^a *) [[free(^*p)]]`, `fn F(p: i32 ^ *) [[free(^*p)]]`,
+    `fn F(p: i32 *) [[free(^*p)]]`,
+    `fn F[^a](p: MaybeUnformed(i32) ^a *) [[free(^*p)]]`,
+    `fn F(p: MaybeUnformed(i32) ^ *) [[free(^*p)]]`, and
+    `fn F(p: MaybeUnformed(i32) *) [[free(^*p)]]`: &nbsp;some part of `^*p` may
+    have been freed/deallocated and all references to that place must be
+    invalidated
+    -   An invalidated pointer may not be safely dereferenced nor deallocated
+        (again). Since read effects are not marked on functions, it is
+        generally unsafe to call functions with an invalidated pointer.
+        However, unsafe operations may bypass these restrictions; for example,
+        the developer may be able to know that some place was not
+        freed/deallocated dynamically, perhaps due to reference counting or
+        more knowledge about the aliasing than the compiler has.
+-   QUESTION: Do we want to distinguish between `free` and `revoke` which just
+    has the pointer invalidation, but allows new pointers to be derived into
+    that alias set and used. For example, `Buf` might `revoke` its elements on
+    reallocation.
 
 &nbsp;
 
 generic safety effects
 
-* `fn F[E:! Core.Effect, FN:! call[val]() [[with(E)]]](f: FN) [[with(E)]]`:  
-  &nbsp;`f` argument is a callable value that produces unspecified effect `E` when called. The function `F` also produces the effect `E` (presumably since it does `f()`).
+-   `fn F[E:! Core.Effect, FN:! call[val]() [[with(E)]]](f: FN) [[with(E)]]`:
+    &nbsp;`f` argument is a callable value that produces unspecified effect `E`
+    when called. The function `F` also produces the effect `E` (presumably since
+    it does `f()`).
 
 &nbsp;
 
-NOTE: if desired, the introducer in the `[[`...`]]` such as `write`, `move_from`, `init`, or `free`, could be a contextual keyword instead of reserved everywhere.
+NOTE: if desired, the introducer in the `[[`...`]]` such as `write`,
+`move_from`, `init`, or `free`, could be a contextual keyword instead of
+reserved everywhere.
 
 &nbsp;
 
@@ -276,7 +390,8 @@ disjoint union form: TODO: something like
 
 `either -> T [[`\_\_`]] or -> Error [[`\_\_`]] always [[`\_\_`]]`
 
-or what was discussed in [\#typesystem](https://discord.com/channels/655572317891461132/708431657849585705/1416204000289886332):
+or what was discussed in
+[\#typesystem](https://discord.com/channels/655572317891461132/708431657849585705/1416204000289886332):
 
 ```
 enum class StatusOr(T:! type) {
@@ -294,55 +409,91 @@ fn CanFail(...) -> StatusOr(T) either .Ok [[init(x)]] or .Error;
 
 &nbsp;
 
-**See also [Safety Unit No. 16](https://docs.google.com/document/d/1VLvtb-kUT0sPzJGmlPQcK_1DQB5eP9uvTwuC20AgJEc/edit?tab=t.0),** which presents a model for disjoint unions that would similarly support these case-dependent effects.
+**See also
+[Safety Unit No. 16](https://docs.google.com/document/d/1VLvtb-kUT0sPzJGmlPQcK_1DQB5eP9uvTwuC20AgJEc/edit?tab=t.0),**
+which presents a model for disjoint unions that would similarly support these
+case-dependent effects.
 
 &nbsp;
 
 Nesting in return forms
 
-* a return category effect (`var T`, `val T`, `ref T`) may be nested within  
-* a paren or struct form, which may be nested within  
-* a safety effect, which maybe nested within  
-* a disjoint union form
+-   a return category effect (`var T`, `val T`, `ref T`) may be nested within
+-   a paren or struct form, which may be nested within
+-   a safety effect, which maybe nested within
+-   a disjoint union form
 
 ### **Placeholder type syntax**
 
 Choices:
 
-* (simplest) one name for all linked alias sets (`.linked`, `.items`, `.any`?), no field alias sets (`^self` is used instead)  
-* public linked alias sets are named, no constituent alias sets  
-* (most expressive) public child and member alias sets are named
+-   (simplest) one name for all linked alias sets (`.linked`, `.items`,
+    `.any`?), no field alias sets (`^self` is used instead)
+-   public linked alias sets are named, no constituent alias sets
+-   (most expressive) public child and member alias sets are named
 
-Going to explore the most expressive option, with the understanding that we will in the future evaluate the other choices once we better understand the expressivity that would be given up.
+Going to explore the most expressive option, with the understanding that we will
+in the future evaluate the other choices once we better understand the
+expressivity that would be given up.
 
 &nbsp;
 
 types have different kinds of alias sets:
 
-* `^self`: the alias set that `self` inhabits  
-* **external** alias sets: these are described by an alias set parameter. For example, they can be pointers to a logically distinct object, typically owned externally.  
-* **field** alias sets: these describe the alias sets of subobjects (like fields, but also including base subobjects) and other cases that share fate with `^self`.  
-  * These overlap `^self`.  
-  * They are invalidated when `^self` is invalidated.  
-  * They are not otherwise invalidated (using `[[free(`...`)]]` or `[[revoke(...)]]`).  
-  * Their members may not be deallocated.  
-* **linked** alias sets: these are alias sets controlled by `self`, but may have different lifetimes. For example: the elements of a `buf` may be reallocated, the contents of a box can stay valid even when the box is moved, the alternatives of a disjoint union/variant may go away when switching to a different alternative, elements of a linked list may be deallocated/freed or transferred by splicing into another list. These correspond to "child groups" in the Verdagon blog post ([see background](#background)).  
-  * These do not overlap `^self`.  
-  * They are invalidated independently of `^self`.  
-  * [QUESTION](https://docs.google.com/document/d/1VTZYFerXB1gH4e7YARwuHBz-a7qSqyw5omcSw1tTxO0/edit?disco=AAABrV0V_SU): The contents of a box can stay valid even when the box is moved, but we don't currently have a good way to update the type of the pointers to use the linked alias set of the destination box. Options:  
-    * We could introduce a `[[move(^source.A, ^dest.A)]]` effect, and update the pointers using a [flow-sensitive alias set argument](#flow-sensitive-typing) when that alias set has a single member that is moved. This is pretty limited though.  
-    * We could say linked alias sets `^self.A` are automatically `free`d when `^self` is. This would reduce ceremony when specifying those effects. Moves would invalidate all references to the linked alias sets, and in fact they can't be re-established since the alias set, and therefore the type, has changed.  
-* **member** alias sets: the union of the external, field, and linked alias sets.  
-* **local** alias sets: Defined in a local scope. FIXME  
-* **global** alias sets: These are alias sets defined in a global scope (possibly within some namespace) and are accessible from functions without having to declare them as part of the parameter list.  
-  * By default, no overlap with other non-member alias sets.  
-  * Useful for identifying distinct islands, with potential shared ownership within an island, but no aliasing across islands.
+-   `^self`: the alias set that `self` inhabits
+-   **external** alias sets: these are described by an alias set parameter. For
+    example, they can be pointers to a logically distinct object, typically
+    owned externally.
+-   **field** alias sets: these describe the alias sets of subobjects (like
+    fields, but also including base subobjects) and other cases that share fate
+    with `^self`.
+    -   These overlap `^self`.
+    -   They are invalidated when `^self` is invalidated.
+    -   They are not otherwise invalidated (using `[[free(`...`)]]` or
+        `[[revoke(...)]]`).
+    -   Their members may not be deallocated.
+-   **linked** alias sets: these are alias sets controlled by `self`, but may
+    have different lifetimes. For example: the elements of a `buf` may be
+    reallocated, the contents of a box can stay valid even when the box is
+    moved, the alternatives of a disjoint union/variant may go away when
+    switching to a different alternative, elements of a linked list may be
+    deallocated/freed or transferred by splicing into another list. These
+    correspond to "child groups" in the Verdagon blog post
+    ([see background](#background)).
+    -   These do not overlap `^self`.
+    -   They are invalidated independently of `^self`.
+    -   [QUESTION](https://docs.google.com/document/d/1VTZYFerXB1gH4e7YARwuHBz-a7qSqyw5omcSw1tTxO0/edit?disco=AAABrV0V_SU):
+        The contents of a box can stay valid even when the box is moved, but
+        we don't currently have a good way to update the type of the pointers
+        to use the linked alias set of the destination box. Options:
+        -   We could introduce a `[[move(^source.A, ^dest.A)]]` effect, and
+            update the pointers using a
+            [flow-sensitive alias set argument](#flow-sensitive-typing) when
+            that alias set has a single member that is moved. This is pretty
+            limited though.
+        -   We could say linked alias sets `^self.A` are automatically
+            `free`d when `^self` is. This would reduce ceremony when
+            specifying those effects. Moves would invalidate all references
+            to the linked alias sets, and in fact they can't be
+            re-established since the alias set, and therefore the type, has
+            changed.
+-   **member** alias sets: the union of the external, field, and linked alias
+    sets.
+-   **local** alias sets: Defined in a local scope. FIXME
+-   **global** alias sets: These are alias sets defined in a global scope
+    (possibly within some namespace) and are accessible from functions without
+    having to declare them as part of the parameter list.
+    -   By default, no overlap with other non-member alias sets.
+    -   Useful for identifying distinct islands, with potential shared
+        ownership within an island, but no aliasing across islands.
 
 &nbsp;
 
 They appear as follows:
 
-* `^self.any`: all immediate member alias sets, and any transitive member alias sets of those. QUESTION: would a different name be better? `.all`? `.*`?
+-   `^self.any`: all immediate member alias sets, and any transitive member
+    alias sets of those. QUESTION: would a different name be better? `.all`?
+    `.*`?
 
 ```
 interface AssignWith(T:! type) {
@@ -353,7 +504,7 @@ interface AssignWith(T:! type) {
 
 &nbsp;
 
-* public field:
+-   public field:
 
 ```
 class C {
@@ -372,10 +523,16 @@ var q: i32 ^c.y * = &c.y;
 
 &nbsp;
 
-* linked:  
-  * definitely need the ability to `free` a linked alias set along with all its transitive members, to implement things like `RemoveN` from a singly linked list.  
-  * may also want the ability to do a shallow `free` of a linked alias set, but hard to distinguish what behavior this should have on private members alias sets  
-  * QUESTION: Should these start with an uppercase letter since they are compile-time, or lowercase to be consistent with other alias sets using public fields or prior bindings in the signature?
+-   linked:
+    -   definitely need the ability to `free` a linked alias set along with
+        all its transitive members, to implement things like `RemoveN` from a
+        singly linked list.
+    -   may also want the ability to do a shallow `free` of a linked alias
+        set, but hard to distinguish what behavior this should have on private
+        members alias sets
+    -   QUESTION: Should these start with an uppercase letter since they are
+        compile-time, or lowercase to be consistent with other alias sets
+        using public fields or prior bindings in the signature?
 
 ```
 package Core;
@@ -433,7 +590,11 @@ fn UseInvalid() {
 
 &nbsp;
 
-* public logical name for a set of private (field or linked) alias sets, also old names of alias sets provided for compatibility for evolution: see "abstract fields" [https\://smallcultfollowing.com/babysteps/blog/2025/02/25/view-types-redux/\#abstract-fields](https://smallcultfollowing.com/babysteps/blog/2025/02/25/view-types-redux/#abstract-fields). In carbon, this is accomplished through a public `alias`.
+-   public logical name for a set of private (field or linked) alias sets, also
+    old names of alias sets provided for compatibility for evolution: see
+    "abstract fields"
+    [https\://smallcultfollowing.com/babysteps/blog/2025/02/25/view-types-redux/\#abstract-fields](https://smallcultfollowing.com/babysteps/blog/2025/02/25/view-types-redux/#abstract-fields).
+    In carbon, this is accomplished through a public `alias`.
 
 ```
 class C {
@@ -447,7 +608,7 @@ class C {
 
 &nbsp;
 
-* external:
+-   external:
 
 ```
 package Core;
@@ -466,11 +627,15 @@ fn MakeSlice[T:! type](ref b: Buf(T)) -> Slice(T, ^b.Elts) {
 }
 ```
 
-&nbsp;Note that an external alias set argument can change when something of that type is passed into a function\! They can't be part of the data representation. FIXME: How this occurs. FIXME: Definitely needs to happen for pointers at least. FIXME: What rules do we need to make it safe?
+&nbsp;Note that an external alias set argument can change when something of that
+type is passed into a function\! They can't be part of the data representation.
+FIXME: How this occurs. FIXME: Definitely needs to happen for pointers at least.
+FIXME: What rules do we need to make it safe?
 
 &nbsp;
 
-* field stores pointer to member of alias set type parameter: written as a safety effect annotation on the type declaration:
+-   field stores pointer to member of alias set type parameter: written as a
+    safety effect annotation on the type declaration:
 
 ```
 class D {
@@ -497,12 +662,14 @@ class C(^A: D) [[stores_ref_to(^A.x.Elts)]] {
 }
 ```
 
-  * Allows an invalidation of an element of `.x` to be recognized as needing to invalidate `self` as well.  
-  * Question: may also need `[[stores_ref_to(`...`)]]` if storing a pointer to a member of a linked alias set.
+-   Allows an invalidation of an element of `.x` to be recognized as needing to
+    invalidate `self` as well.
+-   Question: may also need `[[stores_ref_to(`...`)]]` if storing a pointer to a
+    member of a linked alias set.
 
 &nbsp;
 
-* local alias sets:
+-   local alias sets:
 
 ```
 fn F() -> i32 ^ * {
@@ -519,7 +686,7 @@ fn F() -> i32 ^ * {
 
 &nbsp;
 
-* global alias sets: FIXME
+-   global alias sets: FIXME
 
 ```
 var ^A;
@@ -529,12 +696,23 @@ var ^A;
 
 accessing fields and elements of alias sets
 
-* If an alias set `^a` has a type `T`, then it has members corresponding to the fields of the type. For example, if `m` is a public field of `T`, then `^a.m` is the alias set of {`x.m` for all `x` in `^a`}, with type equal to the type of the field `m`.  
-* Similarly, any linked alias set defined as a named member of type `T` may also be identified using the member access syntax (`.`). For example, in [the `Buf(T)` example](?tab=t.0#bookmark=id.8jb97adcxd2l), `Buf(T)` has a linked alias set `^Elts` as a member, which is referenced in [the `MakeSlice` example](?tab=t.0#bookmark=id.owevg8dcg3st). If `^B` is a linked alias set member of type `T`, then `^a.B` gives the set of `^B` associated with all places in `^a`.
+-   If an alias set `^a` has a type `T`, then it has members corresponding to
+    the fields of the type. For example, if `m` is a public field of `T`, then
+    `^a.m` is the alias set of {`x.m` for all `x` in `^a`}, with type equal to
+    the type of the field `m`.
+-   Similarly, any linked alias set defined as a named member of type `T` may
+    also be identified using the member access syntax (`.`). For example, in
+    [the `Buf(T)` example](?tab=t.0#bookmark=id.8jb97adcxd2l), `Buf(T)` has a
+    linked alias set `^Elts` as a member, which is referenced in
+    [the `MakeSlice` example](?tab=t.0#bookmark=id.owevg8dcg3st). If `^B` is a
+    linked alias set member of type `T`, then `^a.B` gives the set of `^B`
+    associated with all places in `^a`.
 
 ### **Flow-sensitive typing** {#flow-sensitive-typing}
 
-Pointers and ref bindings in function bodies don't generally specify their alias set. Instead, a minimal set is determined by the compiler, and may vary at different points in the code.
+Pointers and ref bindings in function bodies don't generally specify their alias
+set. Instead, a minimal set is determined by the compiler, and may vary at
+different points in the code.
 
 &nbsp;
 
@@ -565,11 +743,14 @@ fn F() {
 
 &nbsp;
 
-Maybe you can explicitly ask to use the compiler-determined flow-sensitive alias set using `^auto`? Or does that just give you the alias set of the initializer and you should write something like `^dyn` to get flow sensitivity?
+Maybe you can explicitly ask to use the compiler-determined flow-sensitive alias
+set using `^auto`? Or does that just give you the alias set of the initializer
+and you should write something like `^dyn` to get flow sensitivity?
 
 &nbsp;
 
-Where control flow paths merge, get the union of the alias sets of the inputs, and a conservative merging of their state.
+Where control flow paths merge, get the union of the alias sets of the inputs,
+and a conservative merging of their state.
 
 &nbsp;
 
@@ -651,14 +832,25 @@ fn PointerToMaybeUnformed() {
 
 #### **Alternative: mutable alias sets**
 
-Another approach would be to say that some alias sets are mutable, in the sense of having different values as different points in the program. In this approach, a pointer actually has two alias sets:
+Another approach would be to say that some alias sets are mutable, in the sense
+of having different values as different points in the program. In this approach,
+a pointer actually has two alias sets:
 
-* One is in the type of the pointer, which describes the union of the places this pointer can point to over the course of its existence. This is generally fixed (possible exception is variance at function boundaries).  
-* The other is the current set of places this pointer is statically computed as possibly pointing to, and will vary from statement to statement.
+-   One is in the type of the pointer, which describes the union of the places
+    this pointer can point to over the course of its existence. This is
+    generally fixed (possible exception is variance at function boundaries).
+-   The other is the current set of places this pointer is statically computed
+    as possibly pointing to, and will vary from statement to statement.
 
 &nbsp;
 
-The idea is that we should be able to make a `unique_ptr` as flow sensitive as a regular pointer, to the point that it can be precise about what is to be deallocated at the end of its lifetime, and allow it to track that across moving between instances. The way this occurs is that its alias set member takes on flow-sensitive values, determined from function effects that say how they are affected by the function call. When a `UniquePtr` value is moved into another variable, the alias set parameter is moved too.
+The idea is that we should be able to make a `unique_ptr` as flow sensitive as a
+regular pointer, to the point that it can be precise about what is to be
+deallocated at the end of its lifetime, and allow it to track that across moving
+between instances. The way this occurs is that its alias set member takes on
+flow-sensitive values, determined from function effects that say how they are
+affected by the function call. When a `UniquePtr` value is moved into another
+variable, the alias set parameter is moved too.
 
 &nbsp;
 
@@ -689,7 +881,7 @@ class UniquePtr(T:! type) {
     self.p = p;
   }
 
-  fn Release[ref self: Self]() 
+  fn Release[ref self: Self]()
       // Returns a pointer with `^self.A` as it
       // was when the function was called.
       -> Optional(T ^self.A *)
@@ -713,11 +905,17 @@ class UniquePtr(T:! type) {
 
 &nbsp;
 
-However, when used in a data structure, what is instead needed is an external alias set that specifies a single set that is a superset of `^self.A` as it varies, specified explicitly. When used in the body of a function, this parameter could generally be inferred to be the union of `^self.A` across all the points of its lifetime. Two possible approaches:
+However, when used in a data structure, what is instead needed is an external
+alias set that specifies a single set that is a superset of `^self.A` as it
+varies, specified explicitly. When used in the body of a function, this
+parameter could generally be inferred to be the union of `^self.A` across all
+the points of its lifetime. Two possible approaches:
 
 &nbsp;
 
-* There are two separate named alias sets: a fixed external one with the union of all places ever referenced, and a changing linked one that specifies the subset that can be referenced at this point.
+-   There are two separate named alias sets: a fixed external one with the union
+    of all places ever referenced, and a changing linked one that specifies the
+    subset that can be referenced at this point.
 
 ```
 class UniquePtr(T:! type, ^Union: T) {
@@ -727,7 +925,16 @@ class UniquePtr(T:! type, ^Union: T) {
 
 &nbsp;
 
-* There is a single named external alias set, but the compiler tracks both aspects under that one name. An argument may optionally be supplied when forming the type, and if so that means the fixed union of places that are ever referenced. The subset that can be referenced at this point is always flow sensitive. References to the name in effects always mean the flow-sensitive part. On a function boundary, the callee's value for the argument is the caller's flow sensitive part unioned with any changes that are indicated by the function's effects, assuming those are allowed by the caller's union alias set. The details seem tricky here, but it also seems like a more promising approach to me.
+-   There is a single named external alias set, but the compiler tracks both
+    aspects under that one name. An argument may optionally be supplied when
+    forming the type, and if so that means the fixed union of places that are
+    ever referenced. The subset that can be referenced at this point is always
+    flow sensitive. References to the name in effects always mean the
+    flow-sensitive part. On a function boundary, the callee's value for the
+    argument is the caller's flow sensitive part unioned with any changes that
+    are indicated by the function's effects, assuming those are allowed by the
+    caller's union alias set. The details seem tricky here, but it also seems
+    like a more promising approach to me.
 
 &nbsp;
 
@@ -761,7 +968,7 @@ class UniquePtr(T:! type, ^A: T) {
     self.p = p;
   }
 
-  fn Release[ref self: Self]() 
+  fn Release[ref self: Self]()
       // Uses `^A.current` as it
       // was when the function was called.
       -> Optional(T ^A *)
@@ -790,57 +997,108 @@ class UniquePtr(T:! type, ^A: T) {
 
 Observations:
 
-* `^A` is no longer under `^self`.  
-* This assumes we always want to be minimizing alias sets. This may not be the case if the alias set is used in a position with different variance.  
-* We have some new effects:  
-  * `assign(^A, ^B)`: set `^A` after the call to the value held by `^B` when the call was initiated (when `^B` is `^*p` that means the single place `p` is pointing to when the function is called).  
-  * `clear(^A)`: `^A` is set to empty after the call.  
-  * (More would likely be needed)
+-   `^A` is no longer under `^self`.
+-   This assumes we always want to be minimizing alias sets. This may not be the
+    case if the alias set is used in a position with different variance.
+-   We have some new effects:
+    -   `assign(^A, ^B)`: set `^A` after the call to the value held by `^B`
+        when the call was initiated (when `^B` is `^*p` that means the single
+        place `p` is pointing to when the function is called).
+    -   `clear(^A)`: `^A` is set to empty after the call.
+    -   (More would likely be needed)
 
 ### **Narrowing effects constraints on interfaces**
 
-FIXME: Types passed to this function are expected to have narrower effects than would otherwise be specified by the interface. For example, assignment to objects with the argument type does not invalidate as much as the interface would by default.
+FIXME: Types passed to this function are expected to have narrower effects than
+would otherwise be specified by the interface. For example, assignment to
+objects with the argument type does not invalidate as much as the interface
+would by default.
 
 ### **Safety rules**
 
-* The net effects of the operations performed in the body of a function, including the effects of any calls, must be reflected in the annotation of the function's declaration.  
-  * In the case of a disjoint union form return, effects may be on an alternative instead of the whole return if that effect only occurs on the code paths that return that alternative.  
-    * These "predicated effects" are useful for modelling effects that only happen on the success path or only on the failure path. For example, if you follow the pattern in [Reserve First](https://matklad.github.io/2025/08/16/reserve-first.html), then invalidation of existing pointers only occurs in the success path.  
-  * The net effects on a place are reflected on any overlapping place, as described in [the alias sets section](#alias-sets).  
-* Operations on places must not produce errors, as described in [the place section](#place).  
-* There must not be any writes to an object that is bound to a value with a non-copying value representation. In this example:
+-   The net effects of the operations performed in the body of a function,
+    including the effects of any calls, must be reflected in the annotation of
+    the function's declaration.
+    -   In the case of a disjoint union form return, effects may be on an
+        alternative instead of the whole return if that effect only occurs on
+        the code paths that return that alternative.
+        -   These "predicated effects" are useful for modelling effects that
+            only happen on the success path or only on the failure path. For
+            example, if you follow the pattern in
+            [Reserve First](https://matklad.github.io/2025/08/16/reserve-first.html),
+            then invalidation of existing pointers only occurs in the
+            success path.
+    -   The net effects on a place are reflected on any overlapping place, as
+        described in [the alias sets section](#alias-sets).
+-   Operations on places must not produce errors, as described in
+    [the place section](#place).
+-   There must not be any writes to an object that is bound to a value with a
+    non-copying value representation. In this example:
 
 ```
 fn F(v: C, p: D*, q: E*) [[write(^*p)]]
 ```
 
-  The caller of `F` must prove that `^*p` does not overlap `^v`. Note that since there are no writes through `q`, unlike `p`, the caller isn't required to prove that `^*q` and `^v` are disjoint.
+The caller of `F` must prove that `^*p` does not overlap `^v`. Note that since
+there are no writes through `q`, unlike `p`, the caller isn't required to prove
+that `^*q` and `^v` are disjoint.
 
-* **QUESTION**: Does this mean we can do without `const` on types? Would mean a significant translation between C++ and Carbon code.  
-  * This may be a substitute for `const` on parameters, not as clearly for `const` on returns. Example: `StringPiece` wants to return `const char *`, to constrain what the caller can do, not anything about the effects of `StringPiece` methods themselves.  
-* The place of any local `var` (including `var` parameters) going out of scope is invalidated as if calling a function with a `[[free(`...`)]]` effect.  
-  * Combined with the next rule, this implies that no earlier `[[free(`...`)]]` effect can apply to them.  
-* There must be no use of a pointer to a place that has been invalidated by a `[[free(`...`)]]` or `[[revoke(`...`)]]` effect.  
-  * Note: moving from a place does not invalidate pointers to that place. Those pointers may continue to be used as long as the place is reinitialized before any operations like read or write that require the place to be formed. If we didn't want this, we could potentially merge the `free` and `moved_from` effects.  
-  * The difference between `free` and `revoke` is whether places in the alias set can be accessed later after rederiving a reference into it.&nbsp;  
-* A returned new disjoint alias set, such as from `fn F() -> T ^ *`, merges with the first alias set it is assigned to in that code path.  
-  * Merging two new disjoint alias sets gives another single new disjoint alias set.  
-  * The result of merging won't be a singleton.  
-  * After merging, that pointer is only usable with alias sets that overlap the merged alias set.  
-* A function implementing an API must have narrower effects than the API:  
-  * An `impl` of an interface must have narrower effects on methods than the corresponding interface methods.  
-  * An `override` of a method in a derived class must have narrower effects than the declared effects of the overridden method in the base class.  
-  * But removing an "init" effect is not narrowing, though\! (On the other hand, "move\_from" on the API can be removed or changed to "init" on the implementation.)  
-* If moving from an object with linked alias sets (`class`...`{ var ^A;`...`}`), the objects in that linked alias may be transferred to the corresponding linked alias set of the destination.
+-   **QUESTION**: Does this mean we can do without `const` on types? Would mean
+    a significant translation between C++ and Carbon code.
+    -   This may be a substitute for `const` on parameters, not as clearly for
+        `const` on returns. Example: `StringPiece` wants to return
+        `const char *`, to constrain what the caller can do, not anything
+        about the effects of `StringPiece` methods themselves.
+-   The place of any local `var` (including `var` parameters) going out of scope
+    is invalidated as if calling a function with a `[[free(`...`)]]` effect.
+    -   Combined with the next rule, this implies that no earlier
+        `[[free(`...`)]]` effect can apply to them.
+-   There must be no use of a pointer to a place that has been invalidated by a
+    `[[free(`...`)]]` or `[[revoke(`...`)]]` effect.
+    -   Note: moving from a place does not invalidate pointers to that place.
+        Those pointers may continue to be used as long as the place is
+        reinitialized before any operations like read or write that require
+        the place to be formed. If we didn't want this, we could potentially
+        merge the `free` and `moved_from` effects.
+    -   The difference between `free` and `revoke` is whether places in the
+        alias set can be accessed later after rederiving a reference into
+        it.&nbsp;
+-   A returned new disjoint alias set, such as from `fn F() -> T ^ *`, merges
+    with the first alias set it is assigned to in that code path.
+    -   Merging two new disjoint alias sets gives another single new disjoint
+        alias set.
+    -   The result of merging won't be a singleton.
+    -   After merging, that pointer is only usable with alias sets that
+        overlap the merged alias set.
+-   A function implementing an API must have narrower effects than the API:
+    -   An `impl` of an interface must have narrower effects on methods than
+        the corresponding interface methods.
+    -   An `override` of a method in a derived class must have narrower
+        effects than the declared effects of the overridden method in the base
+        class.
+    -   But removing an "init" effect is not narrowing, though\! (On the other
+        hand, "move\_from" on the API can be removed or changed to "init" on
+        the implementation.)
+-   If moving from an object with linked alias sets
+    (`class`...`{ var ^A;`...`}`), the objects in that linked alias may be
+    transferred to the corresponding linked alias set of the destination.
 
 &nbsp;
 
-QUESTION: Can we prevent effects on private members of a class from spreading virally?
+QUESTION: Can we prevent effects on private members of a class from spreading
+virally?
 
-* A method on a class needs to include effects on private members. For example, the caller could be another private method that needs to observe those effects.  
-* Any alias sets in the return type of a public method should be considered public, and should give a public name for those alias sets so that callers can write the return type (mentioned in examples below).  
-* What about a private method calling a public method of another class that calls a public method of the first class?  
-  * Can make a public alias set to aggregate the alias sets of the private members. There is a trade off between precision and leaking implementation.
+-   A method on a class needs to include effects on private members. For
+    example, the caller could be another private method that needs to observe
+    those effects.
+-   Any alias sets in the return type of a public method should be considered
+    public, and should give a public name for those alias sets so that callers
+    can write the return type (mentioned in examples below).
+-   What about a private method calling a public method of another class that
+    calls a public method of the first class?
+    -   Can make a public alias set to aggregate the alias sets of the private
+        members. There is a trade off between precision and leaking
+        implementation.
 
 &nbsp;
 
@@ -848,7 +1106,10 @@ QUESTION: Can we prevent effects on private members of a class from spreading vi
 
 #### **Thread safety**
 
-* Can move a pointer to an object to another thread if you invalidate all references to it and its member alias sets with a `[[free(^*p + ^*p.any)]]` effect. This is analogous to being able to in Rust send an exclusive reference to another thread.
+-   Can move a pointer to an object to another thread if you invalidate all
+    references to it and its member alias sets with a `[[free(^*p + ^*p.any)]]`
+    effect. This is analogous to being able to in Rust send an exclusive
+    reference to another thread.
 
 &nbsp;
 
@@ -867,15 +1128,18 @@ class ThreadSafeWorkQueue(Work: type) {
 
 &nbsp;
 
-* TODO: Don't have borrowing to support other thread patterns like structured concurrency.  
-* Globals: The system as stated makes it straightforward to track writes to globals and globally accessible state (as identified by [global alias sets](?tab=t.0#bookmark=id.c2ii9hd3dfkt)).  
-* Atomics and mutex: FIXME
+-   TODO: Don't have borrowing to support other thread patterns like structured
+    concurrency.
+-   Globals: The system as stated makes it straightforward to track writes to
+    globals and globally accessible state (as identified by
+    [global alias sets](?tab=t.0#bookmark=id.c2ii9hd3dfkt)).
+-   Atomics and mutex: FIXME
 
 ### **Standard interfaces and vocabulary types**
 
-* `interface AssignWith(T)`: [here](?tab=t.0#bookmark=id.c6xsbq8yst3y)  
-* FIXME: move, destruction  
-* `Core.Allocator`:
+-   `interface AssignWith(T)`: [here](?tab=t.0#bookmark=id.c6xsbq8yst3y)
+-   FIXME: move, destruction
+-   `Core.Allocator`:
 
 ```
 package Core;
@@ -913,7 +1177,7 @@ fn AllocateWithMove(var x: Buf(i32)) -> Buf(i32) ^ * {
 
 &nbsp;
 
-* `class Core.Box(T)`:
+-   `class Core.Box(T)`:
 
 ```
 package Core;
@@ -963,14 +1227,14 @@ class Box(T:! type) {
 
 &nbsp;
 
-* `class Core.Buf(T)`: [here](?tab=t.0#bookmark=id.8jb97adcxd2l)  
-* `class Core.Slice(T, ^a)`: [here](?tab=t.0#bookmark=id.owevg8dcg3st)
+-   `class Core.Buf(T)`: [here](?tab=t.0#bookmark=id.8jb97adcxd2l)
+-   `class Core.Slice(T, ^a)`: [here](?tab=t.0#bookmark=id.owevg8dcg3st)
 
 &nbsp;
 
 #### **Shared ownership**
 
-* `class Core.RC(T, ^a)`:
+-   `class Core.RC(T, ^a)`:
 
 &nbsp;
 
@@ -998,7 +1262,7 @@ class RC(T:! type, ^A = ^DefaultRCAliasSet) {
   }
 
   // Note: Callers can't deallocate `&self.Get()`
-  // since that has a field alias set. 
+  // since that has a field alias set.
   fn Get[self: Self]() -> ref ^B.data T {
     return self.p->data;
   }
@@ -1023,11 +1287,17 @@ class RC(T:! type, ^A = ^DefaultRCAliasSet) {
 
 &nbsp;
 
-Note the use of a [global alias set](?tab=t.0#bookmark=id.c2ii9hd3dfkt) as the default for the external alias set parameter. This allows the RC's to be shared across threads, which suggests that it will need to use atomics and/or other synchronization, potentially for both the count and the data.
+Note the use of a [global alias set](?tab=t.0#bookmark=id.c2ii9hd3dfkt) as the
+default for the external alias set parameter. This allows the RC's to be shared
+across threads, which suggests that it will need to use atomics and/or other
+synchronization, potentially for both the count and the data.
 
 #### **Transfer of ownership**
 
-* `Core.MoveFromAliasSet`: This takes a pointer with an alias set, and returns the same pointer with a "freshly allocated" alias set. Afterward, the result may be assigned to a pointer with any other alias set, which is useful for transferring ownership of a pointer to another object.
+-   `Core.MoveFromAliasSet`: This takes a pointer with an alias set, and returns
+    the same pointer with a "freshly allocated" alias set. Afterward, the result
+    may be assigned to a pointer with any other alias set, which is useful for
+    transferring ownership of a pointer to another object.
 
 ```
 package Core;
@@ -1046,7 +1316,8 @@ fn MoveFromAliasSet(p: T*) -> T ^ * [[free(^*p, ^*p.linked)]] {
 
 ## **Examples**
 
-Going through the examples from [Carbon Language - Temporal memory safety (2025 summit)](https://docs.google.com/document/d/1ta7ttfezNxsYdNmxx_cE7t5oMEfGgAN8jkoA_rZBfsc/edit?tab=t.0):
+Going through the examples from
+[Carbon Language - Temporal memory safety (2025 summit)](https://docs.google.com/document/d/1ta7ttfezNxsYdNmxx_cE7t5oMEfGgAN8jkoA_rZBfsc/edit?tab=t.0):
 
 &nbsp;
 
@@ -1119,7 +1390,7 @@ class Context {
 
 class Work(^A) {
   // These pointers may alias. Work must not outlive either of them, but the Context
-  // may live longer than Scope (or vice versa).
+  // may live longer than Scope (or the other way around).
   var context: Context ^A *;
   var scope: const Scope ^A *;
 
@@ -1393,7 +1664,7 @@ class UniquePtr(T:! type, ^A: T) {
     return var;
   }
 
-  fn Release[ref self: Self]() 
+  fn Release[ref self: Self]()
       -> Optional(T ^A *) {
     returned var saved_p: auto = ~self.p;
     self.p = .None;
@@ -1434,7 +1705,7 @@ class UniquePtr(T:! type) {
     return var;
   }
 
-  fn Release[ref self: Self]() 
+  fn Release[ref self: Self]()
       -> Optional(T ^self.A *) {
     returned var saved_p: auto = ~self.p;
     self.p = .None;
@@ -1456,7 +1727,7 @@ class UniquePtr(T:! type) {
   }
 
   // This takes ownership of `p`.
-  // 
+  //
   // Note: Guaranteed by the effect, the pointee must not be released by the
   // caller. This implies `p` can not be owned by a `UniquePtr`. The caller
   // must not hold any other pointers to `*p`.
@@ -1479,19 +1750,27 @@ class UniquePtr(T:! type) {
 
 &nbsp;
 
-OBSERVATION: `Core.MoveFromAliasSet` works by taking a `free` effect on the parameter. With that effect, we gain the ability to treat it as a freshly allocated pointer. We could similarly perform other operations that would require exclusive access, like send it to another thread in a work queue.
+OBSERVATION: `Core.MoveFromAliasSet` works by taking a `free` effect on the
+parameter. With that effect, we gain the ability to treat it as a freshly
+allocated pointer. We could similarly perform other operations that would
+require exclusive access, like send it to another thread in a work queue.
 
 ## **Rationale**
 
-FIXME: How does this proposal effectively advance Carbon's goals? Rather than re-stating the full motivation, this should connect that motivation back to Carbon's stated goals and principles. This may evolve during review. Use links to appropriate goals and/or principles.
+FIXME: How does this proposal effectively advance Carbon's goals? Rather than
+re-stating the full motivation, this should connect that motivation back to
+Carbon's stated goals and principles. This may evolve during review. Use links
+to appropriate goals and/or principles.
 
 ## **Alternatives considered**
 
-FIXME: summit Rust-like type capability model with aliasing pointers in addition to exclusive and shared pointers.
+FIXME: summit Rust-like type capability model with aliasing pointers in addition
+to exclusive and shared pointers.
 
 ### **Built-in `^new` for returning new allocations instead of implicit alias sets**
 
-Perhaps we would use a built-in `^new` to refer to newly allocated memory that doesn't alias anything else?
+Perhaps we would use a built-in `^new` to refer to newly allocated memory that
+doesn't alias anything else?
 
 ```
 class Allocator {
@@ -1524,11 +1803,15 @@ fn Make2Foo() -> (Foo ^new *, Foo ^new *) {
 }
 ```
 
-Problem: no control over when two `^new` are aliasing. Either they are all aliasing or never aliasing.
+Problem: no control over when two `^new` are aliasing. Either they are all
+aliasing or never aliasing.
 
 &nbsp;
 
-Better: implicit alias set parameters. These represent an alias set in the caller that is being initialized to a new alias set that is disjoint from all other alias sets. It is considered a singleton only in the case that a single returned pointer uses it.
+Better: implicit alias set parameters. These represent an alias set in the
+caller that is being initialized to a new alias set that is disjoint from all
+other alias sets. It is considered a singleton only in the case that a single
+returned pointer uses it.
 
 ```
 class Allocator {
@@ -1564,14 +1847,23 @@ fn Make2Foo[^new1, ^new2]()
 }
 ```
 
-NOTE: The difference here from the examples returning a pointer to a local is that there is no invalidation from a `free` effect from the local going out of scope.
+NOTE: The difference here from the examples returning a pointer to a local is
+that there is no invalidation from a `free` effect from the local going out of
+scope.
 
 &nbsp;
 
-Nothing is preventing us from leaking these allocations. We *are* preventing use after free.
+Nothing is preventing us from leaking these allocations. We _are_ preventing use
+after free.
 
 &nbsp;
 
-Observation: could return `T*` from `Allocator.Allocate`, using the default alias set of `^default`, which is empty in the case where no parameter uses `^default`. In that case, we could say `^default` refers to a new place that is disjoint from everything. Better to express this as `T ^ *` since that matches the meaning of "pointer that doesn't alias anything else," and doesn't depend on no parameters using `^default`. Doesn't let you `return (p, p)` though, for which we need this implicit alias set feature.
+Observation: could return `T*` from `Allocator.Allocate`, using the default
+alias set of `^default`, which is empty in the case where no parameter uses
+`^default`. In that case, we could say `^default` refers to a new place that is
+disjoint from everything. Better to express this as `T ^ *` since that matches
+the meaning of "pointer that doesn't alias anything else," and doesn't depend on
+no parameters using `^default`. Doesn't let you `return (p, p)` though, for
+which we need this implicit alias set feature.
 
 &nbsp;

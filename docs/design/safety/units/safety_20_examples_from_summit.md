@@ -8,11 +8,15 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
 ## **Examples**
 
-These examples come from [Carbon Language - Temporal memory safety (2025 summit)](https://docs.google.com/document/d/1ta7ttfezNxsYdNmxx_cE7t5oMEfGgAN8jkoA_rZBfsc/edit?tab=t.0), annotated with the effects and aliasing annotations from [Safety Unit No. 19: effect catalog](https://docs.google.com/document/d/1_RemG4UWRir9K5CchAzBtLfJxHdbBo0D3L80mBNqYzY/edit?tab=t.0).
+These examples come from
+[Carbon Language - Temporal memory safety (2025 summit)](https://docs.google.com/document/d/1ta7ttfezNxsYdNmxx_cE7t5oMEfGgAN8jkoA_rZBfsc/edit?tab=t.0),
+annotated with the effects and aliasing annotations from
+[Safety Unit No. 19: effect catalog](https://docs.google.com/document/d/1_RemG4UWRir9K5CchAzBtLfJxHdbBo0D3L80mBNqYzY/edit?tab=t.0).
 
 ### **Shared ownership using reference counting**
 
-**SHARED OWNERSHIP HAS ITS OWN SAFETY UNIT:** [Safety Unit No. 52: Rc (Ref-counted ownership)](https://docs.google.com/document/d/1hei7srfGmDU9Em0-MZjgwvMPGfFOa41Cx-BdmCNPAJA/edit?tab=t.0)
+**SHARED OWNERSHIP HAS ITS OWN SAFETY UNIT:**
+[Safety Unit No. 52: Rc (Ref-counted ownership)](https://docs.google.com/document/d/1hei7srfGmDU9Em0-MZjgwvMPGfFOa41Cx-BdmCNPAJA/edit?tab=t.0)
 
 &nbsp;
 
@@ -58,11 +62,13 @@ fn Trouble() {
 
 &nbsp;
 
-**NOTE:** Shared ownership is different from the single ownership model of [Safety Unit No. 17: Box -\> owned](https://docs.google.com/document/d/1V1V-qzCFbgwU5z-7m1ACJPKavKFTKY2N5Rf4KyVhhYQ/edit?tab=t.0):
+**NOTE:** Shared ownership is different from the single ownership model of
+[Safety Unit No. 17: Box -\> owned](https://docs.google.com/document/d/1V1V-qzCFbgwU5z-7m1ACJPKavKFTKY2N5Rf4KyVhhYQ/edit?tab=t.0):
 
-* The place set is not owned by the instance, and so doesn't have the disjointness properties  
-  * Maybe it could be owned by the global place set?  
-* Copying, and therefore the immutability of value bindings, is shallow.
+-   The place set is not owned by the instance, and so doesn't have the
+    disjointness properties
+    -   Maybe it could be owned by the global place set?
+-   Copying, and therefore the immutability of value bindings, is shallow.
 
 &nbsp;
 
@@ -75,6 +81,10 @@ fn Trouble() {
 
 &nbsp;
 
-* Disjoint: associated with an owning place set that is disjoint from all other owning place sets  
-  * \* We may parameterize shared owners like RC with an owning place set, see the question in the example above.  
-* \*\* We could possibly make an immutable shared owner deep from a C++ const reference perspective, where mutation through the shared reference could be forbidden even though we might observe mutation through other references.
+-   Disjoint: associated with an owning place set that is disjoint from all
+    other owning place sets
+    -   \* We may parameterize shared owners like RC with an owning place set,
+        see the question in the example above.
+-   \*\* We could possibly make an immutable shared owner deep from a C++ const
+    reference perspective, where mutation through the shared reference could be
+    forbidden even though we might observe mutation through other references.

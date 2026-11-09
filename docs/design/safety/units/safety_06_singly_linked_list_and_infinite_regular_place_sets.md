@@ -8,11 +8,15 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
 ## **Example**
 
-Problem here is that we have loops that iterate through an unbounded set of place expressions.
+Problem here is that we have loops that iterate through an unbounded set of
+place expressions.
 
 &nbsp;
 
-This may not be the way we recommend linked lists be implemented, but it is code that a developer might write and we should be prepared to handle in some way. Note the similarity to a linked list approach you might use in Rust as seen in [https\://rust-unofficial.github.io/too-many-lists/second-final.html](https://rust-unofficial.github.io/too-many-lists/second-final.html).
+This may not be the way we recommend linked lists be implemented, but it is code
+that a developer might write and we should be prepared to handle in some way.
+Note the similarity to a linked list approach you might use in Rust as seen in
+[https\://rust-unofficial.github.io/too-many-lists/second-final.html](https://rust-unofficial.github.io/too-many-lists/second-final.html).
 
 &nbsp;
 
@@ -28,7 +32,7 @@ class ListNode {
   // Alternatively:
   // var next: Optional(Box(ListNode));
   // alias ^A = ^next.Elt;
-  
+
   fn Make(x: i32) -> Self [[^returned.A = {}]] {
     return {.x = x, .next = .None};
   }
@@ -75,7 +79,7 @@ class ListNode {
   }
 
   // QUESTION: How to write the effects here? Something is freed,
-  // something is written, and a place sets is updated. 
+  // something is written, and a place sets is updated.
   fn RemoveIth[ref self: Self](i: i32) [[???]] {
     var p: Self* = &self;
     // ^*p starts out as ^self
@@ -102,15 +106,23 @@ class ListNode {
 
 &nbsp;
 
-Could potentially represent an infinite place set as long as it is [*regular*](https://en.wikipedia.org/wiki/Regular_language). This would allow loops and conditionals, with `break` and `continue`, but would be an approximation erasing the number of iterations and which branch is taken for conditionals.
+Could potentially represent an infinite place set as long as it is
+[*regular*](https://en.wikipedia.org/wiki/Regular_language). This would allow
+loops and conditionals, with `break` and `continue`, but would be an
+approximation erasing the number of iterations and which branch is taken for
+conditionals.
 
 &nbsp;
 
-Or we could just have things like `^*n.any` to conservatively include everything possible.
+Or we could just have things like `^*n.any` to conservatively include everything
+possible.
 
 &nbsp;
 
-**Insight:** \[Added later\] A possible middle ground would be to represent the start and end of the path. Like `^self.?.(ListNode.A)`, where the `?` would match any name sequence that could appear with that start and end. The start could have multiple components, if they were all in the common prefix.
+**Insight:** \[Added later\] A possible middle ground would be to represent the
+start and end of the path. Like `^self.?.(ListNode.A)`, where the `?` would
+match any name sequence that could appear with that start and end. The start
+could have multiple components, if they were all in the common prefix.
 
 &nbsp;
 
@@ -151,7 +163,17 @@ As an example, `InsertAfter` would be expressed as:
 
 &nbsp;
 
-**Insight:** Note that the destructor of `ListNode` imposes a requirement here that none of the `ListNode` pointers transitively referenced by `n` point to `self`. See [the discussion in \#safety on 2025-10-08](https://discord.com/channels/655572317891461132/708431848715452476/1425531969911128084). We might be able to get this requirement from the effects on the destructor itself, or an assumption that all linked place sets represent ownership and so will be freed by the destructor. Not sure how to distinguish those two cases: maybe there is a type with an optional pointer that is asserted to be not present in the destructor instead of being freed so the destructor doesn't have a `free` effect? Or we find some other use for linked place sets that isn't ownership and so isn't freed in the destructor?
+**Insight:** Note that the destructor of `ListNode` imposes a requirement here
+that none of the `ListNode` pointers transitively referenced by `n` point to
+`self`. See
+[the discussion in \#safety on 2025-10-08](https://discord.com/channels/655572317891461132/708431848715452476/1425531969911128084).
+We might be able to get this requirement from the effects on the destructor
+itself, or an assumption that all linked place sets represent ownership and so
+will be freed by the destructor. Not sure how to distinguish those two cases:
+maybe there is a type with an optional pointer that is asserted to be not
+present in the destructor instead of being freed so the destructor doesn't have
+a `free` effect? Or we find some other use for linked place sets that isn't
+ownership and so isn't freed in the destructor?
 
 &nbsp;
 
@@ -160,10 +182,10 @@ Usage:
 ```carbon
 fn Caller() {
   var fst: ListNode* = ListNode.Make(1, 2, 3); // 1 -> 2 -> 3
-1: 
+1:
   let snd: ListNode* = &*fst->next.Unwrap();
   // ^2.*snd == ^2.*fst.A
-2: 
+2:
   var x: ListNode* = ListNode.Make(10, 11);  // 10 -> 11
 2b:
   var x2: ListNode* = &*x->next.Unwrap();
@@ -180,7 +202,7 @@ fn Caller() {
  // reachable from `*x`. So `^*snd` is added to `^*x.A` and `^*x2.A`.
  // So 10 and 11 could point to 2. They still could point to what
  // they previously pointed to.
- 
+
   // Removing 2 means both 10.next and 11.next are invalidated.
 }
 
@@ -204,10 +226,21 @@ fn Caller() {
 
 &nbsp;
 
-**Insight:** Place set assignment effects are appends when applied to place sets that are not singleton.
+**Insight:** Place set assignment effects are appends when applied to place sets
+that are not singleton.
 
-Rationale: When assigning a pointer, the place set of that pointer is definitely updated. But for both containers and these paths with `.?.` or `.any`, only one member of the set is being assigned, and we don't know which one. Due to the uncertainty about both the source that was assigned and which destination is being replaced, or whether the other sources still have references to the destination place that was previously referenced by that source, we can't assume any place is removed. The change is therefore to add the new place to the place set after the effect without removing anything.
+Rationale: When assigning a pointer, the place set of that pointer is definitely
+updated. But for both containers and these paths with `.?.` or `.any`, only one
+member of the set is being assigned, and we don't know which one. Due to the
+uncertainty about both the source that was assigned and which destination is
+being replaced, or whether the other sources still have references to the
+destination place that was previously referenced by that source, we can't assume
+any place is removed. The change is therefore to add the new place to the place
+set after the effect without removing anything.
 
 &nbsp;
 
-**Question:** Do we want to distinguish linked place sets of a single pointer (and so can only ever point to a single place at a type) or optional pointer (can be empty likely in both cases due to unformed state.) vs. a container that can have multiple members at once?
+**Question:** Do we want to distinguish linked place sets of a single pointer
+(and so can only ever point to a single place at a type) or optional pointer
+(can be empty likely in both cases due to unformed state.) versus a container
+that can have multiple members at once?

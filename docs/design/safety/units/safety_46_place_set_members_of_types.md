@@ -33,7 +33,8 @@ class C {
 
 &nbsp;
 
-We should support declaring public member place sets before we define what they contain:
+We should support declaring public member place sets before we define what they
+contain:
 
 ```carbon
 class C {
@@ -57,11 +58,14 @@ class C {
 }
 ```
 
-This allows the public API of the type to appear first, without having to reference any of the private implementation details. We should require that public functions only mention public place sets.
+This allows the public API of the type to appear first, without having to
+reference any of the private implementation details. We should require that
+public functions only mention public place sets.
 
 &nbsp;
 
-In addition, this allows a pointer to reference a later field, as in this example:
+In addition, this allows a pointer to reference a later field, as in this
+example:
 
 ```carbon
 class D {
@@ -72,26 +76,31 @@ class D {
 }
 ```
 
-Without this proposed change, the pointer would have to be declared after the variables it points to, which may be undesirable from a layout or cyclic dependency issue.
+Without this proposed change, the pointer would have to be declared after the
+variables it points to, which may be undesirable from a layout or cyclic
+dependency issue.
 
 &nbsp;
 
-This was discussed [2026-03-30](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.avj550ies5c).
+This was discussed
+[2026-03-30](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.avj550ies5c).
 
 ### **Class member declaration ordering style**
 
 This enables us to adopt a style rule for ordering declarations within a class:
 
-* public place sets and fields  
-* public methods  
-* private place sets and fields  
-* private methods
+-   public place sets and fields
+-   public methods
+-   private place sets and fields
+-   private methods
 
 ### **Forward declaration of a place set in a function body**
 
 \[UPDATE: 2026-04-02\]
 
-This approach also allows us to forward declare a place set in a function body to solve a problem of declaring a pointer type before all the things it will eventually point to, as in:
+This approach also allows us to forward declare a place set in a function body
+to solve a problem of declaring a pointer type before all the things it will
+eventually point to, as in:
 
 ```carbon
 fn F() {
@@ -108,21 +117,29 @@ fn F() {
 }
 ```
 
-This makes such pointers declarable without having to rely on flow-sensitive place sets.
+This makes such pointers declarable without having to rely on flow-sensitive
+place sets.
 
 ## **Question: Remove the modifier before owned place sets?**
 
-Instead of `disjoint owned ^Elts of T` or `may_overlap owned ^Elts of T`, perhaps:
+Instead of `disjoint owned ^Elts of T` or `may_overlap owned ^Elts of T`,
+perhaps:
 
-* We only support `owned ^Elts of T` and it is only for the disjoint, separate allocation case.  
-* For the case where the object itself provides the storage for the owned data, we give that storage its own owning place set. This would be used for things like sum types.  
-* In cases like a small-sized optimized container, where the owned data could be in either place, we represent that as a union of the above two cases: `alias ^Elts = ^(Allocation, InObjectBuffer);`.
+-   We only support `owned ^Elts of T` and it is only for the disjoint, separate
+    allocation case.
+-   For the case where the object itself provides the storage for the owned
+    data, we give that storage its own owning place set. This would be used for
+    things like sum types.
+-   In cases like a small-sized optimized container, where the owned data could
+    be in either place, we represent that as a union of the above two cases:
+    `alias ^Elts = ^(Allocation, InObjectBuffer);`.
 
 &nbsp;
 
 \[UPDATED 2026-04-01\]
 
-To accomplish this, one approach would be to allow you to name a place set before an `owned` declaration to say it is included. For example:
+To accomplish this, one approach would be to allow you to name a place set
+before an `owned` declaration to say it is included. For example:
 
 &nbsp;
 
@@ -142,7 +159,7 @@ class String {
 
   // ^Allocated ⊆ ^Elts
   // QUESTION: Do we even need this? I'm not aware of any different
-  // treatment of only inline storage vs. storage could either be
+  // treatment of only inline storage versus storage could either be
   // inline or allocated.
   private ^Elts owned ^Allocated of char;
   private var p: slice(^Elt);

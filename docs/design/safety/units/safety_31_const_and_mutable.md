@@ -8,37 +8,58 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
 ## **Background**
 
-[Safety unit \#25](https://docs.google.com/document/u/0/d/1snTRAXs8AYGw0TCmKeiZQMR8suhLbpuhWJFbEohOf9Y/edit) introduces a hybrid approach to memory safety as the currently most promising direction for Carbon.
+[Safety unit \#25](https://docs.google.com/document/u/0/d/1snTRAXs8AYGw0TCmKeiZQMR8suhLbpuhWJFbEohOf9Y/edit)
+introduces a hybrid approach to memory safety as the currently most promising
+direction for Carbon.
 
 &nbsp;
 
-[Safety unit \#29](https://docs.google.com/document/d/1jUbB1FEvPI80dFqN9SQI6yETnan3wKB0k2zkSjLYB68/edit?tab=t.0) decided to only use static type information in `impl` selection, not any flow-sensitive state.
+[Safety unit \#29](https://docs.google.com/document/d/1jUbB1FEvPI80dFqN9SQI6yETnan3wKB0k2zkSjLYB68/edit?tab=t.0)
+decided to only use static type information in `impl` selection, not any
+flow-sensitive state.
 
 ## **Goal**
 
 We'd definitely like Carbon to be able to:
 
-* Prevent the objects in a place set that are currently immutably borrowed for a value acquisition from being mutated.  
-* Prevent objects in read-only memory, such as string literals, from being modified.  
-* Interoperate with C++ code that uses `const`.  
-* Interoperate with Rust code that uses immutable borrows.  
-* Permit mutation in other cases (Carbon is not a functional programming language)
+-   Prevent the objects in a place set that are currently immutably borrowed for
+    a value acquisition from being mutated.
+-   Prevent objects in read-only memory, such as string literals, from being
+    modified.
+-   Interoperate with C++ code that uses `const`.
+-   Interoperate with Rust code that uses immutable borrows.
+-   Permit mutation in other cases (Carbon is not a functional programming
+    language)
 
 &nbsp;
 
 It is desirable that Carbon also:
 
-* Support "const-generic" code to avoid:  
-  * code duplication and  
-  * overloading on `const` where it is not needed.  
-* Track immutability and mutability in a fine-grained way, so that one field of an object can be modified even when another field is immutably borrowed.
+-   Support "const-generic" code to avoid:
+    -   code duplication and
+    -   overloading on `const` where it is not needed.
+-   Track immutability and mutability in a fine-grained way, so that one field
+    of an object can be modified even when another field is immutably borrowed.
 
 ## **Terminology**
 
-* Immutable: Means "will not change by any means in safe code."  
-* Const: Means "will not change through this path," but the object can change through other means. Example: if there is a pointer `p: i32* |^a + ^b|`and `^a` is currently immutable, we can't modify `*p` in case it currently points into `^a`, so `*p` is a const view of an `i32`. However, if it happens to actually points to `^b` and not `^a`, then we might observe `*p` changing value due to a mutation of `^b` by some other means.  
-* Non-copying value representation: Classes that use `const ref` or custom type copy representation, see [Value representation and customization](https://docs.carbon-lang.dev/docs/design/values.html#value-representation-and-customization). These require the original object to be immutable in order for the value view of it to not visibly change, to match the behavior of a copying value representation.  
-* Immutable borrow: value acquisition of an object whosewith type that has a non-copying value representation requires that the object not be mutated for the duration of that value's use. Similar to the concept in Rust, except in Carbon the immutability is shallow.
+-   Immutable: Means "will not change by any means in safe code."
+-   Const: Means "will not change through this path," but the object can change
+    through other means. Example: if there is a pointer `p: i32* |^a + ^b|`and
+    `^a` is currently immutable, we can't modify `*p` in case it currently
+    points into `^a`, so `*p` is a const view of an `i32`. However, if it
+    happens to actually points to `^b` and not `^a`, then we might observe `*p`
+    changing value due to a mutation of `^b` by some other means.
+-   Non-copying value representation: Classes that use `const ref` or custom
+    type copy representation, see
+    [Value representation and customization](https://docs.carbon-lang.dev/docs/design/values.html#value-representation-and-customization).
+    These require the original object to be immutable in order for the value
+    view of it to not visibly change, to match the behavior of a copying value
+    representation.
+-   Immutable borrow: value acquisition of an object whosewith type that has a
+    non-copying value representation requires that the object not be mutated for
+    the duration of that value's use. Similar to the concept in Rust, except in
+    Carbon the immutability is shallow.
 
 &nbsp;
 
@@ -58,7 +79,7 @@ fn F() {
 
   // Can't modify `x` while it is immutably borrowed
   // ❌ x.i = 3;
- 
+
   Use(v);
   // Immutable borrow of `x` ends with the last use of `v`.
 
@@ -67,10 +88,18 @@ fn F() {
 }
 ```
 
-  * Here, we are assuming that we want the immutability of borrowed objects to be flow sensitive, as has been found valuable in the context of Rust.  
-* Const-generic / Const preserving / const- generic: When a function's output is const if an input is (or some subset of the inputs are) const. Or when the signatures of members of an interface include const if the `Self` type or other parameter includes const.  
-* Const overloading: When there are two overloads of a function (two implementations with the same name) and the selection of which overload to use depends on the "constness" of an argument. In C++ this comes up:  
-  * To implement a const-preserving API, like for an accessor or indexing/subscripting operation (see [https\://isocpp.org/wiki/faq/const-correctness\#const-overloading](https://isocpp.org/wiki/faq/const-correctness#const-overloading))
+-   Here, we are assuming that we want the immutability of borrowed objects to
+    be flow sensitive, as has been found valuable in the context of Rust.
+-   Const-generic / Const preserving / const- generic: When a function's output
+    is const if an input is (or some subset of the inputs are) const. Or when
+    the signatures of members of an interface include const if the `Self` type
+    or other parameter includes const.
+-   Const overloading: When there are two overloads of a function (two
+    implementations with the same name) and the selection of which overload to
+    use depends on the "constness" of an argument. In C++ this comes up:
+    -   To implement a const-preserving API, like for an accessor or
+        indexing/subscripting operation (see
+        [https\://isocpp.org/wiki/faq/const-correctness\#const-overloading](https://isocpp.org/wiki/faq/const-correctness#const-overloading))
 
 &nbsp;
 
@@ -85,17 +114,27 @@ class Container {
 
 &nbsp;
 
-  * Less well-regarded is to have different semantics based on whether the input is const, for example choosing between finding or inserting.
+-   Less well-regarded is to have different semantics based on whether the input
+    is const, for example choosing between finding or inserting.
 
 ## **Proposal**
 
 ### **Mutability is an attribute of place sets**
 
-The idea here is that mutability is a property of places, and so we want this marking on references and pointers, both of which are (semantically) parameterized by place sets. Although sometimes the place set will be omitted syntactically, there is still an implied place set parameter.
+The idea here is that mutability is a property of places, and so we want this
+marking on references and pointers, both of which are (semantically)
+parameterized by place sets. Although sometimes the place set will be omitted
+syntactically, there is still an implied place set parameter.
 
 &nbsp;
 
-Using our current placeholder syntax, the `const` operator can be used to cast a place set to being const. Declared place sets must be marked with either the `maybe_const` or `mutable` constraint. `mutable` is for when there are mutating operations on that place set in its scope, whereas `maybe_const` prevents mutation of that place set through the annotated ref/pointer. `maybe_const` may also be placed in place of a place set in `|`...`|`., otherwise references and pointers with no specified place set default to mutable.&nbsp;
+Using our current placeholder syntax, the `const` operator can be used to cast a
+place set to being const. Declared place sets must be marked with either the
+`maybe_const` or `mutable` constraint. `mutable` is for when there are mutating
+operations on that place set in its scope, whereas `maybe_const` prevents
+mutation of that place set through the annotated ref/pointer. `maybe_const` may
+also be placed in place of a place set in `|`...`|`., otherwise references and
+pointers with no specified place set default to mutable.&nbsp;
 
 ```carbon
 // Function performs no mutation of `r`. `maybe_const` here is a
@@ -140,11 +179,13 @@ var q: C* |maybe_const| = &x;
 
 &nbsp;
 
-**Syntax QUESTION**: This placeholder syntax reflects the semantics, but we likely want to change their spelling or omit them entirely using defaults.
+**Syntax QUESTION**: This placeholder syntax reflects the semantics, but we
+likely want to change their spelling or omit them entirely using defaults.
 
 &nbsp;
 
-With this placeholder syntax, place sets are one of `const`, `mutable`, or `maybe_const`:
+With this placeholder syntax, place sets are one of `const`, `mutable`, or
+`maybe_const`:
 
 &nbsp;
 
@@ -167,11 +208,16 @@ With this placeholder syntax, place sets are one of `const`, `mutable`, or `mayb
 
 &nbsp;
 
-**Syntax QUESTION**: Should you be able to write `|const|` as an alternative to `|maybe_const|`? I've included it in the table since it is useful to select "always const" returns instead of const-preserving returns.
+**Syntax QUESTION**: Should you be able to write `|const|` as an alternative to
+`|maybe_const|`? I've included it in the table since it is useful to select
+"always const" returns instead of const-preserving returns.
 
 &nbsp;
 
-When a place or place set is immutably borrowed (a flow-sensitive attribute), then we prevent mutation to those places by requiring uses of objects that may overlap that place only be used through a place set marked `const` or `maybe_const`.
+When a place or place set is immutably borrowed (a flow-sensitive attribute),
+then we prevent mutation to those places by requiring uses of objects that may
+overlap that place only be used through a place set marked `const` or
+`maybe_const`.
 
 &nbsp;
 
@@ -229,15 +275,30 @@ fn F[^A:! mutable](p: C* |^A|, q: C* |^A|) {
 
 &nbsp;
 
-**Observation:** Making mutability an attribute of place sets instead of types addresses an issue in the ["Generic across forms" proposal \#5390](https://github.com/carbon-language/carbon-lang/pull/5389). In that proposal, the `.type` property of forms excludes `const` qualification. This leads to some complexity since some cases want the qualified type instead. This proposal avoids that issue.
+**Observation:** Making mutability an attribute of place sets instead of types
+addresses an issue in the
+["Generic across forms" proposal \#5390](https://github.com/carbon-language/carbon-lang/pull/5389).
+In that proposal, the `.type` property of forms excludes `const` qualification.
+This leads to some complexity since some cases want the qualified type instead.
+This proposal avoids that issue.
 
 #### **Alternative considered: mutability part of the type of the object, not place set**
 
-The model used by C++ is that `const` is a modifier on object types. How would that look in Carbon? We do expect `impl` lookup to be sensitive to `const` at least some of the time; for example, it is common for C++ code to overload on `const`, generally to provide a `const`\-preserving API. So we want overloading on const at least for the call operator interface. We get this in the current proposal with form interfaces (which includesing the call operator interface) since a `ref` form has a place set parameter.
+The model used by C++ is that `const` is a modifier on object types. How would
+that look in Carbon? We do expect `impl` lookup to be sensitive to `const` at
+least some of the time; for example, it is common for C++ code to overload on
+`const`, generally to provide a `const`\-preserving API. So we want overloading
+on const at least for the call operator interface. We get this in the current
+proposal with form interfaces (which includesing the call operator interface)
+since a `ref` form has a place set parameter.
 
 &nbsp;
 
-The question (see [2026-01-05 discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.el6ev16yvd9v)) is whether we want `const` overloading in more contexts, specifically for some or all *type* (as opposed to form) interfaces. Consider an example where lookup would find a different `impl` when given a `const`\-qualified type:
+The question (see
+[2026-01-05 discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.el6ev16yvd9v))
+is whether we want `const` overloading in more contexts, specifically for some
+or all _type_ (as opposed to form) interfaces. Consider an example where lookup
+would find a different `impl` when given a `const`\-qualified type:
 
 &nbsp;
 
@@ -261,15 +322,22 @@ fn H(ref y: const C) {
 
 &nbsp;
 
-Here, the `T` parameter of `G` is deduced to be `const C`, and the call to `G` is allowed if `const C` implements `I`.
+Here, the `T` parameter of `G` is deduced to be `const C`, and the call to `G`
+is allowed if `const C` implements `I`.
 
 &nbsp;
 
-Note: If `impl` lookup didn't consider the qualified type, then this call to `G` needs to be rejected, otherwise its invocation of `x.(I.F)()` could mutate the `const` object `y`.
+Note: If `impl` lookup didn't consider the qualified type, then this call to `G`
+needs to be rejected, otherwise its invocation of `x.(I.F)()` could mutate the
+`const` object `y`.
 
 &nbsp;
 
-This creates some complexity and friction: now every implementation needs to consider whether it should be for the plain type, the `const` type, or both. Furthermore, implementing both creates new problems. Consider a function that just uses the `Get` method of `I` on values (see [2026-01-06 to \-07 discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.1j0j60hx0kfg)):
+This creates some complexity and friction: now every implementation needs to
+consider whether it should be for the plain type, the `const` type, or both.
+Furthermore, implementing both creates new problems. Consider a function that
+just uses the `Get` method of `I` on values (see
+[2026-01-06 to \-07 discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.1j0j60hx0kfg)):
 
 &nbsp;
 
@@ -282,11 +350,17 @@ fn UseGet[T:! I](x: T) -> i32 {
 
 &nbsp;
 
-There is no difference between `T=C` and `T=const C` for callers, since value bindings don't distinguish `const`, so it would be surprising if those two could lead to two different implementations of `x.Get()`.
+There is no difference between `T=C` and `T=const C` for callers, since value
+bindings don't distinguish `const`, so it would be surprising if those two could
+lead to two different implementations of `x.Get()`.
 
 &nbsp;
 
-Only having some interfaces use the `const`\-qualification on types introduces additional complexity. For example, if we had two interfaces, `QTypeIface` that was sensitive to `const` qualification and `UTypeIface` that wasn't, then we had questions about how they would interact (see [2026-01-06 to \-07 discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.1j0j60hx0kfg)):
+Only having some interfaces use the `const`\-qualification on types introduces
+additional complexity. For example, if we had two interfaces, `QTypeIface` that
+was sensitive to `const` qualification and `UTypeIface` that wasn't, then we had
+questions about how they would interact (see
+[2026-01-06 to \-07 discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.1j0j60hx0kfg)):
 
 ```carbon
 ((const C) as QTypeIface) as type == const C
@@ -296,37 +370,66 @@ Only having some interfaces use the `const`\-qualification on types introduces a
 
 &nbsp;
 
-The proposed approach of not having `const` as a modifier on object types has some advantages:
+The proposed approach of not having `const` as a modifier on object types has
+some advantages:
 
-* It avoids problems with `const` fields causing the containing type to not be assignable, as happens in C++ (discussed on [2026-01-12](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.8n9plkozvre9)).  
-* It avoids having to deal with `let x: T` and `let x: const T` being equivalent but different.  
-* It simplifies the `impl` lookup story, particularly for ordinary type interfaces.  
-* It provides a connection between the input and return that allows [const preserving](?tab=t.0#heading=h.lei00y5mxwzm).  
-* It is more natural in some cases. For example, when something is made immutable due to borrowing, everything at that place becomes immutable, including data members, and what links those together are place sets.
+-   It avoids problems with `const` fields causing the containing type to not be
+    assignable, as happens in C++ (discussed on
+    [2026-01-12](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.8n9plkozvre9)).
+-   It avoids having to deal with `let x: T` and `let x: const T` being
+    equivalent but different.
+-   It simplifies the `impl` lookup story, particularly for ordinary type
+    interfaces.
+-   It provides a connection between the input and return that allows
+    [const preserving](?tab=t.0#heading=h.lei00y5mxwzm).
+-   It is more natural in some cases. For example, when something is made
+    immutable due to borrowing, everything at that place becomes immutable,
+    including data members, and what links those together are place sets.
 
 &nbsp;
 
-The proposed approach does leave cases where C++ will allow `const` where Carbon doesn't. The workaround for this is a [`CppCompat.Const` type constructor](https://docs.google.com/document/d/11uPz2JFcq72v7pA8WnPvs98ntTDdfYO59ezygZbLwrE/edit?tab=t.0#heading=h.swyew9q5lrne) that is just for those interop use cases where it is needed.
+The proposed approach does leave cases where C++ will allow `const` where Carbon
+doesn't. The workaround for this is a
+[`CppCompat.Const` type constructor](https://docs.google.com/document/d/11uPz2JFcq72v7pA8WnPvs98ntTDdfYO59ezygZbLwrE/edit?tab=t.0#heading=h.swyew9q5lrne)
+that is just for those interop use cases where it is needed.
 
 ### **Two types for const and mutable, no third type for "determined by flow sensitive analysis"**
 
-We propose to use the two-type approach (see safety units [25](https://docs.google.com/document/d/1snTRAXs8AYGw0TCmKeiZQMR8suhLbpuhWJFbEohOf9Y/edit?tab=t.0#bookmark=id.lx3exuxp0g5t), [26](https://docs.google.com/document/d/1Aegbp2LwLI8NuWCpfv8G8pOfBqTGWoczBM6Ej5M4WQA/edit?tab=t.0), [29](https://docs.google.com/document/d/1jUbB1FEvPI80dFqN9SQI6yETnan3wKB0k2zkSjLYB68/edit?tab=t.0#heading=h.pkiwvrz2fn0u)), rather than the optional approach ([25](https://docs.google.com/document/d/1snTRAXs8AYGw0TCmKeiZQMR8suhLbpuhWJFbEohOf9Y/edit?tab=t.0#bookmark=id.skdblk4e0t27), [30](https://docs.google.com/document/d/1Hjr98zpZMz5FSku_IJfPLV8qs7RmrzmFjTB5oGScNgM/edit?tab=t.0), [29](https://docs.google.com/document/d/1jUbB1FEvPI80dFqN9SQI6yETnan3wKB0k2zkSjLYB68/edit?tab=t.0#heading=h.yt4g69dpi95)).
+We propose to use the two-type approach (see safety units
+[25](https://docs.google.com/document/d/1snTRAXs8AYGw0TCmKeiZQMR8suhLbpuhWJFbEohOf9Y/edit?tab=t.0#bookmark=id.lx3exuxp0g5t),
+[26](https://docs.google.com/document/d/1Aegbp2LwLI8NuWCpfv8G8pOfBqTGWoczBM6Ej5M4WQA/edit?tab=t.0),
+[29](https://docs.google.com/document/d/1jUbB1FEvPI80dFqN9SQI6yETnan3wKB0k2zkSjLYB68/edit?tab=t.0#heading=h.pkiwvrz2fn0u)),
+rather than the optional approach
+([25](https://docs.google.com/document/d/1snTRAXs8AYGw0TCmKeiZQMR8suhLbpuhWJFbEohOf9Y/edit?tab=t.0#bookmark=id.skdblk4e0t27),
+[30](https://docs.google.com/document/d/1Hjr98zpZMz5FSku_IJfPLV8qs7RmrzmFjTB5oGScNgM/edit?tab=t.0),
+[29](https://docs.google.com/document/d/1jUbB1FEvPI80dFqN9SQI6yETnan3wKB0k2zkSjLYB68/edit?tab=t.0#heading=h.yt4g69dpi95)).
 
-* In the two-type approach, we have maybe\_const and mutable static types, plus additional flow-sensitive information that overrides the static type when there is an immutable borrow.  
-* In the optional approach, there are three versions of static types: const, mutable, and flow-sensitive.
+-   In the two-type approach, we have maybe\_const and mutable static types,
+    plus additional flow-sensitive information that overrides the static type
+    when there is an immutable borrow.
+-   In the optional approach, there are three versions of static types: const,
+    mutable, and flow-sensitive.
 
 &nbsp;
 
-We actually do use three types, since we have both `const` and `maybe_const`, but that distinction is about [const-preserving](?tab=t.0#heading=h.lei00y5mxwzm) APIs, not about flow-sensitivity. For these purposes, `const` and `maybe_const` are both the "const" type.
+We actually do use three types, since we have both `const` and `maybe_const`,
+but that distinction is about
+[const-preserving](?tab=t.0#heading=h.lei00y5mxwzm) APIs, not about
+flow-sensitivity. For these purposes, `const` and `maybe_const` are both the
+"const" type.
 
 &nbsp;
 
 In the two-type approach:
 
-* Following C++, `mutable ^A` is the "restrictive" place set that has the capability to be written, whereas `maybe_const ^A` is the "uncertain" type.  
-* A mutable `^A` may be implicitly converted to a place set with a maybe\_const requirement.  
-* A const or maybe\_const `^A` **can't** be passed to something that has a mutable requirement.  
-* A mutable `^A` must be first converted to const or maybe\_const before use if there is a live overlapping immutable borrow.
+-   Following C++, `mutable ^A` is the "restrictive" place set that has the
+    capability to be written, whereas `maybe_const ^A` is the "uncertain" type.
+-   A mutable `^A` may be implicitly converted to a place set with a
+    maybe\_const requirement.
+-   A const or maybe\_const `^A` **can't** be passed to something that has a
+    mutable requirement.
+-   A mutable `^A` must be first converted to const or maybe\_const before use
+    if there is a live overlapping immutable borrow.
 
 &nbsp;
 
@@ -348,29 +451,55 @@ Use(v);
 
 &nbsp;
 
-The two-type approach has advantages for const specifically. We don't ever have flow-sensitive information saying that const may be safely cast away, we only have flow-sensitive information that something statically declared as mutable is currently being immutably borrowed and so may only be used const. This means that if we had three types, they would represent "always const," "always mutable since never borrowed," and "initially mutable, but const when borrowed." Distinguishing those last two cases provides limited value and has disadvantages, such as having to change the type of something declared mutable when the code changes to introduce an immutable borrow of it. In general, it seems to add complexity without providing corresponding benefits.
+The two-type approach has advantages for const specifically. We don't ever have
+flow-sensitive information saying that const may be safely cast away, we only
+have flow-sensitive information that something statically declared as mutable is
+currently being immutably borrowed and so may only be used const. This means
+that if we had three types, they would represent "always const," "always mutable
+since never borrowed," and "initially mutable, but const when borrowed."
+Distinguishing those last two cases provides limited value and has
+disadvantages, such as having to change the type of something declared mutable
+when the code changes to introduce an immutable borrow of it. In general, it
+seems to add complexity without providing corresponding benefits.
 
 &nbsp;
 
-The choice to use the two-type approach was discussed [2026-01-06 to \-07](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.1j0j60hx0kfg).
+The choice to use the two-type approach was discussed
+[2026-01-06 to \-07](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.1j0j60hx0kfg).
 
 ### **Impl lookup**
 
-Impl lookup always uses the static type as written, not any flow-sensitive information. For `impl` lookup purposes, `const` and `maybe_const` place sets are both treated as "const," with no distinction.
+Impl lookup always uses the static type as written, not any flow-sensitive
+information. For `impl` lookup purposes, `const` and `maybe_const` place sets
+are both treated as "const," with no distinction.
 
 &nbsp;
 
-We would like to minimize the cases where the developer gets an error because `impl` lookup picked the wrong `impl` due to not using the flow-sensitive information. The strategy is (discussed [2026-01-12](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.vk6mryk88drq)):
+We would like to minimize the cases where the developer gets an error because
+`impl` lookup picked the wrong `impl` due to not using the flow-sensitive
+information. The strategy is (discussed
+[2026-01-12](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.vk6mryk88drq)):
 
-* If a found impl requires a mutable place set (for example, its place set parameter is declared `mutable`), it can only be matched by a place set query that is statically mutable. That `impl` will be selected, but the use of itwhich will fail if the place set in the query is flow-sensitive const.  
-  * We don't have much choice here, since we decided in unit 29 to perform `impl` selection using only the static type.  
-* If the found impl is maybe\_const, it can be used for queries whose place sets' static type is either const or mutable. We don't have to commit to whether the query is const until the flow checking phase.  
-  * Eg, if impl takes a maybe\_const `^A` and returns something involving `^A`, then if the actual place set is mutable, the returned thing is also mutable because it's in that same place set.  
-  * The goal is to avoid committing early to using a mutable argument based on the static type in case the flow-sensitive information turns out to be const.
+-   If a found impl requires a mutable place set (for example, its place set
+    parameter is declared `mutable`), it can only be matched by a place set
+    query that is statically mutable. That `impl` will be selected, but the use
+    of itwhich will fail if the place set in the query is flow-sensitive const.
+    -   We don't have much choice here, since we decided in unit 29 to perform
+        `impl` selection using only the static type.
+-   If the found impl is maybe\_const, it can be used for queries whose place
+    sets' static type is either const or mutable. We don't have to commit to
+    whether the query is const until the flow checking phase.
+    -   Eg, if impl takes a maybe\_const `^A` and returns something involving
+        `^A`, then if the actual place set is mutable, the returned thing is
+        also mutable because it's in that same place set.
+    -   The goal is to avoid committing early to using a mutable argument
+        based on the static type in case the flow-sensitive information turns
+        out to be const.
 
 &nbsp;
 
-Example (modified from [2026-01-06 to \-07 discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.1j0j60hx0kfg)):
+Example (modified from
+[2026-01-06 to \-07 discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.1j0j60hx0kfg)):
 
 ```carbon
 // Common to `C1`..`C3`, which follow.
@@ -391,7 +520,7 @@ fn G[T:! I](x: T) -> T {
 class C1 {}
 // ^A restricted to just being mutable
 impl forall [^A:! mutable] C1* |^A| as I {
-  // `F` can mutate `*self` since `^A` known to be mutable. 
+  // `F` can mutate `*self` since `^A` known to be mutable.
   fn F[self: Self]() -> Self;
 }
 
@@ -426,7 +555,7 @@ Use(b1);
 class C2 {}
 // `^A` could be const or mutable.
 impl forall [^A:! maybe_const] C2* |^A| as I {
-  // `F` can't mutate `*self` since `^A` could be const. 
+  // `F` can't mutate `*self` since `^A` could be const.
   fn F[self: Self]() -> Self;
 }
 
@@ -504,23 +633,48 @@ Use(b3);
 
 &nbsp;
 
-Impls that differ only in constraints on a place set do not have any difference in their type structure, so would be rejected by the [prioritization rule](https://docs.carbon-lang.dev/docs/design/generics/details.html#prioritization-rule) unless they are in a `match_first` block.
+Impls that differ only in constraints on a place set do not have any difference
+in their type structure, so would be rejected by the
+[prioritization rule](https://docs.carbon-lang.dev/docs/design/generics/details.html#prioritization-rule)
+unless they are in a `match_first` block.
 
 &nbsp;
 
-Note that [fine-grained const](#optional:-fine-grained-const), if we support that, is going to add a wrinkle to this, since that will mean there are different types for every field. In that case, an `impl` query would match any const-superset impl.
+Note that [fine-grained const](#optional:-fine-grained-const), if we support
+that, is going to add a wrinkle to this, since that will mean there are
+different types for every field. In that case, an `impl` query would match any
+const-superset impl.
 
 ### **Default const place set** {#default-const-place-set}
 
-**UPDATE:** Renamed old `^default` to `^mutable_default` and old `^const_default` to `^default`. This gives the more specific place set the more specific name \-- it makes more sense to have `^mutable_default` ⊆ `^default` than `^default` ⊆ `^const_default`. It is also more consistent with the idea from [the discussion on 2026-01-20](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.t0arjrn0n81z) about accumulating constraints on implicitly introduced place sets (in this case, adding the mutability restriction).
+**UPDATE:** Renamed old `^default` to `^mutable_default` and old
+`^const_default` to `^default`. This gives the more specific place set the more
+specific name \-- it makes more sense to have `^mutable_default` ⊆ `^default`
+than `^default` ⊆ `^const_default`. It is also more consistent with the idea
+from
+[the discussion on 2026-01-20](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.t0arjrn0n81z)
+about accumulating constraints on implicitly introduced place sets (in this
+case, adding the mutability restriction).
 
 &nbsp;
 
-We rename the `^default` place set used as the default for mutable references and pointers from [Memory safety effects](https://docs.google.com/document/d/1VTZYFerXB1gH4e7YARwuHBz-a7qSqyw5omcSw1tTxO0/edit?tab=t.0#heading=h.xb6elrwocdcz) to `^mutable_default`.
+We rename the `^default` place set used as the default for mutable references
+and pointers from
+[Memory safety effects](https://docs.google.com/document/d/1VTZYFerXB1gH4e7YARwuHBz-a7qSqyw5omcSw1tTxO0/edit?tab=t.0#heading=h.xb6elrwocdcz)
+to `^mutable_default`.
 
 &nbsp;
 
-We instead make `^default` a `maybe_const` place set used as the default for pointers and references to visibly `const` types in C++ parameter lists. For C++ `const` returns, the actually `const` place set `const ^default` is used instead. Similarly, `^default` and `const ^default` are also used as the default for place sets in Carbon where no place set is specified explicitly but it is known to be or defaults to being `maybe_const` or `const`. `^default` is analogous to `^mutable_default` in that it provides a default that allows arguments to alias but can be overridden explicitly. This is disjoint from all explicit place set parameters in the signature, but contains `^mutable_default` and the default place sets of value parameters, as in this diagram:
+We instead make `^default` a `maybe_const` place set used as the default for
+pointers and references to visibly `const` types in C++ parameter lists. For C++
+`const` returns, the actually `const` place set `const ^default` is used
+instead. Similarly, `^default` and `const ^default` are also used as the default
+for place sets in Carbon where no place set is specified explicitly but it is
+known to be or defaults to being `maybe_const` or `const`. `^default` is
+analogous to `^mutable_default` in that it provides a default that allows
+arguments to alias but can be overridden explicitly. This is disjoint from all
+explicit place set parameters in the signature, but contains `^mutable_default`
+and the default place sets of value parameters, as in this diagram:
 
 &nbsp;
 
@@ -531,11 +685,14 @@ We instead make `^default` a `maybe_const` place set used as the default for poi
 
 &nbsp;
 
-Using `^default` for unspecified const place sets gives the C++'s behavior of generally allowing overlap (with the main exception being rarely used annotations like `restrict`).
+Using `^default` for unspecified const place sets gives the C++'s behavior of
+generally allowing overlap (with the main exception being rarely used
+annotations like `restrict`).
 
 &nbsp;
 
-This `^default` place set is used in the default translation of `const` on C++ function boundaries.
+This `^default` place set is used in the default translation of `const` on C++
+function boundaries.
 
 ```c
 // C++
@@ -577,15 +734,28 @@ fn MaybeConst(ref |maybe_const| r: C);
 
 &nbsp;
 
-Alternative considered: I originally made `^default` `const` instead of `maybe_const`, avoiding the need for a separate `const ^default`. The new approach is a bit more [const preserving](?tab=t.0#heading=h.lei00y5mxwzm) by default, and works better with things like `ref |maybe_const| r`.
+Alternative considered: I originally made `^default` `const` instead of
+`maybe_const`, avoiding the need for a separate `const ^default`. The new
+approach is a bit more [const preserving](?tab=t.0#heading=h.lei00y5mxwzm) by
+default, and works better with things like `ref |maybe_const| r`.
 
 ### **Value returns**
 
-Like a [`ref` return](https://docs.google.com/document/d/1Hjr98zpZMz5FSku_IJfPLV8qs7RmrzmFjTB5oGScNgM/edit?tab=t.0#heading=h.ny8dq4wzm4pk), a `val` return for a type that has a non-copying value representation will reference another object. So it also will need a return syntax that supports an annotation (like `|`...`|`) to indicate the place sets that may be referenced, when the developer doesn't use the default. In this case, the default will be [`const ^default`](https://docs.google.com/document/d/11uPz2JFcq72v7pA8WnPvs98ntTDdfYO59ezygZbLwrE/edit?pli=1&tab=t.0#heading=h.58bzdmcfh493), which will generally overlap any `ref` or value input parameter that doesn't explicitly specify a place set.
+Like a
+[`ref` return](https://docs.google.com/document/d/1Hjr98zpZMz5FSku_IJfPLV8qs7RmrzmFjTB5oGScNgM/edit?tab=t.0#heading=h.ny8dq4wzm4pk),
+a `val` return for a type that has a non-copying value representation will
+reference another object. So it also will need a return syntax that supports an
+annotation (like `|`...`|`) to indicate the place sets that may be referenced,
+when the developer doesn't use the default. In this case, the default will be
+[`const ^default`](https://docs.google.com/document/d/11uPz2JFcq72v7pA8WnPvs98ntTDdfYO59ezygZbLwrE/edit?pli=1&tab=t.0#heading=h.58bzdmcfh493),
+which will generally overlap any `ref` or value input parameter that doesn't
+explicitly specify a place set.
 
 &nbsp;
 
-Anything that overlaps the return value's place set is immutably borrowed for the lifetime of the return value (and that can be extended by other values derived from it).
+Anything that overlaps the return value's place set is immutably borrowed for
+the lifetime of the return value (and that can be extended by other values
+derived from it).
 
 &nbsp;
 
@@ -695,13 +865,19 @@ fn DifferentReads() {
 
 &nbsp;
 
-This was discussed on [2026-01-06 to \-07](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.1j0j60hx0kfg).
+This was discussed on
+[2026-01-06 to \-07](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.1j0j60hx0kfg).
 
 &nbsp;
 
 ### **Not extending value bindings into non-value returns**
 
-Unlike a Rust shared borrow, a Carbon value can not appear as a field in an aggregate type. So a function taking a value as input and returning (an initialization of) an object (even if that object’s type has a place set parameter that overlaps with the value’s place) does not [need to extend the borrow of the value](https://rust.godbolt.org/z/Edde94sTE), as if it were attached to that returned type.
+Unlike a Rust shared borrow, a Carbon value can not appear as a field in an
+aggregate type. So a function taking a value as input and returning (an
+initialization of) an object (even if that object’s type has a place set
+parameter that overlaps with the value’s place) does not
+[need to extend the borrow of the value](https://rust.godbolt.org/z/Edde94sTE),
+as if it were attached to that returned type.
 
 &nbsp;
 
@@ -725,7 +901,7 @@ fn F() {
     let j: i32 = 1;
 
     let s = G(&i, &j);
-    // ❌ cannot assign to `i` because it is borrowed 
+    // ❌ cannot assign to `i` because it is borrowed
     i = 2;
 
     s.Use();
@@ -764,15 +940,28 @@ fn F() {
 
 &nbsp;
 
-The same would be true for a returned reference, which we know cannot be derived from nor contain an input value.
+The same would be true for a returned reference, which we know cannot be derived
+from nor contain an input value.
 
 ### **Const preserving**
 
-We want to use generics to get const preserving behavior in Carbon, rather than const overloading. This is because safety attributes are flow-sensitive and we don't use flow-sensitive information in `impl` lookup, see [safety unit 29](https://docs.google.com/document/d/1jUbB1FEvPI80dFqN9SQI6yETnan3wKB0k2zkSjLYB68/edit?tab=t.0). Being generic across const/mutability also means not duplicating the code, and preserves [fine-grained const](#optional:-fine-grained-const) without having to write 2^*n* versions of the function (where *n* is the number of fields).
+We want to use generics to get const preserving behavior in Carbon, rather than
+const overloading. This is because safety attributes are flow-sensitive and we
+don't use flow-sensitive information in `impl` lookup, see
+[safety unit 29](https://docs.google.com/document/d/1jUbB1FEvPI80dFqN9SQI6yETnan3wKB0k2zkSjLYB68/edit?tab=t.0).
+Being generic across const/mutability also means not duplicating the code, and
+preserves [fine-grained const](#optional:-fine-grained-const) without having to
+write 2^*n* versions of the function (where _n_ is the number of fields).
 
 &nbsp;
 
-Our strategy is to use `maybe_const` place set constraints to match either mutable or const arguments. The caller that specifies the place set argument can use the place set link between the inputs and outputs to determine the mutability of the result. This gives const-preserving behavior by default. For `impl`s, this can be seen in [the `C2` example in the "Impl lookup" section](?tab=t.0#bookmark=id.xlcnqw3puouv). Here is an example showing the same behavior on a method:
+Our strategy is to use `maybe_const` place set constraints to match either
+mutable or const arguments. The caller that specifies the place set argument can
+use the place set link between the inputs and outputs to determine the
+mutability of the result. This gives const-preserving behavior by default. For
+`impl`s, this can be seen in
+[the `C2` example in the "Impl lookup" section](?tab=t.0#bookmark=id.xlcnqw3puouv).
+Here is an example showing the same behavior on a method:
 
 ```carbon
 // Carbon
@@ -785,7 +974,8 @@ class C {
 }
 ```
 
-The `^self.m_` will be const if any input place in `^self` (in this case that is just `self`) has a const `m_` field, otherwise not. So:
+The `^self.m_` will be const if any input place in `^self` (in this case that is
+just `self`) has a const `m_` field, otherwise not. So:
 
 ```carbon
 fn F() {
@@ -815,7 +1005,8 @@ fn F() {
 
 &nbsp;
 
-Another example (modified from [2026-01-06 to \-07 discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.1j0j60hx0kfg)):
+Another example (modified from
+[2026-01-06 to \-07 discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.1j0j60hx0kfg)):
 
 ```carbon
 class C {
@@ -865,7 +1056,9 @@ fn F(ref |const| w: C) {
 
 &nbsp;
 
-Another example from [2026-01-12](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.vk6mryk88drq) shows the different combinations of mutable and const input and output:
+Another example from
+[2026-01-12](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.vk6mryk88drq)
+shows the different combinations of mutable and const input and output:
 
 ```carbon
 class C {
@@ -908,7 +1101,12 @@ class C {
 
 ### **Always const**
 
-Note though that developers may make place sets const for reasons other than immutable borrows. We need to respect that some functions will want to always return a const reference instead of being const preserving. This allows us, for instance, to construct a type whose public API only provides `const` references to a field, as in this case where `const` is used to protect an invariant across the fields of a class. For example:
+Note though that developers may make place sets const for reasons other than
+immutable borrows. We need to respect that some functions will want to always
+return a const reference instead of being const preserving. This allows us, for
+instance, to construct a type whose public API only provides `const` references
+to a field, as in this case where `const` is used to protect an invariant across
+the fields of a class. For example:
 
 ```carbon
 class Vector8 {
@@ -957,13 +1155,19 @@ fn UseMatrix() {
 }
 ```
 
-The use of `const` in the return form of this example is to maintain the class' invariants, not about immutable borrows, and so we don't want the const-generic machinery to allow callers to cast away the `const` when the place for `Matrix8x8` is mutable in the caller.
+The use of `const` in the return form of this example is to maintain the class'
+invariants, not about immutable borrows, and so we don't want the const-generic
+machinery to allow callers to cast away the `const` when the place for
+`Matrix8x8` is mutable in the caller.
 
 &nbsp;
 
 ### **Callbacks**
 
-A `maybe_const` place set parameter may still be seen as mutable by a callback that uses the same place set. Even though the function may not modify that place directly, calling the callback function may mutate unless it takes a `const` version of the parameter.&nbsp;
+A `maybe_const` place set parameter may still be seen as mutable by a callback
+that uses the same place set. Even though the function may not modify that place
+directly, calling the callback function may mutate unless it takes a `const`
+version of the parameter.&nbsp;
 
 &nbsp;
 
@@ -995,31 +1199,42 @@ fn CallsCallback[T:! type, ^A:! mutable, FT:! call(T* |^A|)](p: ^A T*, f: FT);
 
 &nbsp;
 
-This was discussed on [2026-01-12](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.vk6mryk88drq).
+This was discussed on
+[2026-01-12](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.vk6mryk88drq).
 
 ### **`CppCompat.Const` type constructor for C++ interop**
 
-`Cpp.Compat.Const(T)` will construct a C++ `const` type that may be used to interact with C++. This is needed in cases where there is a C++ type that doesn't have a place set in Carbon, including:
+`Cpp.Compat.Const(T)` will construct a C++ `const` type that may be used to
+interact with C++. This is needed in cases where there is a C++ type that
+doesn't have a place set in Carbon, including:
 
-* `const` fields,  
-* `const` template parameters.
+-   `const` fields,
+-   `const` template parameters.
 
-This is analogous to how we need to have a variety of `CppCompat.`\_\_\_`Ref(T)` type constructors to represent the different kinds of C++ reference types, since Carbon puts that in the form not object types.
+This is analogous to how we need to have a variety of `CppCompat.`\_\_\_`Ref(T)`
+type constructors to represent the different kinds of C++ reference types, since
+Carbon puts that in the form not object types.
 
 &nbsp;
 
-I expect to place these type constructors in the same namespace (`CppCompat`) as other types used for C++ compatibility, like `Long32` (see [https\://github.com/carbon-language/carbon-lang/pull/6331\#discussion\_r2512229290](https://github.com/carbon-language/carbon-lang/pull/6331#discussion_r2512229290)).
+I expect to place these type constructors in the same namespace (`CppCompat`) as
+other types used for C++ compatibility, like `Long32` (see
+[https\://github.com/carbon-language/carbon-lang/pull/6331\#discussion\_r2512229290](https://github.com/carbon-language/carbon-lang/pull/6331#discussion_r2512229290)).
 
 ### **Optional: Fine-grained const** {#optional:-fine-grained-const}
 
-We can increase precision and expressivity by including a specific set of fields that may be mutated as an exception to the const-ness of a place set (or a limit on its mutability). This would allow factoring code that relied on mutating a subset of the fields while other fields were being immutably borrowed into a separate function.
+We can increase precision and expressivity by including a specific set of fields
+that may be mutated as an exception to the const-ness of a place set (or a limit
+on its mutability). This would allow factoring code that relied on mutating a
+subset of the fields while other fields were being immutably borrowed into a
+separate function.
 
 &nbsp;
 
 QUESTIONS:
 
-* Should this be supported?  
-* What syntax should we use?
+-   Should this be supported?
+-   What syntax should we use?
 
 &nbsp;
 
@@ -1063,40 +1278,77 @@ fn G() {
 
 You would get one of these partially-const types:
 
-* Implicitly in a flow-sensitive way as the result of individual fields being immutably borrowed.  
-* Explicitly in function (as above) and `impl` signatures.
+-   Implicitly in a flow-sensitive way as the result of individual fields being
+    immutably borrowed.
+-   Explicitly in function (as above) and `impl` signatures.
 
 &nbsp;
 
-The main concerns here are verbosity and complexity, but this is something that we could support as an optional syntax, only used by those who need the extra precision, and generally hidden for non-advanced users by progressive disclosure.
+The main concerns here are verbosity and complexity, but this is something that
+we could support as an optional syntax, only used by those who need the extra
+precision, and generally hidden for non-advanced users by progressive
+disclosure.
 
 &nbsp;
 
-Rust has considering addressing this with "view types," see [View types for Rust · baby steps](https://smallcultfollowing.com/babysteps/blog/2021/11/05/view-types/) and [View types redux and abstract fields · baby steps](https://smallcultfollowing.com/babysteps/blog/2025/02/25/view-types-redux/) (also discussed in "Step 3: View types and interprocedural borrows" in [https\://smallcultfollowing.com/babysteps/blog/2024/06/02/the-borrow-checker-within/](https://smallcultfollowing.com/babysteps/blog/2024/06/02/the-borrow-checker-within/)).
+Rust has considering addressing this with "view types," see
+[View types for Rust · baby steps](https://smallcultfollowing.com/babysteps/blog/2021/11/05/view-types/)
+and
+[View types redux and abstract fields · baby steps](https://smallcultfollowing.com/babysteps/blog/2025/02/25/view-types-redux/)
+(also discussed in "Step 3: View types and interprocedural borrows" in
+[https\://smallcultfollowing.com/babysteps/blog/2024/06/02/the-borrow-checker-within/](https://smallcultfollowing.com/babysteps/blog/2024/06/02/the-borrow-checker-within/)).
 
 ### **Public names for groups of fields**
 
-This would allow giving a public name for an evolvable group of private fields for purposes of describing their mutability and aliasing. For syntax, we can use the existing `alias` mechanism: `alias ^M = ^m1_ + ^m2_;`. This feature was mentioned as "named groups" in [View types for Rust · baby steps](https://smallcultfollowing.com/babysteps/blog/2021/11/05/view-types/) and "abstract fields" in [View types redux and abstract fields · baby steps](https://smallcultfollowing.com/babysteps/blog/2025/02/25/view-types-redux/).
+This would allow giving a public name for an evolvable group of private fields
+for purposes of describing their mutability and aliasing. For syntax, we can use
+the existing `alias` mechanism: `alias ^M = ^m1_ + ^m2_;`. This feature was
+mentioned as "named groups" in
+[View types for Rust · baby steps](https://smallcultfollowing.com/babysteps/blog/2021/11/05/view-types/)
+and "abstract fields" in
+[View types redux and abstract fields · baby steps](https://smallcultfollowing.com/babysteps/blog/2025/02/25/view-types-redux/).
 
 &nbsp;
 
-Also not that names can be used as the values of associated place sets in interfaces.
+Also not that names can be used as the values of associated place sets in
+interfaces.
 
 &nbsp;
 
-QUESTION: In [discussion on 2026-01-06 to \-07](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.1j0j60hx0kfg), we considered that we may also want to allow the right-hand-side of `alias ^fields =` to be evaluated at the `}` of the class, like a method body, so it can be defined before the members it references. This makes knowledge of what types it can have only known later, so would mean not being able to write `^fields.foo` in method signatures.
+QUESTION: In
+[discussion on 2026-01-06 to \-07](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.1j0j60hx0kfg),
+we considered that we may also want to allow the right-hand-side of `alias
+^fields =` to be evaluated at the `}` of the class, like a method body, so it
+can be defined before the members it references. This makes knowledge of what
+types it can have only known later, so would mean not being able to write
+`^fields.foo` in method signatures.
 
 ### **Optional: more precise immutable borrowing using types**
 
-We could restrict an immutable borrow of something with type `T` at place `^x` to not just those pointers that could point to a place overlapping `^x`, but those that are pointing to something of a type that could be part of a `T` object. This includes adapters of `T`, descendants or bases of `T`, and types of fields of `T`. See safety units [11](https://docs.google.com/document/d/1nuNDjDOWhSAsSZ4aWOOYNwwjvDNjG573-1lJ-q0bj8Y/edit?tab=t.0#heading=h.aserz2cc1eio) and [19](https://docs.google.com/document/d/1_RemG4UWRir9K5CchAzBtLfJxHdbBo0D3L80mBNqYzY/edit?tab=t.0#heading=h.7hwbrvenqhof) (see "`.(as`...`)`" which is also relevant to the issues in [safety unit 6](https://docs.google.com/document/d/1wKtNR-x4YFfafpZ-XwObHwYPf1B3-cly8xNBbZ2zTvs/edit?pli=1&tab=t.0)), about how we can/need to use type information in conjunction with place sets for increased precision or maintaining expressiveness without losing soundness. Basically, the borrow would be of `^x.(as T)` instead of just `^x`.
+We could restrict an immutable borrow of something with type `T` at place `^x`
+to not just those pointers that could point to a place overlapping `^x`, but
+those that are pointing to something of a type that could be part of a `T`
+object. This includes adapters of `T`, descendants or bases of `T`, and types of
+fields of `T`. See safety units
+[11](https://docs.google.com/document/d/1nuNDjDOWhSAsSZ4aWOOYNwwjvDNjG573-1lJ-q0bj8Y/edit?tab=t.0#heading=h.aserz2cc1eio)
+and
+[19](https://docs.google.com/document/d/1_RemG4UWRir9K5CchAzBtLfJxHdbBo0D3L80mBNqYzY/edit?tab=t.0#heading=h.7hwbrvenqhof)
+(see "`.(as`...`)`" which is also relevant to the issues in
+[safety unit 6](https://docs.google.com/document/d/1wKtNR-x4YFfafpZ-XwObHwYPf1B3-cly8xNBbZ2zTvs/edit?pli=1&tab=t.0)),
+about how we can/need to use type information in conjunction with place sets for
+increased precision or maintaining expressiveness without losing soundness.
+Basically, the borrow would be of `^x.(as T)` instead of just `^x`.
 
 ### **TODO: place sets of value bindings**
 
-FIXME: in a generic context, don't always know the value representation. If it is a non-copy representation, there are associated places that are being immutably borrowed, but if it is a copy representation, won't have an address.
+FIXME: in a generic context, don't always know the value representation. If it
+is a non-copy representation, there are associated places that are being
+immutably borrowed, but if it is a copy representation, won't have an address.
 
 ### **TODO: Should there be a way to return an immutable borrow without using a value?**
 
-FIXME: Particularly since these will be created by Rust APIs that return shared references.
+FIXME: Particularly since these will be created by Rust APIs that return shared
+references.
 
 ### **TODO: templates**
 
@@ -1104,7 +1356,8 @@ FIXME
 
 QUESTIONS:
 
-* Would a template be able to see the caller's mutability for just `maybe_const` place set parameters, or also `const`?  
-* Would it see the caller's static or flow-sensitive type?
+-   Would a template be able to see the caller's mutability for just
+    `maybe_const` place set parameters, or also `const`?
+-   Would it see the caller's static or flow-sensitive type?
 
 &nbsp;

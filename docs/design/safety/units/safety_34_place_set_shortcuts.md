@@ -1,4 +1,4 @@
-# Safety Unit No. 34: place set shortcuts 
+# Safety Unit No. 34: place set shortcuts
 
 <!--
 Part of the Carbon Language project, under the Apache License v2.0 with LLVM
@@ -8,47 +8,91 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
 ## **Background and goals**
 
-[Safety unit \#32](https://docs.google.com/document/u/0/d/1d0Vi6M72wemy2UWk10-QrZ_Gt9zf0lR1iXS-A2PH_S8/edit) proposed a syntax for specifying place set arguments. We would like to resolve questions about how place set parameters are introduced, and how they can be specified with minimal ceremony
+[Safety unit \#32](https://docs.google.com/document/u/0/d/1d0Vi6M72wemy2UWk10-QrZ_Gt9zf0lR1iXS-A2PH_S8/edit)
+proposed a syntax for specifying place set arguments. We would like to resolve
+questions about how place set parameters are introduced, and how they can be
+specified with minimal ceremony
 
 &nbsp;
 
-[Discussion on 2026-01-20](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.t0arjrn0n81z) explored how we might implicitly declare place set parameters on first use, and refine their implied declaration on future uses. The goal of this idea was to improve the ergonomics of safety annotations with the idea that Carbon's approach to safety annotations should be different than other syntactical considerations \-- we should focus on making them concise, and are willing to make them be more contextual and implicit in order to accomplish that. There are a few reasons for that:
+[Discussion on 2026-01-20](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.t0arjrn0n81z)
+explored how we might implicitly declare place set parameters on first use, and
+refine their implied declaration on future uses. The goal of this idea was to
+improve the ergonomics of safety annotations with the idea that Carbon's
+approach to safety annotations should be different than other syntactical
+considerations \-- we should focus on making them concise, and are willing to
+make them be more contextual and implicit in order to accomplish that. There are
+a few reasons for that:
 
-* The main goal for safety annotations is to prove that the code is safe *to the compiler*. Since the audience is not humans, we want to minimize the footprint of these annotations in the source to make them easier to author, and less of a distraction when reading the code. The compiler has less difficulty using context and validating the correctness of annotations.  
-* We want to greatly limit the semantic impact of safety annotations, they should largely be about validity. Safety properties are an input into `impl` selection, but the semantic impact should be minimized:  
-  * Safety properties are generally flow sensitive, and only static type information is used in `impl` selection, so having `impl`s that are overloaded on safety properties will generally be avoided since it will come with significant friction.  
-  * Instead the `impl`s are expected to either be constrained by safety properties or be agnostic to them (for example, being generic in order to be [`const` preserving](https://docs.google.com/document/d/11uPz2JFcq72v7pA8WnPvs98ntTDdfYO59ezygZbLwrE/edit?pli=1&tab=t.0)).
+-   The main goal for safety annotations is to prove that the code is safe _to
+    the compiler_. Since the audience is not humans, we want to minimize the
+    footprint of these annotations in the source to make them easier to author,
+    and less of a distraction when reading the code. The compiler has less
+    difficulty using context and validating the correctness of annotations.
+-   We want to greatly limit the semantic impact of safety annotations, they
+    should largely be about validity. Safety properties are an input into `impl`
+    selection, but the semantic impact should be minimized:
+    -   Safety properties are generally flow sensitive, and only static type
+        information is used in `impl` selection, so having `impl`s that are
+        overloaded on safety properties will generally be avoided since it
+        will come with significant friction.
+    -   Instead the `impl`s are expected to either be constrained by safety
+        properties or be agnostic to them (for example, being generic in order
+        to be
+        [`const` preserving](https://docs.google.com/document/d/11uPz2JFcq72v7pA8WnPvs98ntTDdfYO59ezygZbLwrE/edit?pli=1&tab=t.0)).
 
-This isn't completely binary: we are limiting, not eliminating, the semantic impact of safety annotations and we are making safety annotations concise, not hiding them completely (by putting them in a separate file or something like that).
+This isn't completely binary: we are limiting, not eliminating, the semantic
+impact of safety annotations and we are making safety annotations concise, not
+hiding them completely (by putting them in a separate file or something like
+that).
 
 &nbsp;
 
-There are a number of criteria for evaluating the ergonomic cost of a particular syntax (from [2026-01-27](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.v5sbrwwer2a7)):
+There are a number of criteria for evaluating the ergonomic cost of a particular
+syntax (from
+[2026-01-27](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.v5sbrwwer2a7)):
 
-* Can we make the defaults sufficient as much as possible?  
-* Can we reduce the frequency of needing to disambiguate using parens `(`...`)`?  
-* Can we use [object place sets](https://docs.google.com/document/d/198w8Zr6ZaLT7sTzp2zIb5mB_jRNYbP0Girhwqfnt85Y/edit?tab=t.0#heading=h.9ybga4jq1jxg) (`^`*param\_name* like `^x` in `ref x: C`) instead of introducing new names?  
-* To what extent can we rely on only using implicitly introduced place set names instead of needing to explicitly declare them?  
-  * Particularly if using implicitly introduced place sets is shorter, it would be good to have the consistency of generally using that approach in a particular context.  
-* Can we avoid ever having to write `^default`? It is a long name and has a somewhat complex definition.  
-  * We've already made changes to safety unit 33 to eliminate `maybe_const` and `^mutable_default` entirely, which suffered from similar problems.
+-   Can we make the defaults sufficient as much as possible?
+-   Can we reduce the frequency of needing to disambiguate using parens
+    `(`...`)`?
+-   Can we use
+    [object place sets](https://docs.google.com/document/d/198w8Zr6ZaLT7sTzp2zIb5mB_jRNYbP0Girhwqfnt85Y/edit?tab=t.0#heading=h.9ybga4jq1jxg)
+    (`^`*param\_name* like `^x` in `ref x: C`) instead of introducing new names?
+-   To what extent can we rely on only using implicitly introduced place set
+    names instead of needing to explicitly declare them?
+    -   Particularly if using implicitly introduced place sets is shorter, it
+        would be good to have the consistency of generally using that approach
+        in a particular context.
+-   Can we avoid ever having to write `^default`? It is a long name and has a
+    somewhat complex definition.
+    -   We've already made changes to safety unit 33 to eliminate
+        `maybe_const` and `^mutable_default` entirely, which suffered from
+        similar problems.
 
 ## **Proposal**
 
 ### **Place sets may be declared implicitly by first use in parameters**
 
-In addition to place sets automatically named for each parameter, you can implicitly declare a place set in a (`fn`, `impl`, `class`, `interface`,...) declaration by using a `^`\-name without that name being previously defined. We say these place sets are "implicitly introduced." This naming was [discussed on 2026-02-18](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.rqzlfn8r9nep#heading=h.ve4fx5rzox4a).
+In addition to place sets automatically named for each parameter, you can
+implicitly declare a place set in a (`fn`, `impl`, `class`, `interface`,...)
+declaration by using a `^`\-name without that name being previously defined. We
+say these place sets are "implicitly introduced." This naming was
+[discussed on 2026-02-18](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.rqzlfn8r9nep#heading=h.ve4fx5rzox4a).
 
 &nbsp;
 
-If `^A` is implicitly introduced, it is as if it was declared `[^A]`. This benefits from efforts in [safety unit 33](https://docs.google.com/document/u/0/d/198w8Zr6ZaLT7sTzp2zIb5mB_jRNYbP0Girhwqfnt85Y/edit) to make that default have meaning that is derived from how it is used:
+If `^A` is implicitly introduced, it is as if it was declared `[^A]`. This
+benefits from efforts in
+[safety unit 33](https://docs.google.com/document/u/0/d/198w8Zr6ZaLT7sTzp2zIb5mB_jRNYbP0Girhwqfnt85Y/edit)
+to make that default have meaning that is derived from how it is used:
 
-* mutability always equivalent to "maybe\_const" default  
-  * same as mutable if not used with `const` in any parameter  
-  * same as const if always used with `const` in parameters and returns  
-  * preserve const if `const` for some or all parameters, non-`const` for returns  
-* typed if used with a consistent type  
-  * member access allowed if typed
+-   mutability always equivalent to "maybe\_const" default
+    -   same as mutable if not used with `const` in any parameter
+    -   same as const if always used with `const` in parameters and returns
+    -   preserve const if `const` for some or all parameters, non-`const` for
+        returns
+-   typed if used with a consistent type
+    -   member access allowed if typed
 
 &nbsp;
 
@@ -58,13 +102,15 @@ In this example:
 fn F(^A ref x: i32, ^A ref y: i32) -> ^A ref i32;
 ```
 
-the `^A` parameter is implicitly introduced. It is as if it was declared explicitly, as in:
+the `^A` parameter is implicitly introduced. It is as if it was declared
+explicitly, as in:
 
 ```carbon
 fn F[^A](^A ref x: i32, ^A ref y: i32) -> ^A ref i32;
 ```
 
-Since `^A` is only used for mutable references to `i32` objects, this is equivalent to:
+Since `^A` is only used for mutable references to `i32` objects, this is
+equivalent to:
 
 ```carbon
 fn F[^A mutable of i32](^A ref x: i32, ^A ref y: i32) -> ^A ref i32;
@@ -72,11 +118,15 @@ fn F[^A mutable of i32](^A ref x: i32, ^A ref y: i32) -> ^A ref i32;
 
 &nbsp;
 
-**Question:** Do we want to restrict implicitly introduced place sets to not start with a lowercase letter (just uppercase or `_`), to reduce accidentally introducing a new name due to misspelling?
+**Question:** Do we want to restrict implicitly introduced place sets to not
+start with a lowercase letter (just uppercase or `_`), to reduce accidentally
+introducing a new name due to misspelling?
 
 &nbsp;
 
-Note that there are situations where place sets will need to be declared explicitly, such as when it is an explicit rather than deduced parameter, as happens commonly with types:
+Note that there are situations where place sets will need to be declared
+explicitly, such as when it is an explicit rather than deduced parameter, as
+happens commonly with types:
 
 ```carbon
 class C(^A of i32) {
@@ -88,33 +138,60 @@ and members of interfaces (as associated constants) and other types.
 
 &nbsp;
 
-Place sets may be implicitly introduced in `impl` declarations, avoiding the need for `forall` unless types also vary. An `impl` declaration that is only parameterized by place sets is effectively final. Otherwise if there were another with the same type structure, it would have to be together with that `impl` in a `match_first`.
+Place sets may be implicitly introduced in `impl` declarations, avoiding the
+need for `forall` unless types also vary. An `impl` declaration that is only
+parameterized by place sets is effectively final. Otherwise if there were
+another with the same type structure, it would have to be together with that
+`impl` in a `match_first`.
 
 ### **`^` means disjoint place set in parameters**
 
-A `^` followed by a space instead of name or other expression, acts like a new place set that is disjoint, as if it was followed by a new name. This can be used as a type parameter or before a binding to cause that object's place set to be disjoint, as if the code had a `^`*\<name\>* not used anywhere else there.&nbsp;
+A `^` followed by a space instead of name or other expression, acts like a new
+place set that is disjoint, as if it was followed by a new name. This can be
+used as a type parameter or before a binding to cause that object's place set to
+be disjoint, as if the code had a `^`*\<name\>* not used anywhere else
+there.&nbsp;
 
-* Needs to have a space after `^`, otherwise things like `p: ^C*` would be ambiguous: is that `p: ^(C*)` where `C` is a type, or `p: (^C)*` where `^C` is a named place set. With the space `p: ^ C*` is the first and `p: ^C*` is the second.  
-* Compared to coming up with a new letter `^X`, using `^` instead means not having to make up a new name, not having two names to refer to the same thing, and makes it clearer that it doesn't overlap without having to check to see if the `^X` is repeated elsewhere in the declaration.  
-* Using `^` to exclude something from the default return didn't seem to be very clear when used in [examples](#examples). So unlike `^A`, `^` does not exclude a place set from the default return.  
-* Example:
+-   Needs to have a space after `^`, otherwise things like `p: ^C*` would be
+    ambiguous: is that `p: ^(C*)` where `C` is a type, or `p: (^C)*` where `^C`
+    is a named place set. With the space `p: ^ C*` is the first and `p: ^C*` is
+    the second.
+-   Compared to coming up with a new letter `^X`, using `^` instead means not
+    having to make up a new name, not having two names to refer to the same
+    thing, and makes it clearer that it doesn't overlap without having to check
+    to see if the `^X` is repeated elsewhere in the declaration.
+-   Using `^` to exclude something from the default return didn't seem to be
+    very clear when used in [examples](#examples). So unlike `^A`, `^` does not
+    exclude a place set from the default return.
+-   Example:
 
 ```carbon
 fn F(ref x: C, ^ ref y: C, ref z: C);
 ```
 
-  * Here `^x` may overlap `^z` but not `^y`. So the `^` caused `^y` to be marked as disjoint from `^x` and `^z`, as if the function was declared `fn F(ref x: C, ^A ref y: C, ref z: C);`.  
-  * `^y` is included in `^default`, but not for purposes of overlap with other parameters. By default, `^y` is included in returns.
+-   Here `^x` may overlap `^z` but not `^y`. So the `^` caused `^y` to be marked
+    as disjoint from `^x` and `^z`, as if the function was declared
+    `fn F(ref x: C, ^A ref y: C, ref z: C);`.
+-   `^y` is included in `^default`, but not for purposes of overlap with other
+    parameters. By default, `^y` is included in returns.
 
-Discussed [2026-02-23](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.rqzlfn8r9nep#heading=h.oj25mux4jt2e), including how `^` parameters are excluded from the return, and what the benefit of `^` is over using a new name.
+Discussed
+[2026-02-23](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.rqzlfn8r9nep#heading=h.oj25mux4jt2e),
+including how `^` parameters are excluded from the return, and what the benefit
+of `^` is over using a new name.
 
 ### **`^any` means a possibly overlapping place set in parameters**
 
-We have found, looking at examples, it is useful to support `^any` in parameters, in addition to [in returns](https://docs.google.com/document/d/1Yflg3Mi59lnrM4YaFexdRI1qAbndOChRr8TTLQdXvis/edit?tab=t.0#heading=h.r0ncm2z1m97a).
+We have found, looking at examples, it is useful to support `^any` in
+parameters, in addition to
+[in returns](https://docs.google.com/document/d/1Yflg3Mi59lnrM4YaFexdRI1qAbndOChRr8TTLQdXvis/edit?tab=t.0#heading=h.r0ncm2z1m97a).
 
-* Like `^`, doesn't introduce a name  
-* Can overlap anything with compatible mutability, including parameters marked `^`  
-  * Using `^` to exclude things from `^any` compromising the accuracy of the "any" name, and for `^any` in returns leads to confusing constructs:
+-   Like `^`, doesn't introduce a name
+-   Can overlap anything with compatible mutability, including parameters marked
+    `^`
+    -   Using `^` to exclude things from `^any` compromising the accuracy of
+        the "any" name, and for `^any` in returns leads to confusing
+        constructs:
 
 &nbsp;
 
@@ -128,27 +205,43 @@ fn F(t: ^ (i32*)*) -> ^any i32*;
 
 &nbsp;
 
-* When used on a non-const reference binding, it excludes value places, as [happens with reference bindings more generally](https://docs.google.com/document/d/1Yflg3Mi59lnrM4YaFexdRI1qAbndOChRr8TTLQdXvis/edit?tab=t.0#heading=h.ezzpep9nb60f).
+-   When used on a non-const reference binding, it excludes value places, as
+    [happens with reference bindings more generally](https://docs.google.com/document/d/1Yflg3Mi59lnrM4YaFexdRI1qAbndOChRr8TTLQdXvis/edit?tab=t.0#heading=h.ezzpep9nb60f).
 
 &nbsp;
 
-The use case for `^any` in parameters, is as an argument to a type with an unowned pointer that we are not going to use. When not using the pointer, we want to be able to express that we don't want to restrict its value in any way, which isn't particularly convenient without `^any`. Without `^any`, the temptation is to specify a contract that is easier to express, but doesn't match what the function supports.
+The use case for `^any` in parameters, is as an argument to a type with an
+unowned pointer that we are not going to use. When not using the pointer, we
+want to be able to express that we don't want to restrict its value in any way,
+which isn't particularly convenient without `^any`. Without `^any`, the
+temptation is to specify a contract that is easier to express, but doesn't match
+what the function supports.
 
 &nbsp;
 
-See `fn FromWork(work: Work(^C, ^any))` in [the "Preserving multiple lifetimes in a return" example](#preserving-multiple-lifetimes-in-a-return).
+See `fn FromWork(work: Work(^C, ^any))` in
+[the "Preserving multiple lifetimes in a return" example](#preserving-multiple-lifetimes-in-a-return).
 
 &nbsp;
 
-Discussed [2026-02-23](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.rqzlfn8r9nep#heading=h.oj25mux4jt2e), including picking the name `^any` over `^_`.
+Discussed
+[2026-02-23](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.rqzlfn8r9nep#heading=h.oj25mux4jt2e),
+including picking the name `^any` over `^_`.
 
 ### **`^self.X` can be written `^X` in `class` scope**
 
-In class scope, it is common to want to reference fields and place set members of `self`. Furthermore, we expect the name of the field or other class member to be found by name lookup in that context, but that the result would not have a defined meaning unless it was associated with an instance of the class that had a memory location. We felt it unsurprising to give `^X` the meaning `^self.X` in a method or other declaration like a `var` where there was a clear meaning for what the current instance is.
+In class scope, it is common to want to reference fields and place set members
+of `self`. Furthermore, we expect the name of the field or other class member to
+be found by name lookup in that context, but that the result would not have a
+defined meaning unless it was associated with an instance of the class that had
+a memory location. We felt it unsurprising to give `^X` the meaning `^self.X` in
+a method or other declaration like a `var` where there was a clear meaning for
+what the current instance is.
 
 &nbsp;
 
-This was the result of [discussions 2026-01-06 to \-07](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.1j0j60hx0kfg).
+This was the result of
+[discussions 2026-01-06 to \-07](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.1j0j60hx0kfg).
 
 ## **Examples** {#examples}
 
@@ -174,14 +267,17 @@ class BufWriter(^A mutable of u8);
 
 &nbsp;
 
-Here are some examples using this syntax from discussions on [2026-01-27](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.v5sbrwwer2a7) and [2026-01-29](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.ud1ozxda9n7s):
+Here are some examples using this syntax from discussions on
+[2026-01-27](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.v5sbrwwer2a7)
+and
+[2026-01-29](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.ud1ozxda9n7s):
 
 &nbsp;
 
 Note:
 
-* Examples with a yellow background use an explicit return place set.  
-* Examples with a teal background use a default return place set.
+-   Examples with a yellow background use an explicit return place set.
+-   Examples with a teal background use a default return place set.
 
 &nbsp;
 
@@ -299,7 +395,8 @@ fn F(ref c: C) {
 
 ### **Lifetime elision examples from The Rustonomicon**
 
-Examples from [Lifetime Elision \- The Rustonomicon](https://doc.rust-lang.org/nomicon/lifetime-elision.html)
+Examples from
+[Lifetime Elision \- The Rustonomicon](https://doc.rust-lang.org/nomicon/lifetime-elision.html)
 
 ```
 // Rust
@@ -378,7 +475,11 @@ fn New(buf: slice(u8)) -> BufWriter();
 
 ### **From safety unit 20**
 
-This is only looking at the syntax of declarations from the examples in [safety unit 20](https://docs.google.com/document/u/0/d/10mIOM3cOoR9Ewohjw5Qku4Hy6As53MupzF_EUUoktBU/edit). Some examples of invalid code have been skipped as being redundant or less informative. I've chosen the most concise option, including omitting the type of pointers when it is carried by a place set.
+This is only looking at the syntax of declarations from the examples in
+[safety unit 20](https://docs.google.com/document/u/0/d/10mIOM3cOoR9Ewohjw5Qku4Hy6As53MupzF_EUUoktBU/edit).
+Some examples of invalid code have been skipped as being redundant or less
+informative. I've chosen the most concise option, including omitting the type of
+pointers when it is carried by a place set.
 
 #### **Returning pointers**
 
@@ -394,7 +495,8 @@ fn ReturnSneakierOkay(ref b: Core.Box(i32)) -> const ^b.Elt*;
 
 &nbsp;
 
-Returned pointers can be part of a class, in which case the pointer is part of a class defn.
+Returned pointers can be part of a class, in which case the pointer is part of a
+class defn.
 
 ```carbon
 class C(const ^A of i32) {
@@ -407,7 +509,8 @@ fn ReturnSmuggledOk(b: Core.Box(i32)) -> C(^b.Elt);
 
 &nbsp;
 
-Returned pointers can be part of an aggregate type (like a tuple), where the pointers are still written directly in the return type.
+Returned pointers can be part of an aggregate type (like a tuple), where the
+pointers are still written directly in the return type.
 
 ```carbon
 fn SwapPointers(a: const i32*, b: const i32*) ->
@@ -475,7 +578,8 @@ class DataAndCursor {
 
 #### **Preserving multiple lifetimes in a return** {#preserving-multiple-lifetimes-in-a-return}
 
-A class may group together multiple non-owning pointers with different lifetimes.
+A class may group together multiple non-owning pointers with different
+lifetimes.
 
 &nbsp;
 
@@ -546,11 +650,14 @@ fn CarefulWork(ref context: Context) -> PendingWork(^context);
 
 #### **Generic types with non-owning pointers inside**
 
-These examples include type erasure like inheritance, which is future work discussed in [safety unit 36](https://docs.google.com/document/d/1iIdFpb_B9K9_uyB61PBvbYN-0OU9L06hiVGs3ESRTLs/edit?tab=t.0).
+These examples include type erasure like inheritance, which is future work
+discussed in
+[safety unit 36](https://docs.google.com/document/d/1iIdFpb_B9K9_uyB61PBvbYN-0OU9L06hiVGs3ESRTLs/edit?tab=t.0).
 
 #### **Generics and specialization with pointers**
 
-Specifics and specializations of an impl may create different behaviour wrt holding/returning pointers, even including introducing dangling pointers.
+Specifics and specializations of an impl may create different behaviour wrt
+holding/returning pointers, even including introducing dangling pointers.
 
 &nbsp;
 
@@ -564,7 +671,8 @@ fn ReturnGeneric[T:! type](var t: T) -> E(T);
 
 &nbsp;
 
-**Note:** This is using implicit place set parameters instead of `forall` for `impl` declarations.
+**Note:** This is using implicit place set parameters instead of `forall` for
+`impl` declarations.
 
 ```carbon
 // Need ^F parameter, so `Result` can include references to `f`.
@@ -668,7 +776,7 @@ fn F4[T:! type](e4: E(T)) -> E(T).(Factory(i32).Result) {
   let r4: E(T).(Factory(^i4 i32).Result) = e4.(Factory(^i4 i32).Make)(ref i4);
   // If we used the generic associated type approach, this would instead be:
   // let r4: E(T).(Factory(i32).Result(^i4)) = e4.(Factory(i32).Make)(ref i4);
-  
+
   // Goal is to reject because we didn't prove this to be safe.
   // Returns the address of the local `i4` if `T == i32` but not if `T == i32*`.
   return r4;
@@ -738,7 +846,7 @@ class Vec {
     // Return would be marked ^self.Elts if `i32` had a non-copying value repr.
     fn Val[self: Self](cursor: i32) -> val i32;
   }
-  
+
   private var buf: Core.Buf(i32);
   private var len: i32;
   private var capacity: i32;
@@ -832,7 +940,8 @@ This will be its own safety unit.
 
 #### **Pointer cycles**
 
-Data structures may desire back-edges. Doubly-linked lists are another common example. But these pointers are no longer to the same self object.
+Data structures may desire back-edges. Doubly-linked lists are another common
+example. But these pointers are no longer to the same self object.
 
 &nbsp;
 

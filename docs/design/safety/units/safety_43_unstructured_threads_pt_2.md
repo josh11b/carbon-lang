@@ -10,50 +10,83 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
 There are at least 3 interesting multi-thread models to consider:
 
-- Unstructured: Creating a thread that runs independently until termination. Core primitive of thread construction.  
-- Structured: Creating a thread that runs within a fixed lexical scope from the origin thread. Enables [fork-join](https://en.wikipedia.org/wiki/Fork%E2%80%93join_model) parallelism, structured concurrency (like [Cilk](https://www.opencilk.org/doc/tutorials/introduction-to-cilk-programming/)).  
-- Channels: A thread exists apriori, and channels are used to communicate with the thread to control work and hear about state changes. Enables task queues, thread pools, message passing.
+-   Unstructured: Creating a thread that runs independently until termination.
+    Core primitive of thread construction.
+-   Structured: Creating a thread that runs within a fixed lexical scope from
+    the origin thread. Enables
+    [fork-join](https://en.wikipedia.org/wiki/Fork%E2%80%93join_model)
+    parallelism, structured concurrency (like
+    [Cilk](https://www.opencilk.org/doc/tutorials/introduction-to-cilk-programming/)).
+-   Channels: A thread exists apriori, and channels are used to communicate with
+    the thread to control work and hear about state changes. Enables task
+    queues, thread pools, message passing.
 
 &nbsp;
 
-[Safety unit 37](https://docs.google.com/document/d/1WCpAS5RynIsV0g1Y8QNl0UYiN591gGYontr362mfbcw/edit?tab=t.0) first introduced unstructured threads, and this is revisiting the topic in a new way, after feedback and [discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0).
+[Safety unit 37](https://docs.google.com/document/d/1WCpAS5RynIsV0g1Y8QNl0UYiN591gGYontr362mfbcw/edit?tab=t.0)
+first introduced unstructured threads, and this is revisiting the topic in a new
+way, after feedback and
+[discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0).
 
 &nbsp;
 
-This doc discusses “pointers” but everything it has to say about them also applies to refs.
+This doc discusses “pointers” but everything it has to say about them also
+applies to refs.
 
 ## **Proposal**
 
 ### **`shared` place set modifier**
 
-We introduce a place set modifier (like `const`), named `shared`. A `shared` place set:
+We introduce a place set modifier (like `const`), named `shared`. A `shared`
+place set:
 
-* Includes anything *reachable* from its places.  
-* Precludes writing to any place it includes, except through interior mutability: it is deeply `const`.  
-* Precludes reading or writing to `guarded` places it includes (i.e. they are inaccessible), unless certain locks are acquired. See the [guarded var modifier](#guarded-var-modifier) section.  
-* Is mutually exclusive with non-`shared` place sets, but is compatible with *value* place sets.  
-  * Creating a `shared` place set invalidates any non-`shared` place set that it overlaps, that is non-`shared` references and pointers.&nbsp;  
-  * While a `shared` place set exists, constructing a new reference to it will have a `shared` place set.
-
-&nbsp;
-
-Values have an implicit place set which is neither `shared` nor non-`shared`, but is a *value* place set. Both `shared` and non-`shared` place sets can convert to *value* place sets. As such *value* place sets preclude reading from `guarded` places it includes. This is the case even if a lock covering the `guarded` place is acquired, since the *value* place set will not be invalidated when the lock expires.
-
-&nbsp;
-
-The intuition here is that non-`guarded` variables reached through a `shared` place set are read-only and don't require synchronization, whereas the `guarded` variables are read-write but require synchronization.
-
-&nbsp;
-
-**OPEN QUESTION**: What place set contains `shared` place sets without a name? Proposal: the `^shared_default` place set (or `^shared` perhaps), not the `^default` place set.
+-   Includes anything _reachable_ from its places.
+-   Precludes writing to any place it includes, except through interior
+    mutability: it is deeply `const`.
+-   Precludes reading or writing to `guarded` places it includes (that is they
+    are inaccessible), unless certain locks are acquired. See the
+    [guarded var modifier](#guarded-var-modifier) section.
+-   Is mutually exclusive with non-`shared` place sets, but is compatible with
+    _value_ place sets.
+    -   Creating a `shared` place set invalidates any non-`shared` place set
+        that it overlaps, that is non-`shared` references and pointers.&nbsp;
+    -   While a `shared` place set exists, constructing a new reference to it
+        will have a `shared` place set.
 
 &nbsp;
 
-**FUTURE**: We could relax the exclusivity rules of `shared` place set construction slightly:
+Values have an implicit place set which is neither `shared` nor non-`shared`,
+but is a _value_ place set. Both `shared` and non-`shared` place sets can
+convert to _value_ place sets. As such _value_ place sets preclude reading from
+`guarded` places it includes. This is the case even if a lock covering the
+`guarded` place is acquired, since the _value_ place set will not be invalidated
+when the lock expires.
 
-* A place set that is `const`, for a place that does not contain a pointer nor a `guarded var` would not need to be invalidated by an overlapping `shared` place set.  
-* Similarly, constructing a `const` place set that does not contain a pointer nor `guarded var` from a place that is marked as `shared` could be allowed.  
-* Note: The target place can not contain a pointer because `const` is shallow but `shared` is deep (traverses pointers, considers all things *reachable* from a place).
+&nbsp;
+
+The intuition here is that non-`guarded` variables reached through a `shared`
+place set are read-only and don't require synchronization, whereas the `guarded`
+variables are read-write but require synchronization.
+
+&nbsp;
+
+**OPEN QUESTION**: What place set contains `shared` place sets without a name?
+Proposal: the `^shared_default` place set (or `^shared` perhaps), not the
+`^default` place set.
+
+&nbsp;
+
+**FUTURE**: We could relax the exclusivity rules of `shared` place set
+construction slightly:
+
+-   A place set that is `const`, for a place that does not contain a pointer nor
+    a `guarded var` would not need to be invalidated by an overlapping `shared`
+    place set.
+-   Similarly, constructing a `const` place set that does not contain a pointer
+    nor `guarded var` from a place that is marked as `shared` could be allowed.
+-   Note: The target place can not contain a pointer because `const` is shallow
+    but `shared` is deep (traverses pointers, considers all things _reachable_
+    from a place).
 
 &nbsp;
 
@@ -77,60 +110,91 @@ fn G(shared ref i: Atomic(i32)) -> i32 {
 
 &nbsp;
 
-**OPEN QUESTION**: Is the `shared` modifier flow sensitive? Is it applied to local unnamed place sets by the `shared` effect, rather than having them be invalidated?
+**OPEN QUESTION**: Is the `shared` modifier flow sensitive? Is it applied to
+local unnamed place sets by the `shared` effect, rather than having them be
+invalidated?
 
 ### **`shared` effect**
 
-The `shared(^A)` effect invalidates any (non-`shared`) place sets that overlap with `^A` and any place reachable from `^A`. It also marks the places in `^A` as being `shared` so any new place set formed from those places will be modified to be `shared.`
+The `shared(^A)` effect invalidates any (non-`shared`) place sets that overlap
+with `^A` and any place reachable from `^A`. It also marks the places in `^A` as
+being `shared` so any new place set formed from those places will be modified to
+be `shared.`
 
 &nbsp;
 
-**OPEN QUESTION**: For structured threads, a pointer may be shared to another thread within a fixed scope on the origin thread. At the end of the scope, we will need the equivalent of an `unshared` effect to remove the `shared` marking from places that were marked inside the scope. How does it know all those places?
+**OPEN QUESTION**: For structured threads, a pointer may be shared to another
+thread within a fixed scope on the origin thread. At the end of the scope, we
+will need the equivalent of an `unshared` effect to remove the `shared` marking
+from places that were marked inside the scope. How does it know all those
+places?
 
 &nbsp;
 
-**TODO**: When a class is shared across threads, we need to act on the origin thread as if `Destroy` happened, and invoke its safety effects on the origin thread:
+**TODO**: When a class is shared across threads, we need to act on the origin
+thread as if `Destroy` happened, and invoke its safety effects on the origin
+thread:
 
-- Make a class that impls Callable  
-- Move an owned thing into the class  
-- Get a pointer to the owned thing out of the class on the origin thread. Mark it `shared` so that it would outlive the sharing effect (it won’t be invalidated by sharing).  
-- Send the Callable class across threads  
-- Now the pointer must be *invalidated* as the other thread owns the place. Invalidating non-`shared` place sets is not enough.
+-   Make a class that impls Callable
+-   Move an owned thing into the class
+-   Get a pointer to the owned thing out of the class on the origin thread. Mark
+    it `shared` so that it would outlive the sharing effect (it won’t be
+    invalidated by sharing).
+-   Send the Callable class across threads
+-   Now the pointer must be _invalidated_ as the other thread owns the place.
+    Invalidating non-`shared` place sets is not enough.
 
 ### **`guarded` var modifier** {#guarded-var-modifier}
 
-A `var` binding can be modified by `guarded(<relative path to guard object>)`. A guard object [implements `Core.ThreadGuard`](#core.threadguard,-core.mutex-and-locks). If a `var` is `guarded`, it can only be bound to a value or reference in one of two ways:
+A `var` binding can be modified by `guarded(<relative path to guard object>)`. A
+guard object
+[implements `Core.ThreadGuard`](#core.threadguard,-core.mutex-and-locks). If a
+`var` is `guarded`, it can only be bound to a value or reference in one of two
+ways:
 
-1. through a non-`shared` pointer or reference binding, or  
-2. through a `shared` pointer or reference, while the guard object is locked.
+1.  through a non-`shared` pointer or reference binding, or
+2.  through a `shared` pointer or reference, while the guard object is locked.
 
 &nbsp;
 
-In either case, if forming a `ref` binding, the result has a non-`shared` place set. A value binding can be formed, but is considered neither `shared` nor non-`shared`.
+In either case, if forming a `ref` binding, the result has a non-`shared` place
+set. A value binding can be formed, but is considered neither `shared` nor
+non-`shared`.
 
 &nbsp;
 
-These rules prevent reading or writing a `guarded var` without holding a lock. And by preventing `shared` access without going through the lock, it also ensures nested locks are held in order.
+These rules prevent reading or writing a `guarded var` without holding a lock.
+And by preventing `shared` access without going through the lock, it also
+ensures nested locks are held in order.
 
 &nbsp;
 
 The relative path has the following properties:
 
-* It must not include any indirection through pointers of refs.  
-* If the binding is part of a class, the path can have an implicit `self.` at the start. The path can either refer to a subobject or a global variable.  
-* If the binding is a local variable, the path can refer to a local variable in scope or a global variable.
+-   It must not include any indirection through pointers of refs.
+-   If the binding is part of a class, the path can have an implicit `self.` at
+    the start. The path can either refer to a subobject or a global variable.
+-   If the binding is a local variable, the path can refer to a local variable
+    in scope or a global variable.
 
 &nbsp;
 
-While the named guard object is locked, we allow forming non-shared ref and value bindings to the guarded object, and read/write access is allowed to objects guarded by the guard object through shared bindings. This allows reading and writing while the lock is held. Dropping the lock invalidates any non-shared ref and value (pointer representation) bindings, and removes access to guarded objects through shared bindings.
+While the named guard object is locked, we allow forming non-shared ref and
+value bindings to the guarded object, and read/write access is allowed to
+objects guarded by the guard object through shared bindings. This allows reading
+and writing while the lock is held. Dropping the lock invalidates any non-shared
+ref and value (pointer representation) bindings, and removes access to guarded
+objects through shared bindings.
 
 &nbsp;
 
-Locking the guard object only requires a `const ref` so it can be done when the guard object’s place is `shared` (assuming it is not guarded by something else).
+Locking the guard object only requires a `const ref` so it can be done when the
+guard object’s place is `shared` (assuming it is not guarded by something else).
 
 &nbsp;
 
-Example showing errors trying to form value or ref binding outside of a lock on the guard mutex:
+Example showing errors trying to form value or ref binding outside of a lock on
+the guard mutex:
 
 ```carbon
 class C {
@@ -163,7 +227,8 @@ fn F(shared ref c: C) {
 
 &nbsp;
 
-Example showing a pointers to a guarded value are invalidated by the guard mutex lock ending:
+Example showing a pointers to a guarded value are invalidated by the guard mutex
+lock ending:
 
 ```carbon
 class D;
@@ -192,7 +257,8 @@ fn F(shared ref c: C) {
 
 &nbsp;
 
-Example showing a copy value binding is not invalidated by the guard mutex lock ending:
+Example showing a copy value binding is not invalidated by the guard mutex lock
+ending:
 
 ```carbon
 class C {
@@ -235,11 +301,19 @@ fn F(shared ref mu: Core.Mutex, guarded(mu) shared ref i: i32) {
 
 &nbsp;
 
-**TODO**: Example where you lock (or read-lock) and get a reference to a guarded thing, then pass the reference across threads, making the reference shared and now outliving the lock. This must make an error somewhere: The local (non-shared) reference is invalidated when shared across threads, which should become a UAF error when the lock is released. The lock release re-invalidates the same places, which is an error.
+**TODO**: Example where you lock (or read-lock) and get a reference to a guarded
+thing, then pass the reference across threads, making the reference shared and
+now outliving the lock. This must make an error somewhere: The local
+(non-shared) reference is invalidated when shared across threads, which should
+become a UAF error when the lock is released. The lock release re-invalidates
+the same places, which is an error.
 
-##### Nesting `guarded` modifiers
+#### Nesting `guarded` modifiers
 
-The rules for `guarded` stated that accessing a `guarded` `var` through a `shared ref` is rejected, rather than producing another `shared ref`. This example motivates the rule, as it prevents `FThread1` and `FThread2` from concurrently holding a non-shared `ref` to `C`.
+The rules for `guarded` stated that accessing a `guarded` `var` through a
+`shared ref` is rejected, rather than producing another `shared ref`. This
+example motivates the rule, as it prevents `FThread1` and `FThread2` from
+concurrently holding a non-shared `ref` to `C`.
 
 ```carbon
 class A {
@@ -270,35 +344,88 @@ fn FThread2(shared ref a: A) {
 
 ##### Note about `PT_GUARDED_BY`
 
-Clang annotations include [`PT_GUARDED_BY`](https://clang.llvm.org/docs/ThreadSafetyAnalysis.html) for annotating a pointee. Almost all examples that I could find of usage for this is on an owning pointer. Annotating an unowned pointer would be unsound anyway, since that implies some non-local access to the same place which we do not know is guarded by the same mutex. The primary use of `PT_GUARDED_BY` is on a `unique_ptr`, but we can use `guarded` directly on a `Box` instead. The other use is on a raw pointer that is actually owned. To avoid `Box` and do the same in Carbon would require `unsafe`, so we can require `unsafe` for the synchronization of an unowned pointee as well. This leaves no solid use case for an equivalent annotation to `PT_GUARDED_BY` in the Carbon model.
+Clang annotations include
+[`PT_GUARDED_BY`](https://clang.llvm.org/docs/ThreadSafetyAnalysis.html) for
+annotating a pointee. Almost all examples that I could find of usage for this is
+on an owning pointer. Annotating an unowned pointer would be unsound anyway,
+since that implies some non-local access to the same place which we do not know
+is guarded by the same mutex. The primary use of `PT_GUARDED_BY` is on a
+`unique_ptr`, but we can use `guarded` directly on a `Box` instead. The other
+use is on a raw pointer that is actually owned. To avoid `Box` and do the same
+in Carbon would require `unsafe`, so we can require `unsafe` for the
+synchronization of an unowned pointee as well. This leaves no solid use case for
+an equivalent annotation to `PT_GUARDED_BY` in the Carbon model.
 
 ### **`Core.ThreadGuard`, `Core.Mutex` and Locks** {#core.threadguard,-core.mutex-and-locks}
 
-`Core.ThreadGuard` is an interface provided by the language. `Core.Mutex` is a class that implements `ThreadGuard`. We would expect implementations of `ThreadGuard` for C++ mutex types as well, in order to use them in migrated Carbon code. Any object that implements `Core.ThreadGuard` can be named in a `guarded` modifier on a `var` binding.
+`Core.ThreadGuard` is an interface provided by the language. `Core.Mutex` is a
+class that implements `ThreadGuard`. We would expect implementations of
+`ThreadGuard` for C++ mutex types as well, in order to use them in migrated
+Carbon code. Any object that implements `Core.ThreadGuard` can be named in a
+`guarded` modifier on a `var` binding.
 
 &nbsp;
 
-A `ThreadGuard` object can be locked, which produces a `Core.ThreadGuardLock` object that is connected to the `ThreadGuard` by a place set parameter. When unlocked, it invalidates non-`shared` pointers to everything `guarded` by it through the `shared()` effect, and marks any places included in `shared` place sets as `shared` again. This may include invalidating pointers in callers, so we need to communicate this invalidation back up the call stack. To do so, we introduce a `^Guarded` place set in `ThreadGuard`, which comes with a special `guarded` introducer. When unlocked, the guard object’s `^Guarded` place set is invalidated, and this will need to appear in the effects of the function performing the unlock if the same function did not acquire that lock, and be passed up the call stack to where the lock was acquired. Every `guarded var` naming the same `ThreadGuard` object (place) that `^Guarded` comes from will have its place invalidated up to the point where the lock was acquired.
+A `ThreadGuard` object can be locked, which produces a `Core.ThreadGuardLock`
+object that is connected to the `ThreadGuard` by a place set parameter. When
+unlocked, it invalidates non-`shared` pointers to everything `guarded` by it
+through the `shared()` effect, and marks any places included in `shared` place
+sets as `shared` again. This may include invalidating pointers in callers, so we
+need to communicate this invalidation back up the call stack. To do so, we
+introduce a `^Guarded` place set in `ThreadGuard`, which comes with a special
+`guarded` introducer. When unlocked, the guard object’s `^Guarded` place set is
+invalidated, and this will need to appear in the effects of the function
+performing the unlock if the same function did not acquire that lock, and be
+passed up the call stack to where the lock was acquired. Every `guarded var`
+naming the same `ThreadGuard` object (place) that `^Guarded` comes from will
+have its place invalidated up to the point where the lock was acquired.
 
 &nbsp;
 
-To support read-write locks we also need a `Core.ThreadGuardReadLock` interface, which can be returned from `ThreadGuard` implementations. This object indicates that guarded objects can be accessed through `shared` bindings but only as `const`.
+To support read-write locks we also need a `Core.ThreadGuardReadLock` interface,
+which can be returned from `ThreadGuard` implementations. This object indicates
+that guarded objects can be accessed through `shared` bindings but only as
+`const`.
 
 &nbsp;
 
-**QUESTION**: Do we need an effect on `Lock`, that “unshares” the `^Guarded` place set to indicate you can access shared places that were part of the place set? Or should that just be hidden in the typesystem? If yes, how would we write it on `TryLock`? It would need to be attached to the `LockType` somehow? Or does the `MutexLock` somehow communicate this relationship between its `ThreadGuard` place set parameter and exposing its shared `^Guarded` places?
+**QUESTION**: Do we need an effect on `Lock`, that “unshares” the `^Guarded`
+place set to indicate you can access shared places that were part of the place
+set? Or should that just be hidden in the typesystem? If yes, how would we write
+it on `TryLock`? It would need to be attached to the `LockType` somehow? Or does
+the `MutexLock` somehow communicate this relationship between its `ThreadGuard`
+place set parameter and exposing its shared `^Guarded` places?
 
-* We **have to** use an effect on `Lock`. The `Optional(LockType)` return type doesn’t help us, the static analysis can’t tell if `Some` or `None` happened.  
-* The caller will *have* to branch on the return type choice (with `match`) to have the appropriate effect take place on each execution branch.  
-* **TODO**: Remove `ThreadGuardLock` and `ThreadGuardReadLock`, replace with effects.  
-* **TODO:** Add *constraints* for a `fn` that a given `ThreadGuard` is locked, instead of passing along a `ThreadGuardLock` object. Need both a constraint on locked (`locked()`) and a constraint on read-only-locked (`readlocked()`).  
-  * Example: `shared ref` to a class that contains two mutexes, want to know we can use the vars guarded by *one* of them.  
-  * Syntax: `fn F(shared ref self) where locked(mu)`.  
-  * `locked()` can have a path inside with the same rules as `guarded()`?  
-* **TODO**: May also want a constraint that a `ThreadGuard` is *not* locked (see [`EXCLUDES`](https://clang.llvm.org/docs/ThreadSafetyAnalysis.html)), which is used to prevent deadlock.  
-  * No, we will not do this. It would require tracking all locks that are held at all times, across all function calls (or locks that are not held). This would be very verbose, and it doesn’t protect against cross-thread data races and memory safety bugs, it just protects against deadlock. The Clang annotation also notes that it is not well enforced. If this is desired, it can be done through an external linter/annotation scheme.  
-* **TODO**: Need an `unsafe` operation to read/write through a `shared` ref without access. This is also needed for [globals](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.3ifnhz83n73d#heading=h.zo1oeawdwpd).  
-* **TODO**: TryAcquireLock needs two return paths/types with different effects.
+-   We **have to** use an effect on `Lock`. The `Optional(LockType)` return type
+    doesn’t help us, the static analysis can’t tell if `Some` or `None`
+    happened.
+-   The caller will _have_ to branch on the return type choice (with `match`) to
+    have the appropriate effect take place on each execution branch.
+-   **TODO**: Remove `ThreadGuardLock` and `ThreadGuardReadLock`, replace with
+    effects.
+-   **TODO:** Add _constraints_ for a `fn` that a given `ThreadGuard` is locked,
+    instead of passing along a `ThreadGuardLock` object. Need both a constraint
+    on locked (`locked()`) and a constraint on read-only-locked
+    (`readlocked()`).
+    -   Example: `shared ref` to a class that contains two mutexes, want to
+        know we can use the vars guarded by _one_ of them.
+    -   Syntax: `fn F(shared ref self) where locked(mu)`.
+    -   `locked()` can have a path inside with the same rules as `guarded()`?
+-   **TODO**: May also want a constraint that a `ThreadGuard` is _not_ locked
+    (see [`EXCLUDES`](https://clang.llvm.org/docs/ThreadSafetyAnalysis.html)),
+    which is used to prevent deadlock.
+    -   No, we will not do this. It would require tracking all locks that are
+        held at all times, across all function calls (or locks that are not
+        held). This would be very verbose, and it doesn’t protect against
+        cross-thread data races and memory safety bugs, it just protects
+        against deadlock. The Clang annotation also notes that it is not well
+        enforced. If this is desired, it can be done through an external
+        linter/annotation scheme.
+-   **TODO**: Need an `unsafe` operation to read/write through a `shared` ref
+    without access. This is also needed for
+    [globals](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.3ifnhz83n73d#heading=h.zo1oeawdwpd).
+-   **TODO**: TryAcquireLock needs two return paths/types with different
+    effects.
 
 &nbsp;
 
@@ -370,38 +497,63 @@ impl MutexLock(^M: Mutex) as Destroy {
 
 &nbsp;
 
-**ANSWERED QUESTION**: Do we allow locking inside a lock? Then we need the invalidation to contain a sort of reference count. Each unlock would create an invalidate effect that would continue up to a different lock point.
+**ANSWERED QUESTION**: Do we allow locking inside a lock? Then we need the
+invalidation to contain a sort of reference count. Each unlock would create an
+invalidate effect that would continue up to a different lock point.
 
-* For now, we are okay with not supporting a recursive mutex lock in the type system. It is very rarely used (1000:1) and has bad performance implications. If you want to re-enter you will need to either:  
-  * move around the LockGuard, which requires us to point the lock guard to a particular mutex and allow access to its guarded fields in that scope, or  
-  * track a `bool` about whether to lock or not (whether it’s already locked or not), and then we’ll need an unsafe way to gain access to the guarded fields without going through Lock.  
-* If we had a safe recursive Mutex, we would still require proper nesting of the lock/unlock calls so that the first lock is the last unlock. This seems to imply that you *cannot move the lock guards* for a recursive mutex (at least not safely).
+-   For now, we are okay with not supporting a recursive mutex lock in the type
+    system. It is very rarely used (1000:1) and has bad performance
+    implications. If you want to re-enter you will need to either:
+    -   move around the LockGuard, which requires us to point the lock guard
+        to a particular mutex and allow access to its guarded fields in that
+        scope, or
+    -   track a `bool` about whether to lock or not (whether it’s already
+        locked or not), and then we’ll need an unsafe way to gain access to
+        the guarded fields without going through Lock.
+-   If we had a safe recursive Mutex, we would still require proper nesting of
+    the lock/unlock calls so that the first lock is the last unlock. This seems
+    to imply that you _cannot move the lock guards_ for a recursive mutex (at
+    least not safely).
 
 ### **`CreateThread` function**
 
-`CreateThread()` is a function that starts another thread and hands off a function (or lambda) to run on that thread. The thread continues to run until the function returns. If given a lambda, it may bind state that is copied into the thread, including objects and pointers.
+`CreateThread()` is a function that starts another thread and hands off a
+function (or lambda) to run on that thread. The thread continues to run until
+the function returns. If given a lambda, it may bind state that is copied into
+the thread, including objects and pointers.
 
 &nbsp;
 
-**QUESTION**: This function needs to be special in that it forbids receiving a lambda with any non-`shared` place set bound within it. How would we denote that restriction on `CreateThread()`?
+**QUESTION**: This function needs to be special in that it forbids receiving a
+lambda with any non-`shared` place set bound within it. How would we denote that
+restriction on `CreateThread()`?
 
 ### **Vars and pointers**
 
-We consider various types which can be passed to another thread via a `CreateThread()` call, and determine what should be an error or be valid after the call to `CreateThread()`.
+We consider various types which can be passed to another thread by way of a
+`CreateThread()` call, and determine what should be an error or be valid after
+the call to `CreateThread()`.
 
 #### **Allocated owned object**
 
-tl;dr moving a box object across threads must invalidate pointers to the boxed object.
+to summarize moving a box object across threads must invalidate pointers to the
+boxed object.
 
 &nbsp;
 
-When moving an object across threads with an `owned` place set, the place set is invalidated on the origin thread. To do this, all existing (non-`shared)` references that overlap the place set are invalidated, this is the same as for non-owned pointers. But the place owned by the `owned` place set itself does not become shared (unlike unowned pointers), so future references made from the place are not `shared`.
+When moving an object across threads with an `owned` place set, the place set is
+invalidated on the origin thread. To do this, all existing (non-`shared)`
+references that overlap the place set are invalidated, this is the same as for
+non-owned pointers. But the place owned by the `owned` place set itself does not
+become shared (unlike unowned pointers), so future references made from the
+place are not `shared`.
 
 &nbsp;
 
-**QUESTION**: Should it make flow-sensitive place sets `shared` instead of invalidating?
+**QUESTION**: Should it make flow-sensitive place sets `shared` instead of
+invalidating?
 
-* ANSWER: No. We must invalidate to prevent UAF and thread-races.
+-   ANSWER: No. We must invalidate to prevent UAF and thread-races.
 
 ```carbon
 fn F(var b: Box(i32)) {
@@ -427,9 +579,10 @@ fn F(var b: Box(i32)) {
 }
 ```
 
-#### **Owned object not via allocation**
+#### **Owned object not by way of allocation**
 
-tl;dr moving an (unallocated) owned object across threads does not need to add additional invalidation. This generalizes to all other `var`.
+to summarize moving an (unallocated) owned object across threads does not need
+to add additional invalidation. This generalizes to all other `var`.
 
 &nbsp;
 
@@ -452,53 +605,72 @@ fn F(var o: Option(i32)) {
 
 &nbsp;
 
-**OPEN QUESTION**: It’s possible that moving an object is a copy if its value repr is a copy, or by some other mechanism. Then this only applies to `var` objects that contain some object for which move is not a copy.
+**OPEN QUESTION**: It’s possible that moving an object is a copy if its value
+repr is a copy, or by some other mechanism. Then this only applies to `var`
+objects that contain some object for which move is not a copy.
 
-* Dependency on the design of moving vars.
+-   Dependency on the design of moving vars.
 
 #### **Mutable unowned pointer**
 
-tl;dr passing a mutable unowned pointer across threads is not valid.
+to summarize passing a mutable unowned pointer across threads is not valid.
 
 &nbsp;
 
-We have no valid use cases for passing/using a mutable pointer between threads. There must be some synchronization point between threads for this to ever be valid. And we won’t require a mutable pointer to synchronize through a `ThreadGuard` or atomic.
+We have no valid use cases for passing/using a mutable pointer between threads.
+There must be some synchronization point between threads for this to ever be
+valid. And we won’t require a mutable pointer to synchronize through a
+`ThreadGuard` or atomic.
 
 &nbsp;
 
-**OPEN QUESTION**: Is it diagnosed as an error or it is converted to a const place set? Here we just assume it is diagnosed as an error. If it’s converted to const, then it acts like the “Const unowned pointer” case below.
+**OPEN QUESTION**: Is it diagnosed as an error or it is converted to a const
+place set? Here we just assume it is diagnosed as an error. If it’s converted to
+const, then it acts like the “Const unowned pointer” case below.
 
 #### **Const unowned pointer** {#const-unowned-pointer}
 
-tl;dr passing a pointer with a non-`shared` place set across threads is not valid.
+to summarize passing a pointer with a non-`shared` place set across threads is
+not valid.
 
 &nbsp;
 
-The pointee must be treated as deeply const on both threads in order to prevent data races. And must be treated as deeply const on the origin thread to prevent value bindings of pointer representation on the created thread from being erroneously modified by the origin thread. By constructing a `shared` place set for the pointer, we prevent any mutation on the origin thread without synchronization since non-`shared` overlapping place sets are invalidated. By receiving a `shared` place set on the created thread, there is no way to mutate anything reachable through the pointer without synchronization.
+The pointee must be treated as deeply const on both threads in order to prevent
+data races. And must be treated as deeply const on the origin thread to prevent
+value bindings of pointer representation on the created thread from being
+erroneously modified by the origin thread. By constructing a `shared` place set
+for the pointer, we prevent any mutation on the origin thread without
+synchronization since non-`shared` overlapping place sets are invalidated. By
+receiving a `shared` place set on the created thread, there is no way to mutate
+anything reachable through the pointer without synchronization.
 
 &nbsp;
 
-[Safety unit 37](https://docs.google.com/document/d/1WCpAS5RynIsV0g1Y8QNl0UYiN591gGYontr362mfbcw/edit?tab=t.0) posed the question of whether we want to prevent data races generally through unowned pointers, and the feedback toward this was positive. So we will attempt to do so until it’s shown to be too problematic.
+[Safety unit 37](https://docs.google.com/document/d/1WCpAS5RynIsV0g1Y8QNl0UYiN591gGYontr362mfbcw/edit?tab=t.0)
+posed the question of whether we want to prevent data races generally through
+unowned pointers, and the feedback toward this was positive. So we will attempt
+to do so until it’s shown to be too problematic.
 
 &nbsp;
 
 **ANSWERED QUESTION**: How do you create a shared place set? Proposal:
 
-* Through explicit conversion with `as`.  
-  Given `ref c: C`, you can write `shared ref s: C = c as shared`.  
-  * We decided **not to accept this**. `shared` is not a type, and `as` is for type conversion.  
-* Through a `ref` expression, modified as `shared ref`.  
-  Given `var c: C`, you can write `shared` `ref c`.  
-  * We want to support this.  
-* Through a lambda `shared ref` binding.  
-  Given `var c: C` or `ref c: C`, you can write `fn [shared ref c]() {...}`.  
-  * We want to support this.
+-   Through explicit conversion with `as`.
+    Given `ref c: C`, you can write `shared ref s: C = c as shared`.
+    -   We decided **not to accept this**. `shared` is not a type, and `as` is
+        for type conversion.
+-   Through a `ref` expression, modified as `shared ref`.
+    Given `var c: C`, you can write `shared` `ref c`.
+    -   We want to support this.
+-   Through a lambda `shared ref` binding.
+    Given `var c: C` or `ref c: C`, you can write `fn [shared ref c]() {...}`.
+    -   We want to support this.
 
 ```carbon
 class C(^A) {
   var i: i32;
   var p: ^A i32*;
-}  
+}
 
 fn F(ref c: C(^A)) [[shared(^c)]] {
   let ref r: i32 = c.i;
@@ -536,11 +708,15 @@ fn F(ref c: C(^A)) [[shared(^c)]] {
 
 #### **Arc (atomic ref counted)**
 
-tl;dr Arc contains an `shared` unowned pointer, and follows the same rules as an [Const unowned pointer](#const-unowned-pointer).
+to summarize Arc contains an `shared` unowned pointer, and follows the same
+rules as an
+[Const unowned pointer](#const-unowned-pointer).
 
 &nbsp;
 
-Since Arc’s pointer is `shared` the payload can be read across threads but can not be mutated unless it is synchronized by storing a `ThreadGuard` object (or atomic) inside the `Arc` payload.
+Since Arc’s pointer is `shared` the payload can be read across threads but can
+not be mutated unless it is synchronized by storing a `ThreadGuard` object (or
+atomic) inside the `Arc` payload.
 
 &nbsp;
 
@@ -607,15 +783,19 @@ fn F(var r: Arc(C)) {
 
 #### **Rc (ref-counted)**
 
-tl;dr Rc can’t be usefully copied/moved across threads at all.
+to summarize Rc can’t be usefully copied/moved across threads at all.
 
 &nbsp;
 
-Sending Rc across threads *shares* the place of its `Data`, which invalidates any existing (non-`shared`) place sets to it, including the pointer member of any `Rc` with an overlapping place set. Then any operation on an `Rc` that has been sent across threads is an error since its data pointer is invalidated.
+Sending Rc across threads _shares_ the place of its `Data`, which invalidates
+any existing (non-`shared`) place sets to it, including the pointer member of
+any `Rc` with an overlapping place set. Then any operation on an `Rc` that has
+been sent across threads is an error since its data pointer is invalidated.
 
 &nbsp;
 
-**TODO**: Update doc and example here to allow sending Rc but it’s an error to use/destroy it after.
+**TODO**: Update doc and example here to allow sending Rc but it’s an error to
+use/destroy it after.
 
 &nbsp;
 

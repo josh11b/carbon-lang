@@ -6,13 +6,18 @@ Exceptions. See /LICENSE for license information.
 SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 -->
 
-### **`<-`: Assigning pointers through pointers** {#<-:-assigning-pointers-through-pointers}
+## **`<-`: Assigning pointers through pointers** {#<-:-assigning-pointers-through-pointers}
 
-To get rid of `<-` and `smoosh` assignment effects, require assigning a pointer `dst = src` satisfies that `^*dst.any` already overlaps `^*src.any`. If we require the function signature to already require this, it allows them to alias as inputs too. This removes some expressivity: The ability to say dst and src *must* not alias before, but they can alias after.
+To get rid of `<-` and `smoosh` assignment effects, require assigning a pointer
+`dst = src` satisfies that `^*dst.any` already overlaps `^*src.any`. If we
+require the function signature to already require this, it allows them to alias
+as inputs too. This removes some expressivity: The ability to say dst and src
+_must_ not alias before, but they can alias after.
 
 &nbsp;
 
-This is similar to Rust, in that assigning to a pointer `dst = src` requires that the lifetime of `src` is not shorter than the lifetime of `dst`.
+This is similar to Rust, in that assigning to a pointer `dst = src` requires
+that the lifetime of `src` is not shorter than the lifetime of `dst`.
 
 &nbsp;
 
@@ -75,7 +80,8 @@ impl C as Destructible {
 
 &nbsp;
 
-Rust ([https\://rust.godbolt.org/z/T53eo7Te8](https://rust.godbolt.org/z/T53eo7Te8)):
+Rust
+([https\://rust.godbolt.org/z/T53eo7Te8](https://rust.godbolt.org/z/T53eo7Te8)):
 
 ```rust
 struct C<'a> {

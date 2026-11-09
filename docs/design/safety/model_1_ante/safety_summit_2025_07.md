@@ -1,4 +1,4 @@
-# Temporal memory safety (2025 summit) 
+# Temporal memory safety (2025 summit)
 
 <!--
 Part of the Carbon Language project, under the Apache License v2.0 with LLVM
@@ -8,21 +8,21 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
 ## **Outline**
 
-* Goals  
-* Lifetimes  
-  * motivating examples  
-  * proposed safety model  
-  * working through examples  
-* Shared mutation  
-  * motivating examples  
-  * proposed safety model  
-  * working through examples  
-* Data structures and shared ownership  
-  * motivating examples  
-  * proposed safety model  
-  * working through examples  
-* Remaining problems, questions, and open issues  
-  * to be expanded as we go along
+-   Goals
+-   Lifetimes
+    -   motivating examples
+    -   proposed safety model
+    -   working through examples
+-   Shared mutation
+    -   motivating examples
+    -   proposed safety model
+    -   working through examples
+-   Data structures and shared ownership
+    -   motivating examples
+    -   proposed safety model
+    -   working through examples
+-   Remaining problems, questions, and open issues
+    -   to be expanded as we go along
 
 ## **Goals**
 
@@ -30,22 +30,35 @@ We definitely want:
 
 &nbsp;
 
-* Compile-time enforcement  
-* Ability to represent Rust's pointer and reference types:  
-  * reference to a mutable object, exclusive  
-  * reference to an immutable object, that may be shared, including across threads  
-  * unsafe  
-* Ability to guarantee that objects that are currently being referenced by a value binding (for types using a reference value representation) are not mutated.  
-* Ability for multiple references to data to still mutate said data.  
-  * Outcome: Ability to represent common C++ code structures and usage patterns which have multiple (aliased) references to the same data through which mutation occurs.  
-  * Possible approaches:  
-    * Interior mutability through shared references (Rust approach)  
-    * Shared-mutable references: Safety achieved by requiring all references to be only accessed through a single thread. (Ante approach)  
-    * [Dealing with aliasing in C++](https://docs.google.com/document/d/1RNyrVz93aaMckJZUNQVKmz4LBniEZazHsjfz9JvEs94/edit?resourcekey=0-1VA6gUhnR7ghxHLO19M67A&tab=t.0), specifically:  
-      * Relaxing aliasing within a function, without any annotations (implicit shared mutable references inside a function)  
-      * Annotating aliasing relationships between mutable references in function signatures.  
-      * But does not introduce aliasing in returned mutable pointers or data structures.  
-* Works with Carbon's existing generic system, including features like templates and specialization.
+-   Compile-time enforcement
+-   Ability to represent Rust's pointer and reference types:
+    -   reference to a mutable object, exclusive
+    -   reference to an immutable object, that may be shared, including across
+        threads
+    -   unsafe
+-   Ability to guarantee that objects that are currently being referenced by a
+    value binding (for types using a reference value representation) are not
+    mutated.
+-   Ability for multiple references to data to still mutate said data.
+    -   Outcome: Ability to represent common C++ code structures and usage
+        patterns which have multiple (aliased) references to the same data
+        through which mutation occurs.
+    -   Possible approaches:
+        -   Interior mutability through shared references (Rust approach)
+        -   Shared-mutable references: Safety achieved by requiring all
+            references to be only accessed through a single thread. (Ante
+            approach)
+        -   [Dealing with aliasing in C++](https://docs.google.com/document/d/1RNyrVz93aaMckJZUNQVKmz4LBniEZazHsjfz9JvEs94/edit?resourcekey=0-1VA6gUhnR7ghxHLO19M67A&tab=t.0),
+            specifically:
+            -   Relaxing aliasing within a function, without any
+                annotations (implicit shared mutable references inside a
+                function)
+            -   Annotating aliasing relationships between mutable
+                references in function signatures.
+            -   But does not introduce aliasing in returned mutable
+                pointers or data structures.
+-   Works with Carbon's existing generic system, including features like
+    templates and specialization.
 
 &nbsp;
 
@@ -55,28 +68,39 @@ We would like:
 
 Most importantly:
 
-* To support thread safety, potentially at the cost of those users getting thread safety having to deal with additional complexity.  
-  * Alternative: no shared & immutable pointer, giving up Rust interop. Expect this not to be viable since we need to model immutability anyway for value bindings with reference value representations.  
-* Self-referential pointers  
-* The compile-time enforcement to be of the "definition checking" rather than "template" variety.  
-* Limit additional instantiations due to adding new generic parameters for lifetime and aliasing.  
-* Aliasing model is a superset of Tree Borrows  
-  * We know Tree Borrows considers things invalid which Carbon will allow. We want to avoid Carbon considering things invalid that Tree Borrows would allow. As long as safe Carbon aliasing is a superset of the Rust restrictions on unsafe/foreign code, interop is more straightforward.
+-   To support thread safety, potentially at the cost of those users getting
+    thread safety having to deal with additional complexity.
+    -   Alternative: no shared & immutable pointer, giving up Rust interop.
+        Expect this not to be viable since we need to model immutability
+        anyway for value bindings with reference value representations.
+-   Self-referential pointers
+-   The compile-time enforcement to be of the "definition checking" rather than
+    "template" variety.
+-   Limit additional instantiations due to adding new generic parameters for
+    lifetime and aliasing.
+-   Aliasing model is a superset of Tree Borrows
+    -   We know Tree Borrows considers things invalid which Carbon will allow.
+        We want to avoid Carbon considering things invalid that Tree Borrows
+        would allow. As long as safe Carbon aliasing is a superset of the Rust
+        restrictions on unsafe/foreign code, interop is more straightforward.
 
 Lower priority:
 
-* To limit the total number of pointer types. Josh found [Pony's 6 pointer types](https://tutorial.ponylang.io/reference-capabilities/reference-capabilities.html#the-list-of-reference-capabilities) to be a barrier.  
-* Back edges  
-  * Examples: parent pointers in a tree, doubly linked or circularly linked lists
+-   To limit the total number of pointer types. Josh found
+    [Pony's 6 pointer types](https://tutorial.ponylang.io/reference-capabilities/reference-capabilities.html#the-list-of-reference-capabilities)
+    to be a barrier.
+-   Back edges
+    -   Examples: parent pointers in a tree, doubly linked or circularly
+        linked lists
 
 ### **Non-goals**
 
 These are out of scope for this document:
 
-* Spatial safety  
-* Types that can't leak  
-* Pinning  
-* Linear types (e.g. for tracking resources)
+-   Spatial safety
+-   Types that can't leak
+-   Pinning
+-   Linear types (for example for tracking resources)
 
 ## **Lifetimes**
 
@@ -137,7 +161,8 @@ fn ReturnSneakierDangling(var b: Core.Box(i32)) -> const i32 * {
 
 &nbsp;
 
-Returned pointers can be part of a class, in which case the pointer is part of a class defn.
+Returned pointers can be part of a class, in which case the pointer is part of a
+class defn.
 
 ```rust
 class C {
@@ -168,7 +193,8 @@ fn F() {  var b: Core.Box(i32) = Core.Box(i32).Make(5);
 
 &nbsp;
 
-Returned pointers can be part of an aggregate type (like a tuple), where the pointers are still written directly in the return type.
+Returned pointers can be part of an aggregate type (like a tuple), where the
+pointers are still written directly in the return type.
 
 ```rust
 fn SwapPointers(a: const i32 *, b: const i32 *) ->
@@ -237,7 +263,8 @@ class DataAndCursor {
 
 #### **Preserving multiple lifetimes in a return (motivation)**
 
-A class may group together multiple non-owning pointers with different lifetimes.
+A class may group together multiple non-owning pointers with different
+lifetimes.
 
 &nbsp;
 
@@ -261,7 +288,7 @@ class Context {
 
 class Work {
   // These pointers may alias. Work must not outlive either of them, but the Context
-  // may live longer than Scope (or vice versa).
+  // may live longer than Scope (or the other way around).
   var context: Context*;
   var scope: const Scope*;
 
@@ -334,7 +361,8 @@ fn CarefulWork(ref context: Context) -> PendingWork {
 
 #### **Generic types with non-owning pointers inside (motivation)**
 
-The QueueTask code wants to receive a generic task but it wants to be able to (safely) keep it around beyond the execution of its function body.
+The QueueTask code wants to receive a generic task but it wants to be able to
+(safely) keep it around beyond the execution of its function body.
 
 &nbsp;
 
@@ -409,7 +437,8 @@ fn StaticTask(ref context: Context) {
 
 #### **Generics and specialization with pointers (motivation)**
 
-Specifics and specializations of an impl may create different behaviour wrt holding/returning pointers, even including introducing dangling pointers.
+Specifics and specializations of an impl may create different behaviour wrt
+holding/returning pointers, even including introducing dangling pointers.
 
 &nbsp;
 
@@ -490,68 +519,104 @@ fn F4[T:! type](e4: E(T)) -> E(T).(Factory(i32).Result) {
 
 Rust
 
-* [https\://learning-rust.github.io/docs/ownership/](https://learning-rust.github.io/docs/ownership/)  
-* [https\://learning-rust.github.io/docs/borrowing/](https://learning-rust.github.io/docs/borrowing/)  
-* [https\://learning-rust.github.io/docs/lifetimes/](https://learning-rust.github.io/docs/lifetimes/)  
-* Polonius, the future Rust borrow checker: [https\://www\.youtube.com/watch?v=\_agDeiWek8w](https://www.youtube.com/watch?v=_agDeiWek8w)  
-  * Potential for self-referential lifetimes (refs into other fields) in a class.  
-  * Based on live borrow sets instead of mapping lifetimes to source ranges.  
-  * If you prefer text: [https\://smallcultfollowing.com/babysteps/blog/2023/09/22/polonius-part-1/](https://smallcultfollowing.com/babysteps/blog/2023/09/22/polonius-part-1/)  
-* Specialization unsoundness:  
-  * [https\://hackmd.io/GMAa81XCTFuzpW2lhUzI-g](https://hackmd.io/GMAa81XCTFuzpW2lhUzI-g)  
-  * [https\://aturon.github.io/blog/2017/07/08/lifetime-dispatch/](https://aturon.github.io/blog/2017/07/08/lifetime-dispatch/)
+-   [https\://learning-rust.github.io/docs/ownership/](https://learning-rust.github.io/docs/ownership/)
+-   [https\://learning-rust.github.io/docs/borrowing/](https://learning-rust.github.io/docs/borrowing/)
+-   [https\://learning-rust.github.io/docs/lifetimes/](https://learning-rust.github.io/docs/lifetimes/)
+-   Polonius, the future Rust borrow checker:
+    [https\://www\.youtube.com/watch?v=\_agDeiWek8w](https://www.youtube.com/watch?v=_agDeiWek8w)
+    -   Potential for self-referential lifetimes (refs into other fields) in a
+        class.
+    -   Based on live borrow sets instead of mapping lifetimes to source
+        ranges.
+    -   If you prefer text:
+        [https\://smallcultfollowing.com/babysteps/blog/2023/09/22/polonius-part-1/](https://smallcultfollowing.com/babysteps/blog/2023/09/22/polonius-part-1/)
+-   Specialization unsoundness:
+    -   [https\://hackmd.io/GMAa81XCTFuzpW2lhUzI-g](https://hackmd.io/GMAa81XCTFuzpW2lhUzI-g)
+    -   [https\://aturon.github.io/blog/2017/07/08/lifetime-dispatch/](https://aturon.github.io/blog/2017/07/08/lifetime-dispatch/)
 
 &nbsp;
 
 ### **Proposed safety model (lifetimes)**
 
-References have a set of loans, representing what they are borrowing from, like Rust, referred to as their "lifetime," which we think of as a generic parameter on reference and pointer types. Most important is the relationship between what the return value can reference from the arguments, which is currently expressed using `bound`.
+References have a set of loans, representing what they are borrowing from, like
+Rust, referred to as their "lifetime," which we think of as a generic parameter
+on reference and pointer types. Most important is the relationship between what
+the return value can reference from the arguments, which is currently expressed
+using `bound`.
 
 &nbsp;
 
-- A lifetime `bound` modifies a `ref` binding or a pointer `type`.  
-  - A `type` (like a `class`, a `struct` or a `tuple`) can have multiple pointers inside; they may have different lifetimes and may need to be distinguished later.  
-- A lifetime `bound` can specify a lifetime from inside a type, instead of referring to the whole type.  
-  - A class parameter with many pointer fields but only one field from the class is represented in the return type.  
-- A lifetime bound in a `class` may be `self`, or possibly a specific field in `self`.  
-  - This makes the class no-longer trivially relocatable.  
-  - Is it *movable at all* or effectively [`Pin`](https://doc.rust-lang.org/stable/std/pin/struct.Pin.html)’d?  
-- A lifetime `bound` can modify a generic facet type.  
-  - All constructions of a facet value with that facet type must satisfy the lifetime `bound`.  
-- A lifetime bound can be `static` which is the longest possible lifetime.  
-- A specialization can *remove* a lifetime `bound` from a type or function signature, but can not add one.  
-- A `bound` on an associated constant must refer to a name from the `Self` type unless the `interface` itself introduces a `bound` name.  
-- A generic type without a `bound` applied externally may or may not have a lifetime `bound` (a pointer) within it, and its presence is unobservable in generic code that does not have a specialization to specify. If there is an external `bound` applied, then the generic type will not match types which can not satisfy the lifetime `bound`.  
-- The `bound(self)` lifetime bound is implicitly introduced in the definition of a class.  
-- The `bound(static)` lifetime bound is always present and can be referred to anywhere a bound refers to a name.
+-   A lifetime `bound` modifies a `ref` binding or a pointer `type`.
+    -   A `type` (like a `class`, a `struct` or a `tuple`) can have multiple
+        pointers inside; they may have different lifetimes and may need to be
+        distinguished later.
+-   A lifetime `bound` can specify a lifetime from inside a type, instead of
+    referring to the whole type.
+    -   A class parameter with many pointer fields but only one field from the
+        class is represented in the return type.
+-   A lifetime bound in a `class` may be `self`, or possibly a specific field in
+    `self`.
+    -   This makes the class no-longer trivially relocatable.
+    -   Is it _movable at all_ or effectively
+        [`Pin`](https://doc.rust-lang.org/stable/std/pin/struct.Pin.html)’d?
+-   A lifetime `bound` can modify a generic facet type.
+    -   All constructions of a facet value with that facet type must satisfy
+        the lifetime `bound`.
+-   A lifetime bound can be `static` which is the longest possible lifetime.
+-   A specialization can _remove_ a lifetime `bound` from a type or function
+    signature, but can not add one.
+-   A `bound` on an associated constant must refer to a name from the `Self`
+    type unless the `interface` itself introduces a `bound` name.
+-   A generic type without a `bound` applied externally may or may not have a
+    lifetime `bound` (a pointer) within it, and its presence is unobservable in
+    generic code that does not have a specialization to specify. If there is an
+    external `bound` applied, then the generic type will not match types which
+    can not satisfy the lifetime `bound`.
+-   The `bound(self)` lifetime bound is implicitly introduced in the definition
+    of a class.
+-   The `bound(static)` lifetime bound is always present and can be referred to
+    anywhere a bound refers to a name.
 
 &nbsp;
 
 Bound positioning:
 
-- A `bound` can **introduce** a name when placed:  
-  - In a class name signature (in a class defn or in a class name ref)  
-  - In an interface name signature (in an interface defn or in an interface name ref)  
-  - On a parameter `ref` or value binding  
-    - If the name is omitted, it gets the name of the parameter.  
-  - On a class name or pointer in a parameter type  
-    - If the name is omitted or written as `_`, it gets a unique unwritable name.  
-  - On a class name or pointer in an impl `Self` type.  
-- Other rules:  
-  - A `bound` that re-introduces an existing name just shares the same lifetime bound as the existing one, as if unioned together, such as two parameters that share the same lifetime `bound`.  
-  - The names `self` and `static` can not be introduced as names.
+-   A `bound` can **introduce** a name when placed:
+    -   In a class name signature (in a class defn or in a class name ref)
+    -   In an interface name signature (in an interface defn or in an
+        interface name ref)
+    -   On a parameter `ref` or value binding
+        -   If the name is omitted, it gets the name of the parameter.
+    -   On a class name or pointer in a parameter type
+        -   If the name is omitted or written as `_`, it gets a unique
+            unwritable name.
+    -   On a class name or pointer in an impl `Self` type.
+-   Other rules:
+    -   A `bound` that re-introduces an existing name just shares the same
+        lifetime bound as the existing one, as if unioned together, such as
+        two parameters that share the same lifetime `bound`.
+    -   The names `self` and `static` can not be introduced as names.
 
 &nbsp;
 
-- A `bound` must **refer to** some name when placed:  
-  - In an associated constant definition  
-  - In an associated constant rewrite value type  
-  - On a `ref` or value return type  
-  - On a pointer in a return type  
-- Other rules:  
-  - A `bound` in a “refer to” position is inferred if the expression is a `ref` binding, is a pointer `type`, or a `type` with one or more pointers within.  
-  - If a `bound` is placed (or inferred) on/in return type **without a name**, it is the shortest lifetime (the union) of all lifetimes in the function’s parameters (as if they all used the same name).  
-    - Potential alternate rule: If there’s more than one lifetime in the parameters, and no lifetime associated with self, any lifetime `bound` in/on the return type must be explicitly named. If there’s a `self`, any return lifetime will be inferred as that. If there’s only one `bound` lifetime in the parameters, any return lifetime will be inferred as that.
+-   A `bound` must **refer to** some name when placed:
+    -   In an associated constant definition
+    -   In an associated constant rewrite value type
+    -   On a `ref` or value return type
+    -   On a pointer in a return type
+-   Other rules:
+    -   A `bound` in a “refer to” position is inferred if the expression is a
+        `ref` binding, is a pointer `type`, or a `type` with one or more
+        pointers within.
+    -   If a `bound` is placed (or inferred) on/in return type **without a
+        name**, it is the shortest lifetime (the union) of all lifetimes in
+        the function’s parameters (as if they all used the same name).
+        -   Potential alternate rule: If there’s more than one lifetime in
+            the parameters, and no lifetime associated with self, any
+            lifetime `bound` in/on the return type must be explicitly named.
+            If there’s a `self`, any return lifetime will be inferred as
+            that. If there’s only one `bound` lifetime in the parameters,
+            any return lifetime will be inferred as that.
 
 &nbsp;
 
@@ -563,7 +628,9 @@ Some questions:
 
 &nbsp;
 
-Is it sufficient to just apply `bound` to the outermost ref/pointer type in the case of a `ref T*` or `T***` etc? The `bound` would need to be the shortest of all lifetime bounds that appear in the pointer chain.
+Is it sufficient to just apply `bound` to the outermost ref/pointer type in the
+case of a `ref T*` or `T***` etc? The `bound` would need to be the shortest of
+all lifetime bounds that appear in the pointer chain.
 
 &nbsp;
 
@@ -596,7 +663,8 @@ fn ReturnSneakierDangling(var b: Core.Box(i32)) -> const i32 * {
 
 &nbsp;
 
-Returned pointers can be part of a class, in which case the pointer is part of a class defn.
+Returned pointers can be part of a class, in which case the pointer is part of a
+class defn.
 
 ```rust
 class bound(p) C {
@@ -623,7 +691,8 @@ fn ReturnSmuggledDangling(var b: Core.Box(i32)) -> bound(??) C {
 
 &nbsp;
 
-Returned pointers can be part of an aggregate type (like a tuple), where the pointers are still written directly in the return type.
+Returned pointers can be part of an aggregate type (like a tuple), where the
+pointers are still written directly in the return type.
 
 ```rust
 // The caller needs to know that the lifetimes of the returned pointers are
@@ -703,13 +772,19 @@ class DataAndCursor {
 
 &nbsp;
 
-This class **can** be trivially relocated (since `RelBuf` can be, and it points *through* `RelBuf` to a stable address), but it’s hard-to-impossible for the compiler to be sure about it. And if there was another `i32` field, it’s hard to know the pointer never points there, unless the bound annotation restricts it somehow.
+This class **can** be trivially relocated (since `RelBuf` can be, and it points
+_through_ `RelBuf` to a stable address), but it’s hard-to-impossible for the
+compiler to be sure about it. And if there was another `i32` field, it’s hard to
+know the pointer never points there, unless the bound annotation restricts it
+somehow.
 
 &nbsp;
 
 #### **Preserving multiple lifetimes in a return (worked)**
 
-A class may group together multiple non-owning pointers with different lifetimes. If multiple lifetimes within a returned type are collapsed together it reduces expressivity.
+A class may group together multiple non-owning pointers with different
+lifetimes. If multiple lifetimes within a returned type are collapsed together
+it reduces expressivity.
 
 &nbsp;
 
@@ -838,7 +913,8 @@ fn CarefulWork(bound ref shared context: Context) -> PendingWork {
 
 #### **Generic types with non-owning pointers inside (worked)**
 
-The QueueTask code wants to receive a generic task but it wants to be able to (safely) keep it around beyond the execution of its function body.
+The QueueTask code wants to receive a generic task but it wants to be able to
+(safely) keep it around beyond the execution of its function body.
 
 &nbsp;
 
@@ -929,7 +1005,8 @@ fn StaticTask(ref context: Context) {
 
 #### **Generics and specialization with pointers (worked)**
 
-Specifics and specializations of an impl may create different behaviour wrt holding/returning pointers, even including introducing dangling pointers.
+Specifics and specializations of an impl may create different behaviour wrt
+holding/returning pointers, even including introducing dangling pointers.
 
 &nbsp;
 
@@ -1025,7 +1102,8 @@ fn F4[T:! type](e4: E(T)) -> E(T).(Factory(i32).Result) {
 
 &nbsp;
 
-This example makes the interface function able to return a pointer derived from an input parameter other than `self`.
+This example makes the interface function able to return a pointer derived from
+an input parameter other than `self`.
 
 ```rust
 interface bound(r) Factory(T:! type) {
@@ -1112,7 +1190,7 @@ class Vec {
       return self.buf[cursor];
     }
   }
-  
+
   private var buf: Core.Buf(i32);
   private var len: i32;
   private var capacity: i32;
@@ -1177,7 +1255,7 @@ fn Bubble[T:! Iterate]
       right_ref = temp;
     }
     right_cursor = v.Next(right_cursor) else break;
-  }    
+  }
 }
 
 // Puts the smallest element in the first position, then
@@ -1246,40 +1324,62 @@ fn AllowedCallToSetToAverage() {
 
 Ante
 
-* [https\://antelang.org/docs/language/\#borrowing](https://antelang.org/docs/language/#borrowing)  
-* [https\://antelang.org/docs/language/\#shared-mutability](https://antelang.org/docs/language/#shared-mutability)  
-* [https\://antelang.org/blog/safe\_shared\_mutability/](https://antelang.org/blog/safe_shared_mutability/)  
-* Tree borrows: Rust’s proposed aliasing model  
-  * Overview: [https\://www\.ralfj.de/blog/2023/06/02/tree-borrows.html](https://www.ralfj.de/blog/2023/06/02/tree-borrows.html)  
-  * Detailed: [https\://perso.crans.org/vanille/treebor/](https://perso.crans.org/vanille/treebor/)  
-  * Conference paper: [https\://pldi25.sigplan.org/details/pldi-2025-papers/42/Tree-Borrows](https://pldi25.sigplan.org/details/pldi-2025-papers/42/Tree-Borrows)
+-   [https\://antelang.org/docs/language/\#borrowing](https://antelang.org/docs/language/#borrowing)
+-   [https\://antelang.org/docs/language/\#shared-mutability](https://antelang.org/docs/language/#shared-mutability)
+-   [https\://antelang.org/blog/safe\_shared\_mutability/](https://antelang.org/blog/safe_shared_mutability/)
+-   Tree borrows: Rust’s proposed aliasing model
+    -   Overview:
+        [https\://www\.ralfj.de/blog/2023/06/02/tree-borrows.html](https://www.ralfj.de/blog/2023/06/02/tree-borrows.html)
+    -   Detailed:
+        [https\://perso.crans.org/vanille/treebor/](https://perso.crans.org/vanille/treebor/)
+    -   Conference paper:
+        [https\://pldi25.sigplan.org/details/pldi-2025-papers/42/Tree-Borrows](https://pldi25.sigplan.org/details/pldi-2025-papers/42/Tree-Borrows)
 
 ### **Proposed safety model (shared mutation)**
 
 #### **Pointer types**
 
-We have 4 placeholder modifiers that can be applied to (non-owning) pointers or references:
+We have 4 placeholder modifiers that can be applied to (non-owning) pointers or
+references:
 
-* `exclusive`: like Rust, exclusive and allows mutation, including mutation that changes the shape of the object (for example, operations that would be considered to invalidate iterators on a container). In particular, destruction or relocation requires exclusive access.  
-* `immutable`: like Rust, reference to an immutable object, that may be shared, including across threads (but is shallow immutable)  
-* `unsafe`: allowed to do anything  
-* `shared`: allows aliasing, mutation, but is not [send/sync](https://doc.rust-lang.org/nomicon/send-and-sync.html) and so can't be shared across threads (appropriated from Ante, addition to Carbon compared to Rust). Can't be used to perform operations that are problematic if there are other references, such as those that would invalidate a container's iterators.
+-   `exclusive`: like Rust, exclusive and allows mutation, including mutation
+    that changes the shape of the object (for example, operations that would be
+    considered to invalidate iterators on a container). In particular,
+    destruction or relocation requires exclusive access.
+-   `immutable`: like Rust, reference to an immutable object, that may be
+    shared, including across threads (but is shallow immutable)
+-   `unsafe`: allowed to do anything
+-   `shared`: allows aliasing, mutation, but is not
+    [send/sync](https://doc.rust-lang.org/nomicon/send-and-sync.html) and so
+    can't be shared across threads (appropriated from Ante, addition to Carbon
+    compared to Rust). Can't be used to perform operations that are problematic
+    if there are other references, such as those that would invalidate a
+    container's iterators.
 
 &nbsp;
 
-A value binding internally holds an `immutable` reference if the type has a reference value representation. It is assumed to have all the same restrictions if the value representation for the type is not known.
+A value binding internally holds an `immutable` reference if the type has a
+reference value representation. It is assumed to have all the same restrictions
+if the value representation for the type is not known.
 
 &nbsp;
 
-Note: we might merge const and immutable later, but we are going to consider that as a later step.
+Note: we might merge const and immutable later, but we are going to consider
+that as a later step.
 
 &nbsp;
 
-In addition to the lifetime information that all pointers and references have, `shared` pointers and references need to specify whether they reference anything that (potentially) overlaps another `shared` pointer/reference. So `shared` pointers are additionally parameterized by an *alias set*.
+In addition to the lifetime information that all pointers and references have,
+`shared` pointers and references need to specify whether they reference anything
+that (potentially) overlaps another `shared` pointer/reference. So `shared`
+pointers are additionally parameterized by an _alias set_.
 
 #### **AliasSet**
 
-An `AliasSet` is a non-empty set of `var`s or their data members. Each element is identified by the name part of a `var` binding, followed by an optional sequence of member names (each naming a data member of the type of the previous).
+An `AliasSet` is a non-empty set of `var`s or their data members. Each element
+is identified by the name part of a `var` binding, followed by an optional
+sequence of member names (each naming a data member of the type of the
+previous).
 
 &nbsp;
 
@@ -1287,21 +1387,29 @@ Only shared pointers and references have `AliasSet`.
 
 ##### Bindings
 
-* A `var` binding creates a new `AliasSet`, with itself as its only element.  
-* A `ref` or non-copying `val` binding is associated with the `AliasSet` of its scrutinee.
+-   A `var` binding creates a new `AliasSet`, with itself as its only element.
+-   A `ref` or non-copying `val` binding is associated with the `AliasSet` of
+    its scrutinee.
 
 ##### Returns
 
-* An initializing return has the `AliasSet` of the `var` that it initializes. Inside the body of the function this is the `var` of the `returned var`.  
-* A `ref` or non-copying `val` return has the union of the `AliasSet` of `bound` parameters.  
-  * This is part of why the `AliasSet` is a set.  
-  * Specifying `AliasSet` explicitly in the return will be discussed as part of [Data structures and shared ownership](#proposed-safety-model-\(data-structures\)).  
-* A return type with multiple lifetime bounds inside would require naming which `bound` each one can alias in the return type signature.
+-   An initializing return has the `AliasSet` of the `var` that it initializes.
+    Inside the body of the function this is the `var` of the `returned var`.
+-   A `ref` or non-copying `val` return has the union of the `AliasSet` of
+    `bound` parameters.
+    -   This is part of why the `AliasSet` is a set.
+    -   Specifying `AliasSet` explicitly in the return will be discussed as
+        part of
+        [Data structures and shared ownership](#proposed-safety-model-\(data-structures\)).
+-   A return type with multiple lifetime bounds inside would require naming
+    which `bound` each one can alias in the return type signature.
 
 ##### Classes
 
-* A class has an implicit `AliasSet` parameter that gives the `AliasSet` of the `var` it is stored in.  
-* A `var` field of a class has its own `AliasSet` that has the class' `AliasSet` as a parent/prefix.
+-   A class has an implicit `AliasSet` parameter that gives the `AliasSet` of
+    the `var` it is stored in.
+-   A `var` field of a class has its own `AliasSet` that has the class'
+    `AliasSet` as a parent/prefix.
 
 &nbsp;
 
@@ -1321,45 +1429,72 @@ var c: C = ...;
 
 &nbsp;
 
-* Something borrowing from `c` aliases a borrow of `c.d` or `c.e`.  
-* Something borrowing from `c.d` does not alias a borrow of `c.e`.
+-   Something borrowing from `c` aliases a borrow of `c.d` or `c.e`.
+-   Something borrowing from `c.d` does not alias a borrow of `c.e`.
 
 &nbsp;
 
-Following a shared pointer member of a class gives something with the `AliasSet` of the pointer, and is independent of the `AliasSet` of the containing class.
+Following a shared pointer member of a class gives something with the `AliasSet`
+of the pointer, and is independent of the `AliasSet` of the containing class.
 
 ##### Covering and implicit conversions {#covering-and-implicit-conversions}
 
-Assigning a shared pointer to another, you can gain more aliasing in the resulting view of the pointee, but you can not reduce aliasing. Stated another way: you can assign shared pointers when the aliasing of the right hand side is in some sense a subset of the memory of the left side.
+Assigning a shared pointer to another, you can gain more aliasing in the
+resulting view of the pointee, but you can not reduce aliasing. Stated another
+way: you can assign shared pointers when the aliasing of the right hand side is
+in some sense a subset of the memory of the left side.
 
-* `AliasSet` `A` *covers* `AliasSet B` if for every element of `b` in `B`, there is an element `a` of `A` that is a prefix of (or equal to) `b`.  
-* The `AliasSet` of a class covers all of its data members.  
-* This example is allowed if `AliasSet` `A` covers `AliasSet B`, due to an implicit conversion defined for `shared` pointers and references:&nbsp;
+-   `AliasSet` `A` _covers_ `AliasSet B` if for every element of `b` in `B`,
+    there is an element `a` of `A` that is a prefix of (or equal to) `b`.
+-   The `AliasSet` of a class covers all of its data members.
+-   This example is allowed if `AliasSet` `A` covers `AliasSet B`, due to an
+    implicit conversion defined for `shared` pointers and references:&nbsp;
 
 ```js
 let q: T shared(B) * = ...;
 let p: T shared(A) * = q;
 ```
 
-* This defines how `AliasSet` interacts with variance.
+-   This defines how `AliasSet` interacts with variance.
 
 ##### Overlap, disjoint, and borrowing {#overlap,-disjoint,-and-borrowing}
 
-* Two `AliasSet`s `A` and `B` *overlap* if there exists some element `a` of `A` and `b` of `B` where `a` is a prefix of `b` or `b` is a prefix of `a` (or they are the same).  
-* Otherwise  `A` and `B` are *disjoint*.  
-* An `exclusive` pointer or reference may be reborrowed as a `shared` pointer or reference.  
-  * The `exclusive` binding is the `AliasSet` of the result.  
-  * While there is a `shared` borrow of an `exclusive` binding, you can continue to make new `shared` borrows of it.  
-  * The `exclusive` binding may then not be used until all `shared` reborrows are done, which is to say none of the live `shared` references and pointers overlap the `exclusive` binding.  
-    * Can't interleave shared and exclusive access, just like you can't interleave exclusive and immutable access.  
-* A `shared` pointer or reference may be reborrowed as an `immutable` pointer or reference.  
-  * This is particularly common and important since this is what allows a `shared` reference to be passed to a value binding.  
-  * Converting to immutable violates its contract if other shared mutable references are used to mutate while the immutable reference is live.  
-    * Thread safety of immutable references can’t be upheld if there are also shared mutable references in use on other threads.  
-  * All `shared` pointers or references in scope that overlap are borrowed at the same time, and may not be used until the `immutable` borrow is no longer live.  
-    * Additional `immutable` borrows may be created during that time, the `shared` bindings may only be used after all of them are no longer live, including `immutable` borrows returned from a function that is derived from an input `shared` borrow.  
-    * Can't interleave shared and immutable access, just like you can't interleave shared and exclusive or exclusive and immutable access.  
-    * Receiving a returned `immutable` pointer from a function also reborrows any shared pointer parameter it aliases. So anything that aliases can't be used until the return value is no longer live.
+-   Two `AliasSet`s `A` and `B` _overlap_ if there exists some element `a` of
+    `A` and `b` of `B` where `a` is a prefix of `b` or `b` is a prefix of `a`
+    (or they are the same).
+-   Otherwise `A` and `B` are _disjoint_.
+-   An `exclusive` pointer or reference may be reborrowed as a `shared` pointer
+    or reference.
+    -   The `exclusive` binding is the `AliasSet` of the result.
+    -   While there is a `shared` borrow of an `exclusive` binding, you can
+        continue to make new `shared` borrows of it.
+    -   The `exclusive` binding may then not be used until all `shared`
+        reborrows are done, which is to say none of the live `shared`
+        references and pointers overlap the `exclusive` binding.
+        -   Can't interleave shared and exclusive access, just like you
+            can't interleave exclusive and immutable access.
+-   A `shared` pointer or reference may be reborrowed as an `immutable` pointer
+    or reference.
+    -   This is particularly common and important since this is what allows a
+        `shared` reference to be passed to a value binding.
+    -   Converting to immutable violates its contract if other shared mutable
+        references are used to mutate while the immutable reference is live.
+        -   Thread safety of immutable references can’t be upheld if there
+            are also shared mutable references in use on other threads.
+    -   All `shared` pointers or references in scope that overlap are borrowed
+        at the same time, and may not be used until the `immutable` borrow is
+        no longer live.
+        -   Additional `immutable` borrows may be created during that time,
+            the `shared` bindings may only be used after all of them are no
+            longer live, including `immutable` borrows returned from a
+            function that is derived from an input `shared` borrow.
+        -   Can't interleave shared and immutable access, just like you
+            can't interleave shared and exclusive or exclusive and immutable
+            access.
+        -   Receiving a returned `immutable` pointer from a function also
+            reborrows any shared pointer parameter it aliases. So anything
+            that aliases can't be used until the return value is no longer
+            live.
 
 ```
 fn F(bound ref shared r: R) -> ref immutable Q;
@@ -1374,20 +1509,33 @@ fn G(ref shared r: R) {
 }
 ```
 
-  * This means that `shared` arguments to functions must be disjoint from any non-copying value parameters, since the immutable borrow for the value binding means that anything overlapping can't be used.  
-  * Example: [https\://carbon.godbolt.org/z/d98z5Eqhr](https://carbon.godbolt.org/z/d98z5Eqhr)
+-   This means that `shared` arguments to functions must be disjoint from any
+    non-copying value parameters, since the immutable borrow for the value
+    binding means that anything overlapping can't be used.
+-   Example:
+    [https\://carbon.godbolt.org/z/d98z5Eqhr](https://carbon.godbolt.org/z/d98z5Eqhr)
 
 ##### Aliasing constraints
 
-Functions will need the ability to restrict the relationship between the `AliasSet` of their different parameters.
+Functions will need the ability to restrict the relationship between the
+`AliasSet` of their different parameters.
 
 &nbsp;
 
-* By default, parameters are unconstrained, and so each pair of parameters may have [overlapping](#overlap,-disjoint,-and-borrowing) `AliasSet`.  
-  * Expectation is that the compiler can give a diagnostic if constraints are needed by the body of the function definition.  
-* To support calling a function that has both value and shared reference/pointer parameters, we will want some way to say a parameter (or set of parameters?) is [disjoint](#overlap,-disjoint,-and-borrowing) from another parameter's (or set of parameters') `AliasSet`.  
-  * Placeholder syntax: `fn F(x: .., y: ...) require disjoint(x, y) -> ...`  
-* We may also want to have a way to specify that one parameter's `AliasSet` [covers](#covering-and-implicit-conversions) another's, to support assignments between them, or as part of saying one parameter overlaps two others that do not overlap.
+-   By default, parameters are unconstrained, and so each pair of parameters may
+    have [overlapping](#overlap,-disjoint,-and-borrowing) `AliasSet`.
+    -   Expectation is that the compiler can give a diagnostic if constraints
+        are needed by the body of the function definition.
+-   To support calling a function that has both value and shared
+    reference/pointer parameters, we will want some way to say a parameter (or
+    set of parameters?) is [disjoint](#overlap,-disjoint,-and-borrowing) from
+    another parameter's (or set of parameters') `AliasSet`.
+    -   Placeholder syntax:
+        `fn F(x: .., y: ...) require disjoint(x, y) -> ...`
+-   We may also want to have a way to specify that one parameter's `AliasSet`
+    [covers](#covering-and-implicit-conversions) another's, to support
+    assignments between them, or as part of saying one parameter overlaps two
+    others that do not overlap.
 
 ### **Working through the examples (shared mutation)**
 
@@ -1445,7 +1593,7 @@ class Vec {
       return self.buf[cursor];
     }
   }
-  
+
   private var buf: Core.Buf(i32);
   private var len: i32;
   private var capacity: i32;
@@ -1508,9 +1656,10 @@ fn UseAfterFree() {
 }
 ```
 
-##### Scoped vs. non-lexical borrows
+##### Scoped versus non-lexical borrows
 
-We have been assuming borrows will be non-lexical rather than scoped, trying to learn from the experience of Rust.
+We have been assuming borrows will be non-lexical rather than scoped, trying to
+learn from the experience of Rust.
 
 #### **Bubble sort (worked)**
 
@@ -1540,7 +1689,7 @@ fn Bubble[T:! Iterate]
     // `Next` that could allow mutation to `v` during
     // the call.
     right_cursor = v.Next(right_cursor) else break;
-  }    
+  }
 }
 
 // Does not reallocate, so only needs `shared` access
@@ -1574,7 +1723,8 @@ fn BubbleSort[T:! Iterate](ref shared v: T) {
 
 #### **Find (worked)**
 
-Success\! `Find` is safe no matter what kinds of references are used for the parameters of `CallFind`.
+Success\! `Find` is safe no matter what kinds of references are used for the
+parameters of `CallFind`.
 
 &nbsp;
 
@@ -1727,7 +1877,9 @@ fn BubbleSort[T:! Iterate](ref v: T) {
 
 #### **Shared ownership using reference counting (motivation)**
 
-Shared ownership of an object allows aliasing in long-lived heap objects that are accessed in call stacks wholly unrelated to where they were created and where static aliasing information is available from the code structure.
+Shared ownership of an object allows aliasing in long-lived heap objects that
+are accessed in call stacks wholly unrelated to where they were created and
+where static aliasing information is available from the code structure.
 
 &nbsp;
 
@@ -1740,7 +1892,7 @@ class Rc(T:! type) {
 
   fn Clone[ref self: const Self]() -> Self;
   fn Get[bound ref self: const Self]() -> T;
-  // Mutable access common in C++ (std::shared_ptr, scoped_refptr, etc). 
+  // Mutable access common in C++ (std::shared_ptr, scoped_refptr, etc).
   fn GetMut[bound ref self: const Self]() -> ref T;
 
   private var data: {.t: T, .refs: i32}*;
@@ -1780,7 +1932,8 @@ fn Trouble() {
 
 #### **Pointer cycles (motivation)**
 
-Data structures may desire back-edges. Doubly-linked lists are another common example. But these pointers are no longer to the same self object.
+Data structures may desire back-edges. Doubly-linked lists are another common
+example. But these pointers are no longer to the same self object.
 
 &nbsp;
 
@@ -1789,7 +1942,7 @@ class Node {
   // Non-owning pointer to the parent that has an owning pointer to `self`.
   //
   // The parent will outlive `self` as long as the pointer value stays correct,
-  // but it could point to an incorrect node, for instance if the child was moved
+  // but it could point to an incorrect node, for example if the child was moved
   // to a different point in the tree.
   var parent: Optional(Node *);
   var left_child: Optional(Core.Box(Node));
@@ -1803,7 +1956,8 @@ class Node {
 
 #### **Deep sharing and shallow immutability**
 
-What do you get when you have an exclusive/shared/immutable reference/pointer to an instance of a class with exclusive/shared/immutable reference/pointer?
+What do you get when you have an exclusive/shared/immutable reference/pointer to
+an instance of a class with exclusive/shared/immutable reference/pointer?
 
 &nbsp;
 
@@ -1831,18 +1985,26 @@ var value: C = ...;
 
 &nbsp;
 
-Note that this means that an exclusive pointer can be treated as a shared pointer. When that happens its alias set is as if the exclusive pointer points to a data member of its own. For example, `*p_shared->exclusive_` is associated with `alias_info(*p_shared).exclusive_.deref`.
+Note that this means that an exclusive pointer can be treated as a shared
+pointer. When that happens its alias set is as if the exclusive pointer points
+to a data member of its own. For example, `*p_shared->exclusive_` is associated
+with `alias_info(*p_shared).exclusive_.deref`.
 
 &nbsp;
 
-Sharing/aliasing is a deep property, a property of the path. If anything along the path is aliased, then the result is aliased.
+Sharing/aliasing is a deep property, a property of the path. If anything along
+the path is aliased, then the result is aliased.
 
 &nbsp;
 
 Immutability is a property of an entity/place, so it can be shallow.
 
-* Deep immutability should only apply by default to owned pointers. There is a separate API question about whether this is the semantics that is exposed, but we need the expressiveness for things like Span which want shallow immutability.  
-* Primitives should model the more expressive construct which is shallow, and let APIs that want deep build it.
+-   Deep immutability should only apply by default to owned pointers. There is a
+    separate API question about whether this is the semantics that is exposed,
+    but we need the expressiveness for things like Span which want shallow
+    immutability.
+-   Primitives should model the more expressive construct which is shallow, and
+    let APIs that want deep build it.
 
 &nbsp;
 
@@ -1850,15 +2012,19 @@ Immutability is a property of an entity/place, so it can be shallow.
 
 &nbsp;
 
-Will need types that expose deep semantics for those cases that want it, such as Rust interop...
+Will need types that expose deep semantics for those cases that want it, such as
+Rust interop...
 
 ##### Rust compatibility?
 
-Carbon can express more, so Rust \-\> Carbon is generally straightforward, but Carbon \-\> Rust works for a limited subset.
+Carbon can express more, so Rust \-\> Carbon is generally straightforward, but
+Carbon \-\> Rust works for a limited subset.
 
 &nbsp;
 
-Concern is `p_immutable->exclusive_` being shared rather than immutable. Means that we can't directly translate an exclusive Rust reference in a data structure to a Carbon pointer.
+Concern is `p_immutable->exclusive_` being shared rather than immutable. Means
+that we can't directly translate an exclusive Rust reference in a data structure
+to a Carbon pointer.
 
 &nbsp;
 
@@ -1897,11 +2063,15 @@ fn Carbony(ref immutable s: S) {
 
 &nbsp;
 
-* Concern is this would make immutable not compatible with Rust shared borrows, by making them weaker than Rust shared borrows
+-   Concern is this would make immutable not compatible with Rust shared
+    borrows, by making them weaker than Rust shared borrows
 
 &nbsp;
 
-Instead, we translate Rust exclusive members to something that exposes deep immutability semantics in Carbon. This will make "// Fine." an error, by not translating `S.i` into a simple exclusive pointer, but some other pointer-like thing that implements deep immutability.
+Instead, we translate Rust exclusive members to something that exposes deep
+immutability semantics in Carbon. This will make "// Fine." an error, by not
+translating `S.i` into a simple exclusive pointer, but some other pointer-like
+thing that implements deep immutability.
 
 ```js
 class bound(a) S_carbon {
@@ -1909,26 +2079,40 @@ class bound(a) S_carbon {
 }
 ```
 
-* An immutable reference to `RustMutRef` only gives immutable access to what it points to.
+-   An immutable reference to `RustMutRef` only gives immutable access to what
+    it points to.
 
 ##### Thread safety?
 
-Immutable pointers should be sharable across threads, as long as they don't point to a type that has something thread unsafe. In particular, we say that neither `shared` nor `exclusive` pointers are [`Send` or `Sync`](https://doc.rust-lang.org/nomicon/send-and-sync.html), and so neither are any classes that have them as data members. `RustMutRef`, in contrast, would be safe to share across threads through an `immutable` pointer/reference. This suggests that `RustMutRef` should be a vocabulary type used not just for `Rust` compatibility.
+Immutable pointers should be sharable across threads, as long as they don't
+point to a type that has something thread unsafe. In particular, we say that
+neither `shared` nor `exclusive` pointers are
+[`Send` or `Sync`](https://doc.rust-lang.org/nomicon/send-and-sync.html), and so
+neither are any classes that have them as data members. `RustMutRef`, in
+contrast, would be safe to share across threads through an `immutable`
+pointer/reference. This suggests that `RustMutRef` should be a vocabulary type
+used not just for `Rust` compatibility.
 
 #### **explicit `AliasSet`**
 
 Specifying `AliasSet` explicitly in the return:
 
-* The return may have `AliasSet` arguments (for example, when returning a shared reference) that are explicitly specified.  
-* The `AliasSet` may be specified explicitly, to override the default. This is required if there are no `bound` parameters.
+-   The return may have `AliasSet` arguments (for example, when returning a
+    shared reference) that are explicitly specified.
+-   The `AliasSet` may be specified explicitly, to override the default. This is
+    required if there are no `bound` parameters.
 
 &nbsp;
 
-A class ([like `Rc`](https://docs.google.com/document/d/1ta7ttfezNxsYdNmxx_cE7t5oMEfGgAN8jkoA_rZBfsc/edit?pli=1&tab=t.0#heading=h.tl0atsigz3ov)), can have `AliasSet` parameters. This allows a shared pointer it contains to have that as its `AliasSet`, and so can be independent of the class' `AliasSet`.
+A class
+([like `Rc`](https://docs.google.com/document/d/1ta7ttfezNxsYdNmxx_cE7t5oMEfGgAN8jkoA_rZBfsc/edit?pli=1&tab=t.0#heading=h.tl0atsigz3ov)),
+can have `AliasSet` parameters. This allows a shared pointer it contains to have
+that as its `AliasSet`, and so can be independent of the class' `AliasSet`.
 
 &nbsp;
 
-An `AliasSet` argument acts like a `shared` pointer with that aliasing, for purposes of determining overlap.
+An `AliasSet` argument acts like a `shared` pointer with that aliasing, for
+purposes of determining overlap.
 
 ### **Working through examples (data structures)**
 
@@ -2064,13 +2248,26 @@ class Rc(T:! type, A:! AliasSet = DefaultAliasSet) {
 
 Notes on this:
 
-* Shared access models multiple owners well, with the main trouble around the static alias set.  
-  * Everything with the same `A` parameter is assumed to alias.  
-  * Trade off between ergonomics (using the single default `A`) and precision/expressiveness (different `A` values for `Rc` values that are disjoint statically).  
-* If you need to perform a mutation that requires exclusive access (like `PushBack` if we are using a `Rc(Vec)`), either need to use `GetExc` to determine dynamically that this is the only reference, or some sort of interior mutability, like a `Mutex`, inside the `T` type that dynamically verifies there is no other access.&nbsp;&nbsp;  
-* We don't provide immutable or value access to the stored `T` object. You can get that by promoting the exclusive pointer returned by `GetExc` or the shared reference returned by `GetMut`.  
-  * `GetExc`: For safety we need both the exclusive borrow of `self` and the reference count equals 1 test, otherwise there is a possibility of the underlying `T` object being mutated via a shared reference returned by a call to `GetMut` (on either `self` or clone).  
-  * `GetMut`: An immutable borrow will prevent anything with `AliasSet` `A` in the current scope from being used.
+-   Shared access models multiple owners well, with the main trouble around the
+    static alias set.
+    -   Everything with the same `A` parameter is assumed to alias.
+    -   Trade off between ergonomics (using the single default `A`) and
+        precision/expressiveness (different `A` values for `Rc` values that
+        are disjoint statically).
+-   If you need to perform a mutation that requires exclusive access (like
+    `PushBack` if we are using a `Rc(Vec)`), either need to use `GetExc` to
+    determine dynamically that this is the only reference, or some sort of
+    interior mutability, like a `Mutex`, inside the `T` type that dynamically
+    verifies there is no other access.&nbsp;&nbsp;
+-   We don't provide immutable or value access to the stored `T` object. You can
+    get that by promoting the exclusive pointer returned by `GetExc` or the
+    shared reference returned by `GetMut`.
+    -   `GetExc`: For safety we need both the exclusive borrow of `self` and
+        the reference count equals 1 test, otherwise there is a possibility of
+        the underlying `T` object being mutated by way of a shared reference
+        returned by a call to `GetMut` (on either `self` or clone).
+    -   `GetMut`: An immutable borrow will prevent anything with `AliasSet`
+        `A` in the current scope from being used.
 
 &nbsp;
 
@@ -2155,11 +2352,15 @@ Note how specifying the `AliasSet` parameter is contagious.
 
 ##### Comparison with Rust
 
-In Rust, `Rc` only gives you immutable access to `T`. This is the only choice in Rust since sharing requires immutability. You can then use interior mutability in the definition of `T` to allow mutability once given a shared reference to `T`.
+In Rust, `Rc` only gives you immutable access to `T`. This is the only choice in
+Rust since sharing requires immutability. You can then use interior mutability
+in the definition of `T` to allow mutability once given a shared reference to
+`T`.
 
 #### **Pointer cycles (worked)**
 
-Data structures may desire back-edges. Doubly-linked lists are another common example. But these pointers are no longer to the same self object.
+Data structures may desire back-edges. Doubly-linked lists are another common
+example. But these pointers are no longer to the same self object.
 
 &nbsp;
 
@@ -2168,7 +2369,7 @@ class bound(a) Node {
   // Non-owning pointer to the parent that has an owning pointer to `self`.
   //
   // The parent will outlive `self` as long as the pointer value stays correct,
-  // but it could point to an incorrect node, for instance if the child was moved
+  // but it could point to an incorrect node, for example if the child was moved
   // to a different point in the tree.
   var parent: Optional(bound(a) Node *);
   var left_child: Optional(Core.Box(bound(a) Node));
@@ -2180,8 +2381,11 @@ class bound(a) Node {
 
 Are these lifetimes constructible?
 
-- Putting a pointer to the parent into a node holds a borrow on the parent, then how do you add the child to the parent?  
-- Adding the child to the parent, then adding the back-pointer requires borrowing the parent (to store in the child) and then borrowing the parent again (to mutate the child).
+-   Putting a pointer to the parent into a node holds a borrow on the parent,
+    then how do you add the child to the parent?
+-   Adding the child to the parent, then adding the back-pointer requires
+    borrowing the parent (to store in the child) and then borrowing the parent
+    again (to mutate the child).
 
 [https\://rust.godbolt.org/z/6bcExnj7T](https://rust.godbolt.org/z/6bcExnj7T)
 
@@ -2191,86 +2395,116 @@ Are these lifetimes constructible?
 
 ### **Syntax**
 
-* Lifetimes  
-* Pointer and reference type modifiers  
-  * What keywords to use?  
-  * Is there a default?  
-  * Can they be inferred in the body of a function?  
-* Aliasing constraints in function signatures  
-* Explicit AliasSet
+-   Lifetimes
+-   Pointer and reference type modifiers
+    -   What keywords to use?
+    -   Is there a default?
+    -   Can they be inferred in the body of a function?
+-   Aliasing constraints in function signatures
+-   Explicit AliasSet
 
 ### **Specifying lifetimes and alias information**
 
 **How are we going to express both lifetime and aliasing constraints?**
 
-* In a function signature?  
-* In a class/interface?  
-* In an impl’s self type
+-   In a function signature?
+-   In a class/interface?
+-   In an impl’s self type
 
 &nbsp;
 
-In a function signature, we only need to specify aliasing when there are two or more shared mutable pointers/references. In that case, the information we are looking for is whether there is any overlap between what is reachable through them.
+In a function signature, we only need to specify aliasing when there are two or
+more shared mutable pointers/references. In that case, the information we are
+looking for is whether there is any overlap between what is reachable through
+them.
 
 &nbsp;
 
 Some possibilities:
 
-* Lifetimes and aliasing are specified independently. Functions default to allowing aliasing, because they can give an error if checking their body reveals that aliasing is not provably safe. `require disjoint(`...`)` is otherwise written explicitly.  
-* Shared references are assumed to alias if they have overlapping lifetime parameters, and otherwise are not allowed to alias.
+-   Lifetimes and aliasing are specified independently. Functions default to
+    allowing aliasing, because they can give an error if checking their body
+    reveals that aliasing is not provably safe. `require disjoint(`...`)` is
+    otherwise written explicitly.
+-   Shared references are assumed to alias if they have overlapping lifetime
+    parameters, and otherwise are not allowed to alias.
 
 &nbsp;
 
-In a class with a shared mutable pointer member, we need to specify both its lifetime and its aliasing. Can these be specified together?
+In a class with a shared mutable pointer member, we need to specify both its
+lifetime and its aliasing. Can these be specified together?
 
 &nbsp;
 
-Lifetimes and aliasing [are not obviously the same](#rust-lifetimes-vs-aliasing), but they are similar enough that we might be able to include aliasing information using a refinement of the lifetime information.
+Lifetimes and aliasing
+[are not obviously the same](#rust-lifetimes-vs-aliasing), but they are similar
+enough that we might be able to include aliasing information using a refinement
+of the lifetime information.
 
-* Different `var`s will have different aliasing and be destroyed at different times.  
-* Aliasing is only a concern for shared pointers, but destruction is only for exclusive pointers and references. So the lifetimes of shared pointers is just about the duration of the borrow from an exclusive pointer/reference.  
-* Having a shared pointer member means having both a lifetime and an `AliasSet` parameter.
+-   Different `var`s will have different aliasing and be destroyed at different
+    times.
+-   Aliasing is only a concern for shared pointers, but destruction is only for
+    exclusive pointers and references. So the lifetimes of shared pointers is
+    just about the duration of the borrow from an exclusive pointer/reference.
+-   Having a shared pointer member means having both a lifetime and an
+    `AliasSet` parameter.
 
 ### **Generic over exclusivity**
 
-Being generic over exclusivity is likely going to be desirable. For example, indexing into a container could give the same kind of reference as a result as you have of the container. This is much the same case as being generic over `ref`, since you likely also want to return a value if you have a value binding for the container.
+Being generic over exclusivity is likely going to be desirable. For example,
+indexing into a container could give the same kind of reference as a result as
+you have of the container. This is much the same case as being generic over
+`ref`, since you likely also want to return a value if you have a value binding
+for the container.
 
 ### **Specialization soundness**
 
 Background:
 
-* [https\://aturon.github.io/blog/2017/07/08/lifetime-dispatch/](https://aturon.github.io/blog/2017/07/08/lifetime-dispatch/).  
-* [https\://hackmd.io/GMAa81XCTFuzpW2lhUzI-g](https://hackmd.io/GMAa81XCTFuzpW2lhUzI-g)
+-   [https\://aturon.github.io/blog/2017/07/08/lifetime-dispatch/](https://aturon.github.io/blog/2017/07/08/lifetime-dispatch/).
+-   [https\://hackmd.io/GMAa81XCTFuzpW2lhUzI-g](https://hackmd.io/GMAa81XCTFuzpW2lhUzI-g)
 
 &nbsp;
 
-1. It is possible to constrain what lifetimes appear inside a type.  
-   1. `T: ‘static` says that `T` is a type which does not contain any lifetimes bounded shorter than `‘static`.  
-   2. `struct S<’a> {...}` only matches `T` if constructed with static lifetime.  
-   3. This is used to constrain generics, for example so that you can pass things to another thread. If it’s `’static` there are no pointers to things on the current thread, so it will be `Send`: using it on another thread won’t violate thread safety through a pointer.  
-   4. Carbonated example (with Rust lifetime model):
+1.  It is possible to constrain what lifetimes appear inside a type.
+    1.  `T: ‘static` says that `T` is a type which does not contain any
+        lifetimes bounded shorter than `‘static`.
+    2.  `struct S<’a> {...}` only matches `T` if constructed with static
+        lifetime.
+    3.  This is used to constrain generics, for example so that you can pass
+        things to another thread. If it’s `’static` there are no pointers to
+        things on the current thread, so it will be `Send`: using it on another
+        thread won’t violate thread safety through a pointer.
+    4.  Carbonated example (with Rust lifetime model):
 
 ```rust
 class Bar(T:! type) {}
 // Only applies if Bar does not contain any non-owning pointers
-// to non-static-lifetime data, e.g. string literals are ok.
+// to non-static-lifetime data, for example string literals are ok.
 // (Note static-lifetime data would also not be mutable
 // in Rust.)
 impl forall [T:! 'static] Bar<T> as Deferable {}
 ```
 
-2. Constraints on lifetimes more specific than no constraints.  
-3. Lifetimes are erased before lower (monomorphization) to prevent wasted codegen.  
-4. Specialization decisions are made during type check to find associated type constants.  
-5. Specialization decisions are made (again) during lower, when doing call dispatch, but lifetimes are gone.  
-6. **Different specialization choices can be made during type check and during lower.**
+2.  Constraints on lifetimes more specific than no constraints.
+3.  Lifetimes are erased before lower (monomorphization) to prevent wasted
+    codegen.
+4.  Specialization decisions are made during type check to find associated type
+    constants.
+5.  Specialization decisions are made (again) during lower, when doing call
+    dispatch, but lifetimes are gone.
+6.  **Different specialization choices can be made during type check and during
+    lower.**
 
 &nbsp;
 
 Lifetimes don’t need to be explicit in the constraints to cause this issue:
 
-1. During type check: Lifetimes are a part of types, a specific type includes a specific lifetime  
-2. A specialized impl for `(T, T)` means the same type twice \- so whatever lifetime was deduced for one type must also be the same for the other.  
-   1. Carbonated example (with Rust lifetime model):
+1.  During type check: Lifetimes are a part of types, a specific type includes a
+    specific lifetime
+2.  A specialized impl for `(T, T)` means the same type twice \- so whatever
+    lifetime was deduced for one type must also be the same for the other.
+    1.  Carbonated example (with Rust lifetime model):
 
 ```rust
 // T has an implied set of lifetimes: one for each generic parameter, where each
@@ -2283,19 +2517,33 @@ fn F(ref a: i32) {
 }
 ```
 
-3. Lifetimes are erased before lower, so call dispatch doesn’t know if the lifetimes match. It may choose this specialization (or not) incorrectly.  
-4. **Different specialization choices can be made during type check and during lower.**
+3.  Lifetimes are erased before lower, so call dispatch doesn’t know if the
+    lifetimes match. It may choose this specialization (or not) incorrectly.
+4.  **Different specialization choices can be made during type check and during
+    lower.**
 
 &nbsp;
 
-Using lifetimes to specialize can be weird, maybe? Rust does not want them to change **behaviour** like types do.
+Using lifetimes to specialize can be weird, maybe? Rust does not want them to
+change **behaviour** like types do.
 
-1. Lifetimes convert implicitly to be shortened (called “reborrowing”).  
-2. Calling a function with a reference/pointer that isn’t explicitly `‘static` shortens the lifetime to be bounded by at least the function body.  
-3. So `’static` can convert to `’a` and make the `(T, T)` impl match after conversion.  
-4. This is **not unlike type conversions** but is perhaps less obvious. Rust doesn’t want this: “[*Making program behavior sensitive to the exact rules around lifetime inference and reborrowing seems extremely risky.*](https://aturon.github.io/blog/2017/07/08/lifetime-dispatch/)”  
-5. In particular, [the same values would reach different specializations from different places in the code](https://hackmd.io/GMAa81XCTFuzpW2lhUzI-g#Why-is-specialization-over-lifetimes-unsound), since lifetime conversions are not type conversions to a new value. The associated types from an impl could be different in different places, for the same values.  
-6. And the number of specifics for a generic function grows considerably, unless we can scope it down to just differ by the specialization choices somehow instead of [for each possible relative relationship between lifetimes](https://hackmd.io/GMAa81XCTFuzpW2lhUzI-g#Implementation-constraint).
+1.  Lifetimes convert implicitly to be shortened (called “reborrowing”).
+2.  Calling a function with a reference/pointer that isn’t explicitly `‘static`
+    shortens the lifetime to be bounded by at least the function body.
+3.  So `’static` can convert to `’a` and make the `(T, T)` impl match after
+    conversion.
+4.  This is **not unlike type conversions** but is perhaps less obvious. Rust
+    doesn’t want this:
+    “[*Making program behavior sensitive to the exact rules around lifetime inference and reborrowing seems extremely risky.*](https://aturon.github.io/blog/2017/07/08/lifetime-dispatch/)”
+5.  In particular,
+    [the same values would reach different specializations from different places in the code](https://hackmd.io/GMAa81XCTFuzpW2lhUzI-g#Why-is-specialization-over-lifetimes-unsound),
+    since lifetime conversions are not type conversions to a new value. The
+    associated types from an impl could be different in different places, for
+    the same values.
+6.  And the number of specifics for a generic function grows considerably,
+    unless we can scope it down to just differ by the specialization choices
+    somehow instead of
+    [for each possible relative relationship between lifetimes](https://hackmd.io/GMAa81XCTFuzpW2lhUzI-g#Implementation-constraint).
 
 ```rust
 // T has an implied set of lifetimes: one for each generic parameter, where each
@@ -2345,7 +2593,8 @@ fn Carbony(ref immutable m: MoreS_carbon {
 
 ### **Self reference**
 
-This example relies on a self-pointer which lifetimes *may* disallow as cyclic, but which is a goal to allow:
+This example relies on a self-pointer which lifetimes _may_ disallow as cyclic,
+but which is a goal to allow:
 
 ```
 class T {  var i: i32;
@@ -2369,16 +2618,21 @@ fn G() {
 
 &nbsp;
 
-Likely this will be part of specifying aliasing and lifetime info together, so we can use the self-reference story for lifetimes for aliasing as well, see "[Self-reference to field](#self-reference-to-field-\(worked\))."
+Likely this will be part of specifying aliasing and lifetime info together, so
+we can use the self-reference story for lifetimes for aliasing as well, see
+"[Self-reference to field](#self-reference-to-field-\(worked\))."
 
-### **Assignment requiring exclusive vs. shared**
+### **Assignment requiring exclusive versus shared**
 
 TODO
 
-* The assignment interface requires `exclusive` access in order to overwrite `self`.  
-* A given type can only require `shared` access in its `impl` of assignment (valid variance).  
-* What remains is the ability to have a constraint that expresses "assignment with only `shared` access."  
-  * `T:! Core.Assign where .Op impls call[ref shared self`...
+-   The assignment interface requires `exclusive` access in order to overwrite
+    `self`.
+-   A given type can only require `shared` access in its `impl` of assignment
+    (valid variance).
+-   What remains is the ability to have a constraint that expresses "assignment
+    with only `shared` access."
+    -   `T:! Core.Assign where .Op impls call[ref shared self`...
 
 ## **Rust lifetimes vs aliasing** {#rust-lifetimes-vs-aliasing}
 
@@ -2386,19 +2640,28 @@ TODO
 
 &nbsp;
 
-Mostly no, as they express the relative length of the lifetime of the object pointed to.
+Mostly no, as they express the relative length of the lifetime of the object
+pointed to.
 
 &nbsp;
 
-Given a function, its baseline lifetime is the body of the function itself. Any references returned from the function must not outlive the function or you get a reference to a deleted stack variable.
+Given a function, its baseline lifetime is the body of the function itself. Any
+references returned from the function must not outlive the function or you get a
+reference to a deleted stack variable.
 
 &nbsp;
 
-When there is an input parameter with a lifetime, you get a longer relative lifetime that returned references can be related to. References derived from that input parameter outlive the function body itself, and can be described as with lifetime at most as long as the input parameter’s.
+When there is an input parameter with a lifetime, you get a longer relative
+lifetime that returned references can be related to. References derived from
+that input parameter outlive the function body itself, and can be described as
+with lifetime at most as long as the input parameter’s.
 
 &nbsp;
 
-When there is more than one input parameter with different lifetimes, it becomes important to distinguish them with names, so that you may specify which one the output parameter’s lifetime is bounded by. This allows callers to not have to assume the output can live as long as *any* input lifetime.
+When there is more than one input parameter with different lifetimes, it becomes
+important to distinguish them with names, so that you may specify which one the
+output parameter’s lifetime is bounded by. This allows callers to not have to
+assume the output can live as long as _any_ input lifetime.
 
 &nbsp;
 
@@ -2406,7 +2669,8 @@ Given:
 
 `fn F(i: &i32, j: &i32) -> &i32;`
 
-What if we know the return pointee’s lifetime is bounded only by `i`? (Then it can outlive `j` in the caller.)
+What if we know the return pointee’s lifetime is bounded only by `i`? (Then it
+can outlive `j` in the caller.)
 
 &nbsp;
 
@@ -2425,7 +2689,9 @@ fn G() -> i32 {
 
 &nbsp;
 
-But aliasing relationships are expressed entirely through `&mut` vs `&`. All `&` can alias with everything else that is accessible through `&`, but will not alias with anything accessible through `&mut` or locally owned.
+But aliasing relationships are expressed entirely through `&mut` vs `&`. All `&`
+can alias with everything else that is accessible through `&`, but will not
+alias with anything accessible through `&mut` or locally owned.
 
 &nbsp;
 
@@ -2433,11 +2699,15 @@ Given:
 
 `fn F(i: &mut i32, j: &i32);`
 
-There are no lifetimes on `i` and `j` that would change the aliasing relationship, which is that no data is reachable through both `i` and `j`.
+There are no lifetimes on `i` and `j` that would change the aliasing
+relationship, which is that no data is reachable through both `i` and `j`.
 
 &nbsp;
 
-But **the presence of a lifetime on, or in, a returned type implies that it has a pointer** that is derived from an input pointer with that lifetime. It means the input borrows are kept alive by the returned value, which does affect aliasing restrictions if those borrows are exclusive.
+But **the presence of a lifetime on, or in, a returned type implies that it has
+a pointer** that is derived from an input pointer with that lifetime. It means
+the input borrows are kept alive by the returned value, which does affect
+aliasing restrictions if those borrows are exclusive.
 
 &nbsp;
 

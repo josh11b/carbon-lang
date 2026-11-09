@@ -8,92 +8,206 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
 ## **Background and problem**
 
-Ownership was previously discussed in safety units [9](https://docs.google.com/document/d/1ECKK-IGeyTQReEHXQSC-lrO1mTp700vzG-y8KXP_6sw/edit?tab=t.0), [17](https://docs.google.com/document/d/1V1V-qzCFbgwU5z-7m1ACJPKavKFTKY2N5Rf4KyVhhYQ/edit?tab=t.0), and [20](https://docs.google.com/document/d/10mIOM3cOoR9Ewohjw5Qku4Hy6As53MupzF_EUUoktBU/edit?tab=t.0#heading=h.5y9itumh2szo). Most of that thinking is still sound, but we want to update it for the new approach of [safety unit 25](https://docs.google.com/document/d/1snTRAXs8AYGw0TCmKeiZQMR8suhLbpuhWJFbEohOf9Y/edit?tab=t.0) and the clearer definition of ownership from discussion on [2026-02-24](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.rqzlfn8r9nep#heading=h.rs549xyhshh0) and [safety unit 33](https://docs.google.com/document/d/198w8Zr6ZaLT7sTzp2zIb5mB_jRNYbP0Girhwqfnt85Y/edit?tab=t.0#heading=h.qqatpk1z2rvv).&nbsp;
+Ownership was previously discussed in safety units
+[9](https://docs.google.com/document/d/1ECKK-IGeyTQReEHXQSC-lrO1mTp700vzG-y8KXP_6sw/edit?tab=t.0),
+[17](https://docs.google.com/document/d/1V1V-qzCFbgwU5z-7m1ACJPKavKFTKY2N5Rf4KyVhhYQ/edit?tab=t.0),
+and
+[20](https://docs.google.com/document/d/10mIOM3cOoR9Ewohjw5Qku4Hy6As53MupzF_EUUoktBU/edit?tab=t.0#heading=h.5y9itumh2szo).
+Most of that thinking is still sound, but we want to update it for the new
+approach of
+[safety unit 25](https://docs.google.com/document/d/1snTRAXs8AYGw0TCmKeiZQMR8suhLbpuhWJFbEohOf9Y/edit?tab=t.0)
+and the clearer definition of ownership from discussion on
+[2026-02-24](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.rqzlfn8r9nep#heading=h.rs549xyhshh0)
+and
+[safety unit 33](https://docs.google.com/document/d/198w8Zr6ZaLT7sTzp2zIb5mB_jRNYbP0Girhwqfnt85Y/edit?tab=t.0#heading=h.qqatpk1z2rvv).&nbsp;
 
 ## **Proposal**
 
-We continue to use the rules from safety units [9](https://docs.google.com/document/d/1ECKK-IGeyTQReEHXQSC-lrO1mTp700vzG-y8KXP_6sw/edit?tab=t.0), [17](https://docs.google.com/document/d/1V1V-qzCFbgwU5z-7m1ACJPKavKFTKY2N5Rf4KyVhhYQ/edit?tab=t.0), and [20](https://docs.google.com/document/d/10mIOM3cOoR9Ewohjw5Qku4Hy6As53MupzF_EUUoktBU/edit?tab=t.0#heading=h.5y9itumh2szo):
+We continue to use the rules from safety units
+[9](https://docs.google.com/document/d/1ECKK-IGeyTQReEHXQSC-lrO1mTp700vzG-y8KXP_6sw/edit?tab=t.0),
+[17](https://docs.google.com/document/d/1V1V-qzCFbgwU5z-7m1ACJPKavKFTKY2N5Rf4KyVhhYQ/edit?tab=t.0),
+and
+[20](https://docs.google.com/document/d/10mIOM3cOoR9Ewohjw5Qku4Hy6As53MupzF_EUUoktBU/edit?tab=t.0#heading=h.5y9itumh2szo):
 
-* There are few owning types, ownership operations can be unsafe as long as those types can export a safe api; see [safety unit 17](https://docs.google.com/document/d/1V1V-qzCFbgwU5z-7m1ACJPKavKFTKY2N5Rf4KyVhhYQ/edit?tab=t.0#heading=h.tf1w0uilfaxi).  
-* Generally objects follow a single ownership discipline.  
-  * A function's scope is the owner of local `var`s. It generates invalidations when the scope is exited.  
-  * Even if an unowned pointer is invalidated due to a conservative static approximation, can get that pointer again from the owner, and doing so gives you a valid pointer.  
-  * In safe strict code, every object has an owner or is leaked and won't be deallocated.  
-* Shared ownership is modelled as each of the multiple shared owners having a pointer into the single owning place set they share; and using unsafe operations to ensure no use of the shared owner after free; see [safety unit 20](https://docs.google.com/document/d/10mIOM3cOoR9Ewohjw5Qku4Hy6As53MupzF_EUUoktBU/edit?tab=t.0#heading=h.5y9itumh2szo).  
-* Copying a single owning type, if the type allows copies, can't produce a second reference to the owned data, and so copying such types will necessarily be deep. Since value bindings cause copy-depth immutable borrows, a value binding of a copyable owning type will cause a deep immutable borrow.  
-  * Mutex is an example of type that prevents copies, and so may have shallow immutable borrows.  
-  * [Safety unit 20](https://docs.google.com/document/d/10mIOM3cOoR9Ewohjw5Qku4Hy6As53MupzF_EUUoktBU/edit?tab=t.0#heading=h.5y9itumh2szo) has a nice table.  
-* Heap allocation returns an owning type.  
-* Owning types declare that they have an owning place set using a declaration in the class body, as in [safety unit 17](https://docs.google.com/document/d/1V1V-qzCFbgwU5z-7m1ACJPKavKFTKY2N5Rf4KyVhhYQ/edit?tab=t.0#heading=h.tf1w0uilfaxi).  
-  * \[UPDATED 2026-03-26\] The specific declaration changes from `unsafe owned ^A: T;` to \[`disjoint`\|`may_overlap`\] `owned ^A of T;`
+-   There are few owning types, ownership operations can be unsafe as long as
+    those types can export a safe api; see
+    [safety unit 17](https://docs.google.com/document/d/1V1V-qzCFbgwU5z-7m1ACJPKavKFTKY2N5Rf4KyVhhYQ/edit?tab=t.0#heading=h.tf1w0uilfaxi).
+-   Generally objects follow a single ownership discipline.
+    -   A function's scope is the owner of local `var`s. It generates
+        invalidations when the scope is exited.
+    -   Even if an unowned pointer is invalidated due to a conservative static
+        approximation, can get that pointer again from the owner, and doing so
+        gives you a valid pointer.
+    -   In safe strict code, every object has an owner or is leaked and won't
+        be deallocated.
+-   Shared ownership is modelled as each of the multiple shared owners having a
+    pointer into the single owning place set they share; and using unsafe
+    operations to ensure no use of the shared owner after free; see
+    [safety unit 20](https://docs.google.com/document/d/10mIOM3cOoR9Ewohjw5Qku4Hy6As53MupzF_EUUoktBU/edit?tab=t.0#heading=h.5y9itumh2szo).
+-   Copying a single owning type, if the type allows copies, can't produce a
+    second reference to the owned data, and so copying such types will
+    necessarily be deep. Since value bindings cause copy-depth immutable
+    borrows, a value binding of a copyable owning type will cause a deep
+    immutable borrow.
+    -   Mutex is an example of type that prevents copies, and so may have
+        shallow immutable borrows.
+    -   [Safety unit 20](https://docs.google.com/document/d/10mIOM3cOoR9Ewohjw5Qku4Hy6As53MupzF_EUUoktBU/edit?tab=t.0#heading=h.5y9itumh2szo)
+        has a nice table.
+-   Heap allocation returns an owning type.
+-   Owning types declare that they have an owning place set using a declaration
+    in the class body, as in
+    [safety unit 17](https://docs.google.com/document/d/1V1V-qzCFbgwU5z-7m1ACJPKavKFTKY2N5Rf4KyVhhYQ/edit?tab=t.0#heading=h.tf1w0uilfaxi).
+    -   \[UPDATED 2026-03-26\] The specific declaration changes from
+        `unsafe owned ^A: T;` to \[`disjoint`\|`may_overlap`\]
+        `owned ^A of T;`
 
 &nbsp;
 
 We add the following refinements:
 
-* We distinguish subobjects from ownership, reserving the ownership term for cases where lifetimes are decoupled. Examples of owning types include (from a [discussion on 2026-02-24](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.rqzlfn8r9nep#heading=h.rs549xyhshh0) and [safety unit 33](https://docs.google.com/document/d/198w8Zr6ZaLT7sTzp2zIb5mB_jRNYbP0Girhwqfnt85Y/edit?tab=t.0#heading=h.qqatpk1z2rvv)):  
-  * The standard box and `buf` types own allocated heap memory.  
-  * A mutex owns the data it guards, and invalidates references to that data when unlocked.  
-  * Sum types own their data, and invalidate references to that data when switching alternatives.  
-    * Similarly, a `T*` pointer to a `MaybeUnformed(T)` object is invalidated when the object is made unformed.  
-* Write access to the owner is required to have the permission/capability to invalidate what it owns. Invalidation can be due to deallocation, reallocation (like for `buf`), or switching to a different alternative of a sum type, for example.  
-* Heap allocation of a dynamically sized type returns an owning type, but it will need to be more primitive than `buf` (see [discussion on 2026-02-24](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.rqzlfn8r9nep#heading=h.rs549xyhshh0)). For now, let's call it `UnsafeAlloc`.  
-  * This primitive supports realloc, swap, and indexing.  
-  * From this we will make a safe abstraction `SafeAlloc(T)` that also stores the size of the allocation.  
-  * `SafeAlloc(T)` is unfortunately not appropriate for all users, who may need to [store one size for several allocations](https://en.wikipedia.org/wiki/Parallel_array), as would happen with [structure of arrays](https://en.wikipedia.org/wiki/AoS_and_SoA#Structure_of_arrays).  
-  * We can build `buf(T)` out of `SafeAlloc(MaybeUnformed(T))` plus the size.  
-* `^x` and `^x.fields` are invalidated when `x` is relocated, for example when a vector containing `x` is grown.  
-* \[UPDATED 2026-03-26\] Declaring an owning place set in the scope of a `class` definition may now be done using `owned ^A of T` without `unsafe`, and with `of` instead of a colon (`:`). Instead of making the declaration itself `unsafe` we make the *operations* that add or remove objects from that place set (like `Make`, `Swap`, deallocation, and so on) unsafe, possibly along with the ability to generate safety effects like ownership transfer on that place set.  
-  * Instead of the `unsafe` prefix, it has a `disjoint` or `may_overlap` (placeholder names) prefix keyword modifier to specify whether the owned place set includes subobjects of `self`, as happens with the small size optimization.
+-   We distinguish subobjects from ownership, reserving the ownership term for
+    cases where lifetimes are decoupled. Examples of owning types include (from
+    a
+    [discussion on 2026-02-24](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.rqzlfn8r9nep#heading=h.rs549xyhshh0)
+    and
+    [safety unit 33](https://docs.google.com/document/d/198w8Zr6ZaLT7sTzp2zIb5mB_jRNYbP0Girhwqfnt85Y/edit?tab=t.0#heading=h.qqatpk1z2rvv)):
+    -   The standard box and `buf` types own allocated heap memory.
+    -   A mutex owns the data it guards, and invalidates references to that
+        data when unlocked.
+    -   Sum types own their data, and invalidate references to that data when
+        switching alternatives.
+        -   Similarly, a `T*` pointer to a `MaybeUnformed(T)` object is
+            invalidated when the object is made unformed.
+-   Write access to the owner is required to have the permission/capability to
+    invalidate what it owns. Invalidation can be due to deallocation,
+    reallocation (like for `buf`), or switching to a different alternative of a
+    sum type, for example.
+-   Heap allocation of a dynamically sized type returns an owning type, but it
+    will need to be more primitive than `buf` (see
+    [discussion on 2026-02-24](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.rqzlfn8r9nep#heading=h.rs549xyhshh0)).
+    For now, let's call it `UnsafeAlloc`.
+    -   This primitive supports realloc, swap, and indexing.
+    -   From this we will make a safe abstraction `SafeAlloc(T)` that also
+        stores the size of the allocation.
+    -   `SafeAlloc(T)` is unfortunately not appropriate for all users, who may
+        need to
+        [store one size for several allocations](https://en.wikipedia.org/wiki/Parallel_array),
+        as would happen with
+        [structure of arrays](https://en.wikipedia.org/wiki/AoS_and_SoA#Structure_of_arrays).
+    -   We can build `buf(T)` out of `SafeAlloc(MaybeUnformed(T))` plus the
+        size.
+-   `^x` and `^x.fields` are invalidated when `x` is relocated, for example when
+    a vector containing `x` is grown.
+-   \[UPDATED 2026-03-26\] Declaring an owning place set in the scope of a
+    `class` definition may now be done using `owned ^A of T` without `unsafe`,
+    and with `of` instead of a colon (`:`). Instead of making the declaration
+    itself `unsafe` we make the _operations_ that add or remove objects from
+    that place set (like `Make`, `Swap`, deallocation, and so on) unsafe,
+    possibly along with the ability to generate safety effects like ownership
+    transfer on that place set.
+    -   Instead of the `unsafe` prefix, it has a `disjoint` or `may_overlap`
+        (placeholder names) prefix keyword modifier to specify whether the
+        owned place set includes subobjects of `self`, as happens with the
+        small size optimization.
 
 &nbsp;
 
-Note that we have two paths to limiting invalidation effects when passing objects to generic code, which is the problem that motivated the change in [safety unit 25](https://docs.google.com/document/d/1snTRAXs8AYGw0TCmKeiZQMR8suhLbpuhWJFbEohOf9Y/edit?tab=t.0):
+Note that we have two paths to limiting invalidation effects when passing
+objects to generic code, which is the problem that motivated the change in
+[safety unit 25](https://docs.google.com/document/d/1snTRAXs8AYGw0TCmKeiZQMR8suhLbpuhWJFbEohOf9Y/edit?tab=t.0):
 
-* We can avoid giving write permission to the owner, for example by using a `const` reference or value binding.  
-* We can use view types instead of the owning type. For example, instead of passing in a `buf(T)` into a function, pass in a `slice(T)`.
+-   We can avoid giving write permission to the owner, for example by using a
+    `const` reference or value binding.
+-   We can use view types instead of the owning type. For example, instead of
+    passing in a `buf(T)` into a function, pass in a `slice(T)`.
 
-This is in addition to [the `template` effects option considered in safety unit 14](https://docs.google.com/document/d/1vBgR-1hPExxj5QkqTPBRKIHg6WAY1gH-kfJlx1eGX1g/edit?tab=t.0#heading=h.ny2ijs77anzs), which might be a part of our migration to safety story, but is not what we want to encourage in the end state for code.
+This is in addition to
+[the `template` effects option considered in safety unit 14](https://docs.google.com/document/d/1vBgR-1hPExxj5QkqTPBRKIHg6WAY1gH-kfJlx1eGX1g/edit?tab=t.0#heading=h.ny2ijs77anzs),
+which might be a part of our migration to safety story, but is not what we want
+to encourage in the end state for code.
 
 &nbsp;
 
 We add the following to the Carbon grammar:
 
-* `^A.mutable`: The subset of places in `^A` that are mutable \[FIXME: better link in 40 to this\]  
-* `^A.owned`: all places owned by places in `^A` or `^A.fields`.  
-  * Note that `^A.owned` may overlap `^A` and `^A.fields` for owned things that are subobjects, like sum types and things using a small-buffer optimization.  
-  * Rejected idea: I considered whether `^A.owned` be restricted to owned place sets that are exposed by the type's API. The idea was that we would restrict returns to only use public owned place sets. However, this left concerns that private usages of owned data still would need to be invalidated, for example when referring to another object of the same type. Example: [https\://carbon.godbolt.org/z/9qGdfxPrs](https://carbon.godbolt.org/z/9qGdfxPrs)  
-  * This is a refinement of the definition from [safety unit 33](https://docs.google.com/document/d/198w8Zr6ZaLT7sTzp2zIb5mB_jRNYbP0Girhwqfnt85Y/edit?tab=t.0#heading=h.qqatpk1z2rvv) to include places owned by fields.  
-  * \[FIXME: better link in 40 to this\]  
-* `[[invalidate(^A)]]`: Invalidates pointers to places in `^A`.  
-  * Only applies to places in `^A` that also match `^any.mutable.owned`.  
-  * Also invalidates any place that overlaps a place being invalidated (subobject, for example).  
-  * Invalidation applies to unowned pointers to `^A`, not owning pointers.  
-  * Invalidation does not apply to the returns of the function performing the invalidation.  
-* \[UPDATED 2026-03-14\] `[[mix(^A)]]`: Ownership transfer between places in `^A`.  
-  * Effect: For all pairs of places `a1.a2` and `b1.b2` in `^A` with compatible types, where `a1` and `b1` are mutable and own `a2` and `b2` respectively, we assume `a1` may have been mutated to point to `b2` and `b1` may have be mutated to point to `a2`. Once this happens, we need to invalidate a pointer to `a1.a2` unless it is also allowed to point to `b1.b2`, and vice versa.  
-  * As a result (after restricting to `^any.mutable.owned`), pointers to places overlapping `^A.X` are invalidated unless they are allowed to point to all of `^A.X`.  
-  * The `mix(^A)` effect will be diagnosed as an error if `^A` is known to include a place being invalidated by the call.  
-  * The flow-sensitive place sets of pointers into `^A.X` in the caller are expanded to include all of `^A.X` instead of being invalidated.  
-  * Allows transfer of ownership within `^A`. Not everything has to be transferred, and the transfers can form a cycle (like `Swap`).  
-  * Note: External pointers and references will maintain their type, including the place set that they point to, and so are not involved.  
-  * Since the only result of this is to invalidate some pointers and references, this effect is subsumed by any invalidation effect that affects a superset of places (at a loss of precision).  
-  * We could support a variadic form `[[mix(^A,`...`^Z)]]` that was equivalent to `[[mix(^(A,` ... `Z))]]`.  
-* \[UPDATED 2026-03-14\] `[[move(^A, ^B)]]`: Move everything in `^A` to `^B`, transferring ownership of any members.  
-  * Requirements: `^A` has to be mutable.  
-  * Effect: for all places `a` in `^A`, and all owned members `x1`, ..., `xn` of `a`, there is some `b` in `^B` with the same type as `a`, where `b.x1` takes ownership of `a.x1`, ..., and `b.xn` takes ownership of `a.xn`.  
-  * As a result, flow-sensitive pointers to `^A.xi` are updated to point to `^B.xi` instead.  
-  * Note: the elements of `^A` are added to `^B`, they don't replace the contents of `^B`, unless there is also a `move` effect from `^B`, as in `[[move(^B,` ...`)]]`.  
-  * Pointers with a fixed place set overlapping `^A.xi` are invalidated unless they also contain `^B.xi`, for `i` in `1` to `n`.  
-  * This effect is subsumed by `[[mix(^(A, B).owned)]]`, with a loss of precision.  
-* `^return`: Place set of the return form. Useful for referencing the return in safety effects.  
-* The `[[unknown]]` effect describing the broadest effect, for use in interfaces (originally from [safety unit 14](https://docs.google.com/document/d/1vBgR-1hPExxj5QkqTPBRKIHg6WAY1gH-kfJlx1eGX1g/edit?tab=t.0#heading=h.9saphngcyt3a)) should include `[[invalidate(^any)]]` \-- which is equivalent to `[[invalidate(^any.mutable.owned)]]`.
+-   `^A.mutable`: The subset of places in `^A` that are mutable \[FIXME: better
+    link in 40 to this\]
+-   `^A.owned`: all places owned by places in `^A` or `^A.fields`.
+    -   Note that `^A.owned` may overlap `^A` and `^A.fields` for owned things
+        that are subobjects, like sum types and things using a small-buffer
+        optimization.
+    -   Rejected idea: I considered whether `^A.owned` be restricted to owned
+        place sets that are exposed by the type's API. The idea was that we
+        would restrict returns to only use public owned place sets. However,
+        this left concerns that private usages of owned data still would need
+        to be invalidated, for example when referring to another object of the
+        same type. Example:
+        [https\://carbon.godbolt.org/z/9qGdfxPrs](https://carbon.godbolt.org/z/9qGdfxPrs)
+    -   This is a refinement of the definition from
+        [safety unit 33](https://docs.google.com/document/d/198w8Zr6ZaLT7sTzp2zIb5mB_jRNYbP0Girhwqfnt85Y/edit?tab=t.0#heading=h.qqatpk1z2rvv)
+        to include places owned by fields.
+    -   \[FIXME: better link in 40 to this\]
+-   `[[invalidate(^A)]]`: Invalidates pointers to places in `^A`.
+    -   Only applies to places in `^A` that also match `^any.mutable.owned`.
+    -   Also invalidates any place that overlaps a place being invalidated
+        (subobject, for example).
+    -   Invalidation applies to unowned pointers to `^A`, not owning pointers.
+    -   Invalidation does not apply to the returns of the function performing
+        the invalidation.
+-   \[UPDATED 2026-03-14\] `[[mix(^A)]]`: Ownership transfer between places in
+    `^A`.
+    -   Effect: For all pairs of places `a1.a2` and `b1.b2` in `^A` with
+        compatible types, where `a1` and `b1` are mutable and own `a2` and
+        `b2` respectively, we assume `a1` may have been mutated to point to
+        `b2` and `b1` may have be mutated to point to `a2`. Once this happens,
+        we need to invalidate a pointer to `a1.a2` unless it is also allowed
+        to point to `b1.b2`, and the other way around.
+    -   As a result (after restricting to `^any.mutable.owned`), pointers to
+        places overlapping `^A.X` are invalidated unless they are allowed to
+        point to all of `^A.X`.
+    -   The `mix(^A)` effect will be diagnosed as an error if `^A` is known to
+        include a place being invalidated by the call.
+    -   The flow-sensitive place sets of pointers into `^A.X` in the caller
+        are expanded to include all of `^A.X` instead of being invalidated.
+    -   Allows transfer of ownership within `^A`. Not everything has to be
+        transferred, and the transfers can form a cycle (like `Swap`).
+    -   Note: External pointers and references will maintain their type,
+        including the place set that they point to, and so are not involved.
+    -   Since the only result of this is to invalidate some pointers and
+        references, this effect is subsumed by any invalidation effect that
+        affects a superset of places (at a loss of precision).
+    -   We could support a variadic form `[[mix(^A,`...`^Z)]]` that was
+        equivalent to `[[mix(^(A,` ... `Z))]]`.
+-   \[UPDATED 2026-03-14\] `[[move(^A, ^B)]]`: Move everything in `^A` to `^B`,
+    transferring ownership of any members.
+    -   Requirements: `^A` has to be mutable.
+    -   Effect: for all places `a` in `^A`, and all owned members `x1`, ...,
+        `xn` of `a`, there is some `b` in `^B` with the same type as `a`,
+        where `b.x1` takes ownership of `a.x1`, ..., and `b.xn` takes
+        ownership of `a.xn`.
+    -   As a result, flow-sensitive pointers to `^A.xi` are updated to point
+        to `^B.xi` instead.
+    -   Note: the elements of `^A` are added to `^B`, they don't replace the
+        contents of `^B`, unless there is also a `move` effect from `^B`, as
+        in `[[move(^B,` ...`)]]`.
+    -   Pointers with a fixed place set overlapping `^A.xi` are invalidated
+        unless they also contain `^B.xi`, for `i` in `1` to `n`.
+    -   This effect is subsumed by `[[mix(^(A, B).owned)]]`, with a loss of
+        precision.
+-   `^return`: Place set of the return form. Useful for referencing the return
+    in safety effects.
+-   The `[[unknown]]` effect describing the broadest effect, for use in
+    interfaces (originally from
+    [safety unit 14](https://docs.google.com/document/d/1vBgR-1hPExxj5QkqTPBRKIHg6WAY1gH-kfJlx1eGX1g/edit?tab=t.0#heading=h.9saphngcyt3a))
+    should include `[[invalidate(^any)]]` \-- which is equivalent to
+    `[[invalidate(^any.mutable.owned)]]`.
 
 ### **Ownership transfer in detail**
 
 \[UPDATED 2026-03-14\]
 
-Here is a simple example of ownership transfer marked using the `[[mix]]` safety effect:
+Here is a simple example of ownership transfer marked using the `[[mix]]` safety
+effect:
 
 ```carbon
 fn SwapBoxes(ref b1: Core.Box(i32), ref b2: Core.Box(i32))
@@ -150,7 +264,14 @@ class Buf(T:! ...) {
 }
 ```
 
-Here, the implementation of `PopBack` is moving the last element in its owned allocation to the return. This invalidates pointers to the elements themselves, since they could be pointers to the place that held the last element before the call, which is no longer valid. However, we have only moved the object, not destroyed it, so we don't have to invalidate `^Elts.any` (like we would for a function like `Clear()` that destroys elements). Instead, the objects it owns (if any) are still valid (as long as they don't overlap `^Elts`) and in fact at the same address. For example:
+Here, the implementation of `PopBack` is moving the last element in its owned
+allocation to the return. This invalidates pointers to the elements themselves,
+since they could be pointers to the place that held the last element before the
+call, which is no longer valid. However, we have only moved the object, not
+destroyed it, so we don't have to invalidate `^Elts.any` (like we would for a
+function like `Clear()` that destroys elements). Instead, the objects it owns
+(if any) are still valid (as long as they don't overlap `^Elts`) and in fact at
+the same address. For example:
 
 ```carbon
 var b: Buf(Core.Box(i32)) = MakeABoxOfInts();
@@ -175,7 +296,8 @@ if (true) {
 
 &nbsp;
 
-Note that there is no requirement that a transfer of ownership occurs. Consider this function:
+Note that there is no requirement that a transfer of ownership occurs. Consider
+this function:
 
 ```carbon
 // ❌ Invalid, see below.
@@ -188,7 +310,11 @@ var t: bool = ...;
 var result: Core.Box(i32) = F(~input, t);
 ```
 
-At the end of the call to `F`, the `mix` effect sets the flow-sensitive place set `^*p` to `^(b, result).Elt`. But `^b.Elt` is invalid since `b` is destroyed at the end of the function call, so `p` is invalid. The issue here is that there is no guarantee that that `p` is still valid. For example, this could be the implementation of `F`:
+At the end of the call to `F`, the `mix` effect sets the flow-sensitive place
+set `^*p` to `^(b, result).Elt`. But `^b.Elt` is invalid since `b` is destroyed
+at the end of the function call, so `p` is invalid. The issue here is that there
+is no guarantee that that `p` is still valid. For example, this could be the
+implementation of `F`:
 
 ```carbon
 // ❌ Invalid, see below.
@@ -204,15 +330,24 @@ fn F(var b: Core.Box(i32), t: bool) -> Core.Box(i32)
 }
 ```
 
-In this particular case, the `mix` effect is not doing anything helpful, since this function would be treated the same with just the implicit `[[invalidate(^b.any)]]` effect that comes from the `b` being declared a `var`, since no pointers to the contents will remain valid. For this reason, we give an error if the union place set named in the `[[mix]]` safety effect is invalid at the end of the call, for example due to including a `var` that is invalidated.
+In this particular case, the `mix` effect is not doing anything helpful, since
+this function would be treated the same with just the implicit
+`[[invalidate(^b.any)]]` effect that comes from the `b` being declared a `var`,
+since no pointers to the contents will remain valid. For this reason, we give an
+error if the union place set named in the `[[mix]]` safety effect is invalid at
+the end of the call, for example due to including a `var` that is invalidated.
 
 &nbsp;
 
-This needs the more restricted version of the ownership transfer effect `[[move(^A, ^B)]]` in order to be able to have a pointer to that object like `p` survive. The `move` effect requires that all the places in `^A` are moved, and so generally would be used with singleton place sets.
+This needs the more restricted version of the ownership transfer effect
+`[[move(^A, ^B)]]` in order to be able to have a pointer to that object like `p`
+survive. The `move` effect requires that all the places in `^A` are moved, and
+so generally would be used with singleton place sets.
 
 &nbsp;
 
-The `^A` parameter is from before the call and `^B` is after the call, so the swap function can be written with a more precise effect using `move`:
+The `^A` parameter is from before the call and `^B` is after the call, so the
+swap function can be written with a more precise effect using `move`:
 
 ```carbon
 fn SwapBoxes2(ref b1: Core.Box(i32), ref b2: Core.Box(i32))
@@ -240,7 +375,8 @@ Assert(fsb == &ba.Ref());
 
 &nbsp;
 
-The `move` effect can't be used in situations where the move happens conditionally, use the `mix` effect instead, as in:
+The `move` effect can't be used in situations where the move happens
+conditionally, use the `mix` effect instead, as in:
 
 ```carbon
 fn MaybeSwap(ref b1: Core.Box(i32), ref b2: Core.Box(i32), s: bool)
@@ -254,17 +390,23 @@ fn MaybeSwap(ref b1: Core.Box(i32), ref b2: Core.Box(i32), s: bool)
 
 &nbsp;
 
-Some of this was discussed on [2025-11-20](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.1ji9ixn9bbnn#heading=h.2u8rz5qkkl8t). Note also that the `[[mix]]` effect has some similarities to the `[[smoosh]]` safety effect from [safety unit 19](https://docs.google.com/document/d/1_RemG4UWRir9K5CchAzBtLfJxHdbBo0D3L80mBNqYzY/edit?tab=t.0#heading=h.6wt2ehyl0sp7).
+Some of this was discussed on
+[2025-11-20](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.1ji9ixn9bbnn#heading=h.2u8rz5qkkl8t).
+Note also that the `[[mix]]` effect has some similarities to the `[[smoosh]]`
+safety effect from
+[safety unit 19](https://docs.google.com/document/d/1_RemG4UWRir9K5CchAzBtLfJxHdbBo0D3L80mBNqYzY/edit?tab=t.0#heading=h.6wt2ehyl0sp7).
 
 ## **Examples**
 
 ### **UnsafeAlloc**
 
-This is a primitive owning type, along with `Core.Box`, returned by the allocator when asking for a dynamically sized array of elements.
+This is a primitive owning type, along with `Core.Box`, returned by the
+allocator when asking for a dynamically sized array of elements.
 
 &nbsp;
 
-Like [`SafeAlloc`](#safealloc) but does not store the size inline. The correct size needs to be passed in to be safe.
+Like [`SafeAlloc`](#safealloc) but does not store the size inline. The correct
+size needs to be passed in to be safe.
 
 &nbsp;
 
@@ -306,7 +448,17 @@ class UnsafeAlloc(T:! type) {
 
 #### **Resolved question**
 
-Previously we had `^x.fields` disjoint from `^x.owned`, but that did not properly invalidate owned objects backed by storage within `x`, as happens with a sum type or the small-size optimization, when calling the `Grow` method in this class. We considered having another effect called `move` (before that was an ownership transfer effect) that knew what to invalidate, but that didn't account for the fact that we also needed to understand this distinction when returning a pointer or reference to something owned. We then considered creating a new place set to represent the parts of `^x.owned` that either were or were not invalidated by relocation of `x`, but ultimately we realized it was simpler to allow `^x.fields` and `^x.owned` to overlap, and define `^x` as all the parts of `x` that are invalidated by relocation of `x`.
+Previously we had `^x.fields` disjoint from `^x.owned`, but that did not
+properly invalidate owned objects backed by storage within `x`, as happens with
+a sum type or the small-size optimization, when calling the `Grow` method in
+this class. We considered having another effect called `move` (before that was
+an ownership transfer effect) that knew what to invalidate, but that didn't
+account for the fact that we also needed to understand this distinction when
+returning a pointer or reference to something owned. We then considered creating
+a new place set to represent the parts of `^x.owned` that either were or were
+not invalidated by relocation of `x`, but ultimately we realized it was simpler
+to allow `^x.fields` and `^x.owned` to overlap, and define `^x` as all the parts
+of `x` that are invalidated by relocation of `x`.
 
 ### **SafeAlloc** {#safealloc}
 
@@ -314,7 +466,9 @@ Previously we had `^x.fields` disjoint from `^x.owned`, but that did not properl
 
 &nbsp;
 
-A safe abstraction built on `UnsafeAlloc` that stores the size in order to make sure it stays in sync with the allocation. Used by `Core.Buf(T)` and might be used by an array type that does not support resizing after it is allocated.
+A safe abstraction built on `UnsafeAlloc` that stores the size in order to make
+sure it stays in sync with the allocation. Used by `Core.Buf(T)` and might be
+used by an array type that does not support resizing after it is allocated.
 
 &nbsp;
 
@@ -354,11 +508,14 @@ class SafeAlloc(T:! type) {
 
 ### **Arena**
 
-An [arena](https://en.wikipedia.org/wiki/Region-based_memory_management) owns everything it allocates, and so can invalidate everything it has returned.
+An [arena](https://en.wikipedia.org/wiki/Region-based_memory_management) owns
+everything it allocates, and so can invalidate everything it has returned.
 
 &nbsp;
 
-The simplest case is if it only allows types that have a trivial destructor, then allocation can return an ordinary pointer that is invalidated when `Reset` is called:
+The simplest case is if it only allows types that have a trivial destructor,
+then allocation can return an ordinary pointer that is invalidated when `Reset`
+is called:
 
 ```carbon
 class BumpArenaAllocatorTrivialDestroy {
@@ -377,20 +534,29 @@ class BumpArenaAllocatorTrivialDestroy {
 
 &nbsp;
 
-Note: A `Reset` call only invalidates pointers returned from `Allocate` before the `Reset` call, not pointers returned by calls to `Allocate` afterwards.
+Note: A `Reset` call only invalidates pointers returned from `Allocate` before
+the `Reset` call, not pointers returned by calls to `Allocate` afterwards.
 
 &nbsp;
 
-To support types with non-trivial destructors, we need to ensure that those destructors have all been run by the time `Reset` is called. We do this using two ingredients:
+To support types with non-trivial destructors, we need to ensure that those
+destructors have all been run by the time `Reset` is called. We do this using
+two ingredients:
 
-* A smart pointer responsible for destroying what it points to when it is destroyed.  
-* A place set parameter to the smart pointer that is set to the place set the arena owns.
+-   A smart pointer responsible for destroying what it points to when it is
+    destroyed.
+-   A place set parameter to the smart pointer that is set to the place set the
+    arena owns.
 
-The idea here is that the smart pointer's destructor must run before it is invalidated, otherwise the compiler will complain about use after invalidation.
+The idea here is that the smart pointer's destructor must run before it is
+invalidated, otherwise the compiler will complain about use after invalidation.
 
 &nbsp;
 
-`Box` might be that smart pointer type, since we might want it to have a second parameter specifying how to deallocate anyway, similar to [C++'s `std::unique_ptr`](https://en.cppreference.com/w/cpp/memory/unique_ptr.html). With this the example becomes:
+`Box` might be that smart pointer type, since we might want it to have a second
+parameter specifying how to deallocate anyway, similar to
+[C++'s `std::unique_ptr`](https://en.cppreference.com/w/cpp/memory/unique_ptr.html).
+With this the example becomes:
 
 &nbsp;
 
@@ -424,11 +590,15 @@ class BumpArenaAllocator {
 
 &nbsp;
 
-This approach was discussed [2026-03-12](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.tdfoi5f3nylo).
+This approach was discussed
+[2026-03-12](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.tdfoi5f3nylo).
 
 ### **Buf** {#buf}
 
-Carbon's analog of C++'s `std::vector`. Here written without the small-size optimization. With the small size optimization, `^Elts` would be a union with the inline buffer, and so would no longer be disjoint. It uses `alloc.Grow` instead of `alloc.Realloc` to reduce invalidation where it can.
+Carbon's analog of C++'s `std::vector`. Here written without the small-size
+optimization. With the small size optimization, `^Elts` would be a union with
+the inline buffer, and so would no longer be disjoint. It uses `alloc.Grow`
+instead of `alloc.Realloc` to reduce invalidation where it can.
 
 &nbsp;
 
