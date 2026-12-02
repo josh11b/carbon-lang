@@ -6,6 +6,19 @@ Exceptions. See /LICENSE for license information.
 SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 -->
 
+> [!NOTE]
+> **Status (early Model 3 — superseded by
+> [safety_43](safety_43_unstructured_threads_pt_2.md) and
+> [proposal #8118](../README.md#data-race-safety)):** Superseded aspects include
+> treating data-race safety as optional (`[If we prevent data races]`),
+> type-based `Sync` / `SingleThread` markers (`impl Rc as SingleThread {}`),
+> the "unterminated value acquisition / mutate effect" model, and the callback
+> `Mutex(T)` sketch (recorded in
+> [decisions/threads.md](../decisions/threads.md)). Retained context includes
+> the three concurrency models, value-acquisition options for `Mutex`/`Atomic`,
+> moving an owned object together with its unowned pointer across threads, and
+> the `Arc(Box(i32))` example.
+
 ## **Background and goals**
 
 There are at least 3 interesting multi-thread models to consider:

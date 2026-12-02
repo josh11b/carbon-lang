@@ -6,6 +6,15 @@ Exceptions. See /LICENSE for license information.
 SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 -->
 
+> [!NOTE]
+> **Status (Model 2 — partially superseded):** Model 2's effect-based
+> `.derived` capture tracking was rejected in
+> [proposal #8118](/proposals/p008118-memory-safety-intro.md#safety-effects-model-with-flow-sensitive-checking).
+> The motivating `BaseTask`/`BadTask`/`Trouble` example, `BaseTask(^A)` phantom
+> data option, `dyn Task`/generics problem, and `^A.(as T)` notation
+> (referenced by [safety_40](safety_40_catalog.md)) carry forward. See
+> [decisions/erasure_and_polymorphism.md](../decisions/erasure_and_polymorphism.md).
+
 ## **Example**
 
 This example is modified from the "Generic types with non-owning pointers inside
@@ -148,6 +157,11 @@ fn Trouble() {
 
 ## **Observation & conclusion (2025-10-23)**
 
+> [!NOTE]
+> **Partially superseded:** Flow-sensitive `.derived` effect tracking below was
+> rejected with Model 2 in `#8118`; `^A.(as T)` dynamic-cast subset notation
+> carried forward into [safety_40](safety_40_catalog.md).
+
 The primary issue is that in the process of going from `BadTask` to `BaseTask`,
 we are losing the place set that was tracking the capture of `context.count`. If
 we had that place set:
@@ -200,68 +214,11 @@ specific pointers in the contained type could reference which places.
 
 &nbsp;
 
-```carbon
-abstract class BaseTask {
-  abstract fn Go(self);
-}
-
-class Context {
-  var tasks: Core.Buf(Core.Box(BaseTask));
-  var count: i32;
-}
-
-// Effects include writing to `context.tasks`, and invalidating
-// existing references to `^context.tasks.Elts`. *IN ADDITION*,
-// there is an effect that a reference to `context.count` is
-// captured in a task added to `context.tasks`.
-fn EnqueueBadTask(ref context: Context)
-    [[write(^context.tasks), revoke(^context.tasks.Elts),
-      ^context.tasks.Elts.Elt.derived += ^context.count]] {
-
-  class BadTask {
-    extend base: BaseTask;
-    var count_ptr: const i32*;
-    override fn Go(self) {
-      Core.Print(*self.count_ptr);
-    }
-  }
-
-  // Allocate a `BadTask` and convert it to its base class.
-  // Has effect: [[^*task.Elt.(as BadTask).count_ptr = ^context.count]]
-  var task: Core.Box(BaseTask) =
-      Core.Box(BadTask).Make({.count_ptr = &context.count});
-  // Enqueue task
-  // Has effects: [[write(^context.tasks), revoke(^context.tasks.Elts)]]
-  // Plus it *moves* the captures from `task` into `^context.tasks.Elts`.
-  context.tasks.PushBack(~task);
-}
-
-fn Trouble() {
-  var task: Optional(Core.Box(BaseTask)) = .None;
-  if (true) {
-    var context: Context = {.count = 1};
-    // Adds a `BadTask` to `context.tasks` that has a pointer
-    // to `context.count`.
-    EnqueueBadTask(ref context);
-    // [[^context.tasks.Elts.Elt.derived = ^context.count]]
-
-    // `task` now points to the `BadTask` with a pointer to
-    // `context.count`.
-    task = context.tasks.PopBack();
-    // [[^task.Elt.derived = ^context.count]]
-
-    // `context` goes out of scope, invalidating references to
-    // `context.count`.
-  }
-
-  Assert(task != .None);
-  // Calls `BadTask.Go`.
-  // BAD: Use of `context.count` after free!
-  // ERROR: `task` may reference `context.count` which is no
-  // longer in scope and is used here.
-  task->Go();
-
-  // ERROR: `task` may reference `context.count` which is no
-  // longer in scope, and its destructor is being executed here.
-}
-```
+> [!NOTE]
+> _(Removed pure Model 2 `EnqueueBadTask`/`Trouble` code block annotated with
+> `[[write(...), revoke(...), ^...derived += ...]]`; rejected in
+> [proposal #8118](/proposals/p008118-memory-safety-intro.md#safety-effects-model-with-flow-sensitive-checking)
+> and summarized in
+> [decisions/erasure_and_polymorphism.md](../decisions/erasure_and_polymorphism.md).
+> Original text remains in `jj` history and the Google Doc linked in
+> [index.md](index.md).)_

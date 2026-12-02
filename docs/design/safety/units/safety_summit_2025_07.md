@@ -6,6 +6,16 @@ Exceptions. See /LICENSE for license information.
 SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 -->
 
+> [!NOTE]
+> **Status (Model 1 — partially superseded):**
+> [Proposal #8118](/proposals/p008118-memory-safety-intro.md#ante-inspired-rust-like-model-with-non-exclusive-mutable-borrows)
+> rejected this document's Ante-inspired 4-mode pointer model (`exclusive` /
+> `shared` / `immutable` / `unsafe`) in favor of the hybrid model (Model 3,
+> Unit 25). Goals, motivating examples, and core `PlaceSet` concepts
+> (covering, overlap, disjoint) carry forward. See
+> [decisions/alias_tracking.md](../decisions/alias_tracking.md) and
+> [decisions/capabilities.md](../decisions/capabilities.md).
+
 ## **Outline**
 
 -   Goals
@@ -741,6 +751,13 @@ Ante
 
 #### **Pointer types**
 
+> [!NOTE]
+> **Superseded by [#8118](/proposals/p008118-memory-safety-intro.md):** Model 3
+> limits exclusivity to single ownership rather than pointer modes, replaces
+> `immutable` with `const` and copy-depth immutable borrows, and makes `shared`
+> a cross-thread attribute on places rather than a single-thread mutable mode.
+> Retained here for the value-binding and `const`-vs-`immutable` context below.
+
 We have 4 placeholder modifiers that can be applied to (non-owning) pointers or
 references:
 
@@ -784,7 +801,9 @@ of member names (each naming a data member of the type of the previous).
 
 &nbsp;
 
-Only shared pointers and references have `PlaceSet`.
+Only shared pointers and references have `PlaceSet`. _(Superseded by #8118 /
+Model 3, where place sets apply generally rather than only to Model 1 `shared`
+pointers.)_
 
 ##### Bindings
 
@@ -855,6 +874,7 @@ in some sense a subset of the memory of the left side.
     implicit conversion defined for `shared` pointers and references:&nbsp;
 
 ```carbon
+// Early Model 1 `shared(A)` syntax (superseded by later units).
 let q: T shared(B) * = ...;
 let p: T shared(A) * = q;
 ```
@@ -867,59 +887,21 @@ let p: T shared(A) * = q;
     `A` and `b` of `B` where `a` is a prefix of `b` or `b` is a prefix of `a`
     (or they are the same).
 -   Otherwise `A` and `B` are _disjoint_.
--   An `exclusive` pointer or reference may be reborrowed as a `shared` pointer
-    or reference.
-    -   The `exclusive` binding is the `PlaceSet` of the result.
-    -   While there is a `shared` borrow of an `exclusive` binding, you can
-        continue to make new `shared` borrows of it.
-    -   The `exclusive` binding may then not be used until all `shared`
-        reborrows are done, which is to say none of the live `shared`
-        references and pointers overlap the `exclusive` binding.
-        -   Can't interleave shared and exclusive access, just like you
-            can't interleave exclusive and immutable access.
--   A `shared` pointer or reference may be reborrowed as an `immutable` pointer
-    or reference.
-    -   This is particularly common and important since this is what allows a
-        `shared` reference to be passed to a value binding.
-    -   Converting to immutable violates its contract if other shared mutable
-        references are used to mutate while the immutable reference is live.
-        -   Thread safety of immutable references can’t be upheld if there
-            are also shared mutable references in use on other threads.
-    -   All `shared` pointers or references in scope that overlap are borrowed
-        at the same time, and may not be used until the `immutable` borrow is
-        no longer live.
-        -   Additional `immutable` borrows may be created during that time,
-            the `shared` bindings may only be used after all of them are no
-            longer live, including `immutable` borrows returned from a
-            function that is derived from an input `shared` borrow.
-        -   Can't interleave shared and immutable access, just like you
-            can't interleave shared and exclusive or exclusive and immutable
-            access.
-        -   Receiving a returned `immutable` pointer from a function also
-            reborrows any shared pointer parameter it aliases. So anything
-            that aliases can't be used until the return value is no longer
-            live.
 
-```carbon
-fn F(ref shared r: R) -> ref immutable Q;
-
-fn G(ref shared r: R) {
-  let p: R shared * = &r;
-  // `q` borrows from `r`
-  let ref immutable q: Q = F(ref r);
-  // Can't use `r` or `p` here (except to reborrow as immutable).
-  q.Use();
-  // `r` and `p` may be used again.
-}
-```
-
--   This means that `shared` arguments to functions must be disjoint from any
-    non-copying value parameters, since the immutable borrow for the value
-    acquisition means that anything overlapping can't be used.
--   Example:
-    [https\://carbon.godbolt.org/z/d98z5Eqhr](https://carbon.godbolt.org/z/d98z5Eqhr)
+> [!NOTE]
+> _(Removed pure Model 1 `exclusive` → `shared` → `immutable` reborrowing and
+> interleaving rules and example; rejected in
+> [proposal #8118](/proposals/p008118-memory-safety-intro.md#ante-inspired-rust-like-model-with-non-exclusive-mutable-borrows).
+> Original text remains in `jj` history and the Google Doc linked in
+> [index.md](index.md).)_
 
 ##### Aliasing constraints
+
+> [!NOTE]
+> The `require disjoint(x, y)` placeholder syntax below was superseded by later
+> place-set syntax units (`32`–`34`). The underlying default-aliasing context
+> is retained and recorded in
+> [decisions/alias_tracking.md](../decisions/alias_tracking.md#default-unconstrained-parameter-aliasing).
 
 Functions will need the ability to restrict the relationship between the
 `PlaceSet` of their different parameters.
@@ -961,7 +943,8 @@ class BubbleParams(T: Iterate) {
 // Swaps elements of `v` starting with `right_cursor` with
 // `left_ref` to make `left_ref` the smallest.
 fn Bubble[T: Iterate](var params: BubbleParams(T)) {
-  // `left_ref` aliases `params.v` (and `params.left_ref`)
+  // `left_ref` aliases `params.v` (and `params.left_ref`).
+  // (`shared` here is the superseded Model 1 single-thread mutable mode.)
   let ref shared left_ref: i32 = *params.left_ref;
   while (true) {
     // `right_ref` aliases with `params` (both `.v` and `.left_ref`).

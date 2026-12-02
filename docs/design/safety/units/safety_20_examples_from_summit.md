@@ -6,6 +6,13 @@ Exceptions. See /LICENSE for license information.
 SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 -->
 
+> [!NOTE]
+> **Status (Model 2 syntax — partially superseded):** The `[[write(^p.Elt)]]`
+> annotation in `F` uses superseded Model 2 syntax (replaced by `const` in
+> [proposal #8118](/proposals/p008118-memory-safety-intro.md)). The motivating
+> example and copy-depth vs. immutability table carry forward; see Unit 52 and
+> [decisions/capabilities.md](../decisions/capabilities.md#immutability-depth-for-shared-owners-copy-depth-vs-deep-const).
+
 ## **Examples**
 
 These examples come from
@@ -88,3 +95,7 @@ fn Trouble() {
 -   \*\* We could possibly make an immutable shared owner deep from a C++ const
     reference perspective, where mutation through the shared reference could be
     forbidden even though we might observe mutation through other references.
+    _(Not adopted in
+    [proposal #8118](../README.md#protecting-immutable-borrows-from-mutation):
+    shared-ownership pointers are borrowed shallowly under copy-depth
+    immutability.)_

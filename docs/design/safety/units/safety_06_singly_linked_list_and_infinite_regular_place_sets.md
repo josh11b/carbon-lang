@@ -6,6 +6,15 @@ Exceptions. See /LICENSE for license information.
 SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 -->
 
+> [!NOTE]
+> **Status (Model 2 — partially superseded):** This unit uses Model 2
+> annotations (`var ^A` linked place-set ownership, `[[free]]`, `[[write]]`,
+> and `^out` assignment effects), superseded by
+> [proposal #8118](/proposals/p008118-memory-safety-intro.md#safety-effects-model-with-flow-sensitive-checking).
+> The motivating `ListNode` problem, infinite place-set approximations
+> (`regular`, `.any`, `.?.`), and non-singleton append insight carry forward
+> (see [decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md)).
+
 ## **Example**
 
 Problem here is that we have loops that iterate through an unbounded set of
@@ -128,7 +137,9 @@ could have multiple components, if they were all in the common prefix.
 
 &nbsp;
 
-As an example, `InsertAfter` would be expressed as:
+As an example, `InsertAfter` would be expressed as _(using superseded Model 2
+`^out` and `write` effect annotations; retained to illustrate the `.?.`
+prefix/suffix trace)_:
 
 ```carbon
 
@@ -179,7 +190,8 @@ ownership and so isn't freed in the destructor?
 
 &nbsp;
 
-Usage:
+Usage _(superseded Model 2 `^out` effect trace; retained to illustrate `.?.`
+non-singleton propagation)_:
 
 ```carbon
 fn Caller() {

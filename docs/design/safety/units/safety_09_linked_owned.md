@@ -6,6 +6,14 @@ Exceptions. See /LICENSE for license information.
 SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 -->
 
+> [!NOTE]
+> **Status (Model 2 → pivots to Model 3 — partially superseded):** The early
+> linked-place-set ownership model here is superseded by the 2025-10-20 pivot
+> to type-based ownership at the end of this file and
+> [proposal #8118](/proposals/p008118-memory-safety-intro.md). See
+> [decisions/ownership.md](../decisions/ownership.md) and
+> [decisions/flow_sensitivity.md](../decisions/flow_sensitivity.md).
+
 ## **Proposal**
 
 -   In order to allow destruction to be safe, we don't want there to be
@@ -21,7 +29,8 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
         [safety unit \#6](https://docs.google.com/document/d/1wKtNR-x4YFfafpZ-XwObHwYPf1B3-cly8xNBbZ2zTvs/edit?tab=t.0),
         merges two separate trees into one. This requires that `x` is not
         reachable from `y` and `y` is not already owned.
-    -   This means Carbon will need to enforce a requirement that when doing
+    -   _(Superseded Model 2 linked-place-set assignment rules:)_ This means
+        Carbon will need to enforce a requirement that when doing
         assignment `self.p = x;`, where `p` has a linked place set, that:
         -   `^self` is not transitively reachable by way of ownership edges from
             `^*x` (otherwise after the assignment there would be a cycle,
@@ -75,57 +84,24 @@ impl as Core.Destroy {
 ## **Other questions**
 
 Do we believe there is a use case for linked place sets that don't correspond to
-ownership? The only essential property of linked place sets is that they are
+ownership? _(Superseded by the pivot to type-based ownership below.)_ The only
+essential property of linked place sets is that they are
 per-instance, so it isn't given that these ownership properties should
 necessarily be assumed. Can we give an example?
 
 &nbsp;
 
-Added 2025-10-13: What triggers transfer of ownership? Is using owning place
-sets enough, or does ownership transfer need to be mentioned separately in
-effects?
+> [!NOTE]
+> _(Removed 2025-10-13 `Owns(T)` pure Model 2 `^out` / `write` ownership
+> transfer example; abandoned by the 2025-10-20 pivot to type-based ownership
+> below and Unit 24. See [decisions/ownership.md](../decisions/ownership.md).
+> Original text remains in `jj` history and the Google Doc linked in
+> [index.md](index.md).)_
 
 &nbsp;
 
-```carbon
-class Owns(T: type) {
-  var ^A: T;
-  var owned: Buf(T*);
-  var counter: i32;
-
-  fn TakeOwnership(ref self, t: T*) { self.owned.PushBack(t); }
-  fn NotTakeOwnership(ref self, t: T*) { t->Hello(); ++self.counter; }
-}
-```
-
--   Given the above, how does the caller know ownership transfers in one case
-    but not the other? The signature needs to say something.
-    -   Agreed the signature needs to say something, those two methods are
-        missing their effects:
-
-&nbsp;
-
-```carbon
-class Owns(T: type) {
-  var ^A: T;
-  var owned: Buf(T ^A*);
-  var counter: i32;
-
-  // Seems like the effects we already would write are enough to
-  // show the transfer of ownership, if we treat changes to owning
-  // place set members as indicating ownership changes.
-  fn TakeOwnership(ref self, t: T*)
-      [[^out.self.A = ^self.A + ^*t,
-        write(^self)]] { self.owned.PushBack(t); }
-  fn NotTakeOwnership(ref self, t: T*)
-      [[write(^self)]] { t->Hello(); ++self.counter; }
-
-  // destructor frees all Ts pointed to by elements of `self.owned`.
-}
-```
-
-&nbsp;
-
+_(Superseded by the 2025-10-20 pivot to type-based ownership below; recorded in
+[decisions/ownership.md](../decisions/ownership.md#freshly-allocated-place-set-vs-boxt-for-ownership-transfer).)_
 Added 2025-10-15: Do we continue to support the "freshly allocated place set"
 concept, or represent that with an owning type like `Box(T)`? Let's see how the
 previous examples would change to use `Box(T)`:

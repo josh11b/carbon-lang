@@ -6,6 +6,15 @@ Exceptions. See /LICENSE for license information.
 SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 -->
 
+> [!NOTE]
+> **Status (Transitional, Model 2 → Model 3):** The place-set-on-types rule
+> (`C |^A|`) and removal of `<-`/`smoosh` assignment effects carry forward into
+> Model 3 (see
+> [decisions/safety_effects.md](../decisions/safety_effects.md#dropping---and-smoosh-pointer-assignment-effects)).
+> Inline comments mentioning `free(...)` and `write(...)` reflect Model 2
+> terminology superseded by `invalidate(...)` and `const` in
+> [proposal #8118](/proposals/p008118-memory-safety-intro.md).
+
 ## **`<-`: Assigning pointers through pointers** {#<-:-assigning-pointers-through-pointers}
 
 To get rid of `<-` and `smoosh` assignment effects, require assigning a pointer

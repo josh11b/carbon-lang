@@ -6,6 +6,18 @@ Exceptions. See /LICENSE for license information.
 SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 -->
 
+> [!NOTE]
+> **Status (early Model 3 — partially superseded):**
+> [Proposal #8118](../README.md#data-race-safety) adopted the `shared`
+> attribute on places (evolved further in
+> [safety_43](safety_43_unstructured_threads_pt_2.md) and
+> [safety_48](safety_48_structured_threads.md)) and rejected marking thread
+> safety on types. The type-based `Sync` / `Lock(T)` exploration below is
+> superseded (recorded in
+> [decisions/threads.md](../decisions/threads.md#type-based-thread-safety-markers-vs-shared-attribute-on-places));
+> the problem statement, lock-free unformed-bit question, and place-set
+> approach remain relevant context.
+
 ## **Background**
 
 Initialization and unformed state is discussed in
@@ -47,6 +59,14 @@ exposing another thread to a value in its unformed state.
 2.  Place set approach
 
 ## **Type-based approach**
+
+> [!NOTE]
+> **Superseded by [#8118](../README.md#data-race-safety):** The `Sync` marker
+> and `Lock(T)` owning-wrapper subsections below were not adopted (Carbon
+> tracks a `shared` attribute on places and Clang-style `guarded` place sets
+> instead; see [decisions/threads.md](../decisions/threads.md)). The
+> [Lock-free synchronization](#lock-free-synchronization) subsection below
+> raises a still-relevant soundness question.
 
 In the type-based approach, we assume that types which are able to be accessed
 across threads safely will be accessed at any time, because we have no local
@@ -234,6 +254,10 @@ fn SwapWithAtomicForSomeReason(ref a: i32, ref b: i32, ref atomic: AtomicI32) {
 ```
 
 ## **Place-set approach**
+
+> [!NOTE]
+> Early placeholder syntax (`^{shared} A`) below is superseded by
+> [safety_43](safety_43_unstructured_threads_pt_2.md).
 
 In the place set approach, we mark a place in a place set as `shared` if there
 are allowed to be references to it from multiple threads (like for a `Sync` type
