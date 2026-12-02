@@ -8,7 +8,7 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
 | Google Doc URL | Local Markdown |
 | :--- | :--- |
-| https://docs.google.com/document/d/1ta7ttfezNxsYdNmxx_cE7t5oMEfGgAN8jkoA_rZBfsc/edit?tab=t.0 | [Temporal memory safety (2025 summit)](docs/design/safety/units/safety_summit_2025_07.md) |
+| https://docs.google.com/document/d/1ta7ttfezNxsYdNmxx_cE7t5oMEfGgAN8jkoA_rZBfsc/edit?tab=t.0 | [Temporal memory safety (2025 summit)](safety_summit_2025_07.md) |
 | https://docs.google.com/document/d/1wKtNR-x4YFfafpZ-XwObHwYPf1B3-cly8xNBbZ2zTvs/edit?tab=t.0 | [Safety Unit No. 6: singly linked list and infinite regular place sets](safety_06_singly_linked_list_and_infinite_regular_place_sets.md) |
 | https://docs.google.com/document/d/1ECKK-IGeyTQReEHXQSC-lrO1mTp700vzG-y8KXP_6sw/edit?tab=t.0 | [Safety Unit No. 9: linked \-\> owned](safety_09_linked_owned.md) |
 | https://docs.google.com/document/d/1nuNDjDOWhSAsSZ4aWOOYNwwjvDNjG573-1lJ-q0bj8Y/edit?tab=t.0 | [Safety Unit No. 11: type erasure](safety_11_type_erasure.md) |

@@ -44,23 +44,23 @@ the call to `create_thread()`.
 1.  Const pointers are the most cross-thread friendly way to represent shared
     access.
 2.  Giving a mutable pointer to another thread means the origin thread can no
-    longer acquire a value binding to the pointee or anything in the pointee
-    that uses a pointer value representation. Doing so creates a value binding
-    that may be mutated which is erroneous.
+    longer perform a value acquisition of the pointee or anything in the pointee
+    that uses a pointer value representation. Doing so creates a value
+    acquisition that may be mutated, which is erroneous.
 3.  \[If we prevent data races\] Giving a mutable pointer to another thread
-    means the origin thread can no longer acquire a value binding to the pointee
-    or anything in the pointee which uses a copy value representation. Doing so
-    introduces a cross-thread data race when reading to create the copy while
-    the other thread mutates.
-4.  Giving a (const or mutable)pointer to another thread means the origin thread
-    can no longer mutate anything reachable through the pointer that has a
-    pointer value representation. The created thread can acquire a value binding
-    into anything reachable through the pointer at any time, and mutating the
-    value would be erroneous.
-5.  \[If we prevent data races\] Giving a (const or mutable)pointer to another
+    means the origin thread can no longer perform a value acquisition of the
+    pointee or anything in the pointee which uses a copy value representation.
+    Doing so introduces a cross-thread data race when reading to create the copy
+    while the other thread mutates.
+4.  Giving a (const or mutable) pointer to another thread means the origin
+    thread can no longer mutate anything reachable through the pointer that has
+    a pointer value representation. The created thread can perform a value
+    acquisition of anything reachable through the pointer at any time, and
+    mutating the value would be erroneous.
+5.  \[If we prevent data races\] Giving a (const or mutable) pointer to another
     thread means the origin thread can no longer mutate anything reachable
     through the pointer that has a copy value representation. The created thread
-    can acquire a value binding into anything reachable through the pointer at
+    can perform a value acquisition of anything reachable through the pointer at
     any time, and the reading to create the copy introduces a cross-thread data
     race with mutation on the origin thread.
 6.  Giving an allocated owned object to another thread must invalidate pointers
@@ -85,39 +85,37 @@ the call to `create_thread()`.
 ### **Rules**
 
 1.  Passing a const or mutable unowned pointer (including by ref and by value)
-    to another thread creates an unterminated value binding on the origin thread
-    for everything reachable from the pointer (prevents the origin thread from
-    mutating places seen in value bindings on the created thread).
-    -   This can be modelled as an unterminated value binding acquisition.
+    to another thread creates an unterminated value acquisition on the origin
+    thread for everything reachable from the pointer (prevents the origin thread
+    from mutating places seen in value acquisitions on the created thread).
+    -   This can be modelled as an unterminated value acquisition.
 2.  Passing a mutable unowned pointer to another thread (including by ref)
-    creates an unterminated exclusion to value bindings (with pointer value
+    creates an unterminated exclusion to value acquisitions (with pointer value
     representation) on the origin thread for everything reachable from the
-    pointer (prevents the origin thread from having value bindings mutated by
-    the created thread).
+    pointer (prevents the origin thread from having value acquisitions mutated
+    by the created thread).
     -   This might be modelled as an unterminated mutate effect on the origin
         thread?
-    -   Or this might be modelled as an unterminated value binding acquisition
-        on the created thread? That would prevent mutation though, effectively
-        making all unowned pointers passed across threads as const for both
-        threads.
-3.  \[If we want to prevent data races\] Normally a value binding does not
+    -   Or this might be modelled as an unterminated value acquisition on the
+        created thread? That would prevent mutation though, effectively making
+        all unowned pointers passed across threads as const for both threads.
+3.  \[If we want to prevent data races\] Normally a value acquisition does not
     prevent mutation of values with a copy value representation. The value
-    binding created by rule 1 will need to also prevent mutating objects
+    acquisition created by rule 1 will need to also prevent mutating objects
     reachable from the pointer of a type with copy value representation.
-    -   This might be modelled as a stricter unterminated value binding
-        acquisition, effectively making the pointer **deeply**\-const on the
-        origin thread.
-4.  \[If we want to prevent data races\] Normally a value binding does not
+    -   This might be modelled as a stricter unterminated value acquisition,
+        effectively making the pointer **deeply**\-const on the origin thread.
+4.  \[If we want to prevent data races\] Normally a value acquisition does not
     prevent mutation of values with a copy value representation. The exclusion
-    to value bindings created by rule 2 will need to also prevent value bindings
-    of types with a copy value representation.
+    to value acquisitions created by rule 2 will need to also prevent value
+    acquisitions of types with a copy value representation.
     -   This might be modelled as a stricter unterminated mutate effect on the
         origin thread, effectively making the pointer **deeply**\-const on the
         origin thread?
-    -   Or this might be modelled as a stricter unterminated value binding
-        acquisition on the created thread? That would prevent mutation though,
-        effectively making all unowned pointers passed across threads as
-        **deeply**\-const for both threads
+    -   Or this might be modelled as a stricter unterminated value acquisition
+        on the created thread? That would prevent mutation though, effectively
+        making all unowned pointers passed across threads as **deeply**\-const
+        for both threads
 5.  The above rules also hold when the pointer is contained in a class object
     which is being copied to another thread.
 6.  `Rc` is prevented from being copied to another thread through a type-based
@@ -132,9 +130,9 @@ the call to `create_thread()`.
 
 | Rule | Passing from Origin Thread | Concern about Created Thread | Forbidden on Origin Thread | Data-race safety |
 | :---- | :---- | :---- | :---- | :---- |
-| 2 | Mutable unowned pointer | Mutating value bindings on origin thread | Disallow value bindings with pointer repr | No |
-| 4 | Mutable unowned pointer | Concurrent writes through pointer | Disallow value bindings with copy repr (this disallows all reads) | Yes |
-| 1 | Unowned pointer (const or mutable) | Value bindings mutated by origin thread | Disallow mutation of reachable objects with pointer value repr | No |
+| 2 | Mutable unowned pointer | Mutating value acquisitions on origin thread | Disallow value acquisitions with pointer repr | No |
+| 4 | Mutable unowned pointer | Concurrent writes through pointer | Disallow value acquisitions with copy repr (this disallows all reads) | Yes |
+| 1 | Unowned pointer (const or mutable) | Value acquisitions mutated by origin thread | Disallow mutation of reachable objects with pointer value repr | No |
 | 3 | Unowned pointer (const or mutable) | Concurrent reads through pointer | Disallow mutation of reachable objects with copy value repr | Yes |
 
 &nbsp;
@@ -159,31 +157,32 @@ types like [`Sync`](https://doc.rust-lang.org/std/marker/trait.Sync.html)), and
 thread-safety-ness would need to transitively apply to types that are composed
 of only thread-safe types, or that contain any non-thread-safe-type fields.
 
-##### Do we allow value binding acquisition of internally mutable types?
+##### Do we allow value acquisition of internally mutable types?
 
 Specifically for Mutex and Atomic (integers). When they are shared (by pointer)
-with another thread, the other thread may acquire a value binding. We still need
-to retain the ability to mutate their contents on the origin thread (and
+with another thread, the other thread may perform a value acquisition. We still
+need to retain the ability to mutate their contents on the origin thread (and
 vice-versa).
 
 &nbsp;
 
 For most types in unowned pointers, we are proposing that both threads see the
-other as holding an unterminated value binding acquisition.
+other as holding an unterminated value acquisition.
 
 &nbsp;
 
 There are (at least) three possible paths:
 
--   Value bindings see changes made on other threads (changes are visible).
+-   Value acquisitions see changes made on other threads (changes are visible).
     -   The representation must not be a copy then.
--   Value bindings do not see changes made on other threads (changes are
+-   Value acquisitions do not see changes made on other threads (changes are
     invisible).
     -   The representation could be a copy of the plain integer within the
         atomic (or the type inside the Mutex?)
--   Value bindings are not possible.
-    -   Disallow either thread from taking a value binding at all. In that
-        case they could have a “disallowed” value representation, generally.
+-   Value acquisitions are not possible.
+    -   Disallow either thread from performing a value acquisition at all. In
+        that case they could have a “disallowed” value representation,
+        generally.
 
 &nbsp;
 
@@ -191,7 +190,7 @@ We may arrive at a different path for Mutex and Atomic.
 
 &nbsp;
 
-If we _do_ allow binding acquisition of these types, then:
+If we _do_ allow value acquisition of these types, then:
 
 -   What is the value representation of these types?
 -   How do we prevent erroneous behaviour when they mutate?
@@ -218,8 +217,8 @@ to summarize moving a box object across threads must invalidate pointers to it,
 and make the original object unformed.
 
 ```carbon
-fn F(var b: Box(i32);) {
-  ref p: i32 = b.GetRef();
+fn F(var b: Box(i32)) {
+  let ref p: i32 = b.GetRef();
 
   // H can destroy or keep the allocated object from `b` alive an arbitrary
   // amount of time.
@@ -251,8 +250,8 @@ a copy, or by some other mechanism. Then this only applies to `var` objects that
 contain some object for which move is not a copy.
 
 ```carbon
-fn F(var o: Option(i32);) {
-  ref p: i32 = o.GetRef();
+fn F(var o: Option(i32)) {
+  let ref p: i32 = o.GetRef();
 
   // H has its own copy of `o`, and its (possible) i32 payload.
   create_thread(fn[~o] => H(~o));
@@ -272,8 +271,8 @@ fn F(var o: Option(i32);) {
 #### **Unowned pointer**
 
 to summarize passing a pointer across threads must be understood as an
-unterminated value binding acquisition of the pointee (and everything within
-“copy depth”), as well as a mutable pointer to the pointee.
+unterminated value acquisition of the pointee (and everything within “copy
+depth”), as well as a mutable pointer to the pointee.
 
 &nbsp;
 
@@ -296,8 +295,8 @@ class C {
   // Value pointer repr.
   var pr: D;
 
-  fn Mutate[ref self: Self]();
-};
+  fn Mutate(ref self);
+}
 
 fn F(var c: C) {
   let ref pcr: i32 = c.cr;
@@ -305,8 +304,8 @@ fn F(var c: C) {
 
   // H has a reference (pointer) to `c`. It may dereference its pointer
   // to `c` at any time. It may also acquire a pointer to fields in `c`, or
-  // a value binding to any part or all of `c`. It may write to any part of
-  // `c` at any time.
+  // perform a value acquisition of any part or all of `c`. It may write to any
+  // part of `c` at any time.
   create_thread(fn[ref c] => H(ref c));
 
   // Valid? Because `v` is a copy, H can't destroy `c` and it can't mutate a
@@ -327,16 +326,16 @@ fn F(var c: C) {
   // would mutate `v`.
   { let v: D = ppr; Use(v); }
 
-  // Valid? This won't mutate `c.cr`, while H may have acquired `c` in a value
-  // binding. But reading from r may be a data race.
+  // Valid? This won't mutate `c.cr`, while H may have a value acquisition
+  // of `c`. But reading from r may be a data race.
   { let const ref r: i32 = pcr; Use(ref r); }
   // Also valid? It won't mutate `c.pr`, but reading it may be a data race.
   { let const ref r: D = ppr; Use(ref r); }
   // Also valid? It won't mutate `c`, but reading it may be a data race.
   { let const ref r: C = c; Use(ref r); }
 
-  // Error if received as (non-forced-const) `ref`. H may have
-  // acquired `c` in a value binding.
+  // Error if received as (non-forced-const) `ref`. H may have a value
+  // acquisition of `c`.
   // Valid otherwise? Reading from `pcr` may be a data race.
   Use(ref pcr);
   // Also error if received as `ref`.
@@ -346,13 +345,13 @@ fn F(var c: C) {
   // Valid otherwise? Reading from `c` may be a data race.
   Use(ref c);
 
-  // Must be error. H may have acquired `c` in a value binding.
+  // Must be error. H may have a value acquisition of `c`.
   c = C.Make();
-  // Must be error. H may have acquired `c` in a value binding.
+  // Must be error. H may have a value acquisition of `c`.
   c.cr = 0;
-  // Must be error. H may have acquired `c` in a value binding.
+  // Must be error. H may have a value acquisition of `c`.
   c.Mutate();
-  // Must be error. H may have acquired `c` in a value binding and it
+  // Must be error. H may have a value acquisition of `c` and it
   // has a pointer repr.
   ~c;
 
@@ -401,8 +400,8 @@ to summarize same rules as for other unowned pointers
 &nbsp;
 
 We previously said “passing a pointer across threads must be understood as an
-unterminated value binding acquisition of the pointee (and everything within
-“copy depth”), as well as a mutable pointer to the pointee”.
+unterminated value acquisition of the pointee (and everything within “copy
+depth”), as well as a mutable pointer to the pointee”.
 
 &nbsp;
 
@@ -410,17 +409,17 @@ unterminated value binding acquisition of the pointee (and everything within
 fn F(var b: Box(i32)) {
   let ref p: i32 = b.GetRef();
 
-  // `p` can be dereferenced at any time by H. I can acquire a value
-  // binding on the i32 at any time, or mutate the i32.
+  // `p` can be dereferenced at any time by H. It can perform a value
+  // acquisition of the i32 at any time, or mutate the i32.
   create_thread(fn[ref p] => H(ref p));
 
-  // Valid? Because i32 has a copy value representation, H can acquire
-  // a value binding of it and we can write to the i32 here. However it
+  // Valid? Because i32 has a copy value representation, H can perform
+  // a value acquisition of it and we can write to the i32 here. However it
   // introduces a cross-thread data race when H copies the i32 to make
   // a value.
   b.GetRef();
 
-  // Valid, as it does not contradict with H holding a value binding on
+  // Valid, as it does not contradict with H holding a value acquisition of
   // the i32, since it does not allow mutation. And it does not contradict
   // with H mutating the i32 since it's not a value.
   b.GetCRef();
@@ -442,15 +441,15 @@ to summarize Arc contains an “unowned pointer”, and follows the same rules a
 
 Arc contains an “unowned” pointer (it’s shared-owned but represented as unowned
 with unsafe code in destroy). Previously we said “passing a pointer across
-threads must be understood as an unterminated value binding acquisition of the
-pointee (and everything within “copy depth”), as well as a mutable pointer to
-the pointee.” The same would hold here, the origin thread can only construct
-const pointers to the T.
+threads must be understood as an unterminated value acquisition of the pointee
+(and everything within “copy depth”), as well as a mutable pointer to the
+pointee.” The same would hold here, the origin thread can only construct const
+pointers to the T.
 
 ```carbon
 var ^DefaultRCPlaceSet;
 
-class Arc(^A of T:! type = ^DefaultRCPlaceSet.(as T))
+class Arc(^A of T: type = ^DefaultRCPlaceSet.(as T)) {
   class Data {
     var t: T;
     var refs: Atomic(i32);
@@ -458,28 +457,28 @@ class Arc(^A of T:! type = ^DefaultRCPlaceSet.(as T))
   var data: ^A Data*;
 
   impl as Destroy {
-    fn Op() [[invalidate(^A)]];
+    fn Op(ref self) [[invalidate(^A)]];
   }
 
-  fn GetRef[ref self: Self]() -> ^A ref T;
-  fn GetCRef[const ref self: Self]() -> const ^A ref T;
+  fn GetRef(ref self) -> ^A ref T;
+  fn GetCRef(const ref self) -> const ^A ref T;
 }
 
 fn F(var r: Arc(i32)) {
   // H can destroy the Arc at any time, or keep its Arc alive as long as
-  // it likes. It can mutate T through GetRef(), or take a value binding
+  // it likes. It can mutate T through GetRef(), or perform a value acquisition
   // of T at any time.
   create_thread(fn[var rcopy = r] => H(~rcopy));
 
-  // Must be an error. H may have T acquired as a value binding.
+  // Must be an error. H may have a value acquisition of T.
   r.GetRef();
 
-  // Valid, as it prevents mutating after H acquired a value binding of T,
+  // Valid, as it prevents mutating after H performed a value acquisition of T,
   // and it allows H to mutate T.
   r.GetCRef();
 
-  // Must be an error. H may mutate at any time. Can not acquire a value
-  // binding to it, which has pointer representation.
+  // Must be an error. H may mutate at any time. Can not perform a value
+  // acquisition of it, which has pointer representation.
   { let v: auto = r.GetCRef(); Use(v); }
   // Valid? The i32 has a copy value representation. But it may be mutated
   // at any time, making the copy here a data race.
@@ -496,7 +495,7 @@ to summarize Rc can’t be copied/moved across threads at all
 ```carbon
 var ^DefaultRCPlaceSet;
 
-class Rc(^A of T:! type = ^DefaultRCPlaceSet.(as T))
+class Rc(^A of T: type = ^DefaultRCPlaceSet.(as T)) {
   class Data {
     var t: T;
     var refs: i32;
@@ -504,11 +503,11 @@ class Rc(^A of T:! type = ^DefaultRCPlaceSet.(as T))
   var data: ^A Data*;
 
   impl as Destroy {
-    fn Op() [[invalidate(^A)]];
+    fn Op(ref self) [[invalidate(^A)]];
   }
 
-  fn GetRef[ref self: Self]() -> ^A ref T;
-  fn GetCRef[const ref self: Self]() -> const ^A ref T;
+  fn GetRef(ref self) -> ^A ref T;
+  fn GetCRef(const ref self) -> const ^A ref T;
 }
 
 // Marker impl to prevent sending Rc across threads.
@@ -528,9 +527,9 @@ fn F(var r: Rc(i32)) {
 
 #### **Arc with allocated owned object**
 
-to summarize Arc already acts like an unowned pointer, which acquires a value
-binding on the pointee, and Box has a deep copy depth so it doesn’t introduce
-anything new compared to Arc(i32).
+to summarize Arc already acts like an unowned pointer, which performs a value
+acquisition of the pointee, and Box has a deep copy depth so it doesn’t
+introduce anything new compared to Arc(i32).
 
 &nbsp;
 
@@ -541,15 +540,15 @@ a pointer to it is copied.
 &nbsp;
 
 Previously we said “passing a pointer across threads must be understood as an
-unterminated value binding acquisition of the pointee (and everything within
-“copy depth”), as well as a mutable pointer to the pointee.”
+unterminated value acquisition of the pointee (and everything within “copy
+depth”), as well as a mutable pointer to the pointee.”
 
 ```carbon
 
 fn F(var r: Arc(Box(i32))) {
   // H can destroy the Arc at any time, or keep its Arc alive as long as it
-  // likes. It can mutate T through GetRef(), or take a value binding of T at
-  // any time.
+  // likes. It can mutate T through GetRef(), or perform a value acquisition of
+  // T at any time.
   //
   // Arc is copyable even though Box is not (shared ownership).
   create_thread(fn[var rcopy = r] => H(~rcopy));
@@ -562,8 +561,8 @@ fn F(var r: Arc(Box(i32))) {
   // vends const refs from a const ref.
   r.GetCRef();
 
-  // Must be an error. H may mutate at any time. Can not acquire a value
-  // binding to it, which has pointer representation.
+  // Must be an error. H may mutate at any time. Can not perform a value
+  // acquisition of it, which has pointer representation.
   { let v: auto = r.GetCRef(); Use(v); }
   // Valid? The i32 has a copy value representation. But it may be mutated
   // at any time, making the copy here a data race.
@@ -585,14 +584,14 @@ coexistent mutable access on another thread. Even if Mutex doesn’t happen to
 have any public mutation methods.
 
 ```carbon
-class Mutex(T:! type) {
-  fn Lock[const ref self: Self](f: fn(ref t: T));
+class Mutex(T: type) {
+  fn Lock(const ref self, f: fn(ref t: T));
 }
 
 fn F(var r: Arc(Mutex(i32))) {
   // H can destroy the Arc at any time, or keep its Arc alive as long as it
-  // likes. It can mutate T through GetRef(), or take a value binding of T at
-  // any time.
+  // likes. It can mutate T through GetRef(), or perform a value acquisition of
+  // T at any time.
   //
   // Arc is copyable even though Box is not (shared ownership).
   create_thread(fn[var rcopy = r] => H(~rcopy));
@@ -606,8 +605,8 @@ fn F(var r: Arc(Mutex(i32))) {
   // acquisition.
   r.GetCRef().Lock(Cb);
 
-  // Should be an error. H has mutable access to Mutex, so we can't acquire
-  // a value binding to it at the same time. Though Mutex may omit any
+  // Should be an error. H has mutable access to Mutex, so we can't perform
+  // a value acquisition of it at the same time. Though Mutex may omit any
   // way to use it mutably.
   { let v: auto = r.GetCRef(); Use(v); }
 }

@@ -99,7 +99,7 @@ fn Run() {
 
 {{% note %}}
 
-- In Carbon, the code looks similar, except for it uses Carbon's `buf` type, which is its equivalent for C++'s `vector` or Rust's `vec`.
+- In Carbon, the code looks similar, except that it uses Carbon's `buf` type, which is its equivalent for C++'s `vector` or Rust's `Vec`.
 - The steps are the same, but the compiler gives an error.
 
 {{% /note %}}

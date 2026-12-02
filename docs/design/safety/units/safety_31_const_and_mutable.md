@@ -45,10 +45,10 @@ It is desirable that Carbon also:
 
 -   Immutable: Means "will not change by any means in safe code."
 -   Const: Means "will not change through this path," but the object can change
-    through other means. Example: if there is a pointer `p: i32* |^a + ^b|`and
+    through other means. Example: if there is a pointer `p: i32* |^a + ^b|` and
     `^a` is currently immutable, we can't modify `*p` in case it currently
     points into `^a`, so `*p` is a const view of an `i32`. However, if it
-    happens to actually points to `^b` and not `^a`, then we might observe `*p`
+    happens to actually point to `^b` and not `^a`, then we might observe `*p`
     changing value due to a mutation of `^b` by some other means.
 -   Non-copying value representation: Classes that use `const ref` or custom
     type copy representation, see
@@ -56,7 +56,7 @@ It is desirable that Carbon also:
     These require the original object to be immutable in order for the value
     view of it to not visibly change, to match the behavior of a copying value
     representation.
--   Immutable borrow: value acquisition of an object whosewith type that has a
+-   Immutable borrow: value acquisition of an object whose type has a
     non-copying value representation requires that the object not be mutated for
     the duration of that value's use. Similar to the concept in Rust, except in
     Carbon the immutability is shallow.
@@ -133,7 +133,7 @@ place set to being const. Declared place sets must be marked with either the
 `maybe_const` or `mutable` constraint. `mutable` is for when there are mutating
 operations on that place set in its scope, whereas `maybe_const` prevents
 mutation of that place set through the annotated ref/pointer. `maybe_const` may
-also be placed in place of a place set in `|`...`|`., otherwise references and
+also be placed in place of a place set in `|`...`|`, otherwise references and
 pointers with no specified place set default to mutable.&nbsp;
 
 ```carbon
@@ -142,27 +142,27 @@ pointers with no specified place set default to mutable.&nbsp;
 fn ConstRefNoPlaceSet(ref |maybe_const| r: C);
 
 // Function performs no mutation of `r` or `*p`.
-fn DeducedConstPlaceSet[^A:! maybe_const](ref |^A| r: C, p: C* |^A|);
+fn DeducedConstPlaceSet[^A: maybe_const](ref |^A| r: C, p: C* |^A|);
 
 // Function may mutate `r`. `^r` has default constraint of `mutable`.
 fn MutableRef(ref r: C);
 
 // Function may mutate `r` or `*p`.
-fn DeducedMutablePlaceSet[^A:! mutable](ref |^A| r: C, p: C* |^A|);
+fn DeducedMutablePlaceSet[^A: mutable](ref |^A| r: C, p: C* |^A|);
 
 // Function may mutate `r` but not `*p`, though they may overlap.
 // `const ^A` here means "`^A` but cast to be const."
-fn CastToConst[^A:! mutable](ref |^A| r: C, p: C* |const ^A|);
+fn CastToConst[^A: mutable](ref |^A| r: C, p: C* |const ^A|);
 
 // Invalid syntax: `const` only a modifier on place sets, not a constraint.
-// ❌ fn Invalid[^A:! const](ref |^A| r: C);
+// ❌ fn Invalid[^A: const](ref |^A| r: C);
 
 // Question if we should allow `const` in this context, modifying the
 // implicit place set `^r`.
 // ❓ fn Invalid(ref |const| r: C);
 
 // Invalid syntax: `maybe_const` is only a constraint, not a modifier.
-// ❌ fn Invalid[^A:! mutable](ref |maybe_const ^A| r: C);
+// ❌ fn Invalid[^A: mutable](ref |maybe_const ^A| r: C);
 
 var x: C = ...;
 
@@ -189,9 +189,9 @@ With this placeholder syntax, place sets are one of `const`, `mutable`, or
 
 &nbsp;
 
-| `^A:! maybe_const` | `^A` is `maybe_const` |
+| `^A: maybe_const` | `^A` is `maybe_const` |
 | :---- | :---- |
-| `^A:! mutable` | `^A` is `mutable` |
+| `^A: mutable` | `^A` is `mutable` |
 | `const ^A` | result is `const` ⊆ `^A` |
 | `fn F(v: C); let v: C =` ...`;` | `^v` is `const` ⊆ [`^default`](#default-const-place-set) |
 | `fn F(ref r: C); let ref r: C =` ...`;` | `^r` is `mutable` ⊆ [`^default`](https://docs.google.com/document/d/1VTZYFerXB1gH4e7YARwuHBz-a7qSqyw5omcSw1tTxO0/edit?tab=t.0#heading=h.xb6elrwocdcz) |
@@ -227,7 +227,7 @@ fn UseByConstRef(ref |maybe_const| r: C);
 fn UseByMutRef(ref r: C);
 
 // `*p` and `*q` may overlap
-fn F[^A:! mutable](p: C* |^A|, q: C* |^A|) {
+fn F[^A: mutable](p: C* |^A|, q: C* |^A|) {
   var x: C = {...};
 
   // ✅ No borrow, can mutate.
@@ -277,10 +277,10 @@ fn F[^A:! mutable](p: C* |^A|, q: C* |^A|) {
 
 **Observation:** Making mutability an attribute of place sets instead of types
 addresses an issue in the
-["Generic across forms" proposal \#5390](https://github.com/carbon-language/carbon-lang/pull/5389).
-In that proposal, the `.type` property of forms excludes `const` qualification.
-This leads to some complexity since some cases want the qualified type instead.
-This proposal avoids that issue.
+["Generic across extended types" proposal \#5389](https://github.com/carbon-language/carbon-lang/pull/5389).
+In that proposal, the `.type` property of extended types excludes `const`
+qualification. This leads to some complexity since some cases want the qualified
+type instead. This proposal avoids that issue.
 
 #### **Alternative considered: mutability part of the type of the object, not place set**
 
@@ -289,27 +289,28 @@ that look in Carbon? We do expect `impl` lookup to be sensitive to `const` at
 least some of the time; for example, it is common for C++ code to overload on
 `const`, generally to provide a `const`\-preserving API. So we want overloading
 on const at least for the call operator interface. We get this in the current
-proposal with form interfaces (which includesing the call operator interface)
-since a `ref` form has a place set parameter.
+proposal with extended type interfaces (which include the call operator
+interface) since a `ref` extended type has a place set parameter.
 
 &nbsp;
 
 The question (see
 [2026-01-05 discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.el6ev16yvd9v))
 is whether we want `const` overloading in more contexts, specifically for some
-or all _type_ (as opposed to form) interfaces. Consider an example where lookup
-would find a different `impl` when given a `const`\-qualified type:
+or all _type_ (as opposed to extended type) interfaces. Consider an example
+where lookup would find a different `impl` when given a `const`\-qualified
+type:
 
 &nbsp;
 
 ```carbon
 interface I {
-  fn F[ref self: Self]();
+  fn F(ref self);
 
-  fn Get[self: Self]() -> i32;
+  fn Get(self) -> i32;
 }
 
-fn G[T:! I](ref x: T) {
+fn G[T: I](ref x: T) {
   x.(I.F)();
 }
 
@@ -343,7 +344,7 @@ just uses the `Get` method of `I` on values (see
 
 ```carbon
 // No difference between `T=C` and `T=const C` for callers.
-fn UseGet[T:! I](x: T) -> i32 {
+fn UseGet[T: I](x: T) -> i32 {
   return x.Get();
 }
 ```
@@ -390,7 +391,7 @@ some advantages:
 
 The proposed approach does leave cases where C++ will allow `const` where Carbon
 doesn't. The workaround for this is a
-[`CppCompat.Const` type constructor](https://docs.google.com/document/d/11uPz2JFcq72v7pA8WnPvs98ntTDdfYO59ezygZbLwrE/edit?tab=t.0#heading=h.swyew9q5lrne)
+[`Core.CppCompat.Const` type constructor](https://docs.google.com/document/d/11uPz2JFcq72v7pA8WnPvs98ntTDdfYO59ezygZbLwrE/edit?tab=t.0#heading=h.swyew9q5lrne)
 that is just for those interop use cases where it is needed.
 
 ### **Two types for const and mutable, no third type for "determined by flow sensitive analysis"**
@@ -483,7 +484,7 @@ information. The strategy is (discussed
 -   If a found impl requires a mutable place set (for example, its place set
     parameter is declared `mutable`), it can only be matched by a place set
     query that is statically mutable. That `impl` will be selected, but the use
-    of itwhich will fail if the place set in the query is flow-sensitive const.
+    of it will fail if the place set in the query is flow-sensitive const.
     -   We don't have much choice here, since we decided in unit 29 to perform
         `impl` selection using only the static type.
 -   If the found impl is maybe\_const, it can be used for queries whose place
@@ -504,10 +505,10 @@ Example (modified from
 ```carbon
 // Common to `C1`..`C3`, which follow.
 interface I {
-  fn F[self: Self]() -> Self;
+  fn F(self) -> Self;
 }
 
-fn G[T:! I](x: T) -> T {
+fn G[T: I](x: T) -> T {
   return x.F();
 }
 ```
@@ -519,9 +520,9 @@ fn G[T:! I](x: T) -> T {
 ```carbon
 class C1 {}
 // ^A restricted to just being mutable
-impl forall [^A:! mutable] C1* |^A| as I {
+impl forall [^A: mutable] C1* |^A| as I {
   // `F` can mutate `*self` since `^A` known to be mutable.
-  fn F[self: Self]() -> Self;
+  fn F(self) -> Self;
 }
 
 var c1: C1;
@@ -530,7 +531,7 @@ let p1_mutable: auto = G(&c1);
 // Return type is `C1* |^c1|`, mutable.
 
 // ❌ Error can't select only impl:
-//   impl forall [^A:! mutable] C1* |^A| as I
+//   impl forall [^A: mutable] C1* |^A| as I
 // It does not match since `^A == const ^c1` is not mutable.
 // ❌ let p1_const: auto = G(&c1 as C1* |const ^c1|);
 
@@ -538,7 +539,7 @@ let p1_mutable: auto = G(&c1);
 let b1: C1 = c1;
 
 // ❌ Error, selected
-//   impl forall [^A:! mutable] C1* |^A| as I
+//   impl forall [^A: mutable] C1* |^A| as I
 // with `^A == ^c1`, but ^c1 while statically mutable is
 // flow-sensitive const due to live borrow.
 // ❌ let p1_borrowed: auto = G(&c1);
@@ -554,9 +555,9 @@ Use(b1);
 ```carbon
 class C2 {}
 // `^A` could be const or mutable.
-impl forall [^A:! maybe_const] C2* |^A| as I {
+impl forall [^A: maybe_const] C2* |^A| as I {
   // `F` can't mutate `*self` since `^A` could be const.
-  fn F[self: Self]() -> Self;
+  fn F(self) -> Self;
 }
 
 var c2: C2;
@@ -589,13 +590,13 @@ Use(b2);
 class C3 {}
 match_first {
   // If statically mutable, use this impl.
-  impl forall [^A:! mutable] C3* |^A| as I {
-    fn F[self: Self]() -> Self;
+  impl forall [^A: mutable] C3* |^A| as I {
+    fn F(self) -> Self;
   }
   // Otherwise this impl applies.
-  impl forall [^A:! maybe_const] C3* |^A| as I {
+  impl forall [^A: maybe_const] C3* |^A| as I {
     // Can't mutate.
-    fn F[self: Self]() -> Self;
+    fn F(self) -> Self;
   }
 }
 
@@ -615,7 +616,7 @@ let p3_const: auto = G(&c3 as C3* |const ^c3|);
 let b3: C3 = c3;
 
 // ❌ Error, selects first `mutable` impl
-//   impl forall [^A:! mutable] C3* |^A| as I
+//   impl forall [^A: mutable] C3* |^A| as I
 // with `^A == ^c3` since `^c3` is statically mutable,
 // but impl is not usable since `^c3` is flow-sensitive
 // const due to live borrow.
@@ -710,11 +711,11 @@ is equivalent to this Carbon:
 ```carbon
 // Carbon
 class C {
-  fn F[ref |^default| self: Self]();
-  fn G[ref self: Self]() -> C* |const ^default|;
+  fn F(ref |^default| self);
+  fn G(ref self) -> Core.Optional(C* |const ^default|);
 }
 
-fn H(p: C* |^default|);
+fn H(p: Core.Optional(C* |^default|));
 ```
 
 &nbsp;
@@ -820,22 +821,22 @@ class C {
   // place set of `^default`, so returned `D` is assumed to
   // reference something overlapping `^self`, but unspecified
   // what part.
-  fn Read[self: Self]() -> val D;
+  fn Read(self) -> val D;
 
   // Explicitly returning `D` from the `d` field of `self`.
-  fn ReadD[self: Self]() -> val |^self.d| D;
+  fn ReadD(self) -> val |^self.d| D;
 
   // Using default place sets, so returned `D` could overlap
   // either `^self` or `^z`.
-  fn ReadEither[self: Self](z: C) -> val D;
+  fn ReadEither(self, z: C) -> val D;
 
   // Explicitly returning `D` from either the `d` field of
   // `self` or the `e.m` member of `z`. Returns can borrow
   // `ref` and value parameters.
-  fn ReadExplicit[ref self: Self](z: C) -> val |^self.d + ^z.e.m| D;
+  fn ReadExplicit(ref self, z: C) -> val |^self.d + ^z.e.m| D;
 
   // `self` and `z` are in a deduced place set `^A`.
-  fn ReadDeduced[^A:! maybe_const C, ref |^A| self: Self](z |^A|: C)
+  fn ReadDeduced[^A: maybe_const C](ref |^A| self, z |^A|: C)
       -> val |^A.d + ^A.e.m| D;
 }
 
@@ -870,7 +871,7 @@ This was discussed on
 
 &nbsp;
 
-### **Not extending value bindings into non-value returns**
+### **Not extending value acquisitions into non-value returns**
 
 Unlike a Rust shared borrow, a Carbon value can not appear as a field in an
 aggregate type. So a function taking a value as input and returning (an
@@ -917,7 +918,7 @@ Carbon does not need to extend the borrow of a value given to `G()`.
 class S |^A| {
   var y: i32* |^A|;
 
-  fn Use(ref self: Self) {}
+  fn Use(self) {}
 }
 
 fn G(unused x: i32, ref |const| y: i32) -> S |^default| {
@@ -930,8 +931,8 @@ fn F() {
 
   let s: S = G(i, ref j);
   // Allowed. While `S` contains a pointer that may alias with `^i`, the value
-  // binding can not be held by S, and was thus unacquired at the end of the
-  // previous statement.
+  // acquisition cannot be held by `S`, and was thus unacquired at the end of
+  // the previous statement.
   i = 2;
 
   s.Use();
@@ -968,7 +969,7 @@ Here is an example showing the same behavior on a method:
 class C {
   private var m_: D;
   var e: E;
-  fn M[ref |maybe_const| self: Self]() -> ref |^self.m_| D {
+  fn M(ref |maybe_const| self) -> ref |^self.m_| D {
     return self.m_;
   }
 }
@@ -1019,22 +1020,22 @@ class C {
 
   // Const-generic accessor.
   // Can return either `self.n` or `self.m`. Can't mutate `self`.
-  fn Get[ref |maybe_const| self: Self]() -> ref |^self.fields| i32;
+  fn Get(ref |maybe_const| self) -> ref |^self.fields| i32;
   // In that discussion, we considered allowing `^fields` as a
   // shorthand for `^self.fields`
-  // ❓ fn Get[ref |maybe_const| self: Self]() -> ref |^fields| i32;
+  // ❓ fn Get(ref |maybe_const| self) -> ref |^fields| i32;
 
   // Return is a value that may reference `self`.
   // Using default place sets, so returned `D` is assumed to
   // reference something overlapping `^self`, but unspecified
   // what part.
-  fn Read[self: Self]() -> val D;
+  fn Read(self) -> val D;
 }
 
 var y: C = .Make();
 
 var z: auto = &y.Get();
-// Return form of `y.Get()` is ref |^y.fields| i32,
+// Extended return type of `y.Get()` is ref |^y.fields| i32,
 // so `z` has type `i32* |^y.fields|`. Since `y` is
 // mutable, so is `*z`.
 
@@ -1050,7 +1051,7 @@ let x: D = y.Read();
 fn F(ref |const| w: C) {
   var p: auto = &w.Get();
   // Type of `p` is i32* |^w.fields|.
-  // `^w` is fully const , so is `*p`.
+  // `^w` is fully const, so is `*p`.
 }
 ```
 
@@ -1066,34 +1067,34 @@ class C {
 
   // Function can't mutate. Return is always `const` instead of `const`
   // preserving. Explicit syntax:
-  fn AccessConst[^A:! maybe_const, ref |^A| self: C]() -> ref |const ^A| D {
+  fn AccessConst[^A: maybe_const](ref |^A| self: C) -> ref |const ^A| D {
     return self.x;
   }
   // Abbreviated alternative with implicit place set:
-  // fn AccessConst[ref |maybe_const| self: C]() -> ref |const| D { ... }
+  // fn AccessConst(ref |maybe_const| self: C) -> ref |const| D { ... }
 
   // `const` preserving
-  fn AccessConstPreserving[^A:! maybe_const, ref |^A| self: C]() -> ref |^A| D {
+  fn AccessConstPreserving[^A: maybe_const](ref |^A| self: C) -> ref |^A| D {
     return self.x;
   }
   // Abbreviated alternative with implicit place set:
-  // fn AccessConstPreserving[ref |maybe_const| self: C]() -> ref D { ... }
+  // fn AccessConstPreserving(ref |maybe_const| self: C) -> ref D { ... }
 
   // Return is always `const`
-  fn MutateAndReturnConst[^A:! mutable, ref |^A| self: C]() -> ref |const ^A| D {
+  fn MutateAndReturnConst[^A: mutable](ref |^A| self: C) -> ref |const ^A| D {
     self.x = 42;
     return self.x;
   }
   // Abbreviated alternative with implicit place set:
-  // fn MutateAndReturnConst[ref self: C]() -> ref |const| D { ... }
+  // fn MutateAndReturnConst(ref self: C) -> ref |const| D { ... }
 
   // Return is always mutable
-  fn MutateAndReturnMutable[^A:! mutable, ref |^A| self: C]() -> ref |^A| D {
+  fn MutateAndReturnMutable[^A: mutable](ref |^A| self: C) -> ref |^A| D {
     self.x = 42;
     return self.x;
   }
   // Abbreviated alternative with implicit place set:
-  // fn MutateAndReturnMutable[ref self: C]() -> ref D { ... }
+  // fn MutateAndReturnMutable(ref self: C) -> ref D { ... }
 }
 ```
 
@@ -1121,7 +1122,7 @@ class Matrix8x8 {
 
   fn MakeZero() -> Self;
 
-  fn Update[ref self: Self](r: i32, c: i32, u: f32) {
+  fn Update(ref self, r: i32, c: i32, u: f32) {
     // Update `col_sum` to maintain invariant after change
     // to `m[r][c]`.
     col_sum.a[c] += u - m[r][c];
@@ -1132,7 +1133,7 @@ class Matrix8x8 {
   // not mutate, since that would violate the invariant of
   // this class. So we want the result to be always const,
   // not const preserving.
-  fn ColumnSum[ref |maybe_const| self: Self]()
+  fn ColumnSum(ref |maybe_const| self)
   // NOTE: This is the main use case I have for supporting
   // `|const|`, so you could write `ref |const| Vector8` to
   // mean `ref |const ^default| Vector8`.
@@ -1141,7 +1142,7 @@ class Matrix8x8 {
   }
 }
 
-// The `const` result here needs to match `Matrix8x8.ColSum`,
+// The `const` result here needs to match `Matrix8x8.ColumnSum`,
 // not be const preserving.
 fn GetColumnSum(ref |maybe_const| m: Matrix8x8) -> ref |const| Vector8 {
   return m.ColumnSum();
@@ -1155,10 +1156,10 @@ fn UseMatrix() {
 }
 ```
 
-The use of `const` in the return form of this example is to maintain the class'
-invariants, not about immutable borrows, and so we don't want the const-generic
-machinery to allow callers to cast away the `const` when the place for
-`Matrix8x8` is mutable in the caller.
+The use of `const` in the extended return type of this example is to maintain
+the class' invariants, not about immutable borrows, and so we don't want the
+const-generic machinery to allow callers to cast away the `const` when the place
+for `Matrix8x8` is mutable in the caller.
 
 &nbsp;
 
@@ -1174,7 +1175,7 @@ version of the parameter.&nbsp;
 ```carbon
 // This function doesn't mutate, but callback `f` might.
 fn CallsCallbackThatCanMutate
-    [T:! type, ^A:! maybe_const, FT:! call(T* |^A|)]
+    [T: type, ^A: maybe_const, FT: call(T* |^A|)]
     (p: T* |^A|, f: FT) {
   // Since `f` might mutate `*p`, this function can't have an immutable
   // borrow of `*p` over this call.
@@ -1183,9 +1184,9 @@ fn CallsCallbackThatCanMutate
 
 // No mutation by this function or by callback `f`. Note `const ^A`.
 fn CallsConstCallback
-    [T:! type, ^A:! maybe_const, FT:! call(T* |const ^A|)]
+    [T: type, ^A: maybe_const, FT: call(T* |const ^A|)]
     (p: T* |^A|, f: FT) {
-  // Immutable borow of `*p`.
+  // Immutable borrow of `*p`.
   let v: T = *p;
   // Even if `*p` was mutable before the call to `CallsCallback`,
   // we still require no mutation of `*p` by `f`.
@@ -1194,7 +1195,7 @@ fn CallsConstCallback
 }
 
 // Mutation allowed
-fn CallsCallback[T:! type, ^A:! mutable, FT:! call(T* |^A|)](p: ^A T*, f: FT);
+fn CallsCallback[T: type, ^A: mutable, FT: call(T* |^A|)](p: ^A T*, f: FT);
 ```
 
 &nbsp;
@@ -1202,23 +1203,24 @@ fn CallsCallback[T:! type, ^A:! mutable, FT:! call(T* |^A|)](p: ^A T*, f: FT);
 This was discussed on
 [2026-01-12](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.vk6mryk88drq).
 
-### **`CppCompat.Const` type constructor for C++ interop**
+### **`Core.CppCompat.Const` type constructor for C++ interop**
 
-`Cpp.Compat.Const(T)` will construct a C++ `const` type that may be used to
+`Core.CppCompat.Const(T)` will construct a C++ `const` type that may be used to
 interact with C++. This is needed in cases where there is a C++ type that
 doesn't have a place set in Carbon, including:
 
 -   `const` fields,
 -   `const` template parameters.
 
-This is analogous to how we need to have a variety of `CppCompat.`\_\_\_`Ref(T)`
-type constructors to represent the different kinds of C++ reference types, since
-Carbon puts that in the form not object types.
+This is analogous to how we need to have a variety of
+`Core.CppCompat.`\_\_\_`Ref(T)` type constructors to represent the different
+kinds of C++ reference types, since Carbon puts that in the extended type, not
+object types.
 
 &nbsp;
 
-I expect to place these type constructors in the same namespace (`CppCompat`) as
-other types used for C++ compatibility, like `Long32` (see
+I expect to place these type constructors in the same namespace
+(`Core.CppCompat`) as other types used for C++ compatibility, like `Long32` (see
 [https\://github.com/carbon-language/carbon-lang/pull/6331\#discussion\_r2512229290](https://github.com/carbon-language/carbon-lang/pull/6331#discussion_r2512229290)).
 
 ### **Optional: Fine-grained const** {#optional:-fine-grained-const}
@@ -1241,7 +1243,7 @@ QUESTIONS:
 For example:
 
 ```carbon
-// Base classes use non-copying representations for values to support poymorphism.
+// Base classes use non-copying representations for values to support polymorphism.
 base class B;
 
 class C {
@@ -1250,7 +1252,7 @@ class C {
   // Some annotation that says that this function only needs the `^self`
   // place set to have the `x` field mutable. `F` can still read `self.y`,
   // just not write to it.
-  fn F[ref |maybe_const\{.x}| self: Self]();
+  fn F(ref |maybe_const\{.x}| self);
 }
 
 fn G() {
@@ -1291,7 +1293,7 @@ disclosure.
 
 &nbsp;
 
-Rust has considering addressing this with "view types," see
+Rust has considered addressing this with "view types," see
 [View types for Rust · baby steps](https://smallcultfollowing.com/babysteps/blog/2021/11/05/view-types/)
 and
 [View types redux and abstract fields · baby steps](https://smallcultfollowing.com/babysteps/blog/2025/02/25/view-types-redux/)
@@ -1310,7 +1312,7 @@ and "abstract fields" in
 
 &nbsp;
 
-Also not that names can be used as the values of associated place sets in
+Also note that names can be used as the values of associated place sets in
 interfaces.
 
 &nbsp;

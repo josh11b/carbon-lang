@@ -61,7 +61,7 @@ we define:
 &nbsp;
 
 A local variable starts "maybe unformed" and becomes "definitely initialized"
-once it is initialized with a non- `MaybeUnformed` value, or calling a function
+once it is initialized with a non-`MaybeUnformed` value, or calling a function
 with an `[[init]]` effect that contains its place. It becomes "maybe unformed"
 when moved from (using some future `~` operator) or after calling a function
 with a `[[move_from]]` effect that overlaps its place.
@@ -97,7 +97,7 @@ fn Run() {
   // ✅ Ok, definitely initialized
   i += 1;
   MovesFrom(ref i);
-  // ❌ Error: maybe not initialzed
+  // ❌ Error: maybe not initialized
   i += 1;
 }
 
@@ -146,7 +146,7 @@ class PairOfPointers {
   var b: i32*;
 }
 
-Swap(ref p: PairOfPointers) {
+fn Swap(ref p: PairOfPointers) {
   var q: i32* = ~p.a;
   p.a = ~p.b;
 
@@ -187,7 +187,7 @@ class ArrayOfSizeAtMost2 {
   // * data elements in [size, 2) are unformed
   var data: array(MaybeUnformed(i32), 2);
 
-  fn Get[self: Self](i: i32) -> Optional(i32) {
+  fn Get(self, i: i32) -> Optional(i32) {
     if (i < self.size and i >= 0) {
       // Unsafe cast required to use as formed.
       return .Some(self.data[i] unsafe as i32);

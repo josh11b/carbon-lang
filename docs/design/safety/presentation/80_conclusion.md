@@ -38,7 +38,7 @@ Some safety units of interest:
 <br/>
 <br/>
 
-This presentation: https://chandlerc.blog/slides/2026-memory-safety-deep-3/
+This presentation: https://chandlerc.blog/slides/2026-ndc-techtown-memory-safety/#/
 
 ---
 

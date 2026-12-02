@@ -36,7 +36,7 @@ fn F(ref c: C |^|, a: const i32 ^ *) {
   c.p = a;
 }
 
-fn G|^A|(ref C: C |^A|, a: const i32 ^A *) {
+fn G|^A|(ref c: C |^A|, a: const i32 ^A *) {
   c.p = a;
 }
 
@@ -74,7 +74,7 @@ fn H() {
 
 impl C as Destructible {
   // Self is C |^A|. As a ref, by default it has a `write(^self.any)` effect.
-  fn Op[ref self: Self]();
+  fn Op(ref self);
 }
 ```
 

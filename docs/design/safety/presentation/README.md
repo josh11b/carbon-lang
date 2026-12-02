@@ -6,14 +6,16 @@ Exceptions. See /LICENSE for license information.
 SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 -->
 
-Local verbatim copy of the Markdown slide sources for Chandler Carruth's NDC
-TechTown 2026 presentation (Part 1, 2026-07-08).
+Local copy of the Markdown slide sources for Chandler Carruth's NDC TechTown
+2026 presentation (Part 1, 2026-07-08). This is **no longer a verbatim copy** of
+the upstream slides; it has been updated locally for accepted Carbon proposals
+prior to #8118 and to fix typos and stale links.
 
 -   **Cite using:**
     `https://chandlerc.blog/slides/2026-ndc-techtown-memory-safety/#/`
 -   **Suggested link:**
     [Introducing Carbon's Memory Safety Model](https://chandlerc.blog/slides/2026-ndc-techtown-memory-safety/#/)
     (Chandler Carruth, NDC TechTown 2026)
--   **Upstream source (not for citation):**
+-   **Upstream source (original snapshot, not for citation):**
     https://github.com/chandlerc/blog/tree/main/content/slides/2026-ndc-techtown-memory-safety
     (downloaded 2026-12-01; `venn.svg` omitted)

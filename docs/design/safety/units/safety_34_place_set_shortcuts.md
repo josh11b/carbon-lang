@@ -189,7 +189,7 @@ parameters, in addition to
 -   Like `^`, doesn't introduce a name
 -   Can overlap anything with compatible mutability, including parameters marked
     `^`
-    -   Using `^` to exclude things from `^any` compromising the accuracy of
+    -   Using `^` to exclude things from `^any` compromises the accuracy of
         the "any" name, and for `^any` in returns leads to confusing
         constructs:
 
@@ -257,7 +257,7 @@ class Str(^A const of char) {
 }
 
 // Mutable slice if ^A is mutable.
-class Slice(^A of T:! type) {
+class Slice(^A of T: type) {
   var p: ^A T*;
   var size: u64;
 }
@@ -307,8 +307,8 @@ fn F(i: const i32*) -> i32*;
 fn F[^A of i32](i: ^A*) -> ^A*;
 
 // Const preserving with a generic type
-fn F[T:! type](t: const T*, u: const T*) -> T*;
-fn F[^A of T:! type](t: ^A*, u: ^A*) -> ^A*;
+fn F[T: type](t: const T*, u: const T*) -> T*;
+fn F[^A of T: type](t: ^A*, u: ^A*) -> ^A*;
 
 // A pointer and value can overlap.
 fn F(t: const C*, u: C);
@@ -330,11 +330,11 @@ fn Overlap(a: ^A i32*, b: ^any i32*) -> ^A i32*;
 class HasAccessor {
   // Only returns const ref access
   // Uses `^fieldname` as a shortcut for `^self.fieldname`
-  fn Getter[const ref self: Self]() -> const ^fieldname ref C;
+  fn Getter(const ref self) -> const ^fieldname ref C;
 
   // Const preserving
   // Uses `^fieldname` as a shortcut for `^self.fieldname`
-  fn GetRef[const ref self: Self]() -> ^fieldname ref C;
+  fn GetRef(const ref self) -> ^fieldname ref C;
 
   private var fieldname: C;
 }
@@ -362,8 +362,8 @@ fn F(c: C(const)) -> i32*
 // Using `ref self` and a non-self ^default.
 // The returned pointer allowed to alias with the contents of C, and with *i.
 class C {
-  fn F[ref self: Self](i: i32*) -> i32*;
-  // fn F[^A ref self: Self](i: ^A i32*) -> ^A.any i32*;
+  fn F(ref self, i: i32*) -> i32*;
+  // fn F(^A ref self, i: ^A i32*) -> ^A.any i32*;
 }
 ```
 
@@ -376,10 +376,10 @@ class C {
   private var v: Cpp.std.vector(i32);
 
   // Uses `^a` as a shortcut for `^self.a`
-  fn GetA[const ref self: Self](index: i32) -> ^a.elts i32* {
+  fn GetA(const ref self, index: i32) -> ^a.elts i32* {
     return &self.a[index];
   }
-  fn InvV[ref self: Self](x: i32) [[free(^v.elts)]] {
+  fn InvV(ref self, x: i32) [[free(^v.elts)]] {
     self.v.push_back(x);
   }
 }
@@ -450,27 +450,27 @@ fn Frob(s: str, t: str) -> str;
 // be: fn Frob(s: str(^A), t: str(^A)) -> str(^A);
 // or: fn Frob(s: str, t: str) -> str(^any);
 
-fn GetMut[ref self: Self]() -> ref T;
-// means: fn GetMut[^default ref self: Self]() -> ^default.any ref T;
+fn GetMut(ref self) -> ref T;
+// means: fn GetMut(^default ref self) -> ^default.any ref T;
 // where ^default = ^self, so this could also be written:
-//        fn GetMut[ref self: Self]() -> ^self.any ref T;
+//        fn GetMut(ref self) -> ^self.any ref T;
 
 // Default for slice place set parameter is mutable unless you say `const`.
-fn Args[T!: ToCStr, ref self: Self](args: slice(const T)) -> ref Command;
+fn Args[T: ToCStr](ref self, args: slice(const T)) -> ref Command;
 // uses constraint ^self ⊆ ^default
 // so this is equivalent to:
-//   fn Args[T!: ToCStr, ^A ref self: Self](args: slice(const ^A T))
+//   fn Args[T: ToCStr](^A ref self, args: slice(const ^A T))
 //       -> ^A.any ref Command;
 // Note that the meaning is different from Rust, since here the return can reference
 // the contents of `args`, not just `self`. That would be written:
-//   fn Args[T!: ToCStr, ref self: Self](args: slice(const T))
+//   fn Args[T: ToCStr](ref self, args: slice(const T))
 //       -> ^self.any ref Command;
 
 fn New(buf: slice(u8)) -> BufWriter();
-// means: fn New(buf: slice(^default u8)) -> BuffWriter(^default.any);
-// or: fn New(buf: slice(^A u8)) -> BuffWriter(^A);
+// means: fn New(buf: slice(^default u8)) -> BufWriter(^default.any);
+// or: fn New(buf: slice(^A u8)) -> BufWriter(^A);
 // (don't need ^A.any in the return here since `^A` has type `u8`)
-// which means: fn New[^A mutable](buf: slice(^A u8)) -> BuffWriter(^A);
+// which means: fn New[^A mutable](buf: slice(^A u8)) -> BufWriter(^A);
 ```
 
 ### **From safety unit 20**
@@ -592,14 +592,14 @@ class Context {
   // These Scopes are owned by the Context.
   // Uses `^scopes` as a shortcut for `^self.scopes`
 
-  fn GetExistingParentScope[ref self: Self]() -> ^scopes.Elts ref Scope;
-  fn GetExistingGlobalScope[ref self: Self]() -> ^scopes.Elts ref Scope;
+  fn GetExistingParentScope(ref self) -> ^scopes.Elts ref Scope;
+  fn GetExistingGlobalScope(ref self) -> ^scopes.Elts ref Scope;
   private var scopes: Core.Buf(Scope);
 
-  fn UseParent[self: Self]() -> bool;
+  fn UseParent(self) -> bool;
 
-  fn MakeNewParentScope[self: Self]() -> Scope;
-  fn MakeNewGlobalScope[self: Self]() -> Scope;
+  fn MakeNewParentScope(self) -> Scope;
+  fn MakeNewGlobalScope(self) -> Scope;
 }
 
 class Work(^C of Context, ^S of Scope) [[may_overlap(^C, ^S)]] {
@@ -607,7 +607,7 @@ class Work(^C of Context, ^S of Scope) [[may_overlap(^C, ^S)]] {
   var context: ^C Context*;
   var scope: const ^S Scope*;
 
-  fn Go[self: Self]();
+  fn Go(self);
 }
 
 fn MakeWork(
@@ -662,11 +662,11 @@ holding/returning pointers, even including introducing dangling pointers.
 &nbsp;
 
 ```carbon
-class E(T:! type) {
+class E(T: type) {
   var e: T;
 }
 
-fn ReturnGeneric[T:! type](var t: T) -> E(T);
+fn ReturnGeneric[T: type](var t: T) -> E(T);
 ```
 
 &nbsp;
@@ -685,9 +685,9 @@ fn ReturnGeneric[T:! type](var t: T) -> E(T);
 // to just those methods that need it, rather than the whole interface, at the cost
 // of having to support the generic associated type feature in Carbon (which we will
 // likely eventually end up doing, but is additional language complexity).
-interface Factory(^F of T:! type) {
-  let Result:! type;
-  fn Make[self: Self](^F ref f: T) -> Result;
+interface Factory(^F of T: type) {
+  let Result: type;
+  fn Make(self, ^F ref f: T) -> Result;
 }
 
 // Note: effectively final since only parameterized by place sets
@@ -696,7 +696,7 @@ impl E(^A i32*) as Factory(^F i32) where .Result = ^A i32* {
 // Or:
 // impl forall [^A of i32, ^F of i32] E(^A*) as Factory(^F) where .Result = ^A* {
 
-  fn Make[self: Self](^F ref _: i32) -> ^A i32* { return self.e; }
+  fn Make(self, ^F ref _: i32) -> ^A i32* { return self.e; }
 }
 
 // Using defaults, this is equivalent to:
@@ -710,7 +710,7 @@ fn F1(e1: E(i32*)) -> i32* {
   return r1;
 }
 
-class Ptr(^A as T:! type) {
+class Ptr(^A as T: type) {
   // Specifying the type of the pointee is optional.
   var p: ^A*;
 }
@@ -720,21 +720,21 @@ class Ptr(^A as T:! type) {
 // QUESTION: Would this be allowed?
 //   final impl Ptr(^A) as Factory(^F i32)
 // Concern: Doesn't make it clear that there is a type parameter.
-final impl forall [T:! type] Ptr(^A T) as Factory(^F i32) {
+final impl forall [T: type] Ptr(^A T) as Factory(^F i32) {
 // Or:
-//   final impl forall [^A of T:! type, ^F of i32] Ptr(^A) as Factory(^F)
+//   final impl forall [^A of T: type, ^F of i32] Ptr(^A) as Factory(^F)
     // Specifying the type of the pointee is optional.
     where .Result = ^A* {
   // `^A` could be written `^self.*p` or `^*p` here.
   // Specifying the type of the pointee is optional.
-  fn Make[self: Self](^F ref _: i32) ->  ^A*
+  fn Make(self, ^F ref _: i32) -> ^A*
       { return self.p; }
 }
 
 // Equivalent to:
-//   fn F2[T:! type](p2: Ptr(T)) -> ^p2.*p T*
-//   fn F2[T:! type](p2: Ptr(^A T)) -> ^A T*
-fn F2[T:! type](p2: Ptr(T)) -> T* {
+//   fn F2[T: type](p2: Ptr(T)) -> ^p2.*p T*
+//   fn F2[T: type](p2: Ptr(^A T)) -> ^A T*
+fn F2[T: type](p2: Ptr(T)) -> T* {
   var i2: i32 = 2;
   // Can use the specific `Result` from the impl since it is `final`.
   let r2: T* = p2.(Factory(^i2 i32).Make)(ref i2);
@@ -750,7 +750,7 @@ fn F2[T:! type](p2: Ptr(T)) -> T* {
 // This is the same workaround as would be needed in Rust, see
 // https://rust.godbolt.org/z/Ka14cYP7G
 impl E(i32) as Factory(^F i32) where .Result = ^F i32* {
-  fn Make[self: Self](^F ref p: i32) -> ^F i32* { return &p; }
+  fn Make(self, ^F ref p: i32) -> ^F i32* { return &p; }
 }
 
 // ❌ Invalid: only value place sets in parameters, so nothing for
@@ -770,12 +770,12 @@ fn F3(e3: E(i32)) -> i32* {
 // since it won't live long enough to be used in the return.
 // In the generic associated type approach, the issue would arise
 // from not being able to supply an argument to `.Result`.
-fn F4[T:! type](e4: E(T)) -> E(T).(Factory(i32).Result) {
+fn F4[T: type](e4: E(T)) -> E(T).impl(Factory(i32).Result) {
   var i4: i32 = 4;
   // Can only use the `Result` from the interface.
-  let r4: E(T).(Factory(^i4 i32).Result) = e4.(Factory(^i4 i32).Make)(ref i4);
+  let r4: E(T).impl(Factory(^i4 i32).Result) = e4.(Factory(^i4 i32).Make)(ref i4);
   // If we used the generic associated type approach, this would instead be:
-  // let r4: E(T).(Factory(i32).Result(^i4)) = e4.(Factory(i32).Make)(ref i4);
+  // let r4: E(T).impl(Factory(i32).Result(^i4)) = e4.(Factory(i32).Make)(ref i4);
 
   // Goal is to reject because we didn't prove this to be safe.
   // Returns the address of the local `i4` if `T == i32` but not if `T == i32*`.
@@ -795,27 +795,27 @@ fn F4[T:! type](e4: E(T)) -> E(T).(Factory(i32).Result) {
 interface Iterate {
   // Returns `None` if container is empty, otherwise
   // returns a cursor identifying the first element.
-  fn Start[self: Self]() -> Optional(i32);
+  fn Start(self) -> Optional(i32);
 
   // Return `None` if `cursor` was the last element,
   // otherwise returns a cursor identifying the next
   // element.
-  fn Next[self: Self](cursor: i32) -> Optional(i32);
+  fn Next(self, cursor: i32) -> Optional(i32);
 
   // Returns a reference to the element identified by
   // `cursor`. By using the default place sets, we are
   // saying that the return can reference any part of
   // `self` or what it can externally reference.
-  fn Ref[ref self: Self](cursor: i32) -> ref i32;
+  fn Ref(ref self, cursor: i32) -> ref i32;
 
   // Returns the value of the element identified by
   // `cursor`. `i32` has a copying value representation
   // so no need to mark its place sets, but by default
   // it could come from any parameter `self` or `cursor`.
-  fn Val[self: Self](cursor: i32) -> val i32;
+  fn Val(self, cursor: i32) -> val i32;
 
   // Number of elements in container.
-  fn Size[self: Self]() -> i32;
+  fn Size(self) -> i32;
 }
 ```
 
@@ -828,23 +828,23 @@ class Vec {
 
   // May reallocate, invalidating references to elements.
   // Uses `^Elts` as a shortcut for `^self.Elts`
-  fn PushBack[ref self: Self](x: i32) [[free(^Elts)]];
+  fn PushBack(ref self, x: i32) [[free(^Elts)]];
 
   // Invalidates cursors.
   // Uses `^Elts` as a shortcut for `^self.Elts`
-  fn Clear[ref self: Self]() [[free(^Elts)]];
+  fn Clear(ref self) [[free(^Elts)]];
 
   extend impl as Iterate {
-    fn Start[self: Self]() -> Optional(i32);
+    fn Start(self) -> Optional(i32);
 
-    fn Next[self: Self](var cursor: i32) -> Optional(i32);
+    fn Next(self, var cursor: i32) -> Optional(i32);
 
     // More specific signature.
     // Uses `^Elts` as a shortcut for `^self.Elts`
-    fn Ref[ref self: Self](cursor: i32) -> ^Elts ref i32;
+    fn Ref(ref self, cursor: i32) -> ^Elts ref i32;
 
     // Return would be marked ^self.Elts if `i32` had a non-copying value repr.
-    fn Val[self: Self](cursor: i32) -> val i32;
+    fn Val(self, cursor: i32) -> val i32;
   }
 
   private var buf: Core.Buf(i32);
@@ -868,10 +868,10 @@ Desirable to allow this code
 ```carbon
 // `left_ref` is a reference into (is reachable from/aliases with) `v`.
 // Defaults allow them to overlap.
-fn Bubble[T:! Iterate]
+fn Bubble[T: Iterate]
     (ref v: T, ref left_ref: i32, var right_cursor: i32);
 
-fn BubbleSort[T:! Iterate](ref v: T);
+fn BubbleSort[T: Iterate](ref v: T);
 ```
 
 &nbsp;
@@ -881,9 +881,9 @@ fn BubbleSort[T:! Iterate](ref v: T);
 Desirable to allow this code
 
 ```carbon
-fn Find[T:! Iterate](v: T, element: i32) -> Optional(i32);
+fn Find[T: Iterate](v: T, element: i32) -> Optional(i32);
 
-fn CallFind[T:! Iterate](ref v: T, ref element: i32);
+fn CallFind[T: Iterate](ref v: T, ref element: i32);
 ```
 
 &nbsp;
@@ -894,10 +894,10 @@ Calls to `SetToAverage` should only be allowed if arguments don't alias.
 
 ```carbon
 // Mutable reference `result` must not alias/overlap value `v`.
-fn SetToAverage[T:! Iterate](v: T, ref result: i32);
+fn SetToAverage[T: Iterate](v: T, ref result: i32);
 
 // Requires that `v` and `result` don't overlap.
-fn CallGenericFixed[T:! Iterate](^ ref v: T, ^ ref result: i32);
+fn CallGenericFixed[T: Iterate](^ ref v: T, ^ ref result: i32);
 ```
 
 &nbsp;
@@ -907,7 +907,7 @@ fn CallGenericFixed[T:! Iterate](^ ref v: T, ^ ref result: i32);
 Desirable to allow this code.
 
 ```carbon
-class BubbleParams(^A of T:! Iterate) {
+class BubbleParams(^A of T: Iterate) {
   var v: ^A T*;
   // `left_ref` is a reference into (pointee is reachable from/aliases with) `v`.
   var left_ref: ^A.any i32*;
@@ -915,9 +915,9 @@ class BubbleParams(^A of T:! Iterate) {
 }
 
 // ^A in BubbleParams is set to `^default T`
-fn Bubble[T:! Iterate](params: BubbleParams(T));
+fn Bubble[T: Iterate](params: BubbleParams(T));
 
-fn BubbleSort[T:! Iterate](ref v: T) {
+fn BubbleSort[T: Iterate](ref v: T) {
   var left_cursor: i32 = v.Start() else return;
   while (true) {
     let ref left_ref: i32 = v.Ref(left_cursor);

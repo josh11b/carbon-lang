@@ -10,10 +10,10 @@ Note: Gemini helped summarize the discussion notes to author this document.
 
 ## **Background**
 
-We have had a number of discussion about how we will heuristically determine the
-safety annotations for a C++ function called from Carbon, and when we think the
-result is sufficiently conservative to allow calling from strict Carbon without
-an unsafe marking:
+We have had a number of discussions about how we will heuristically determine
+the safety annotations for a C++ function called from Carbon, and when we think
+the result is sufficiently conservative to allow calling from strict Carbon
+without an unsafe marking:
 
 -   [2026-03-03](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.vpoawjki3gtb)
 -   [2026-03-06](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.ueff6xpzowqe)
@@ -104,22 +104,25 @@ class D {
 
 ```carbon
 class Cpp.D(^A of i32) {
-  var p: ^A i32*;
-  var q: ^A i32*;
-  var r: const ^A i32*;
+  var p: Core.Optional(^A i32*);
+  var q: Core.Optional(^A i32*);
+  var r: Core.Optional(const ^A i32*);
 }
 ```
 
 Since `D` has non-owning pointers, the Carbon type has a place-set parameter,
 and it is used for all the place-set arguments of the fields. Since all the
 fields happen to be pointers to the same type `i32`, the place set `^A` also has
-that type.
+that type. Per proposal #6357, unannotated C++ `T*` and `const T*` translate to
+nullable `Core.Optional(T*)` and `Core.Optional(const T*)` in Carbon, while
+pointers annotated `_Nonnull` translate directly to non-null `T*` and
+`const T*`.
 
 &nbsp;
 
-Reference types are translated into `ref` forms in Carbon, with the exception
-that `const` reference parameters may be translated into value parameters,
-according to
+Reference types are translated into `ref` extended types in Carbon, with the
+exception that `const` reference parameters may be translated into value
+parameters, according to
 [safety unit 38](https://docs.google.com/document/u/0/d/19NO1pBXB8VUFb6kO08qssE6RkuW84SzLU8WjWT91mEg/edit).
 \[UPDATE 2026-03-30\] **QUESTION:** Alternatively we could say that functions
 returning a const reference may be assumed to return a const reference into one
@@ -129,7 +132,7 @@ parameters?
 &nbsp;
 
 **QUESTION:** What about rvalue reference (`&&`) parameters? \[UPDATE
-2025-03-29\] ~~Do those become `var` parameters?~~ Do they become reference
+2026-03-29\] ~~Do those become `var` parameters?~~ Do they become reference
 (`ref`) parameters with a `[[move_from]]` effect?
 
 #### **Future work: developer-defined translations of C++ types**
@@ -153,6 +156,10 @@ class Str(^A of char) {
   unsafe adapt Cpp.std.string_view(^A);
 }
 ```
+
+(Note: this uses `Str` and `std::string_view` only to illustrate `unsafe adapt`
+with an external place-set parameter; per proposal #6177, `std::string_view`
+maps directly to `Core.Str` as an ABI-level alias.)
 
 &nbsp;
 
@@ -188,7 +195,7 @@ class C {
   int y;
   int* p1;
   int* p2;
-}
+};
 ```
 
 would be wrapped with a Carbon type using a `{`...`}` block at the end of an
@@ -197,13 +204,13 @@ would be wrapped with a Carbon type using a `{`...`}` block at the end of an
 ```carbon
 class CWrapped(^A of i32) {
   unsafe adapt Cpp.C {
-    var p1: ^(x,y) i32*;
-    var p2: ^A i32*;
+    var p1: Core.Optional(^(x,y) i32*);
+    var p2: Core.Optional(^A i32*);
   }
 }
 ```
 
-Not that since we are specifying place sets, this requires `unsafe` before
+Note that since we are specifying place sets, this requires `unsafe` before
 `adapt`.
 
 ### **Parameter aliasing** {#parameter-aliasing}
@@ -253,18 +260,24 @@ returns. Since C++ signatures will not have place set markings, the behavior of
 // C++, const reference return can reference any argument.
 auto F1(const C& a, C& b, C* p) -> const C&;
 // -> Carbon
-fn F1(const ref a: C, ref b: C, p: C*) -> const ref C;
+fn Cpp.F1(const ref a: Cpp.C, ref b: Cpp.C, p: Core.Optional(Cpp.C*))
+    -> const ref Cpp.C;
 // which is equivalent to (with ^d playing the role of ^default, and
 // ^d.any including ^d.fields, ^d.owned, and ^d.erased_external):
-fn F1[^d](const ^d ref a: C, ^d ref b: C, p: ^d C*) -> const ^d.any ref C;
-// where ^d is deduced to be ^(a, b, *p).
+fn Cpp.F1[^d](const ^d ref a: Cpp.C, ^d ref b: Cpp.C,
+             p: Core.Optional(^d Cpp.C*)) -> const ^d.any ref Cpp.C;
+// where ^d is deduced to be ^(a, b, *p) (with `^*p` meaning the target place
+// set of the pointer inside `p`, or `^none` if null).
 
 // C++, const pointer return works the same as a const reference.
 auto F2(const C& a, C& b, C* p) -> const C*;
 // -> Carbon
-fn F2(const ref a: C, ref b: C, p: C*) -> const C*
+fn Cpp.F2(const ref a: Cpp.C, ref b: Cpp.C, p: Core.Optional(Cpp.C*))
+    -> Core.Optional(const Cpp.C*);
 // which is equivalent to:
-fn F2[^d](const ^d ref a: C, ^d ref b: C, p: ^d C*) -> const ^d.any C*;
+fn Cpp.F2[^d](const ^d ref a: Cpp.C, ^d ref b: Cpp.C,
+             p: Core.Optional(^d Cpp.C*))
+    -> Core.Optional(const ^d.any Cpp.C*);
 // where ^d is deduced to be ^(a, b, *p).
 ```
 
@@ -280,12 +293,14 @@ parameters from their assumed aliasing.
 // C++, non-const reference return can reference mutable arguments.
 auto F3(const C& a, C& b, C* p) -> C&;
 // -> Carbon
-fn F3(const ref a: C, ref b: C, p: C*) -> ^(b, *p).any ref C;
+fn Cpp.F3(const ref a: Cpp.C, ref b: Cpp.C, p: Core.Optional(Cpp.C*))
+    -> ^(b, *p).any ref Cpp.C;
 
 // C++, non-const pointer works the same as a non-const reference
 auto F4(const C& a, C& b, C* p) -> C*;
 // -> Carbon
-fn F4(const ref a: C, ref b: C, p: C*) -> ^(b, *p).any C*;
+fn Cpp.F4(const ref a: Cpp.C, ref b: Cpp.C, p: Core.Optional(Cpp.C*))
+    -> Core.Optional(^(b, *p).any Cpp.C*);
 ```
 
 &nbsp;

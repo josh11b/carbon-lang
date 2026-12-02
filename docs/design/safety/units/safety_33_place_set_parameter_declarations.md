@@ -77,12 +77,13 @@ parameters. For example, we want to accept this code:
 ```carbon
 fn DefaultsWithMixedConst(const ref x: i32, ref y: i32);
 
-fn Caller1(^B const, ^C mutable, const ^B ref z: i32, ^C ref w: i32) {
+fn Caller1(generic ^B const, generic ^C mutable,
+           const ^B ref z: i32, ^C ref w: i32) {
   DefaultsWithMixedConst(ref z, ref w);
 }
 ```
 
-And we can accomplish that by having it `const ref x` use `^default` which is
+And we can accomplish that by having `const ref x` use `^default` which is
 deduced to be `^B` ∪ `^C` \== `^(B, C)`, but `ref y` use `^mutable_default` that
 is deduced to be `^C`.
 
@@ -94,7 +95,8 @@ in:
 ```carbon
 fn ExplicitDeduced[^A](const ^A ref x: i32, ^A ref y: i32);
 
-fn Caller2(^B const, ^C mutable, const ^B ref z: i32, ^C ref w: i32) {
+fn Caller2(generic ^B const, generic ^C mutable,
+           const ^B ref z: i32, ^C ref w: i32) {
   ExplicitDeduced(ref z, ref w);
 }
 ```
@@ -150,7 +152,7 @@ since they generally have their own names, though see `erased_external` in
 
 ```carbon
 // ^A is external
-class Ptr(^A of T:! type) {
+class Ptr(^A of T: type) {
   var p: ^A T*;
 }
 
@@ -186,13 +188,13 @@ forms:
         parameter.
 -   `^`\<id\> \[`const` \| `mutable`\] `of` \<type expression\>
     -   This declares `^`\<id\> to have the specified type.
--   `^`\<id1\> \[`const` \| `mutable`\] `of` \<id2\>`:!`
+-   `^`\<id1\> \[`const` \| `mutable`\] `of` \<id2\>`:`
     \<type constraint expression\>
     -   This declares `^`\<id1\> to have the symbolic type \<id2\>, which must
         satisfy the specified type constraint.
     -   **QUESTION:** We might forbid this last form and instead write it
         using the second form and a deduced type parameter, as in:
-        &nbsp;`[`\<id2\>`:!` \<type constraint expression\>`]` ... \[`const`
+        &nbsp;`[`\<id2\>`:` \<type constraint expression\>`]` ... \[`const`
         \| `mutable`\] `^`\<id1\> `of` \<id2\>
         -   This is a more general form, allowing `^`\<id1\> to have a type
             that is described by a more complicated type expression than
@@ -200,8 +202,11 @@ forms:
 
 &nbsp;
 
-The `^`\<id\> parameters are always checked-generic compile-time parameters,
-despite not using `:!`. Introduced place set parameters default to being
+The `^`\<id\> parameters are always checked-generic compile-time parameters:
+parameters of compile-time entities (like classes and interfaces) and deduced
+`[`...`]` function parameters default to checked-generic without a keyword,
+while explicit `(`...`)` function parameters default to `runtime` and require
+`generic` when checked-generic. Introduced place set parameters default to being
 "maybe\_const" unless marked `const` or `mutable`.
 
 &nbsp;
@@ -249,8 +254,8 @@ in the explicit parameter list:
 ```carbon
 // "maybe_const" parameter with deduced type:
 // Alternative:
-//   class Slice[T:! type](^Elt of T) {
-class Slice(^Elt of T:! type) {
+//   class Slice[T: type](^Elt of T) {
+class Slice(^Elt of T: type) {
   // `^Elt` has associated type `T`, so this could also
   // be written: var ptr: ^Elt*;
   var ptr: ^Elt T*;
@@ -258,13 +263,13 @@ class Slice(^Elt of T:! type) {
 }
 
 // "mutable" parameter with deduced type:
-class RingQueue(mutable ^Elt of T:! type) {
+class RingQueue(mutable ^Elt of T: type) {
   var storage: Slice(^Elt);
   var start: i32;
   var end: i32;
 
   // Writes to `self.storage`. Allowed since `^Elt` is mutable.
-  fn Enqueue[self: Self](x: T) -> bool;
+  fn Enqueue(self, x: T) -> bool;
 }
 
 // "const" parameter with a specified type:
@@ -277,7 +282,7 @@ class Str(const ^Elt of char) {
 }
 
 // "const" parameter with deduced type:
-class View(const ^Elt of T:! type);
+class View(const ^Elt of T: type);
 ```
 
 &nbsp;
@@ -315,7 +320,7 @@ followed by required parameters.
         earlier arguments. In this case, the argument can be an untyped `^A`.
         Otherwise the argument is required and must include a typed `^A`
         and/or an explicit type expression like `i32`.
--   `^`\<id1\> \[`const` \| `mutable`\] `of` \<id2\>`:!`
+-   `^`\<id1\> \[`const` \| `mutable`\] `of` \<id2\>`:`
     \<type constraint expression\>
     -   Arguments to this form of parameter declaration are not optional, due
         to the need to deduce the type \<id2\>, and must include a typed `^A`
@@ -419,7 +424,7 @@ class ManyPointers({^A const of char, ^B mutable of f32, ^C of i32}) {
 var p: ManyPointers({.^B = ^x}) = ...;
 ```
 
-### **Place set parameters to parameter forms**
+### **Place set parameters to extended parameter types**
 
 #### **`ref` parameters**
 
@@ -437,7 +442,7 @@ fn F(ref x: C);
 
 var p: ^A C* = ...;
 // ^x ⊆ ^A with |^x| == 1 even if |^A| > 1.
-F(*p);
+F(ref *p);
 ```
 
 &nbsp;
@@ -466,30 +471,30 @@ fn F2(const ref x: C);
 // ^x ⊆ ^default, ^x maybe_const
 // fn F2[^x](const ^x ref x: C) [[^x <= default]];
 
-fn F3(^A, ^A ref x: C);
+fn F3(generic ^A, ^A ref x: C);
 // ^x ⊆ ^A, ^x mutable
-// fn F3[^x mutable](^A, ^x ref x: C) [[^x <= ^A]];
+// fn F3[^x mutable](generic ^A, ^x ref x: C) [[^x <= ^A]];
 
-fn F4(^A, const ^A ref x: C);
+fn F4(generic ^A, const ^A ref x: C);
 // ^x ⊆ ^A, ^x maybe_const
-// fn F4[^x](^A, const ^x ref x: C) [[^x <= ^A]];
+// fn F4[^x](generic ^A, const ^x ref x: C) [[^x <= ^A]];
 
-fn F5(^A const, ^A ref x: C);
+fn F5(generic ^A const, ^A ref x: C);
 // ^x ⊆ ^A, ^x const
-// fn F5[^x const](^A const, ^x ref x: C) [[^x <= ^A]];
+// fn F5[^x const](generic ^A const, ^x ref x: C) [[^x <= ^A]];
 
-fn F6(^A const, const ^A ref x: C);
+fn F6(generic ^A const, const ^A ref x: C);
 // ^x ⊆ ^A, ^x const
-// fn F6[^x const](^A const, const ^x ref x: C) [[^x <= ^A]];
+// fn F6[^x const](generic ^A const, const ^x ref x: C) [[^x <= ^A]];
 // F5 and F6 are equivalent, the const on `^A ref` is redundant.
 
-fn F7(^A mutable, ^A ref x: C);
+fn F7(generic ^A mutable, ^A ref x: C);
 // ^x ⊆ ^A, ^x mutable
-// fn F7[^x mutable](^A mutable, ^x ref x: C) [[^x <= ^A]];
+// fn F7[^x mutable](generic ^A mutable, ^x ref x: C) [[^x <= ^A]];
 
-fn F8(^A mutable, const ^A ref x: C);
+fn F8(generic ^A mutable, const ^A ref x: C);
 // ^x ⊆ ^A, ^x maybe_const
-// fn F8[^x](^A mutable, const ^x ref x: C) [[^x <= ^A]];
+// fn F8[^x](generic ^A mutable, const ^x ref x: C) [[^x <= ^A]];
 // ^A pointers are mutable, but mutation through `x` is not.
 // ❌ let p: ^A* = &x;
 ```
@@ -658,27 +663,27 @@ with a `mutable` constraint:
 
 ```carbon
 // ✅ maybe_const -> const
-fn G1(^A, x: View(^A u8));
+fn G1(generic ^A, x: View(^A u8));
 // ✅ maybe_const -> maybe_const
-fn G2(^A, x: Slice(^A u8));
+fn G2(generic ^A, x: Slice(^A u8));
 // ✅ maybe_const -> mutable
 // In this case, the actual argument type of `x` in the caller
 // must have a mutable place set argument.
-fn G3(^A, x: RingQueue(^A u8));
+fn G3(generic ^A, x: RingQueue(^A u8));
 
 // ✅ const -> const
-fn G4(^A const, x: View(^A u8));
+fn G4(generic ^A const, x: View(^A u8));
 // ✅ const -> maybe_const
-fn G5(^A const, x: Slice(^A u8));
+fn G5(generic ^A const, x: Slice(^A u8));
 // ❌ const -> mutable
-// ❌ fn G6(^A const, x: RingQueue(^A u8));
+// ❌ fn G6(generic ^A const, x: RingQueue(^A u8));
 
 // ✅ mutable -> const
-fn G7(^A mutable, x: View(^A u8));
+fn G7(generic ^A mutable, x: View(^A u8));
 // ✅ mutable -> maybe_const
-fn G8(^A mutable, x: Slice(^A u8));
+fn G8(generic ^A mutable, x: Slice(^A u8));
 // ✅ mutable -> mutable
-fn G9(^A mutable, x: RingQueue(^A u8));
+fn G9(generic ^A mutable, x: RingQueue(^A u8));
 ```
 
 &nbsp;
@@ -745,7 +750,7 @@ InvariantTypeParameter(..., ref r, ...);
 **Note:** it would be reasonable to unify the two cases by introducing a place
 set `^_1` / `^*p` that is a subset of `^default` whenever the `^` expression
 part is omitted, not just in the invariant case. I don't think this changes the
-semantics. And in general, we will want to be able to use `^*p` for in place set
+semantics. And in general, we will want to be able to use `^*p` in place set
 expressions when there is a pointer parameter named `p`. For example, we might
 use it as the argument to an `[[init(^*p)]]` effect.
 
@@ -851,11 +856,11 @@ parameters? We could allow the union of one deduced place set with an
 [explicit place set parameter](#explicit-place-set-parameters).
 
 ```carbon
-fn F6[^A](^B, p: ^(A, B) i32*);
+fn F6[^A](generic ^B, p: ^(A, B) i32*);
 
 var x: i32 = 0;
 var y: i32 = 1;
-let p: ^(x, y) i32 = &x;
+let p: ^(x, y) i32* = &x;
 F6(^x, p);
 // ^B = ^x, so the minimal ^A is ^y
 ```
@@ -878,7 +883,7 @@ We allow annotations to override these defaults:
 -   `[[may_overlap(^A, ^B)]]` means `^A` and `^B` may overlap
 -   `[[disjoint(^A, ^B)]]` means `^A` and `^B` are disjoint
 -   `[[^A <= ^B]]` means `^A` is contained within `^B` (`^A` ⊆ `^B`). This means
-    `^A` may overlaps `^B` (if non-empty) and any `^C` disjoint from `^B` is
+    `^A` may overlap `^B` (if non-empty) and any `^C` disjoint from `^B` is
     also disjoint from `^A`. Note that this constraint affects deduction when
     `^B` is a [deduced parameter](#deduced-place-set-parameters).
 
@@ -886,7 +891,7 @@ This is outside of what was described as the role for the safety annotations in
 `[[`...`]]` by
 [safety unit 25](https://docs.google.com/document/u/0/d/1snTRAXs8AYGw0TCmKeiZQMR8suhLbpuhWJFbEohOf9Y/edit),
 since these are facts about or constraints on the inputs to the function, and
-not a result of the function or an additional constraint on the functions
+not a result of the function or an additional constraint on the function's
 behavior (as we want for
 [assignment](https://docs.google.com/document/d/1Hjr98zpZMz5FSku_IJfPLV8qs7RmrzmFjTB5oGScNgM/edit?tab=t.0#heading=h.yfvjx5fqy440)).
 However, the syntax we've chosen introduces some place sets without declarations

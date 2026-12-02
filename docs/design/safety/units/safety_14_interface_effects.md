@@ -8,7 +8,7 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
 ## **Example**
 
-in
+In
 [safety unit no. 11](https://docs.google.com/document/u/0/d/1nuNDjDOWhSAsSZ4aWOOYNwwjvDNjG573-1lJ-q0bj8Y/edit),
 we identified that instances where type information is erased need particular
 care.
@@ -17,26 +17,26 @@ care.
 
 ```carbon
 interface A {
-  // Move allows For Swap().
-  let T:! Core.Move;
-  fn B[ref self: Self]() -> ref T;
-  fn C[ref self: Self]() -> ref T;
+  // Move allows for Swap().
+  let T: Core.Move;
+  fn B(ref self) -> ref T;
+  fn C(ref self) -> ref T;
 }
 
 interface D {
   // QUESTION: What effects can we put here, given that we can't
   // talk about the fields of `Self`?
-  fn F[ref self: Self]();
+  fn F(ref self);
 }
 
-impl forall [U:! A] U as D {
-  fn F[ref self: Self]() {
+impl forall [U: A] U as D {
+  fn F(ref self) {
     Swap(ref self.B(), ref self.C());
   }
 }
 
 // QUESTION: What are the effects of `G`?
-fn G[V:! A](ref x: V) {
+fn G[V: A](ref x: V) {
   x.(D.F)();
 }
 
@@ -48,12 +48,12 @@ class E {
   var p: i32**;
 
   impl as A where .T = i32** {
-    fn B[ref self: Self]() -> ref T { return self.b; }
-    fn C[ref self: Self]() -> ref T { return self.c; }
+    fn B(ref self) -> ref T { return self.b; }
+    fn C(ref self) -> ref T { return self.c; }
   }
   // specialization overriding the blanket impl of D in terms of A
   impl as D {
-    fn F[ref self: Self]()
+    fn F(ref self)
         // Can have specific effects here. Note: getting pretty verbose!
         // Longer than the function itself.
         [[^out.*self.c = ^*self.p, ^out.*self.p = ^*self.c,
@@ -171,7 +171,7 @@ impl Write for &'_ mut &'_ mut i32 {
 // specialization overriding the blanket impl of D in terms of A
 /*
 impl as D {
-  fn F[ref self: Self]() {
+  fn F(ref self) {
       Swap(ref *self.c, ref *self.p);
   }
 }

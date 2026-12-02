@@ -29,7 +29,7 @@ We definitely want:
         threads
     -   unsafe
 -   Ability to guarantee that objects that are currently being referenced by a
-    value binding (for types using a reference value representation) are not
+    value acquisition (for types using a reference value representation) are not
     mutated.
 -   Ability for multiple references to data to still mutate said data.
     -   Outcome: Ability to represent common C++ code structures and usage
@@ -64,7 +64,7 @@ Most importantly:
     thread safety having to deal with additional complexity.
     -   Alternative: no shared & immutable pointer, giving up Rust interop.
         Expect this not to be viable since we need to model immutability
-        anyway for value bindings with reference value representations.
+        anyway for value acquisitions with reference value representations.
 -   Self-referential pointers
 -   The compile-time enforcement to be of the "definition checking" rather than
     "template" variety.
@@ -105,7 +105,7 @@ Prerequisites from Core:
 // from `T` not `T*`.
 //
 // It uses a non-copying value representation.
-class Core.Box(T:! type) { ... }
+class Core.Box(T: type) { ... }
 
 
 // A heap allocated resizable buffer of `T`s. Like std::vector but
@@ -113,14 +113,14 @@ class Core.Box(T:! type) { ... }
 // relocatable.
 //
 // It uses a non-copying value representation.
-class Core.Buf(T:! type) { ... }
+class Core.Buf(T: type) { ... }
 
 
 // A heap allocated resizable buffer of `T`s. Like std::vector that
 // has a stable pointer under relocation and is trivially relocatable.
 //
 // It uses a non-copying value representation.
-class Core.RelBuf(T:! type) { ... }
+class Core.RelBuf(T: type) { ... }
 ```
 
 &nbsp;
@@ -268,15 +268,15 @@ class Scope {
 
 class Context {
   // For the GoodWork example, Scopes are owned by the Context.
-  fn GetExistingParentScope[ref self: Self]() -> ref Scope;
-  fn GetExistingGlobalScope[ref self: Self]() -> ref Scope;
+  fn GetExistingParentScope(ref self) -> ref Scope;
+  fn GetExistingGlobalScope(ref self) -> ref Scope;
   private var scopes: Core.Buf(Scope);
 
-  fn UseParent[self: Self]() -> bool;
+  fn UseParent(self) -> bool;
 
   // For other examples, Context creates new Scopes.
-  fn MakeNewParentScope[self: Self]() -> Scope;
-  fn MakeNewGlobalScope[self: Self]() -> Scope;
+  fn MakeNewParentScope(self) -> Scope;
+  fn MakeNewGlobalScope(self) -> Scope;
 }
 
 class Work {
@@ -285,7 +285,7 @@ class Work {
   var context: Context*;
   var scope: const Scope*;
 
-  fn Go[self: Self]();
+  fn Go(self);
 }
 
 // The `scope` pointees can be reachable from `context` (so the pointers alias
@@ -297,9 +297,9 @@ fn MakeWork(
     ref parent: const Scope,
     ref global: const Scope) -> Work {
   if (context.UseParent()) {
-    return { .context: &context, .scope: &parent };
+    return { .context = &context, .scope = &parent };
   } else {
-    return { .context: &context, .scope: &global };
+    return { .context = &context, .scope = &global };
   }
 }
 
@@ -318,8 +318,8 @@ fn GoodWork(ref context: Context) -> Work {
 
 fn BadWork(ref context: Context) -> Work {
   // Initializes a new Scope object.
-  var parent: Scope = context->MakeNewParentScope();
-  var global: Scope = context->MakeNewGlobalScope();
+  var parent: Scope = context.MakeNewParentScope();
+  var global: Scope = context.MakeNewGlobalScope();
   // While the `context` in `work` can outlive our local scopes, the `scope` pointer
   // can not.
   let work: Work = MakeWork(ref context, ref parent, ref global);
@@ -334,14 +334,14 @@ class PendingWork {
   // Takes Work with two pointers, but only keeps the first one, allowing
   // PendingWork to outlive `scope`.
   fn FromWork(work: Work) -> PendingWork {
-    return { .context = work.context, .scope_id = work.scope.id };
+    return { .context = work.context, .scope_id = work.scope->id };
   }
 }
 
 fn CarefulWork(ref context: Context) -> PendingWork {
   // Initializes a new Scope object.
-  var parent: Scope = context->MakeNewParentScope();
-  var global: Scope = context->MakeNewGlobalScope();
+  var parent: Scope = context.MakeNewParentScope();
+  var global: Scope = context.MakeNewGlobalScope();
   // While the `context` can outlive our local scopes, a `scope` pointer derived from
   // our local variables can not.
   let work: Work = MakeWork(ref context, ref parent, ref global);
@@ -374,7 +374,7 @@ class Context {
 
 // The `task` must contain no unowned pointers, or pointers to things that
 // will live indefinitely.
-fn QueueTask[T:! Task](ref context: Context, var task: T) {
+fn QueueTask[T: Task](ref context: Context, var task: T) {
   // Keep the `task` around for later. If it has non-owning pointers inside, how will
   // we know if they are valid when it's later used? How do we know if it has non-owning
   // pointer inside?
@@ -387,10 +387,10 @@ fn BadTask(ref context: Context) {
     var count: const i32*;
     impl as Task { ... }
   }
-  QueueTask(context, {.count = &local_count} as Bad);
+  QueueTask(ref context, {.count = &local_count} as Bad);
   // BAD! context is now holding a dangling pointer to `count`.
 
-  QueueTask(context, {.count = &context.count} as Bad);
+  QueueTask(ref context, {.count = &context.count} as Bad);
   // BAD! the pointer to context can outlive the context itself.
 }
 
@@ -399,13 +399,13 @@ fn GoodTask(ref context: Context) {
     var count: i32;
     impl as Task { ... }
   }
-  QueueTask(context, {.count = 1} as Good);
+  QueueTask(ref context, {.count = 1} as Good);
   // Okay.
 }
 
 // The `task` must contain no unowned pointers, or pointers to things that
 // will live at least as long as `context`.
-fn QueueTaskIn[T:! Task](ref context: Context, var task: T) {
+fn QueueTaskIn[T: Task](ref context: Context, var task: T) {
   // These tasks are only kept around while `context` is alive.
   context.local_tasks.PushBack(Core.Box.Make(~task));
 }
@@ -418,13 +418,13 @@ fn StaticTask(ref context: Context) {
     impl as Task { ... }
   }
   // Okay this time. There's a pointer but lives forever.
-  QueueTask(context, {.count = &global} as NotBad);
+  QueueTask(ref context, {.count = &global} as NotBad);
 
   // Also okay. Global variables will outlive context.
-  QueueTaskIn(context, {.count = &global} as NotBad);
+  QueueTaskIn(ref context, {.count = &global} as NotBad);
 
   // Also okay. A pointer derived from context will live as long as context.
-  QueueTaskIn(context, {.count = &context.count} as NotBad);
+  QueueTaskIn(ref context, {.count = &context.count} as NotBad);
 }
 ```
 
@@ -439,14 +439,14 @@ holding/returning pointers, even including introducing dangling pointers.
 
 ```carbon
 // E contains a pointer iff `T` does.
-class E(T:! type) {
+class E(T: type) {
   // This may be, or contain, a pointer.
   var e: T;
 }
 
 // Sometimes returns a pointer.
-fn ReturnGeneric[T:! type](var t: T) -> E(T) {
-  return {.e: ~t};
+fn ReturnGeneric[T: type](var t: T) -> E(T) {
+  return {.e = ~t};
 }
 ```
 
@@ -454,14 +454,14 @@ fn ReturnGeneric[T:! type](var t: T) -> E(T) {
 
 ```carbon
 
-interface Factory(T:! type) {
-  let Result:! type;
-  fn Make[self: Self](ref f: T) -> Result;
+interface Factory(T: type) {
+  let Result: type;
+  fn Make(self, ref f: T) -> Result;
 }
 
 
 impl E(i32*) as Factory(i32) where .Result = i32* {
-  fn Make[self: Self](ref _: i32) -> i32* { return self.e; }
+  fn Make(self, ref _: i32) -> i32* { return self.e; }
 }
 
 fn F1(e1: E(i32*)) -> i32* {
@@ -472,16 +472,16 @@ fn F1(e1: E(i32*)) -> i32* {
 }
 
 
-class Ptr(T:! type) {
+class Ptr(T: type) {
   var p: T*;
 }
 
-final impl forall [T:! type] Ptr(T) as Factory(i32)
-                                       where .Result = T* {
-  fn Make[self: Self](ref _: i32) -> T* { return self.p; }
+final impl forall [T: type] Ptr(T) as Factory(i32)
+                                      where .Result = T* {
+  fn Make(self, ref _: i32) -> T* { return self.p; }
 }
 
-fn F2[T:! type](p2: Ptr(T)) -> T* {
+fn F2[T: type](p2: Ptr(T)) -> T* {
   var i2: i32 = 2;
   let r2: T* = p2.Make(ref i2);
   // Okay. Returning an input pointer.
@@ -490,7 +490,7 @@ fn F2[T:! type](p2: Ptr(T)) -> T* {
 
 // Note, not `E(i32*)` as above!
 impl E(i32) as Factory(i32) where .Result = i32* {
-  fn Make[self: Self](ref p: i32) -> i32* { return &p; }
+  fn Make(self, ref p: i32) -> i32* { return &p; }
 }
 
 fn F3(e3: E(i32)) -> i32* {
@@ -501,9 +501,9 @@ fn F3(e3: E(i32)) -> i32* {
 }
 
 
-fn F4[T:! type](e4: E(T)) -> E(T).(Factory(i32).Result) {
+fn F4[T: type](e4: E(T)) -> E(T).impl(Factory(i32).Result) {
   var i4: i32 = 4;
-  let r4: E(T).(Factory(i32).Result) = e4.Make(ref i4);
+  let r4: E(T).impl(Factory(i32).Result) = e4.Make(ref i4);
   // BAD for definition checking, it can be bad!
   // Goal is to reject because we didn't prove this to be safe.
   // Returns the address of the local `i4` if `T == i32` but not if `T == i32*`.
@@ -544,49 +544,49 @@ Common definitions
 interface Iterate {
   // Returns `None` if container is empty, otherwise
   // returns a cursor identifying the first element.
-  fn Start[self: Self]() -> Optional(i32);
+  fn Start(self) -> Optional(i32);
 
   // Return `None` if `cursor` was the last element,
   // otherwise returns a cursor identifying the next
   // element.
-  fn Next[self: Self](cursor: i32) -> Optional(i32);
+  fn Next(self, cursor: i32) -> Optional(i32);
 
   // Returns a reference to the element identified by
   // `cursor`.
-  fn Ref[bound ref self: Self](cursor: i32) -> ref i32;
+  fn Ref(ref self, cursor: i32) -> ref i32;
 
   // Returns the value of the element identified by
   // `cursor`.
-  fn Val[bound self: Self](cursor: i32) -> val i32;
+  fn Val(self, cursor: i32) -> val i32;
 
   // Number of elements in container.
-  fn Size[self: Self]() -> i32;
+  fn Size(self) -> i32;
 }
 
 class Vec {
   // May reallocate, invalidating references to elements.
-  fn PushBack[ref self: Self](x: i32);
+  fn PushBack(ref self, x: i32);
 
   // Invalidates cursors.
-  fn Clear[ref self: Self]();
+  fn Clear(ref self);
 
   extend impl as Iterate {
-    fn Start[self: Self]() -> Optional(i32) {
+    fn Start(self) -> Optional(i32) {
       return if (self.len > 0) then 0 else None;
     }
 
-    fn Next[self: Self](var cursor: i32) -> Optional(i32) {
+    fn Next(self, var cursor: i32) -> Optional(i32) {
       ++cursor;
       return if cursor < self.len then cursor else None;
     }
 
-    fn Ref[bound ref self: Self](cursor: i32) -> ref i32 {
+    fn Ref(ref self, cursor: i32) -> ref i32 {
       Assert(cursor >= 0);
       Assert(cursor < self.len);
       return self.buf[cursor];
     }
 
-    fn Val[bound self: Self](cursor: i32) -> val i32 {
+    fn Val(self, cursor: i32) -> val i32 {
       Assert(cursor >= 0);
       Assert(cursor < self.len);
       return self.buf[cursor];
@@ -645,11 +645,11 @@ Desirable to allow this code
 // `left_ref` to make `left_ref` the smallest.
 //
 // `left_ref` is a reference into (is reachable from/aliases with) `v`.
-fn Bubble[T:! Iterate]
+fn Bubble[T: Iterate]
     (ref v: T, ref left_ref: i32, var right_cursor: i32) {
   while (true) {
     // `right_ref` aliases with `v` and potentially `left_ref`.
-    let ref right_ref: v.Ref(right_cursor);
+    let ref right_ref: i32 = v.Ref(right_cursor);
 
     if (right_ref < left_ref) {
       var temp: i32 = left_ref;
@@ -663,7 +663,7 @@ fn Bubble[T:! Iterate]
 // Puts the smallest element in the first position, then
 // puts the smallest element in what remains in the second,
 // and so on.
-fn BubbleSort[T:! Iterate](ref v: T) {
+fn BubbleSort[T: Iterate](ref v: T) {
   var left_cursor: i32 = v.Start() else return;
   while (true) {
     let ref left_ref: i32 = v.Ref(left_cursor);
@@ -682,9 +682,9 @@ fn BubbleSort[T:! Iterate](ref v: T) {
 Desirable to allow this code
 
 ```carbon
-fn Find[T:! Iterate](v: T, element: i32) -> Optional(i32);
+fn Find[T: Iterate](v: T, element: i32) -> Optional(i32);
 
-fn CallFind[T:! Iterate](ref v: T, ref element: i32) {
+fn CallFind[T: Iterate](ref v: T, ref element: i32) {
   // Okay.
   Find(v, element);
 }
@@ -698,16 +698,16 @@ Calls to `SetToAverage` should only be allowed if arguments don't alias.
 
 ```carbon
 
-fn SetToAverage[T:! Iterate](v: T, ref result: i32);
+fn SetToAverage[T: Iterate](v: T, ref result: i32);
 
-fn CallSetToAverageError[T:! Iterate](ref v: T) {
+fn CallSetToAverageError[T: Iterate](ref v: T) {
   if let start: i32 = v.Start() {
     // BAD!
     SetToAverage(v, ref v.Ref(start));
   }
 }
 
-fn CallGeneric[T:! Iterate](ref v: T, ref result: i32) {
+fn CallGeneric[T: Iterate](ref v: T, ref result: i32) {
   // Unknown if bad?
   SetToAverage(v, ref result);
 }
@@ -796,14 +796,17 @@ Only shared pointers and references have `PlaceSet`.
 
 -   An initializing return has the `PlaceSet` of the `var` that it initializes.
     Inside the body of the function this is the `var` of the `returned var`.
--   A `ref` or non-copying `val` return has the union of the `PlaceSet` of
-    `bound` parameters.
+-   A `ref` or non-copying `val` return has the union of the `PlaceSet` of the
+    parameters it borrows from (originally written using `bound` parameters from
+    proposal #5434, which were removed in proposal #8110 so lifetime
+    relationships are expressed via place sets instead).
     -   This is part of why the `PlaceSet` is a set.
     -   Specifying `PlaceSet` explicitly in the return will be discussed as
         part of
-        [Data structures and shared ownership](#proposed-safety-model-\(data-structures\)).
+        [Data structures and shared ownership](#data-structures-and-shared-ownership).
 -   A return type with multiple lifetime bounds inside would require naming
-    which `bound` each one can alias in the return type signature.
+    which parameter or place set each one can alias in the return type
+    signature.
 
 ##### Classes
 
@@ -898,12 +901,12 @@ let p: T shared(A) * = q;
             live.
 
 ```carbon
-fn F(bound ref shared r: R) -> ref immutable Q;
+fn F(ref shared r: R) -> ref immutable Q;
 
 fn G(ref shared r: R) {
   let p: P shared * = &r;
   // `q` borrows from `r`
-  let ref immutable q: Q = F(r);
+  let ref immutable q: Q = F(ref r);
   // Can't use `r` or `p` here (except to reborrow as immutable).
   q.Use();
   // `r` and `p` may be used again.
@@ -912,7 +915,7 @@ fn G(ref shared r: R) {
 
 -   This means that `shared` arguments to functions must be disjoint from any
     non-copying value parameters, since the immutable borrow for the value
-    binding means that anything overlapping can't be used.
+    acquisition means that anything overlapping can't be used.
 -   Example:
     [https\://carbon.godbolt.org/z/d98z5Eqhr](https://carbon.godbolt.org/z/d98z5Eqhr)
 
@@ -947,7 +950,7 @@ Functions will need the ability to restrict the relationship between the
 Desirable to allow this code.
 
 ```carbon
-class BubbleParams(T:! Iterate) {
+class BubbleParams(T: Iterate) {
   var v: T*;
   // `left_ref` is a reference into (pointee is reachable from/aliases with) `v`.
   var left_ref: i32*;
@@ -957,19 +960,19 @@ class BubbleParams(T:! Iterate) {
 // Helper for `BubbleSort`, next.
 // Swaps elements of `v` starting with `right_cursor` with
 // `left_ref` to make `left_ref` the smallest.
-fn Bubble[T:! Iterate](params: BubbleParams(T)) {
+fn Bubble[T: Iterate](params: BubbleParams(T)) {
   // `left_ref` aliases `params.v` (and `params.left_ref`)
   let ref shared left_ref: i32 = *params.left_ref;
   while (true) {
     // `right_ref` aliases with `params` (both `.v` and `.left_ref`).
-    let ref right_ref: params.v->Ref(params.right_cursor);
+    let ref right_ref: i32 = params.v->Ref(params.right_cursor);
 
     if (right_ref < left_ref) {
       var temp: i32 = left_ref;
       left_ref = right_ref;
       right_ref = temp;
     }
-    params.right_cursor = v.Next(params.right_cursor)
+    params.right_cursor = params.v->Next(params.right_cursor)
         else break;
   }
 }
@@ -977,7 +980,7 @@ fn Bubble[T:! Iterate](params: BubbleParams(T)) {
 // Puts the smallest element in the first position, then
 // puts the smallest element in what remains in the second,
 // and so on.
-fn BubbleSort[T:! Iterate](ref v: T) {
+fn BubbleSort[T: Iterate](ref v: T) {
   var left_cursor: i32 = v.Start() else return;
   while (true) {
     let ref left_ref: i32 = v.Ref(left_cursor);
@@ -1002,15 +1005,15 @@ where static aliasing information is available from the code structure.
 
 ```carbon
 // Shared ref-counted ownership of T.
-class Rc(T:! type) {
+class Rc(T: type) {
   fn Make(t: T) -> Self;
 
   // These use ref self to make it clear that there is no copy.
 
-  fn Clone[ref self: const Self]() -> Self;
-  fn Get[bound ref self: const Self]() -> T;
+  fn Clone(ref self: const Self) -> Self;
+  fn Get(ref self: const Self) -> T;
   // Mutable access common in C++ (std::shared_ptr, scoped_refptr, etc).
-  fn GetMut[bound ref self: const Self]() -> ref T;
+  fn GetMut(ref self: const Self) -> ref T;
 
   private var data: {.t: T, .refs: i32}*;
 }
@@ -1033,7 +1036,7 @@ class HoldsRc {
   var p2: Rc(C);
 }
 
-fn CallsF(h: HoldsRc) -> i32 {
+fn CallsF(ref h: HoldsRc) -> i32 {
   // Only okay if `p1` and `p2` are not clones.
   return F(h.p1.Get(), h.p2);
 }
@@ -1043,7 +1046,7 @@ fn Trouble() {
   var h: HoldsRc = {.p1 = p.Clone(), .p2 = p.Clone()};
   // BAD: mutates memory that should be immutable since it
   // is being referenced by a value.
-  CallsF(h);
+  CallsF(ref h);
 }
 ```
 

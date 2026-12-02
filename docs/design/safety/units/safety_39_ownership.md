@@ -46,8 +46,8 @@ and
     [safety unit 20](https://docs.google.com/document/d/10mIOM3cOoR9Ewohjw5Qku4Hy6As53MupzF_EUUoktBU/edit?tab=t.0#heading=h.5y9itumh2szo).
 -   Copying a single owning type, if the type allows copies, can't produce a
     second reference to the owned data, and so copying such types will
-    necessarily be deep. Since value bindings cause copy-depth immutable
-    borrows, a value binding of a copyable owning type will cause a deep
+    necessarily be deep. Since value acquisitions cause copy-depth immutable
+    borrows, a value acquisition of a copyable owning type will cause a deep
     immutable borrow.
     -   Mutex is an example of type that prevents copies, and so may have
         shallow immutable borrows.
@@ -159,7 +159,7 @@ We add the following to the Carbon grammar:
     -   Effect: For all pairs of places `a1.a2` and `b1.b2` in `^A` with
         compatible types, where `a1` and `b1` are mutable and own `a2` and
         `b2` respectively, we assume `a1` may have been mutated to point to
-        `b2` and `b1` may have be mutated to point to `a2`. Once this happens,
+        `b2` and `b1` may have been mutated to point to `a2`. Once this happens,
         we need to invalidate a pointer to `a1.a2` unless it is also allowed
         to point to `b1.b2`, and the other way around.
     -   As a result (after restricting to `^any.mutable.owned`), pointers to
@@ -194,8 +194,8 @@ We add the following to the Carbon grammar:
         unless they also contain `^B.xi`, for `i` in `1` to `n`.
     -   This effect is subsumed by `[[mix(^(A, B).owned)]]`, with a loss of
         precision.
--   `^return`: Place set of the return form. Useful for referencing the return
-    in safety effects.
+-   `^return`: Place set of the extended return type. Useful for referencing the
+    return in safety effects.
 -   The `[[unknown]]` effect describing the broadest effect, for use in
     interfaces (originally from
     [safety unit 14](https://docs.google.com/document/d/1vBgR-1hPExxj5QkqTPBRKIHg6WAY1gH-kfJlx1eGX1g/edit?tab=t.0#heading=h.9saphngcyt3a))
@@ -237,7 +237,7 @@ SwapBoxes(ref ba, ref bb);
 Assert(ba.Ref() == 4);
 Assert(bb.Ref() == 3);
 
-// Swap happend by swapping ownership of the contents,
+// Swap happened by swapping ownership of the contents,
 // so now the addresses of each box points to the
 // contents the other used to contain before the swap.
 Assert(pa == &bb.Ref());
@@ -257,9 +257,9 @@ Assert(fsb == &ba.Ref());
 Another example is from the [`Core.Buf` example section](#buf):
 
 ```carbon
-class Buf(T:! ...) {
+class Buf(T: ...) {
   // ...
-  fn PopBack[ref self: Self]() -> T
+  fn PopBack(ref self) -> T
       [[invalidate(^Elts), mix(^Elts.owned, ^return.owned)]];
 }
 ```
@@ -313,7 +313,7 @@ var result: Core.Box(i32) = F(~input, t);
 At the end of the call to `F`, the `mix` effect sets the flow-sensitive place
 set `^*p` to `^(b, result).Elt`. But `^b.Elt` is invalid since `b` is destroyed
 at the end of the function call, so `p` is invalid. The issue here is that there
-is no guarantee that that `p` is still valid. For example, this could be the
+is no guarantee that `p` is still valid. For example, this could be the
 implementation of `F`:
 
 ```carbon
@@ -415,7 +415,7 @@ Example use case: Class with 5 arrays all of the same size.
 &nbsp;
 
 ```carbon
-class UnsafeAlloc(T:! type) {
+class UnsafeAlloc(T: type) {
   disjoint owned ^Elts of T;
   private var ptr: ^Elts T*;
 
@@ -424,21 +424,21 @@ class UnsafeAlloc(T:! type) {
   fn Make(size: i32, init_with: T) -> Self;
 
   // Will destroy elements if shrinking
-  unsafe fn Realloc[ref self: Self](old_size: i32, new_size: i32, init_with: T)
+  unsafe fn Realloc(ref self, old_size: i32, new_size: i32, init_with: T)
       [[invalidate(^Elts.any)]];
 
   // Only grows, so elements are moved at most. Only invalidates `^Elts`
   // not `^Elts.any`.
-  unsafe fn Grow[ref self: Self](old_size: i32, new_size: i32, init_with: T)
+  unsafe fn Grow(ref self, old_size: i32, new_size: i32, init_with: T)
       [[invalidate(^Elts)]];
 
-  fn Swap[ref self: Self](ref x: Self) [[move(^self, ^x), move(^x, ^self)]];
+  fn Swap(ref self, ref x: Self) [[move(^self, ^x), move(^x, ^self)]];
 
   // No bounds checks
-  // Should probably have a way of making this form generic
-  unsafe fn UnsafeGet[self: Self](i: i32) -> T;
-  unsafe fn UnsafeVal[self: Self](i: i32) -> ^Elts val T;
-  unsafe fn UnsafeRef[ref self: Self](i: i32) -> ^Elts ref T;
+  // Should probably have a way of making this generic over extended types
+  unsafe fn UnsafeGet(self, i: i32) -> T;
+  unsafe fn UnsafeVal(self, i: i32) -> ^Elts val T;
+  unsafe fn UnsafeRef(ref self, i: i32) -> ^Elts ref T;
 
   // Also: destruction
 }
@@ -473,7 +473,7 @@ used by an array type that does not support resizing after it is allocated.
 &nbsp;
 
 ```carbon
-class SafeAlloc(T:! type) {
+class SafeAlloc(T: type) {
   private var alloc: UnsafeAlloc(T);
   private var size: i32;
   alias ^Elts = ^alloc.Elts;
@@ -482,23 +482,23 @@ class SafeAlloc(T:! type) {
     return {.alloc = UnsafeAlloc(T).Make(size, init_with), .size = size};
   }
 
-  fn Size[self: Self]() -> i32 { return self.size; }
+  fn Size(self) -> i32 { return self.size; }
 
   // Safe versions of the methods of UnsafeAlloc:
 
-  fn Realloc[ref self: Self](new_size: i32, init_with: T)
+  fn Realloc(ref self, new_size: i32, init_with: T)
       [[invalidate(^Elts.any)]] {
     self.alloc.Realloc(self.size, new_size, init_with);
     self.size = new_size;
   }
-  fn Grow[ref self: Self](new_size: i32, init_with: T)
+  fn Grow(ref self, new_size: i32, init_with: T)
       [[invalidate(^Elts)]];
-  fn Swap[ref self: Self](ref x: Self) [[move(^self, ^x), move(^x, ^self)]];
+  fn Swap(ref self, ref x: Self) [[move(^self, ^x), move(^x, ^self)]];
 
   // Bounds checked
-  fn Get[self: Self](i: i32) -> T;
-  fn Val[self: Self](i: i32) -> ^Elts val T;
-  fn Ref[ref self: Self](i: i32) -> ^Elts ref T;
+  fn Get(self, i: i32) -> T;
+  fn Val(self, i: i32) -> ^Elts val T;
+  fn Ref(ref self, i: i32) -> ^Elts ref T;
 
   // Also: iteration
 }
@@ -526,9 +526,8 @@ class BumpArenaAllocatorTrivialDestroy {
 
   // ^Elts is short for ^self.Elts in the following.
 
-  fn Allocate[T:! Core.TrivialDestroy,
-              ref self: Self](x: T) -> ^Elts T*;
-  fn Reset[ref self: Self]() [[invalidate(^Elts)]];
+  fn Allocate[T: Core.TrivialDestroy](ref self, x: T) -> ^Elts T*;
+  fn Reset(ref self) [[invalidate(^Elts)]];
 }
 ```
 
@@ -564,10 +563,10 @@ With this the example becomes:
 interface BoxDeallocate { ... }
 
 class DefaultBoxDeallocate {
-  impl as BoxDeallocate fn [T:! type](p: T*) { ... }
+  impl as BoxDeallocate fn [T: type](p: T*) { ... }
 }
 
-class Box(T:! type, Dealloc:! BoxDeallocate = DefaultBoxDeallocate) {
+class Box(T: type, Dealloc: BoxDeallocate = DefaultBoxDeallocate) {
   disjoint owned ^Elt of T;
   ...
 }
@@ -577,14 +576,14 @@ class BumpArenaAllocator {
   alias ^Elts = ^allocs.Elts.Elts.(as Core.CppCompat.VoidBase);
 
   class Deallocator(^A) {
-    impl as BoxDeallocate fn [T:! type](p: T*) { p->(Destroy.Op)(); }
+    impl as BoxDeallocate fn [T: type](p: T*) { p->(Destroy.Op)(); }
   }
 
-  fn Allocate[T:! type, ref self: Self](x: T) -> Box(T, Deallocator(^Elts));
+  fn Allocate[T: type](ref self, x: T) -> Box(T, Deallocator(^Elts));
   // All of the allocated boxes must be destroyed before `Reset`. The box
   // instances can't be invalidated because then their destructors would be
   // invalid to run.
-  fn Reset[ref self: Self]() [[invalidate(^Elts)]];
+  fn Reset(ref self) [[invalidate(^Elts)]];
 }
 ```
 
@@ -603,7 +602,7 @@ instead of `alloc.Realloc` to reduce invalidation where it can.
 &nbsp;
 
 ```carbon
-class Buf(T:! HasUnformed & Move & ...) {
+class Buf(T: HasUnformed & Move & ...) {
   // Invariant: the first `size` elements of `alloc` are formed
   // and the remaining elements are unformed.
   private var alloc: SafeAlloc(MaybeUnformed(T));
@@ -619,33 +618,33 @@ class Buf(T:! HasUnformed & Move & ...) {
     };
   }
 
-  fn Size[self: Self]() -> i32 { return self.size; }
-  fn Capacity[self: Self]() -> i32 { return self.alloc.Size(); }
+  fn Size(self) -> i32 { return self.size; }
+  fn Capacity(self) -> i32 { return self.alloc.Size(); }
 
   // Reallocates when `size` grows beyond `Capacity()`.
   // Uses `alloc.Grow()` to avoid invalidating `^Elts.any`.
-  fn PushBack[ref self: Self](x: T) [[invalidate(^Elts)]];
+  fn PushBack(ref self, x: T) [[invalidate(^Elts)]];
 
   // Increases `Capacity()` to be at least `capacity`.
   // Uses `alloc.Grow()` to avoid invalidating `^Elts.any`.
-  fn Reserve[ref self: Self](capacity: i32) [[invalidate(^Elts)]];
+  fn Reserve(ref self, capacity: i32) [[invalidate(^Elts)]];
 
   // Can avoid invalidation if you know you have enough capacity already.
   // Crashes if self.Size() == self.Capacity().
-  fn PushBackWithinCapacity[ref self: Self](x: T);
+  fn PushBackWithinCapacity(ref self, x: T);
 
   // Changes the last element to unformed by moving from it to the return.
-  fn PopBack[ref self: Self]() -> T
+  fn PopBack(ref self) -> T
       [[invalidate(^Elts), mix(^Elts.owned, ^return.owned)]];
 
   // Destroys all elements, so invalidates `^Elts.any`.
-  fn Clear[ref self: Self] [[invalidate(^Elts.any)]];
+  fn Clear(ref self) [[invalidate(^Elts.any)]];
 
   // Does bounds checking against `self.size` (== Size())
-  // not `alloc->Size()` (== Capacity()).
-  fn Get[self: Self](i: i32) -> T;
-  fn Val[self: Self](i: i32) -> ^Elts val T;
-  fn Ref[ref self: Self](i: i32) -> ^Elts ref T;
+  // not `alloc.Size()` (== Capacity()).
+  fn Get(self, i: i32) -> T;
+  fn Val(self, i: i32) -> ^Elts val T;
+  fn Ref(ref self, i: i32) -> ^Elts ref T;
 
   // Transfers ownership
   fn Swap(ref self, ref other: Self)

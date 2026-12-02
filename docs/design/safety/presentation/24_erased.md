@@ -281,7 +281,7 @@ fn `<2>First[T: type](ref b: buf(T))` -> T* {
 
 fn Run() {
   var x: buf(i32) = (1, 20, 300);
-  var p: `<1>i32*` = First(x);
+  var p: `<1>i32*` = First(ref x);
   x.PushBack(4000);
   // ❌ Compiler error: use of ``p`` after it was
   //    invalidated by ``x.PushBack(4000)``.

@@ -67,7 +67,7 @@ As a result we have this list of ways to get place sets, which are either
             set is allowed for a value binding.
     -   A `ref` binding has a place set indicating the place it is
         referencing, like a pointer.
-        -   `ref x:`... `= reference_expression`, the place set `^x` becomes
+        -   `let ref x:`... `= reference_expression`, the place set `^x` becomes
             another name for the places `reference_expression` could refer
             to.
         -   If no place set is specified, and it is not bound to a known
@@ -136,7 +136,7 @@ allowed:
 var a: T;
 var b: T;
 
-var p1: T* |^a| = &a
+var p1: T* |^a| = &a;
 var p2: (T* |^a|)* |^p1| = &p1;
 ```
 
@@ -459,7 +459,7 @@ Note the result of this is sound:
 
 -   `p1` with type `i32* |^a|` may be cast to `i32* |^a + ^b|` to be used as the
     argument value of `y`.
--   `p2` may expand its flow-sensitive place set from `^a` to `^a + ^b` before
+-   `p2` may expand its flow-sensitive place set from `^b` to `^a + ^b` before
     the call to `Assign`. After that expansion, the type of `p2` matches the
     parameter `z`.
 -   The body of `Assign` performs `p2 = p1;`, which is legal once `p2`'s
@@ -524,20 +524,20 @@ class Pair2 |may_overlap(^A, ^B)| {
 
 fn SwapPtrs|may_overlap(^X, ^Y)|(x: Pair |^X, ^Y|)
     -> Pair |^Y, ^X| {
-  // This is legal, since `self.q` and the returned `.p` both
-  // have place set `^Y` and `self.p` and the returned `.q`
+  // This is legal, since `x.q` and the returned `.p` both
+  // have place set `^Y` and `x.p` and the returned `.q`
   // both have place set `^X`.
-  return {.p = self.q, .q = self.p};
+  return {.p = x.q, .q = x.p};
 }
 
 interface Change {
   // Type, including place sets, is copied verbatim from input
   // to output.
-  fn DoIt[self: Self]() -> Self;
+  fn DoIt(self) -> Self;
 }
 
 impl forall |^A| Pair |^A, ^A| as Change {
-  fn DoIt[self: Pair |^A, ^A|]() -> Pair |^A, ^A| {
+  fn DoIt(self: Pair |^A, ^A|) -> Pair |^A, ^A| {
     // This is legal, since self.q and the returned .p both
     // have place set `^A` and similarly for self.p and .q.
     return {.p = self.q, .q = self.p};
@@ -550,7 +550,7 @@ impl forall |^A| Pair |^A, ^A| as Change {
 
 impl forall |may_overlap(^X, ^Y)| Pair2 |^X, ^Y| as Change {
   // Identity function, no need to change place sets.
-  fn DoIt[self: Pair |^X, ^Y|]() -> Pair |^X, ^Y| {
+  fn DoIt(self: Pair2 |^X, ^Y|) -> Pair2 |^X, ^Y| {
     // This is legal since the returned `.p` and `self.p`
     // both have place set `^X`, and the returned `.q` and
     // `self.q` both have place set `^Y`.
@@ -562,7 +562,7 @@ impl forall |may_overlap(^X, ^Y)| Pair2 |^X, ^Y| as Change {
 
 // The `Change` interface promises `DoIt` has the same input and
 // output type, including place sets.
-fn F[T:! Change](t: T) -> T {
+fn F[T: Change](t: T) -> T {
   return t.DoIt();
 }
 
@@ -580,7 +580,7 @@ fn G() {
   // parameters are the same. The minimal way to expand the place
   // sets so they are the same is to change them both to
   // `^a + ^b`. So, `F` deduces `T = Pair |^a + ^b, ^a + ^b|`,
-  // and that determines it return type, and the type of `r1`.
+  // and that determines its return type, and the type of `r1`.
 
   var rswap: auto = SwapPtrs(p1);
   // Performs the same operation as `F(p1)`, but results in the
@@ -589,7 +589,7 @@ fn G() {
   var r2: auto = F(p2);
   // No cast of `p2` needed, since `Pair2` implements `Change`
   // whatever its place sets are. So `T` is deduced to be
-  // `T = Pair|^a, ^b|`, and that determines `F`'s return type
+  // `T = Pair2 |^a, ^b|`, and that determines `F`'s return type
   // and the type of `r2`.
 }
 ```
@@ -622,7 +622,7 @@ NOTE: `^X` may overlap with `^Y` even if they have different types. For example,
 `^Y` might have fields from `^X`. Overlap happens when there are two places, one
 from each place set, one with a prefix of the other and the other follows the
 prefix with field members (not other owned place sets). So `a.b` and `a.b.c`
-overlap as long as `C` is a field.
+overlap as long as `c` is a field.
 
 &nbsp;
 
@@ -636,12 +636,12 @@ resolved in the flow-check pass, possibly producing an error. Example:
 
 ```carbon
 interface I {
-  fn F[self: Self]() -> Self;
+  fn F(self) -> Self;
 }
 
 // Blanket `impl` is the identity.
-impl forall [T:! type] T as I {
-  fn F[self: Self]() -> Self {
+impl forall [T: type] T as I {
+  fn F(self) -> Self {
     return self;
   }
 }
@@ -655,18 +655,18 @@ class Pair |may_overlap(^A, ^B)| {
 // Not all `Pair`s use this specialization, just those with
 // matching place set arguments.
 impl forall |^X| Pair |^X, ^X| as I {
-  fn F[self: Self]() -> Self {
+  fn F(self) -> Self {
     // Can swap `p` and `q` since they have the same place set.
     return {.p = self.q, .q = self.p};
   }
 }
 
-fn NoIConstraint[T:! type](x: T) -> T {
+fn NoIConstraint[T: type](x: T) -> T {
   // Allowed since there is a blanket `impl` for all `T`:
   return x.(I.F)();
 }
 
-fn WithIConstraint[T:! I](x: T) -> T {
+fn WithIConstraint[T: I](x: T) -> T {
   return x.F();
 }
 
@@ -707,7 +707,7 @@ Example:
 ```carbon
 // Same `Pair` and `Change` as previous examples
 
-fn ChangeInPlace[T:! Change](ref x: T) {
+fn ChangeInPlace[T: Change](ref x: T) {
   x = x.DoIt();
 }
 
@@ -722,8 +722,8 @@ fn J() {
   // Flow-sensitive parameters to Pair updated to
   // `Pair |^a + ^b, ^a + ^b|` in order to make this
   // call legal.
-  // Before all updated to: ^flow.*p.1 = ^a + ^b,
-  //                        ^flow.*p.2 = ^a + ^b
+  // Before call updated to: ^flow.*p.1 = ^a + ^b,
+  //                         ^flow.*p.2 = ^a + ^b
   ChangeInPlace(ref p);
 }
 ```
@@ -745,7 +745,7 @@ specialized `impl`, but only if an implicit conversion is performed, it prefers
 the specialized `impl`. Example:
 
 ```carbon
-fn UsesRefWithI[T:! I](ref x: T) {
+fn UsesRefWithI[T: I](ref x: T) {
   x = x.F();
 }
 
@@ -773,7 +773,7 @@ fn OpenQuestion() {
 The rationale here is that we use the same rules for function calls as `impl`
 selection, since function calls are ultimately rewrites to use the `Call`
 interface. Since we expect a `Pair |^a, ^b|` argument to be passable to a
-function taking a `Pair |^X, ^X|` parameter, we want to `impl` selection to work
+function taking a `Pair |^X, ^X|` parameter, we want `impl` selection to work
 the same way.
 
 ### **Assignment rules**
@@ -790,7 +790,7 @@ var a: i32 = 1;
 var b: i32 = 2;
 // Static place sets.
 var p_static_a: i32* |^a| = &a;
-var p_static_ab: i32* |^a + ^b| = ^b;
+var p_static_ab: i32* |^a + ^b| = &b;
 
 // ✅ Allowed: LHS static place set is a superset of RHS. Checked
 // in typecheck pass.
@@ -798,7 +798,7 @@ p_static_ab = p_static_a;
 
 // ❌ Error from typecheck pass: RHS static place set includes ^b,
 // LHS static place set doesn't
-p_static_a = p_static_b;
+p_static_a = p_static_ab;
 
 // `p_flow_1` has a flow-sensitive place set;
 // `^flow.*p_flow_1` starts as `^b`.
@@ -925,7 +925,7 @@ fn F1(ref x: C, ref y: C, b: bool) -> ref |^x.d + ^y.d| D {
 }
 
 // Uses `|^default|` when omitted, which means "may overlap
-// any parameter that also uses `^default`.
+// any parameter that also uses `^default`."
 fn F2(ref x: C, ref y: C, b: bool) -> ref D {
   return if b then x.d else y.d;
 }
@@ -961,7 +961,7 @@ Carbon?
 
 For example, somehow we need to be able to use this class `C` from Carbon:
 
-```c
+```cpp
 class D;
 
 class C {
@@ -977,7 +977,7 @@ In Carbon, this would be declared with a place set parameter, as in:
 class D;
 
 class C|^A: D| {
-  var p_: D* |^A|;
+  var p_: Core.Optional(D* |^A|);
 }
 ```
 

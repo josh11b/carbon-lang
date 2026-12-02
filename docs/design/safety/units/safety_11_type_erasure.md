@@ -19,7 +19,7 @@ and the `Trouble` function is added to demonstrate why this is a problem.&nbsp;
 
 ```carbon
 abstract class BaseTask {
-  abstract fn Go[self: Self]();
+  abstract fn Go(self);
 }
 
 class Context {
@@ -35,7 +35,7 @@ fn EnqueueBadTask(ref context: Context) [[...]] {
   class BadTask {
     extend base: BaseTask;
     var count_ptr: const i32*;
-    fn Go[self: Self]() {
+    override fn Go(self) {
       Core.Print(*self.count_ptr);
     }
   }
@@ -91,7 +91,7 @@ requirements in Rust, see
 
 ```carbon
 abstract class BaseTask(^A) {
-  abstract fn Go[self: Self]();
+  abstract fn Go(self);
   // Syntax TBD
   phantom(var ^A*);
 }
@@ -109,7 +109,7 @@ fn EnqueueBadTask(ref context: Context) [[...]] {
   class BadTask {
     extend base: BaseTask(^context.count);
     var count_ptr: const i32*;
-    fn Go[self: Self]() {
+    override fn Go(self) {
       Core.Print(*self.count_ptr);
     }
   }
@@ -170,7 +170,7 @@ recording that the pointer was captured specifically by the `count_ptr` field of
 &nbsp;
 
 This makes it clear that the most specific name for that place set is "the place
-set of the `count_ptr` field after doint a base-to-derived conversion to
+set of the `count_ptr` field after doing a base-to-derived conversion to
 `BadTask`" which we might write `^*`...`.(as BadTask).count_ptr`. If that is too
 specific to have a dedicated syntax, or because the developer doesn't want to
 represent the effect with that much detail and precision, we could also have a
@@ -202,7 +202,7 @@ specific pointers in the contained type could reference which places.
 
 ```carbon
 abstract class BaseTask {
-  abstract fn Go[self: Self]();
+  abstract fn Go(self);
 }
 
 class Context {
@@ -221,7 +221,7 @@ fn EnqueueBadTask(ref context: Context)
   class BadTask {
     extend base: BaseTask;
     var count_ptr: const i32*;
-    fn Go[self: Self]() {
+    override fn Go(self) {
       Core.Print(*self.count_ptr);
     }
   }

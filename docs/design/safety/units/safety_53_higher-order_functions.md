@@ -234,7 +234,7 @@ class buf(T: ...) {
 ```
 
 Observe here that the effects of a function are part of the extended type of its
-return. The return extended type is an associated constant of the `Core.Call`
+return. The extended return type is an associated constant of the `Core.Call`
 interface, and so is an output that can be captured by deduction into `E`.
 
 &nbsp;
@@ -952,7 +952,7 @@ A sketch of what this might look like:
 class buf(T: ...) {
   fn Transform[^S, ^F,
                E(^y): Core.Effect - invalidate(^(S, S.Elts, F.any)),
-               FT: call(x: ref T) effect(E(^x))]
+               FT: call(ref x: T) effect(E(^x))]
               (^S ref self, ^F f: FT)
               effect(E(^self.Elts));
 }
@@ -1154,7 +1154,7 @@ place in `^self.Elts`."
 
 ```carbon
 class buf(T: ...) {
-  fn Transform[FT: call(x: ref T)]
+  fn Transform[FT: call(ref x: T)]
               (ref self, f: FT)
               apply_effect(f(^self.Elts));
 }

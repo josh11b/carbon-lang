@@ -42,7 +42,7 @@ example:
 interface I { ... }
 // `F` could return references to its parameters in a number of ways, `^?`
 // is a placeholder for what we select.
-fn F[^A, T:! I](ref s: Core.Slice(^A i32), t: T, b: Core.Box(T)) -> ^?? ref i32;
+fn F[^A, T: I](ref s: Core.Slice(^A i32), t: T, b: Core.Box(T)) -> ^?? ref i32;
 ```
 
 `^s` is an [object place set](?tab=t.0#heading=h.9ybga4jq1jxg), representing the
@@ -62,8 +62,8 @@ introduce _placeholder_ syntax: `^t.erased_external` is the union of the
 external (meaning type parameter) place sets of the places in `t` that can't be
 referenced directly as an input since they are erased by generics.
 `erased_external` can be appended to any place set expression that contains
-places with whose root type is symbolic (that is, the name of a symbolic binding
-like `T:! I`, not a concrete type or a type with a symbolic parameter like
+places whose root type is symbolic (that is, the name of a symbolic binding
+like `T: I`, not a concrete type or a type with a symbolic parameter like
 `buf(T)`). This includes `^t` in the example, but also `^b.Elt` or `^b.owned`.
 Unlike other external place sets, `erased_external` are included in `^t.any`.
 
@@ -95,10 +95,10 @@ for being able to check generic code, such as:
 
 interface I {
   let ^B of i32;
-  fn Get[self: Self]() -> ^B i32*;
+  fn Get(self) -> ^B i32*;
 }
-fn F[T:! I](x: T) -> ^x.any i32* {
-  // Return type of x.Get() of ^x.(I.B) i32* converts
+fn F[T: I](x: T) -> ^x.any i32* {
+  // Return type of x.Get() of ^T.impl(I.B) i32* converts
   // to `^x.any i32*`. `^x.any` includes `^x.erased_external`,
   // which could be needed as the example below shows.
   return x.Get();
@@ -108,7 +108,7 @@ fn F[T:! I](x: T) -> ^x.any i32* {
 
 impl Slice(^A of i32) as I {
   where ^B = ^A;
-  fn Get[self: Self]() -> ^B i32* { return self.ptr; }
+  fn Get(self) -> ^B i32* { return self.ptr; }
 }
 
 let s: Slice(^A i32) = ...;
@@ -172,7 +172,7 @@ Discussed
 
 \[UPDATED 2026-03-26\]
 
-The place set of a `ref` return or a place set parameter to a type in the the
+The place set of a `ref` return or a place set parameter to a type in the
 return exclude the place sets of value and `var` parameters:
 
 -   values don't have addresses, and so they may only be used with
@@ -329,8 +329,8 @@ to reference them from safety effects.
 [Safety unit 39](https://docs.google.com/document/d/144k9aoV7ABxcbJChjsuIwt7iRA5Jt-NIwpeW57de2xc/edit?tab=t.0#heading=h.r4p9ajv1uxy9)
 introduces `^return` in order to express functions transferring ownership from
 parameters to the returned initializing expression. However, it is unclear how
-this would work if the return has multiple forms. Perhaps `^return.0` or
-`^return.x`?
+this would work if the return has multiple extended types. Perhaps `^return.0`
+or `^return.x`?
 
 &nbsp;
 
@@ -448,11 +448,11 @@ The two big benefits of this approach are:
 The most noticeable downside of the narrow approach is more function annotation
 is required in strict Carbon, due to the default being rarely, if ever, usable.
 This means our strictly checked code is less ergonomic, which is in conflict
-with our goal is to get all code to strict Carbon.
+with our goal to get all code to strict Carbon.
 
 &nbsp;
 
-We instead chose a broad default used consistently C++, permissive & strict
+We instead chose a broad default used consistently in C++, permissive & strict
 Carbon.
 
 &nbsp;

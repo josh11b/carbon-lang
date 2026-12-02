@@ -19,7 +19,7 @@ will be safe.
 &nbsp;
 
 This has a couple of implications. It means that `F`'s `call` effect needs to
-include sufficient information that the `F`'s caller can determine the specific
+include sufficient information that `F`'s caller can determine the specific
 `impl` that will be selected. It also means that the caller of `F` will have to
 reason about the calls `F` will make with only knowledge from `F`'s signature:
 
@@ -54,8 +54,8 @@ These functions call each of their arguments until they get a non-`None` result,
 which they return:
 
 ```carbon
-fn ReturnFirst[FN1:! call[self: Self]() -> Optional(i32) [[unknown]],
-               FN2:! call[self: Self]() -> Optional(i32) [[unknown]]]
+fn ReturnFirst[FN1: call(self) -> Optional(i32) [[unknown]],
+               FN2: call(self) -> Optional(i32) [[unknown]]]
                (f1: FN1, f2: FN2) -> Optional(i32) [[call(^f1()), call(^f2())]] {
   if let r: i32 = f1() {
     return r;
@@ -64,7 +64,7 @@ fn ReturnFirst[FN1:! call[self: Self]() -> Optional(i32) [[unknown]],
 }
 
 fn ReturnFirstVariadic
-    [... each FN:! call[self: Self]() -> Optional(i32) [[unknown]]]
+    [... each FN: call(self) -> Optional(i32) [[unknown]]]
     (... each f: each FN) -> Optional(i32)
     [[... call(^each f())]] {
   ... if let r: i32 = each f() {
@@ -139,24 +139,24 @@ Example:
 ```carbon
 interface I {
   // Not allowed any other effects.
-  fn GetPtr[ref self: Self]() -> i32 ^self.any*;
+  fn GetPtr(ref self) -> i32 ^self.any*;
   // Need `call` (or `template`) effect on uses because the impl could do a lot.
-  fn Reset[ref self: Self]() [[unknown]];
+  fn Reset(ref self) [[unknown]];
 }
 
 // PROBLEM: Need something here to indicate that a capture of part
 // of `x` is used after the call, or something forcing us to mark
 // the `call(^x.GetPtr())` effect instead of just using the effects from
 // the interface's description of `GetPtr`.
-fn G[T:! I](ref x: T) [[call(^x.Reset())]] {
+fn G[T: I](ref x: T) [[call(^x.Reset())]] {
   let p: i32* = x.GetPtr();
   x.Reset();
   Print(*p);
 }
 
 impl Optional(Box(i32)) as I {
-  fn GetPtr[ref self: Self]() -> i32 ^self.Some.Elt* { return &**self; }
-  fn Reset[ref self: Self]() [[free(^self.Some.Elt), write(^self)]] {
+  fn GetPtr(ref self) -> i32 ^self.Some.Elt* { return &**self; }
+  fn Reset(ref self) [[free(^self.Some.Elt), write(^self)]] {
     self = .None;
   }
 }
@@ -192,10 +192,10 @@ restrictions:
 &nbsp;
 
 Applying this to the example, the function `F` would have a safety effect
-specification of `[[call(^x.Reset(), no-move_from(^x.any)]]`. This means "`^x.any`
-is read or written after the call to `Reset`, so `Reset` may not perform a
-`move_from` or `free` effect on `^x.any`." This would be sufficient to reject
-the call to `F` in `H()`.
+specification of `[[call(^x.Reset(), no-move_from(^x.any))]]`. This means
+"`^x.any` is read or written after the call to `Reset`, so `Reset` may not
+perform a `move_from` or `free` effect on `^x.any`." This would be sufficient to
+reject the call to `F` in `H()`.
 
 &nbsp;
 
@@ -216,38 +216,37 @@ writing them in the `call` effect specification for now.
 ## **Other questions & concerns**
 
 -   Calling a function multiple times is too hard to rule out. The
-    `Interface.Method` declaration could use take `var self: Self` in order to
-    consume `self` when it was called _if_ we had some way of establishing that
-    a type can't be copied in any way. But it is too possible to hide a way to
-    copy (FIXME example). So the concrete caller will generally have to assume
-    that the passed-in function mentioned in the effect can be called multiple
-    times .
+    `Interface.Method` declaration could take `var self` in order to consume
+    `self` when it was called _if_ we had some way of establishing that a type
+    can't be copied in any way. But it is too possible to hide a way to copy
+    (FIXME example). So the concrete caller will generally have to assume that
+    the passed-in function mentioned in the effect can be called multiple times.
 
 &nbsp;
 
 ```carbon
 interface Interface {
-  fn Method[var self: Self];
+  fn Method(var self);
 }
 
 interface SecretCopy {
-  fn Op[self: Self]() -> Self;
+  fn Op(self) -> Self;
 }
 
 class C {
   var i: i32;
   impl as SecretCopy {
-    fn Op[self: Self]() -> C { return {.i = self.i}; }
+    fn Op(self) -> C { return {.i = self.i}; }
   }
   impl as Interface {
-    fn Method[var self: Self]();
+    fn Method(var self);
   }
 }
 
 // We humans understand SecretCopy allows Method to be called more than once even
 // though its signature consumes the input `i`.
-fn G[I:! Interface & SecretCopy](i: I) [[call(Interface.Method), call(SecretCopy.Op)]] {
-  var copy: = i.(SecretCopy.Op)();
+fn G[I: Interface & SecretCopy](i: I) [[call(Interface.Method), call(SecretCopy.Op)]] {
+  var copy: auto = i.(SecretCopy.Op)();
   (~i).Method();
   (~copy).Method();
 }

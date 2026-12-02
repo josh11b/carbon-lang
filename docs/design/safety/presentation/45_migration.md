@@ -36,7 +36,7 @@ We are not opposed to safety annotations in C++, but that is not the thrust of o
 
 - Mechanical migration of C++ to permissive Carbon
 - Deploy safety annotations and safety checking in Carbon
-- **Incremental** steps for each these migrations 
+- **Incremental** steps for each of these migrations 
   - Fine-grained C++ → Carbon migration
   - Safety annotations can be introduced gradually
   - Flexible order and layering
@@ -191,8 +191,8 @@ class Tournament {
 ```carbon{}
 class Tournament {
 
-  private venues_: buf(Location);
-  private teams_: buf(Team);
+  private var venues_: buf(Location);
+  private var teams_: buf(Team);
 
 
   fn EliminationRound(
@@ -299,8 +299,8 @@ Again the translation is direct.
 
 ```carbon{}
 class Tournament {
-  private venues_: buf(Location);
-  private teams_: buf(Team);
+  private var venues_: buf(Location);
+  private var teams_: buf(Team);
 
   fn EliminationRound(
       ref self, semis: Matches) {
@@ -325,8 +325,8 @@ class Tournament {
 
 ```carbon{}
 class Tournament {
-  private venues_: buf(Location);
-  private teams_: buf(Team);
+  private var venues_: buf(Location);
+  private var teams_: buf(Team);
 
   fn EliminationRound(
       ref self, semis: Matches) {
@@ -363,8 +363,8 @@ class Tournament {
 
 ```carbon{}
 class Tournament {
-  private venues_: buf(Location);
-  private teams_: buf(Team);
+  private var venues_: buf(Location);
+  private var teams_: buf(Team);
 
 
   fn EliminationRound(
@@ -389,8 +389,8 @@ class Tournament {
 
 ```carbon{}
 class Tournament {
-  private venues_: buf(Location);
-  private teams_: buf(Team);
+  private var venues_: buf(Location);
+  private var teams_: buf(Team);
   alias `<3>^Teams = ^teams_.Elts`;
 
   fn EliminationRound(
@@ -604,6 +604,6 @@ We could prove this example is safe due to the additional precision of field gra
 
 {{% note %}}
 
-Field granualarity fits naturally within Carbon's use of places.
+Field granularity fits naturally within Carbon's use of places.
 
 {{% /note %}}

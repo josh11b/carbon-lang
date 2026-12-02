@@ -174,7 +174,7 @@ class buf(T: ...) {
 Slide contains some lies:
 
 - Name of the class is actually `Core.Buf`, but Carbon provides the keyword `buf` as an alias shortcut.
-- `buf` doesn't directly own the memory of its elements, it contains an `HeapArray` member.
+- `buf` doesn't directly own the memory of its elements, it contains a `HeapArray` member.
 - The `buf` class has more methods and fields than listed
 - Our eventual `buf` class will likely use the small-size optimization, making it `may_overlap owned` instead.
 
@@ -250,7 +250,7 @@ Allows recovery after invalidation
 - Here is our use-after-free example again.
 - **Click** As before, the `PushBack` call invalidates the pointer `p`
 - **Click** However, `x` remains valid, and can give out new, valid references to its elements.
-- **Click** This allows recovering  after invalidation, as long as you still have access to the owner.
+- **Click** This allows recovering after invalidation, as long as you still have access to the owner.
 
 {{% /note %}}
 
@@ -259,7 +259,7 @@ Allows recovery after invalidation
 ## What about shared ownership?
 
 How do we make reference counted types like `std::shared_ptr<T>` safe?
-- Shared ownership modelled as _pointers to a single owner_
+- Shared ownership modeled as _pointers to a single owner_
 - That pointer means those types have a place parameter
   - Unlike 🦀 Rust where `Rc` and `Arc` don't have lifetime parameters
 - May reference the same owned data if their place arguments overlap

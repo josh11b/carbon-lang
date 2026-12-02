@@ -145,7 +145,7 @@ fn F(ref a1: i32, ref a2: i32,
 
 {{% note %}}
 
-References: safety unit [33](https://docs.google.com/document/d/198w8Zr6ZaLT7sTzp2zIb5mB_jRNYbP0Girhwqfnt85Y/edit?tab=t.0), [34](https://docs.google.com/document/d/1J3P_uEKtLFscz2zw1VWsBm4EBiHXd6yGJvjCLSeojJ8/edit?tab=t.0), [42](https://docs.google.com/document/d/1WnEMJCXTDex1OEmlafHDomJ7FYb5EGOgLHlKXb0haRY/edit?tab=t.0)
+References: safety units [33](https://docs.google.com/document/d/198w8Zr6ZaLT7sTzp2zIb5mB_jRNYbP0Girhwqfnt85Y/edit?tab=t.0), [34](https://docs.google.com/document/d/1J3P_uEKtLFscz2zw1VWsBm4EBiHXd6yGJvjCLSeojJ8/edit?tab=t.0), [42](https://docs.google.com/document/d/1WnEMJCXTDex1OEmlafHDomJ7FYb5EGOgLHlKXb0haRY/edit?tab=t.0)
 
 {{% /note %}}
 
@@ -333,7 +333,7 @@ In both cases:
 - Places are concerned with whether two fields of the same object don't overlap each other, but do overlap their containing object.
 - Those fields are distinguished since they occupy different memory, even though they have the same lifetime.
 - Lifetimes in Carbon are instead managed through safety effect annotations.
-  - Those annotations are parameterized which places they affect.
+  - Those annotations are parameterized by which places they affect.
 - Carbon decouples invalidating owned data from the owner.
 
 {{% /note %}}

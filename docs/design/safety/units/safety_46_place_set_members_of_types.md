@@ -18,16 +18,16 @@ class C {
   private var z: i32;
   private var w: bool;
 
-  // Public place sets have to come after the variables the reference.
+  // Public place sets have to come after the variables they reference.
 
   // Determined to be i32 based on the types of x and y.
   alias ^A = ^(x, y);
   // No type since z and w have different types.
   alias ^B = ^(z, w);
 
-  // Public functions have to be after the place sets the reference.
-  fn F[ref self]() -> ^A*;
-  fn G[ref self]() -> ^B i32*;
+  // Public functions have to be after the place sets they reference.
+  fn F(ref self) -> ^A*;
+  fn G(ref self) -> ^B i32*;
 }
 ```
 
@@ -43,8 +43,8 @@ class C {
   let ^B;
 
   // Public functions can reference public place sets
-  fn F[ref self]() -> ^A*;
-  fn G[ref self]() -> ^B i32*;
+  fn F(ref self) -> ^A*;
+  fn G(ref self) -> ^B i32*;
 
   // Private implementation details can come later.
 
@@ -151,7 +151,7 @@ class String {
   let ^Elts of char;
 
   // public API uses `^Elts`
-  fn data() -> str(^Elts);
+  fn data(self) -> str(^Elts);
 
   // ...
 
@@ -167,7 +167,7 @@ class String {
   private choice InlineStorage {
     // ^inline_buf ⊆ ^Elts
     ^Elts inline_buf: array(char, 16),
-    allocated_capacity: size_t,
+    allocated_capacity: Cpp.size_t,
   }
   private var buf_or_capacity: InlineStorage;
 }

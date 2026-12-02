@@ -15,7 +15,7 @@ outputs = ["Reveal"]
 
 - Take Rust and add non-exclusive mutable borrows
 - Struggled with transitions between the three modes:
-  - Exclusive (needed for things that e.g. reallocated)
+  - Exclusive (needed for things that e.g. reallocate)
   - Non-exclusive mutable (more flexible when applicable)
   - Immutable shared
 - Concerns about having too many pointer types
@@ -44,7 +44,7 @@ References:
 
 - Inspired by group borrows blog posts ([nmsmith](https://gist.github.com/nmsmith/cdaa94aa74e8e0611221e65db8e41f7b), [verdagon.dev](https://verdagon.dev/blog/group-borrowing))
 - Very precise in simple cases
-- Delays commitment to what capabilities are needed by a type until actually calling the method that needs that capabilities
+- Delays commitment to what capabilities are needed by a type until actually calling the method that needs those capabilities
 - Can add more kinds of effects to increase precision
 - Example: writes were an effect rather than `const` restricting what the type could do
   - Less code duplication to be const correct ([nim-lang.org](https://nim-lang.org/araq/writetracking.html))
@@ -60,7 +60,7 @@ References:
 
 - nmsmith's "An alternative model for "lifetimes" in Mojo.md": [https://gist.github.com/nmsmith/cdaa94aa74e8e0611221e65db8e41f7b](https://gist.github.com/nmsmith/cdaa94aa74e8e0611221e65db8e41f7b)
 - Evan Ovadia's "Group Borrowing: Zero-Cost Memory Safety with Fewer Restrictions": [https://verdagon.dev/blog/group-borrowing](https://verdagon.dev/blog/group-borrowing)
-- Araq's "Write tracking for Nim" [https://nim-lang.org/araq/writetracking.html](https://nim-lang.org/araq/writetracking.html)
+- Araq's "Write tracking for Nim": [https://nim-lang.org/araq/writetracking.html](https://nim-lang.org/araq/writetracking.html)
 
 {{% /note %}}
 
@@ -127,7 +127,7 @@ pointers of the Ante-inspired model.
 {{% note %}}
 
 References: safety units
-[31](https://docs.google.com/document/u/0/d/11uPz2JFcq72v7pA8WnPvs98ntTDdfYO59ezygZbLwrE/edit)
+[31](https://docs.google.com/document/d/11uPz2JFcq72v7pA8WnPvs98ntTDdfYO59ezygZbLwrE/edit?tab=t.0)
 [32](https://docs.google.com/document/d/1d0Vi6M72wemy2UWk10-QrZ_Gt9zf0lR1iXS-A2PH_S8/edit?tab=t.0)
 [33](https://docs.google.com/document/d/198w8Zr6ZaLT7sTzp2zIb5mB_jRNYbP0Girhwqfnt85Y/edit?tab=t.0)
 [33b](https://docs.google.com/document/d/1Yflg3Mi59lnrM4YaFexdRI1qAbndOChRr8TTLQdXvis/edit?tab=t.0)
@@ -152,7 +152,7 @@ References: safety units
 {{% note %}}
 
 References: safety units
-[31](https://docs.google.com/document/u/0/d/11uPz2JFcq72v7pA8WnPvs98ntTDdfYO59ezygZbLwrE/edit)
+[31](https://docs.google.com/document/d/11uPz2JFcq72v7pA8WnPvs98ntTDdfYO59ezygZbLwrE/edit?tab=t.0)
 [32](https://docs.google.com/document/d/1d0Vi6M72wemy2UWk10-QrZ_Gt9zf0lR1iXS-A2PH_S8/edit?tab=t.0)
 [33](https://docs.google.com/document/d/198w8Zr6ZaLT7sTzp2zIb5mB_jRNYbP0Girhwqfnt85Y/edit?tab=t.0)
 [33b](https://docs.google.com/document/d/1Yflg3Mi59lnrM4YaFexdRI1qAbndOChRr8TTLQdXvis/edit?tab=t.0)
@@ -165,7 +165,7 @@ References: safety units
 ## Immutable borrows
 
 - Rule: something that could overlap an immutable borrow can't be passed mutably
-  - Validation that signatures of calls agrees with flow-sensitive state
+  - Validation that signatures of calls agree with flow-sensitive state
   - Checked in the second "safety effect checking" step that doesn't affect semantics
 - But Carbon's immutable borrows are not first class
   - Only for parameters and locals, not in data structures

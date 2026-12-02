@@ -37,9 +37,9 @@ var ^DefaultRcPlaceSet;
 // ^A pointer and stored that as `self.data`, it could be used after invalidation,
 // which would be a memory safety violation.
 //
-// The `abstract` means the place set given for `A` must be abstact (have no `var`
+// The `abstract` means the place set given for `A` must be abstract (have no `var`
 // place associated with it, initially an empty place set).
-class Rc(T: type, abstract unsafe owned ^A = ^DefaultRcPlaceSet)
+class Rc(T: type, abstract unsafe owned ^A = ^DefaultRcPlaceSet) {
   private class Data {
     var t: T;
     var refs: i32;
@@ -48,7 +48,7 @@ class Rc(T: type, abstract unsafe owned ^A = ^DefaultRcPlaceSet)
   // `data` pointers outlive another Rc being destroyed, since they are owned
   // by each Rc. So the Destroy invalidation can't invalidate this.
   // TODO: But we need sharing Rc to invalidate both this and T references. How?
-  // - Using ^A.(as Data)` would prevent Destroy invalidating but sharing would not
+  // - Using `^A.(as Data)` would prevent Destroy invalidating but sharing would not
   //   see outstanding T references as invalidated?
   // - Do we need sharing to share/invalidate any place set in the class parameters
   //   instead of looking at field pointers? But doesn't it need to walk field types
@@ -68,10 +68,11 @@ class Rc(T: type, abstract unsafe owned ^A = ^DefaultRcPlaceSet)
   impl as Destroy {
     // Must invalidate the output of `Deref` but not `^self.data`.
     // Decrements `refs` and deletes `data` if `refs` goes to 0.
-    fn Op() [[invalidate(^A)]];
+    fn Op(ref self) [[invalidate(^A)]];
   }
 
   impl as Deref {
+    where .Result = T;
     // TODO: Want ^A to inherit the const-ness of self, but it's a different place set.
     // TODO: How does sharing Rc across threads know to share/invalidate this?
     fn Op(self) -> ^A ref T;
@@ -104,7 +105,7 @@ fn F() {
   // Copies `p`, and destroys the copy before returning.
   WithPrimitive(p);
   *p -= 1;
-  // Moves `p`, and destroys the the last reference to the i32 before returning.
+  // Moves `p`, and destroys the last reference to the i32 before returning.
   WithPrimitive(~p);
 }
 ```
@@ -138,9 +139,9 @@ fn F() -> bool {
   // Adds a second reference to Frog in `d`.
   var d: Core.Rc(Frog) = c;
   // Moves `c`, and destroys the moved `c` before returning.
-  let x: i32 = WithClass(~c)
+  let x: i32 = WithClass(~c);
   return x == d->GetWobble();
-  // Destroys `d` which is the the last reference to Frog.
+  // Destroys `d` which is the last reference to Frog.
 }
 ```
 

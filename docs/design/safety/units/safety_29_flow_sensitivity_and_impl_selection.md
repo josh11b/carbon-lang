@@ -187,9 +187,9 @@ requirements, as in this example:
 
 ```carbon
 interface Process {
-  fn Start[ref self: MaybeUnformed(Self)]() [[init(^self)]];
-  fn Step[ref self: Self]();
-  fn Done[self: Self]() -> bool;
+  fn Start(ref self: MaybeUnformed(Self)) [[init(^self)]];
+  fn Step(ref self);
+  fn Done(self) -> bool;
 }
 ```
 

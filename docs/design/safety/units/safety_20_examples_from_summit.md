@@ -68,7 +68,7 @@ fn Trouble() {
 -   The place set is not owned by the instance, and so doesn't have the
     disjointness properties
     -   Maybe it could be owned by the global place set?
--   Copying, and therefore the immutability of value bindings, is shallow.
+-   Copying, and therefore the immutability of value acquisitions, is shallow.
 
 &nbsp;
 

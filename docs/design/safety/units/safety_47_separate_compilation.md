@@ -14,25 +14,31 @@ values of those parameters are treated as unknown at compile time.
 
 &nbsp;
 
-The details of how this is specified depend on the syntax we choose for
-specifying whether something is generic, which is currently a question in
-[leads issue \#6932](https://github.com/carbon-language/carbon-lang/issues/6932).
-In
+The details of how this is specified follow the syntax for specifying whether
+something is generic, which was raised in
+[leads issue \#6932](https://github.com/carbon-language/carbon-lang/issues/6932)
+and resolved by proposal #7254 using contextual defaults: parameters default to
+checked-generic for compile-time entities (such as parameterized types) and
+deduced `[]` function parameters, and to `runtime` for explicit `()` function
+parameters, with redundant keywords disallowed. Thus explicit `[]` deduced
+place-set parameters default to checked-generic rather than `runtime` (requiring
+an explicit `runtime` modifier if erased), whereas in
 [discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.h6lecvcwu214#heading=h.xibahqq1ut3),
 we liked the idea that
 [implicitly introduced place sets](https://docs.google.com/document/d/1J3P_uEKtLFscz2zw1VWsBm4EBiHXd6yGJvjCLSeojJ8/edit?tab=t.0#heading=h.u2oc7yjsqyij)
-in a function signature would default to runtime.
+in a function signature would default to `runtime`.
 
 &nbsp;
 
-\[UPDATE: 2026-04-02\] Observe that that issue is suggesting a syntax where type
-parameters default to generic, and so would be included in the specific and
-their argument value would be an input into specialization. We are comfortable
-with place parameters to types defaulting to being generic instead of
-erased/runtime for a couple of reasons:
+\[UPDATE: 2026-04-02\] Under proposal #7254, parameters to types default to
+checked-generic, and so would be included in the specific and their argument
+value would be an input into specialization. We are comfortable with place
+parameters to types defaulting to being generic instead of erased/runtime for a
+couple of reasons:
 
--   No separate compilation concerns, since type definitions already are in the
-    same file as their declarations.
+-   Reduced separate compilation concerns, since type definitions are typically
+    in the same file as their declarations (though Carbon permits forward
+    declarations in `.api` files with definitions in `.impl` files).
 -   We expect harder transition from runtime \-\> generic, than generic \-\>
     runtime; so seems sensible to try this approach out first and change if it
     is found not to have value and/or introduces too much overhead

@@ -133,7 +133,7 @@ class BankAccount {
 - The `shared` keyword marks that these references may bind to something shared across threads.
 - The mutex `mu` may be acquired either using a scoped object or individual lock and release methods. While it is held, we can access the guarded fields.
 - The `b` argument is not covered by `self.mu`'s guard, so the access is disallowed.
-- The `Deposit` method is declared as taking an plain `ref` parameter. This means it can only be called on objects that aren't currently shared, so it is legal to write to the `balance` field.
+- The `Deposit` method is declared as taking a plain `ref` parameter. This means it can only be called on objects that aren't currently shared, so it is legal to write to the `balance` field.
 - However, this call is not allowed
 - since `self` is `shared`, it can't be passed to a plain `ref`.
   - Notice how the error moves from the `Deposit` function to its caller.
@@ -165,7 +165,7 @@ References: [safety unit 43: Unstructured Threads Pt 2](https://docs.google.com/
 - Carbon doesn't mark thread safety on _types_
   - Contrast with 🦀 Rust's `Send` and `Sync` traits
   - Can always make a `shared` reference to an object
-  - Methods _opt-in_ to working on a `shared` reference
+  - Methods _opt in_ to working on a `shared` reference
 
 ---
 
@@ -176,7 +176,7 @@ References: [safety unit 43: Unstructured Threads Pt 2](https://docs.google.com/
 - Carbon doesn't mark thread safety on _types_
   - Contrast with 🦀 Rust's `Send` and `Sync` traits
   - Can always make a `shared` reference to an object
-  - Methods _opt-in_ to working on a `shared` reference
+  - Methods _opt in_ to working on a `shared` reference
 
 ```carbon{}
 class BankAccount {

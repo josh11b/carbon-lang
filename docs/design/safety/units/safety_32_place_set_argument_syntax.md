@@ -46,7 +46,7 @@ We propose adopting these rules:
 -   Pointer types, `ref`, and `val` are all preceded by an optional place set
     -   A pointer is written: \[`const`\] \[`^`\<expression\>\]
         \[\<pointed-to type expression\>\] `*`&nbsp;
-    -   A `ref` form is written:
+    -   A `ref` extended type is written:
         \[`const`\] \[`^`\<expression\>\] `ref` \<id\>`:` \<type expression\>
     -   See restrictions in the
         ["place set expression" section](#place-set-expression).
@@ -138,7 +138,7 @@ commonly, at least one component must be present, and must follow these rules:
 
 -   If not in a context with a default place set, the second component (starting
     with a `^`) is required.
-    -   The default place set when declaring locals with a function body is
+    -   The default place set when declaring locals within a function body is
         the "determined by flow sensitive analysis" value from
         [safety unit 30](https://docs.google.com/document/d/1Hjr98zpZMz5FSku_IJfPLV8qs7RmrzmFjTB5oGScNgM/edit?tab=t.0).
     -   The default place set in a function signature is `^default` unless the
@@ -166,9 +166,9 @@ So:
 
 &nbsp;
 
-In the specific case of before a category keyword in a form, such as before
-`ref` in a parameter or return form, only the first two components are allowed
-(no type expression), and no components are required.
+In the specific case of before a category keyword in an extended type, such as
+before `ref` in an extended parameter or return type, only the first two
+components are allowed (no type expression), and no components are required.
 
 &nbsp;
 
@@ -193,9 +193,9 @@ types of a common base.
 
 &nbsp;
 
-This applies both when using a type expression after a `^` expression, as in `^A
-i32`, and when a form, such as a `ref` form, has a `^` expression, as in `^A ref
-x: i32`.
+This applies both when using a type expression after a `^` expression, as in
+`^A i32`, and when an extended type, such as a `ref` extended type, has a `^`
+expression, as in `^A ref x: i32`.
 
 ### **One namespace**
 
@@ -227,11 +227,11 @@ negation. We likely will want to use some other symbol for that and bit xor.
 
 ### **Implicit and explicit place set declarations**
 
-We have been using `^A:! maybe_const`, `^B:! mutable T`, `may_overlap(^C, ^D)`
+We have been using `^A: maybe_const`, `^B: mutable T`, `may_overlap(^C, ^D)`
 as an explicit binding syntax for introducing new place sets, but
 
 -   We likely want something shorter, for example `^A` instead of
-    `^A:! maybe_const`.
+    `^A: maybe_const`.
 -   We are considering allowing place sets to be used without first introducing
     them with a declaration.
 -   We need a way to declare relationships between place sets with names

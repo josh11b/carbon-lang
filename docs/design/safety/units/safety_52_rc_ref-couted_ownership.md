@@ -116,7 +116,7 @@ place set remains intact until all of `^self` is invalidated.
 
 &nbsp;
 
-Motivation This allows for shared ownership of a place in the place set where
+Motivation: This allows for shared ownership of a place in the place set where
 that ownership is coordinated between all owners. The coordination and ownership
 must be encapsulated in order to provide a safe API in order to avoid memory
 safety bugs.
@@ -217,8 +217,8 @@ if they need to prevent indirect invalidation of raw pointers.
 &nbsp;
 
 By working with the `Rc` object directly, such as `rc->Foo()` the user never has
-to think about invalidation, as the pointer retrieved from the `rc` is only used
-once and not held.
+to think about invalidation, as the reference retrieved from the `rc` is only
+used once and not held.
 
 ### **Heap-allocated storage**
 
@@ -250,6 +250,7 @@ and continue to be used after another `Rc` object is destroyed.
 
 ```carbon
 impl as Deref {
+  where .Result = T;
   fn Op(self) -> ^Q ref T;
 }
 
@@ -257,10 +258,10 @@ impl as Deref {
 
 &nbsp;
 
-The `Deref` interface is not fully designed yet, but we presume its existence in
-this form for now as a placeholder. It represents the output of the
-dereferencing `*` operator, and is also used as part of the `->` member access
-operator.
+The `Deref` interface was specified in proposal #5434 and updated in
+proposal #8110 (removing `bound`), though it has not yet been added to the
+prelude (`core/prelude/`). It represents the output of the dereferencing `*`
+operator, and is also used as part of the `->` member access operator.
 
 &nbsp;
 
@@ -410,7 +411,7 @@ thread-safe reference counted class. We need the following modifications:
     sending another `Arc` across threads.
 -   The reference count is made atomic, so that it can be used/modified through
     `shared`.
--   The pointer returned by `Deref` has a `shared` place set, since it is
+-   The reference returned by `Deref` has a `shared` place set, since it is
     accessed through a `shared` pointer.
 
 &nbsp;
@@ -440,7 +441,7 @@ Then, when an `Arc` is shared across threads, there is a `shared` effect on the
 
 It is not possible to create a cycle where an `Rc` is destroyed while invoking a
 method through it. The same must be true for `Core.Box` for the same reasons.
-Both `Rc` and `Box` will invalidate the `Deref` pointer on destruction, so it
+Both `Rc` and `Box` will invalidate the `Deref` reference on destruction, so it
 must not be in use as a parameter to some function.
 
 &nbsp;
@@ -500,7 +501,7 @@ fn F() {
 ```carbon
 private abstract ^DefaultRcPlaceSet;
 
-class Rc(T: type, abstract unsafe owned disjoint ^Q = ^DefaultRcPlaceSet);
+class Rc(T: type, abstract unsafe owned disjoint ^Q = ^DefaultRcPlaceSet) {
   private class Data {
     var t: T;
     var refs: i32;
@@ -513,16 +514,18 @@ class Rc(T: type, abstract unsafe owned disjoint ^Q = ^DefaultRcPlaceSet);
   }
 
   impl as Destroy {
-    fn Op(self) [[invalidate(^Q)]] {
+    fn Op(ref self) [[invalidate(^Q)]] {
       if (self.data->refs <= 0) {
         // Placeholder syntax to delete `Data`.
         unsafe Allocator.Delete(self.data);
       } else {
         self.data->refs -= 1;
       }
+    }
   }
 
   impl as Deref {
+    where .Result = T;
     fn Op(self) -> ^Q ref T { return self.data->t; }
   }
 

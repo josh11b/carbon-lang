@@ -24,7 +24,7 @@ There are three situations we concern ourselves with:
 
 1.  Atomic types, such as an `AtomicI32`, which can be freely accessed between
     threads.
-2.  Values inside a `Lock(T:! type)` which are owned by a lock and for which
+2.  Values inside a `Lock(T: type)` which are owned by a lock and for which
     access is guarded, so each thread has exclusive access when writing (at
     least) and thus each thread gets a consistent view of the `T` value.
 3.  Non-atomic types in lock-free data structures. Memory barriers and
@@ -68,8 +68,8 @@ always be provably fully initialized before use.
 class AtomicI32 {
   private adapt i32;
   fn Make(i: i32) -> Self { return i as Self; }
-  fn Release[ref self: Self](i: i32);
-  fn Acquire[self: Self]() -> i32;
+  fn Release(ref self, i: i32);
+  fn Acquire(self) -> i32;
   // Does not impl UnformedInvalid.
 }
 
@@ -106,8 +106,8 @@ class BadAtomicI32 {
   // Sets `i` to `i64.Max` when moved-from.
   var i: i64;
   fn Make(i: i32) -> Self { return {.i = i}; }
-  fn Release[ref self: Self](i: i32);
-  fn Acquire[self: Self]() -> i32;
+  fn Release(ref self, i: i32);
+  fn Acquire(self) -> i32;
 
   impl as UnformedInvalid where .StructT = {.i: i64} and .Value = { .i = i64.Max } {}
 }
@@ -154,13 +154,13 @@ critical section.
 ```carbon
 // TODO: Compiler must ensure no unowned place sets in `T` somehow when it goes across
 // a thread.
-class Lock(T:! type) {
+class Lock(T: type) {
   var t: T;
   // TODO: Returning a linear type Guard would be nicer than taking a closure.
-  fn Use[F:! Fn(ref T)](f: F);
+  fn Use[F: Fn(ref T)](ref self, f: F);
 }
 
-fn Swap(ref guard: Lock((a: i32, b: i32)) {
+fn Swap(ref guard: Lock((a: i32, b: i32))) {
   guard.Use(fn (ref p: (a: i32, b: i32)) {
     var c: i32 = ~p.a;
     // The `Lock` prevents other threads from seeing `p.b` in an unformed state, since
@@ -256,7 +256,7 @@ an unshared one:
 
 ```carbon
 // A function that works with pointers, and moves from them internally.
-fn Swap[T:! type](ref a: T, ref b: T) {
+fn Swap[T: type](ref a: T, ref b: T) {
   var c: T = ~a;
   // If another thread reads `^a` it may see an unformed state which is unsound.
   a = ~b;
@@ -313,7 +313,7 @@ fn Vars() {
 
   // ❌ Error: ^a is now shared, but Swap requires unshared. Same for ^b.
   Swap(ref a, ref b);
-}}
+}
 
 ```
 

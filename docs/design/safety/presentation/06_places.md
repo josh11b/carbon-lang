@@ -17,10 +17,10 @@ outputs = ["Reveal"]
 var x: i32 = 1;
 ```
 
-- A _place_ represent the information we know about that location at compile-time
+- A _place_ represents the information we know about that location at compile-time
   - The place of `x` is written `^x`
-- A _place set_ is a compile-time representation of set of places, also written using `^`
-  - The type for pointers and references include a place set specifying which places are accessible
+- A _place set_ is a compile-time representation of a set of places, also written using `^`
+  - The types for pointers and references include a place set specifying which places are accessible
 
 ---
 

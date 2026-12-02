@@ -72,7 +72,7 @@ var x: buf(i32) = (1, 20, 300);
 ## Owning enforcement in very few types
 
 - Few fundamental owning types:
-  - `Box`, `HeapArray`: does heap allocation
+  - `Box`, `HeapArray`: do heap allocation
   - `InlineStorage`: used by sum types, and for small-size optimization
 - Okay that they have unsafe code
 - Other owning types like `buf` are built on top

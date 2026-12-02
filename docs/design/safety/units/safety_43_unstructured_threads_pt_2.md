@@ -119,7 +119,7 @@ invalidated?
 The `shared(^A)` effect invalidates any (non-`shared`) place sets that overlap
 with `^A` and any place reachable from `^A`. It also marks the places in `^A` as
 being `shared` so any new place set formed from those places will be modified to
-be `shared.`
+be `shared`.
 
 &nbsp;
 
@@ -158,8 +158,8 @@ ways:
 &nbsp;
 
 In either case, if forming a `ref` binding, the result has a non-`shared` place
-set. A value binding can be formed, but is considered neither `shared` nor
-non-`shared`.
+set. A value acquisition can be performed, and the result is considered neither
+`shared` nor non-`shared`.
 
 &nbsp;
 
@@ -179,12 +179,12 @@ The relative path has the following properties:
 
 &nbsp;
 
-While the named guard object is locked, we allow forming non-shared ref and
-value bindings to the guarded object, and read/write access is allowed to
-objects guarded by the guard object through shared bindings. This allows reading
-and writing while the lock is held. Dropping the lock invalidates any non-shared
-ref and value (pointer representation) bindings, and removes access to guarded
-objects through shared bindings.
+While the named guard object is locked, we allow forming non-shared ref bindings
+and value acquisitions of the guarded object, and read/write access is allowed
+to objects guarded by the guard object through shared bindings. This allows
+reading and writing while the lock is held. Dropping the lock invalidates any
+non-shared ref bindings and (pointer representation) value acquisitions, and
+removes access to guarded objects through shared bindings.
 
 &nbsp;
 
@@ -193,8 +193,8 @@ guard object’s place is `shared` (assuming it is not guarded by something else
 
 &nbsp;
 
-Example showing errors trying to form value or ref binding outside of a lock on
-the guard mutex:
+Example showing errors trying to perform a value acquisition or form a ref
+binding outside of a lock on the guard mutex:
 
 ```carbon
 class C {
@@ -203,8 +203,8 @@ class C {
 }
 
 fn F(shared ref c: C) {
-  // Error: Cannot form value binding to guarded `c.i` outside of lock on
-  // guard mutex `mu`.
+  // Error: Cannot perform value acquisition of guarded `c.i` outside of lock
+  // on guard mutex `mu`.
   c.i;
   // Error: Cannot form ref binding to guarded `c.i` outside of lock on
   // guard mutex `mu`.
@@ -216,8 +216,8 @@ fn F(shared ref c: C) {
     c.i = c.i + 1;
   }
 
-  // Error: Cannot form value binding to guarded `c.i` outside of lock on
-  // guard mutex `mu`.
+  // Error: Cannot perform value acquisition of guarded `c.i` outside of lock
+  // on guard mutex `mu`.
   c.i;
   // Error: Cannot form ref binding to guarded `c.i` outside of lock on
   // guard mutex `mu`.
@@ -257,8 +257,8 @@ fn F(shared ref c: C) {
 
 &nbsp;
 
-Example showing a copy value binding is not invalidated by the guard mutex lock
-ending:
+Example showing a copy value acquisition is not invalidated by the guard mutex
+lock ending:
 
 ```carbon
 class C {
@@ -283,8 +283,8 @@ Example showing a separate `guarded var` and guard object.
 
 ```carbon
 fn F(shared ref mu: Core.Mutex, guarded(mu) shared ref i: i32) {
-  // Error, can not form ref or value binding to `i` outside a lock on
-  // the guard mutex `mu`.
+  // Error, can not form ref binding or perform value acquisition of `i` outside
+  // a lock on the guard mutex `mu`.
   i + 1;
 
   {
@@ -293,8 +293,8 @@ fn F(shared ref mu: Core.Mutex, guarded(mu) shared ref i: i32) {
     i = i + 1;
   }
 
-  // Error, can not form ref or value binding to `i` outside a lock on
-  // the guard mutex `mu`.
+  // Error, can not form ref binding or perform value acquisition of `i` outside
+  // a lock on the guard mutex `mu`.
   i + 1;
 }
 ```
@@ -483,7 +483,7 @@ class Mutex {
 
   // This is ^unsafe because it's going to come from some C api. It is owned and
   // encapsulated by Mutex. (This is of course platform specific.)
-  private var sys: ^unsafe pthread_mutex_t*;
+  private var sys: ^unsafe Cpp.pthread_mutex_t*;
 }
 
 unsafe impl MutexLock(^M: Mutex) as ThreadGuardLock(^M) {}
@@ -491,7 +491,7 @@ unsafe impl MutexLock(^M: Mutex) as ThreadGuardLock(^M) {}
 // Safety: The ^Guarded place set must be `shared()` when unlock occurs.
 impl MutexLock(^M: Mutex) as Destroy {
   // shared(^Guarded) satisfies the ThreadGuardLock requirements.
-  fn Op(ref self) [[shared(^Guarded))]];
+  fn Op(ref self) [[shared(^Guarded)]];
 }
 ```
 
@@ -542,7 +542,7 @@ boxed object.
 &nbsp;
 
 When moving an object across threads with an `owned` place set, the place set is
-invalidated on the origin thread. To do this, all existing (non-`shared)`
+invalidated on the origin thread. To do this, all existing (non-`shared`)
 references that overlap the place set are invalidated, this is the same as for
 non-owned pointers. But the place owned by the `owned` place set itself does not
 become shared (unlike unowned pointers), so future references made from the
@@ -557,7 +557,7 @@ invalidating?
 
 ```carbon
 fn F(var b: Box(i32)) {
-  ref p: i32 = b.GetRef();
+  let ref p: i32 = b.GetRef();
 
   // H can destroy or keep the allocated object from `b` alive an arbitrary
   // amount of time.
@@ -588,7 +588,7 @@ to add additional invalidation. This generalizes to all other `var`.
 
 ```carbon
 fn F(var o: Option(i32)) {
-  ref p: i32 = o.GetRef();
+  let ref p: i32 = o.GetRef();
 
   // H has its own copy of `o`, and its (possible) i32 payload.
   CreateThread(fn[~o] => H(~o));
@@ -637,7 +637,7 @@ not valid.
 
 The pointee must be treated as deeply const on both threads in order to prevent
 data races. And must be treated as deeply const on the origin thread to prevent
-value bindings of pointer representation on the created thread from being
+value acquisitions of pointer representation on the created thread from being
 erroneously modified by the origin thread. By constructing a `shared` place set
 for the pointer, we prevent any mutation on the origin thread without
 synchronization since non-`shared` overlapping place sets are invalidated. By
@@ -656,7 +656,7 @@ to do so until it’s shown to be too problematic.
 **ANSWERED QUESTION**: How do you create a shared place set? Proposal:
 
 -   Through explicit conversion with `as`.
-    Given `ref c: C`, you can write `shared ref s: C = c as shared`.
+    Given `ref c: C`, you can write `let shared ref s: C = c as shared`.
     -   We decided **not to accept this**. `shared` is not a type, and `as` is
         for type conversion.
 -   Through a `ref` expression, modified as `shared ref`.
@@ -689,7 +689,7 @@ fn F(ref c: C(^A)) [[shared(^c)]] {
   Use(ref r);
   // Ok, just the local pointer.
   Use(p);
-  // Error, ^*p invaliated by creating `shared ^c` place set.
+  // Error, ^*p invalidated by creating `shared ^c` place set.
   Use(*p);
   // Error, ^c invalidated by creating `shared ^c` place set.
   Use(ref c);
@@ -723,7 +723,7 @@ atomic) inside the `Arc` payload.
 ```carbon
 var ^DefaultRCPlaceSet;
 
-class Arc(^A of T:! type = ^DefaultRCPlaceSet.(as T))
+class Arc(^A of T: type = ^DefaultRCPlaceSet.(as T)) {
   class Data {
     var t: T;
     var refs: Atomic(i32);
@@ -731,10 +731,10 @@ class Arc(^A of T:! type = ^DefaultRCPlaceSet.(as T))
   var data: shared ^A Data*;
 
   impl as Destroy {
-    fn Op() [[invalidate(^A)]];
+    fn Op(ref self) [[invalidate(^A)]];
   }
 
-  fn GetRef[const ref self: Self]() -> shared ^A ref T;
+  fn GetRef(const ref self) -> shared ^A ref T;
 }
 ```
 
@@ -743,11 +743,11 @@ class Arc(^A of T:! type = ^DefaultRCPlaceSet.(as T))
 ```carbon
 fn F(var r: Arc(i32)) {
   // H can destroy the Arc at any time, or keep its Arc alive as long as
-  // it likes. It can mutate T through GetRef(), or take a value binding
+  // it likes. It can mutate T through GetRef(), or perform a value acquisition
   // of T at any time.
   CreateThread(fn[var rcopy = r] => H(~rcopy));
 
-  // Valid, a value binding can be constructed to the i32, which reads
+  // Valid, a value acquisition can be performed on the i32, which reads
   // from it.
   let i: i32 = r.GetRef();
 
@@ -762,6 +762,7 @@ fn F(var r: Arc(i32)) {
 class C {
   var mu: Core.Mutex;
   guarded(mu) var i: i32;
+}
 
 fn F(var r: Arc(C)) {
   CreateThread(fn[var rcopy = r] => H(~rcopy));
@@ -802,7 +803,7 @@ use/destroy it after.
 ```carbon
 var ^DefaultRCPlaceSet;
 
-class Rc(^A of T:! type = ^DefaultRCPlaceSet.(as T))
+class Rc(^A of T: type = ^DefaultRCPlaceSet.(as T)) {
   class Data {
     var t: T;
     var refs: i32;
@@ -810,11 +811,11 @@ class Rc(^A of T:! type = ^DefaultRCPlaceSet.(as T))
   var data: ^A Data*;
 
   impl as Destroy {
-    fn Op() [[invalidate(^A)]];
+    fn Op(ref self) [[invalidate(^A)]];
   }
 
-  fn GetRef[ref self: Self]() -> ^A ref T;
-  fn GetCRef[const ref self: Self]() -> const ^A ref T;
+  fn GetRef(ref self) -> ^A ref T;
+  fn GetCRef(const ref self) -> const ^A ref T;
 }
 
 fn F(var r: Rc(i32)) {

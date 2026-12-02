@@ -106,7 +106,8 @@ Option 3: Place overlap notes in a different position, such as after the
 parameters but before the `-> <return>`.
 
 -   Advantage: Overlap notes only apply to parameters, they do not change the
-    return type/form nor what the function does upon return to the caller.
+    return type or extended return type nor what the function does upon return
+    to the caller.
 -   Advantage: Don’t need to disambiguate parsing from the return. The `)`
     without a `->` next clearly indicates we’re parsing an overlap note.
 -   Disadvantage: The type signature is a longer line to break up/wrap.

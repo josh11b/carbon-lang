@@ -50,15 +50,15 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
 -   It may be sufficient to say ownership is unique, we may not need to forbid
     ownership cycles.
-    -   Lets we have an ownership cycle A \-\> B \-\> C \-\> A, and we have a
-        pointer to A and ask it to free what it owns. Either the code: null
+    -   Let's say we have an ownership cycle A \-\> B \-\> C \-\> A, and we have
+        a pointer to A and ask it to free what it owns. Either the code: null
         A's pointer before releasing it, breaking the cycle; or A becomes
         invalid and can't later be freed. As an example of the first case, if
         the destructor is the following, then the code will release B then C
         then A then stop.
 
 ```carbon
-fn destruct[ref self: Self]() {
+fn destruct(ref self) {
   // Optional(T).Take() is { returned var ret: Self = ~self; self = .None; return var; }
   // Note that this transfers ownership, since `tmp` has type "optional pointer to
   // owning place set".
@@ -86,13 +86,13 @@ effects?
 &nbsp;
 
 ```carbon
-fn Owns(T:! type) {
+class Owns(T: type) {
   var ^A: T;
   var owned: Buf(T*);
   var counter: i32;
 
-  fn TakeOwnership[ref self: Self](t: T*) { self.owned.PushBack(t); }
-  fn NotTakeOwnership[ref self: Self](t: T*) { t->Hello(); ++self.counter; }
+  fn TakeOwnership(ref self, t: T*) { self.owned.PushBack(t); }
+  fn NotTakeOwnership(ref self, t: T*) { t->Hello(); ++self.counter; }
 }
 ```
 
@@ -104,7 +104,7 @@ fn Owns(T:! type) {
 &nbsp;
 
 ```carbon
-fn Owns(T:! type) {
+class Owns(T: type) {
   var ^A: T;
   var owned: Buf(T ^A*);
   var counter: i32;
@@ -112,10 +112,10 @@ fn Owns(T:! type) {
   // Seems like the effects we already would write are enough to
   // show the transfer of ownership, if we treat changes to owning
   // place set members as indicating ownership changes.
-  fn TakeOwnership[ref self: Self](t: T*)
+  fn TakeOwnership(ref self, t: T*)
       [[^out.self.A = ^self.A + ^*t,
         write(^self)]] { self.owned.PushBack(t); }
-  fn NotTakeOwnership[ref self: Self](t: T*)
+  fn NotTakeOwnership(ref self, t: T*)
       [[write(^self)]] { t->Hello(); ++self.counter; }
 
   // destructor frees all Ts pointed to by elements of `self.owned`.
@@ -125,7 +125,7 @@ fn Owns(T:! type) {
 &nbsp;
 
 Added 2025-10-15: Do we continue to support the "freshly allocated place set"
-concept, or represent that with an owning type like `Box(T)`? Lets see how the
+concept, or represent that with an owning type like `Box(T)`? Let's see how the
 previous examples would change to use `Box(T)`:
 
 &nbsp;
@@ -135,14 +135,14 @@ class ThreadSafeWorkQueue(Work: type) {
   // Invalidate any pointers to incoming work.
 
   // Seems fine either way due to the `free` effect:
-  // fn EnqueueWork[ref self: Self](p: Work*)
-  fn EnqueueWork[ref self: Self](var p: Box(Work))
+  // fn EnqueueWork(ref self, p: Work*)
+  fn EnqueueWork(ref self, var p: Box(Work))
       [[free(^*p + ^*p.any), write(^self)]];
 
   // Work removed from the queue has no other references,
   // and can be considered a fresh allocation.
-  // fn DequeueWork[ref self: Self]() -> Optional(Work ^ *)
-  fn DequeueWork[ref self: Self]() -> Optional(Box(Work))
+  // fn DequeueWork(ref self) -> Optional(Work ^ *)
+  fn DequeueWork(ref self) -> Optional(Box(Work))
       [[write(^self)]];
 }
 ```

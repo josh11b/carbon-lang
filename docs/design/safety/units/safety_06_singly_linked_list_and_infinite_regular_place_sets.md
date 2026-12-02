@@ -41,20 +41,20 @@ class ListNode {
 
   // Unlike `RemoveTail`, here `^self` will be freed after this function
   // returns.
-  fn destroy[self: Self]() [[free(^A, ^A.any)]] {
+  fn destroy(self) [[free(^A, ^A.any)]] {
     if let .Some(n: ListNode ^A *) = self.next {
       Allocator.Release(n);
     }
   }
 
-  fn RemoveTail[ref self: Self]() [[free(^A, ^A.any)]] {
+  fn RemoveTail(ref self) [[free(^A, ^A.any)]] {
     if let .Some(n: ListNode ^A *) = self.next {
       Allocator.Release(n);
       self.next = .None;
     }
   }
 
-  fn RemoveNext[ref self: Self]() [[free(^A), ^out.A = ^A.A]] {
+  fn RemoveNext(ref self) [[free(^A), ^out.A = ^A.A]] {
     if let .Some(n: ListNode ^A *) = self.next {
       self.next = n.next;
       Allocator.Release(n);
@@ -63,7 +63,7 @@ class ListNode {
 
   // Very tricky parts follow
 
-  fn InsertAfter[ref self: Self](n: ListNode *)
+  fn InsertAfter(ref self, n: ListNode *)
       // QUESTION: how could we write the effects here?
       [[^out.A = ^*n, ^out.??? = ^self.A, write(^self + ???)]] {
     var e: ListNode* = n;
@@ -79,8 +79,8 @@ class ListNode {
   }
 
   // QUESTION: How to write the effects here? Something is freed,
-  // something is written, and a place sets is updated.
-  fn RemoveIth[ref self: Self](i: i32) [[???]] {
+  // something is written, and a place set is updated.
+  fn RemoveIth(ref self, i: i32) [[???]] {
     var p: Self* = &self;
     // ^*p starts out as ^self
 
@@ -131,7 +131,7 @@ As an example, `InsertAfter` would be expressed as:
 ```carbon
 
  // Inserts `n` (and its nexts) after `self`. The tail of `n` will point to `self.next`.
- fn InsertAfter[ref self: Self](n: ListNode *)
+ fn InsertAfter(ref self, n: ListNode *)
       [[^out.self.A = ^*n, ^out.*n.?.(ListNode.A) = ^self.A,
         write(^self + ^*n + ^*n.?.(ListNode.A))]] {
     var e: ListNode* = n;
@@ -209,7 +209,7 @@ fn Caller() {
 {
   var x = ListNode.Make(101, 102);
   let x2 = x;
-  // ^x = ^x2 an x2.^A == x.^A
+  // ^x = ^x2 and x2.^A == x.^A
   var y = ListNode.Make(103);
   // Note: No free effect on x here, but ownership transfer.
   // ^y.A will now include ^*x and ^*x2.
@@ -218,7 +218,7 @@ fn Caller() {
   use(x, x2);
   ~y;
   // frees y.A, x, so ^ is gone and so is ^x2
-  // Is x and x2 invaliated?
+  // Is x and x2 invalidated?
 }
 
  // something that comes which? fst.next.A = snd.A
@@ -241,6 +241,6 @@ set after the effect without removing anything.
 &nbsp;
 
 **Question:** Do we want to distinguish linked place sets of a single pointer
-(and so can only ever point to a single place at a type) or optional pointer
+(and so can only ever point to a single place at a time) or optional pointer
 (can be empty likely in both cases due to unformed state.) versus a container
 that can have multiple members at once?

@@ -112,7 +112,7 @@ In returns \[updated 03-26-2026 removing ^var, ^val, ^permissive, updating
 
 In safety effects:
 
--   `^return`: Place set of the return form; see
+-   `^return`: Place set of the extended return type; see
     [safety unit 39](https://docs.google.com/document/d/144k9aoV7ABxcbJChjsuIwt7iRA5Jt-NIwpeW57de2xc/edit?tab=t.0#heading=h.r4p9ajv1uxy9).
 
 &nbsp;

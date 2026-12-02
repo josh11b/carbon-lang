@@ -34,10 +34,10 @@ Example:
 
 ```carbon
 interface Container {
-  let T:! type;
+  let T: type;
   // Owned (by way of fields, Box, or Buf) or external.
   let ^Elts of T;
-  fn Front[ref self: Self]() -> ^self.Elts ref T;
+  fn Front(ref self) -> ^self.Elts ref T;
 }
 ```
 

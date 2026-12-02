@@ -31,7 +31,7 @@ fn Run() {
   // iterators from and pointers into ``x``.
   x.push_back(4000);
   // ❌ Compiler error: use of ``p`` after it was
-  //    invalidated by ``x.PushBack(4000)``.
+  //    invalidated by ``x.push_back(4000)``.
   Core.Print(*p);
 }
 ```
@@ -113,8 +113,8 @@ void F(`<1>const int& a`, `<1>const int& b`, `<2>int& c`, `<2>int& d`);
 - As if this Carbon function:
 
 ```
-void F(const ref a: i32, const ref b: i32,
-       ^ ref c: i32, ^ ref d: i32);
+fn F(const ref a: i32, const ref b: i32,
+     ^ ref c: i32, ^ ref d: i32);
 ```
 
 </div>

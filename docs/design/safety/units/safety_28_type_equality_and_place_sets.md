@@ -32,12 +32,12 @@ type, and different place sets are different types.
 A class that contains non-owning pointers must have at least one place set
 parameter, which is used to name the place set for those pointers. These are
 named in pipes at the end of the class declaration, such as `class C |^A|` or
-`class C(T:! type) |^A|`.
+`class C(T: type) |^A|`.
 
 &nbsp;
 
 Generic (symbolic) types do not have any place set parameters, such as for `U`
-in `fn F[U:! Z](T:! U)`.
+in `fn F[U: Z](generic T: U)`.
 
 &nbsp;
 
@@ -52,8 +52,8 @@ name.
 &nbsp;
 
 ```carbon
-class C(T:! type) |^P| {
-                  ^ defines the name ^P
+class C(T: type) |^P| {
+                 ^ defines the name ^P
   var t: T* |^P|;
             ^ relates the parameter to this field
 }
@@ -71,8 +71,8 @@ fn F|^A|(var a: C(i32) |^A|) -> C {
 
 ### **Type equality**
 
-We say that give place sets `^A` and `^B` that are not equal, the types `C |^A|`
-and `C |^B|` are also not equal.
+We say that given place sets `^A` and `^B` that are not equal, the types
+`C |^A|` and `C |^B|` are also not equal.
 
 &nbsp;
 
@@ -120,9 +120,9 @@ tests:
 &nbsp;
 
 ```carbon
-class WrapType(T:! type) {}
-fn AssertSame[T:! type](a: WrapType(T), b: WrapType(T)) {}
-fn Type(T:! type) -> WrapType(T) { return {}; }
+class WrapType(T: type) {}
+fn AssertSame[T: type](a: WrapType(T), b: WrapType(T)) {}
+fn Type(generic T: type) -> WrapType(T) { return {}; }
 
 fn Run() {
   AssertSame(Type(i32), Type(i32));
@@ -142,7 +142,7 @@ differently in different positions. `T` is deduced as `i64` so it does not allow
 &nbsp;
 
 ```carbon
-fn DeduceSame[T:! type](_: T, _: T) {}
+fn DeduceSame[T: type](_: T, _: T) {}
 
 fn Test() {
   let a: i64 = 1;
@@ -160,7 +160,7 @@ deduced place set for a place set parameter.
 &nbsp;
 
 ```carbon
-fn DeduceSame[T:! type](_: T, _: T) {}
+fn DeduceSame[T: type](_: T, _: T) {}
 
 fn Test|^A, ^B|(a: i32* |^A|, b: i32* |^B|) {
   // Deduce should do:
@@ -237,8 +237,7 @@ after move), which leads to facts that are different at different program points
 There is then a design choice:&nbsp;&nbsp;
 
 -   the facts get widened / abstracted (for example union, as suggested), and in
-    the end they must match what is declared (like lifetime parameters in in
-    Rust)
+    the end they must match what is declared (like lifetime parameters in Rust)
 -   we tolerate the differences \- but then type identity / equality is very
     much flow-sensitive
 
