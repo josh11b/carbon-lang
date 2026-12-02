@@ -16,7 +16,7 @@ their usage, so that we can understand the ergonomics a bit more.
 Core
 
 ```carbon
-var ^DefaultRcPlaceSet;
+private abstract ^DefaultRcPlaceSet;
 
 // ^A is a place set which Rc uses for the shared ownership of its payload,
 // and invalidates on destruction. On sharing Rc across a thread, the `^A` place
@@ -39,7 +39,9 @@ var ^DefaultRcPlaceSet;
 //
 // The `abstract` means the place set given for `A` must be abstract (have no `var`
 // place associated with it, initially an empty place set).
-class Rc(T: type, abstract unsafe owned ^A = ^DefaultRcPlaceSet) {
+// Updated per safety_52 (named `^Q` there; see
+// decisions/ownership.md#shared-ownership-with-abstract-and-unsafe-owned-place-set-parameters).
+class Rc(T: type, abstract unsafe owned disjoint ^A = ^DefaultRcPlaceSet) {
   private class Data {
     var t: T;
     var refs: i32;
@@ -47,21 +49,18 @@ class Rc(T: type, abstract unsafe owned ^A = ^DefaultRcPlaceSet) {
 
   // `data` pointers outlive another Rc being destroyed, since they are owned
   // by each Rc. So the Destroy invalidation can't invalidate this.
-  // TODO: But we need sharing Rc to invalidate both this and T references. How?
-  // - Using `^A.(as Data)` would prevent Destroy invalidating but sharing would not
-  //   see outstanding T references as invalidated?
-  // - Do we need sharing to share/invalidate any place set in the class parameters
-  //   instead of looking at field pointers? But doesn't it need to walk field types
-  //   and recurse to find transitive place sets? Or would they all be at the top
-  //   anyway? I guess so?
+  // Per safety_52 (see decisions/ownership.md#cross-thread-sharing-of-rc-versus-arc),
+  // sending `Rc` across threads triggers `shared` on `data`'s `^A` (invalidating
+  // non-`shared` `data` fields in other `Rc` objects) and runs `Destroy` effects
+  // on the origin thread (invalidating external pointers overlapping `^A`).
   private var data: ^A Data*;
 
   fn Make(var t: T) -> Self {
     var db: box(Data) = .Make({ .t = ~t, .refs = 1 } as Data);
     return {
-      // Leak is an unsafe call that returns `^unsafe Data*`, which can convert
-      // to `^self.data`.
-      .data = db.unsafe Leak();
+      // Per safety_52 (see decisions/ownership.md#boxleak-and-converting-unsafe-place-sets),
+      // `Leak()` returns `^unsafe Data*` and attaching it to `^A` requires `unsafe as`.
+      .data = db.Leak() unsafe as ^A Data*;
     } as Self;
   }
 
@@ -75,7 +74,8 @@ class Rc(T: type, abstract unsafe owned ^A = ^DefaultRcPlaceSet) {
     where Result = T;
     // Under #8118's copy-depth immutability, `Rc` is borrowed shallowly, so
     // `^A` does not inherit `const` from `self` (see decisions/capabilities.md).
-    // TODO: How does sharing Rc across threads know to share/invalidate this?
+    // External `^A` references are invalidated on cross-thread send by `Destroy`
+    // effects on the origin thread (per safety_52).
     fn Op(self) -> ^A ref T;
   }
 

@@ -132,3 +132,12 @@ appended `[bqe]` notes).
 
 Option 1 aligns with proposal #8118's separation of flow-sensitive state from
 type-system decisions; option 2 was not adopted.
+
+## Related decisions in other topic files
+
+-   Shared ownership with `abstract` and `unsafe owned` place-set parameters:
+    see
+    [ownership.md#shared-ownership-with-abstract-and-unsafe-owned-place-set-parameters](ownership.md#shared-ownership-with-abstract-and-unsafe-owned-place-set-parameters).
+-   `Box.Leak` and converting `^unsafe` place sets (including union
+    restriction): see
+    [ownership.md#boxleak-and-converting-unsafe-place-sets](ownership.md#boxleak-and-converting-unsafe-place-sets).

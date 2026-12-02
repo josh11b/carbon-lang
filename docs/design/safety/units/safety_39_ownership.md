@@ -43,7 +43,9 @@ and
 -   Shared ownership is modelled as each of the multiple shared owners having a
     pointer into the single owning place set they share; and using unsafe
     operations to ensure no use of the shared owner after free; see
-    [safety unit 20](https://docs.google.com/document/d/10mIOM3cOoR9Ewohjw5Qku4Hy6As53MupzF_EUUoktBU/edit?tab=t.0#heading=h.5y9itumh2szo).
+    [safety unit 20](https://docs.google.com/document/d/10mIOM3cOoR9Ewohjw5Qku4Hy6As53MupzF_EUUoktBU/edit?tab=t.0#heading=h.5y9itumh2szo)
+    and [safety unit 52](safety_52_rc_ref-counted_ownership.md)
+    ([decisions/ownership.md](../decisions/ownership.md#shared-ownership-with-abstract-and-unsafe-owned-place-set-parameters)).
 -   Copying a single owning type, if the type allows copies, can't produce a
     second reference to the owned data, and so copying such types will
     necessarily be deep. Since value acquisitions cause copy-depth immutable
@@ -60,6 +62,10 @@ and
     -   \[UPDATED 2026-03-26\] The specific declaration changes from
         `unsafe owned ^A: T;` to \[`disjoint`\|`may_overlap`\]
         `owned ^A of T;`
+    -   For shared ownership (such as `Core.Rc`),
+        [safety unit 52](safety_52_rc_ref-counted_ownership.md) also adds
+        `unsafe owned` on class place-set parameters (see
+        [decisions/ownership.md](../decisions/ownership.md#shared-ownership-with-abstract-and-unsafe-owned-place-set-parameters)).
 
 &nbsp;
 

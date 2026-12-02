@@ -736,38 +736,46 @@ atomic) inside the `Arc` payload.
 &nbsp;
 
 ```carbon
-var ^DefaultRCPlaceSet;
+private abstract ^DefaultRcPlaceSet;
 
-class Arc(^A of T: type = ^DefaultRCPlaceSet.(as T)) {
-  class Data {
+class Arc(T: type, abstract unsafe owned disjoint ^A = ^DefaultRcPlaceSet) {
+  private class Data {
     var t: T;
     var refs: Atomic(i32);
   }
-  var data: shared ^A Data*;
+  private var data: shared ^A Data*;
 
   impl as Destroy {
     fn Op(ref self: partial Self) [[invalidate(^A)]];
   }
 
-  fn GetRef(const ref self) -> shared ^A ref T;
+  impl as Deref {
+    where Result = T;
+    fn Op(self) -> shared ^A ref T;
+  }
 }
 ```
+
+_(Updated to the separate untyped `abstract unsafe owned disjoint` parameter and
+`Deref` interface from [safety unit 52](safety_52_rc_ref-counted_ownership.md);
+see
+[decisions/ownership.md](../decisions/ownership.md#shared-ownership-with-abstract-and-unsafe-owned-place-set-parameters).)_
 
 &nbsp;
 
 ```carbon
 fn F(var r: Arc(i32)) {
   // H can destroy the Arc at any time, or keep its Arc alive as long as
-  // it likes. It can read T through GetRef() (which returns a `shared ref`),
+  // it likes. It can read T through `Deref` (which returns a `shared ref`),
   // or perform a value acquisition of T at any time, but cannot mutate T.
   CreateThread(fn[var rcopy = r] => H(~rcopy));
 
   // Valid, a value acquisition can be performed on the i32, which reads
   // from it.
-  let i: i32 = r.GetRef();
+  let i: i32 = *r;
 
   // Error. The API forbids it by returning a shared reference to the `i32`.
-  r.GetRef() = 1;
+  *r = 1;
 }
 ```
 
@@ -783,61 +791,70 @@ fn F(var r: Arc(C)) {
   CreateThread(fn[var rcopy = r] => H(~rcopy));
 
   // Error, can't access `guarded` var outside lock on the guard mutex `mu`.
-  let i: i32 = r.GetRef().i;
+  let i: i32 = r->i;
 
   {
-    let lock: auto = r.GetRef().mu.AcquireLock();
+    let lock: auto = r->mu.AcquireLock();
     // Ok, can read and write through a shared reference while guard mutex
     // is locked.
-    r.GetRef().i = r.GetRef().i + 1;
+    r->i = r->i + 1;
   }
 
   // Error, can't access `guarded` var outside lock on the guard mutex `mu`.
-  r.GetRef().i;
+  r->i;
 }
 ```
 
 #### **Rc (ref-counted)**
 
-to summarize Rc can’t be usefully copied/moved across threads at all.
+to summarize Rc can’t be usefully copied/moved across threads while another
+overlapping `Rc` remains in use on the origin thread.
 
 &nbsp;
 
-Sending Rc across threads _shares_ the place of its `Data`, which invalidates
-any existing (non-`shared`) place sets to it, including the pointer member of
-any `Rc` with an overlapping place set. Then any operation on an `Rc` that has
-been sent across threads is an error since its data pointer is invalidated.
-
-&nbsp;
-
-**TODO**: Update doc and example here to allow sending Rc but it’s an error to
-use/destroy it after.
+Sending Rc across threads _shares_ the place of its `Data` (applying the
+`shared` effect to `^A` and running `Destroy` effects on the origin thread; see
+[safety unit 52](safety_52_rc_ref-counted_ownership.md#thread-safety) and
+[decisions/ownership.md](../decisions/ownership.md#cross-thread-sharing-of-rc-versus-arc)),
+which invalidates any existing (non-`shared`) place sets overlapping `^A`,
+including the `data` pointer member of any other `Rc` with an overlapping place
+set (even though `^A` is `owned`), as well as external pointers overlapping
+`^A`. Then any subsequent use or destruction of an invalidated `Rc` on the
+origin thread is an error since its `data` pointer is invalidated.
 
 &nbsp;
 
 ```carbon
-var ^DefaultRCPlaceSet;
+private abstract ^DefaultRcPlaceSet;
 
-class Rc(^A of T: type = ^DefaultRCPlaceSet.(as T)) {
-  class Data {
+class Rc(T: type, abstract unsafe owned disjoint ^A = ^DefaultRcPlaceSet) {
+  private class Data {
     var t: T;
     var refs: i32;
   }
-  var data: ^A Data*;
+  private var data: ^A Data*;
 
   impl as Destroy {
     fn Op(ref self: partial Self) [[invalidate(^A)]];
   }
 
-  fn GetRef(ref self) -> ^A ref T;
-  fn GetCRef(const ref self) -> const ^A ref T;
+  impl as Deref {
+    where Result = T;
+    fn Op(self) -> ^A ref T;
+  }
 }
 
 fn F(var r: Rc(i32)) {
-  // Error: It's invalid to send a non-shared place set to another thread.
+  // Triggers `shared` on `^A` (invalidating `r.data` on the origin thread)
+  // and `Destroy` effects (invalidating external pointers overlapping `^A`).
   CreateThread(fn[var rcopy = r] => H(~rcopy));
+  // Error: using or destroying `r` after sending `rcopy` is invalid because
+  // `r.data` was invalidated.
+}
 
-  // Error: Same reason.
+fn G(var r: Rc(i32)) {
+  // Moving `r` across threads invalidates any other `Rc` sharing `^A` and
+  // external pointers overlapping `^A` on the origin thread.
   CreateThread(fn[~r] => H(~r));
 }
 ```

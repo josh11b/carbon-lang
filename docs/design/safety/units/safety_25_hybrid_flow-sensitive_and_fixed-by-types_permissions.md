@@ -179,7 +179,9 @@ safety properties of concern in Carbon:
     -   shared ownership (RC, previously in
         [safety unit 20](https://docs.google.com/document/d/10mIOM3cOoR9Ewohjw5Qku4Hy6As53MupzF_EUUoktBU/edit?tab=t.0#heading=h.5y9itumh2szo),
         almost unchanged by
-        [39](https://docs.google.com/document/d/144k9aoV7ABxcbJChjsuIwt7iRA5Jt-NIwpeW57de2xc/edit?tab=t.0#heading=h.38itzhcv142))
+        [39](https://docs.google.com/document/d/144k9aoV7ABxcbJChjsuIwt7iRA5Jt-NIwpeW57de2xc/edit?tab=t.0#heading=h.38itzhcv142);
+        later designed in
+        [safety unit 52](safety_52_rc_ref-counted_ownership.md))
     -   Invalidation, deallocation, reallocation, and preventing
         use-after-free
 -   Thread safety, atomics, and preventing data races

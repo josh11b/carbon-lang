@@ -936,7 +936,7 @@ fn BubbleSort[T: Iterate](ref v: T) {
 
 #### **Shared ownership using reference counting**
 
-This will be its own safety unit.
+See [safety unit 52](safety_52_rc_ref-counted_ownership.md).
 
 #### **Pointer cycles**
 

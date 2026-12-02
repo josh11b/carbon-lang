@@ -75,7 +75,11 @@ fn Trouble() {
 
 -   The place set is not owned by the instance, and so doesn't have the
     disjoint properties
-    -   Maybe it could be owned by the global place set?
+    -   Maybe it could be owned by the global place set? _(Resolved in
+        [safety unit 52](safety_52_rc_ref-counted_ownership.md): `Rc` takes an
+        `abstract unsafe owned disjoint` place-set parameter defaulting to
+        `private abstract ^DefaultRcPlaceSet`; see
+        [decisions/ownership.md](../decisions/ownership.md#shared-ownership-with-abstract-and-unsafe-owned-place-set-parameters).)_
 -   Copying, and therefore the immutability of value acquisitions, is shallow.
 
 &nbsp;

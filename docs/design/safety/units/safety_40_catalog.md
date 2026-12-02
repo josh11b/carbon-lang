@@ -86,6 +86,11 @@ In parameters
     [safety unit 34](https://docs.google.com/document/d/1J3P_uEKtLFscz2zw1VWsBm4EBiHXd6yGJvjCLSeojJ8/edit?tab=t.0#heading=h.8jbw7w11h3q)
 -   `^any`: means a place set that may overlap other parameter place sets; see
     [safety unit 34](https://docs.google.com/document/d/1J3P_uEKtLFscz2zw1VWsBm4EBiHXd6yGJvjCLSeojJ8/edit?tab=t.0#heading=h.ynlktizbt11x)
+-   `unsafe owned ^A` (on class parameters): allows a class to treat a parameter
+    place set as owned (for example, invalidating it on destruction) without
+    invalidating fields typed with that place set; see
+    [safety unit 52](safety_52_rc_ref-counted_ownership.md) and
+    [decisions/ownership.md](../decisions/ownership.md#shared-ownership-with-abstract-and-unsafe-owned-place-set-parameters).
 
 &nbsp;
 
@@ -121,6 +126,17 @@ In general
 
 -   `^none`: the place set with no places. For example,
     `var p: Optional(i32*) = .None;` has `^*p = ^none`.
+-   `abstract ^A;` / `abstract ^A`: an initially empty abstract place set
+    declared in a scope (or required as a parameter modifier). Non-`abstract`
+    place sets cannot convert to `abstract`, and the union of an `abstract`
+    place set with any non-`abstract` place set is non-`abstract`; see
+    [safety unit 52](safety_52_rc_ref-counted_ownership.md) and
+    [decisions/ownership.md](../decisions/ownership.md#shared-ownership-with-abstract-and-unsafe-owned-place-set-parameters).
+-   `^unsafe`: an unsafe place set that is never invalidated, can convert to any
+    other place set with `unsafe as`, and cannot be unioned with any place set
+    except `^unsafe`; see
+    [safety unit 52](safety_52_rc_ref-counted_ownership.md) and
+    [decisions/ownership.md](../decisions/ownership.md#boxleak-and-converting-unsafe-place-sets).
 
 &nbsp;
 

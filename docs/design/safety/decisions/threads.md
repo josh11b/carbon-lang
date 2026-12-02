@@ -267,3 +267,8 @@ reference.
 
 Rejected option 1 because `shared` is not a type; chose to support options 2
 and 3 (`safety_43`).
+
+## Related decisions in other topic files
+
+-   Cross-thread sharing of `Rc` versus `Arc`: see
+    [ownership.md#cross-thread-sharing-of-rc-versus-arc](ownership.md#cross-thread-sharing-of-rc-versus-arc).

@@ -53,8 +53,9 @@ As a result we have this list of ways to get place sets, which are either
     -   the storage of local variables and other `var` bindings, given a name
         from the name of the binding, so `^x` after `var x:`...; or
     -   declared explicitly as members of types like `Box`, or in a local or
-        global scope for being supplied as a parameter to a type with shared
-        ownership like `Rc`.
+        global scope (using `abstract ^A;` per
+        [safety unit 52](safety_52_rc_ref-counted_ownership.md)) for being
+        supplied as a parameter to a type with shared ownership like `Rc`.
 -   Bindings
     -   A value binding for a non-copying-value-representation type has a
         place set indicating the place it is immutably borrowing from. When
