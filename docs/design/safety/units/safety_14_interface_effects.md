@@ -13,6 +13,11 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 > The motivating example (noting Model 2 `^out`/`write` annotations in `E.F`)
 > and the five interface-effect failure modes carry forward. See
 > [decisions/erasure_and_polymorphism.md](../decisions/erasure_and_polymorphism.md#template-effects-for-generic-interfaces).
+> In Model 3, [safety_53](safety_53_higher-order_functions.md) ("Extension:
+> Associated effects") proposes opt-in associated `Core.Effect` constants on
+> interfaces as a more precise alternative to broad `unknown` /
+> `invalidate(^any)` effects (see
+> [decisions/erasure_and_polymorphism.md#associated-effects-on-interfaces-and-generic-move-invalidation](../decisions/erasure_and_polymorphism.md#associated-effects-on-interfaces-and-generic-move-invalidation)).
 
 ## **Example**
 

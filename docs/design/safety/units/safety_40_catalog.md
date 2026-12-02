@@ -180,6 +180,30 @@ Composition
     -   possibly also `move_from` of any mutable places of type
         `MaybeUnformed(T)`.
 
+Effect parameters and associated effects, from
+[safety unit 53](safety_53_higher-order_functions.md) (concrete syntax still
+open; see
+[decisions/erasure_and_polymorphism.md](../decisions/erasure_and_polymorphism.md#syntax-for-generic-and-restricted-effect-parameters)):
+
+-   `Core.Effect`: type of effect values, used for deduced effect parameters on
+    higher-order functions (deduced from `Core.Call`'s extended return type;
+    see
+    [decisions/erasure_and_polymorphism.md](../decisions/erasure_and_polymorphism.md#effect-propagation-for-higher-order-functions-effect-parameters-vs-apply_effect))
+    and optionally as associated constants on interfaces in place of broad
+    `unknown` / `invalidate(^any)` effects (see
+    [decisions/erasure_and_polymorphism.md](../decisions/erasure_and_polymorphism.md#associated-effects-on-interfaces-and-generic-move-invalidation)).
+-   Generic (place-parameterized) effect parameters (such as `E(^x)`, with
+    `E(^none)` for unnamable locals): support callbacks with free `ref` place
+    parameters (see
+    [decisions/erasure_and_polymorphism.md](../decisions/erasure_and_polymorphism.md#generic-place-parameterized-effect-parameters-vs-concrete-place-call-constraints)).
+-   Excluded effects on effect parameter types (for example,
+    `Core.Effect - invalidate(...)`): restrict callback effects so repeated
+    calls do not invalidate `^f.any` or active borrows/spans during body
+    checking.
+-   Applying an effect parameter (placeholder `effect(E)` or `with_effect(E)`):
+    attaches a deduced effect parameter to a `call` constraint or function
+    signature.
+
 ## **Other safety annotations**
 
 Overlap related, from safety units 30

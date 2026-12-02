@@ -1208,6 +1208,19 @@ fn CallsCallback[T: type, ^A: mutable, FT: call(T* |^A|)](p: T* |^A|, f: FT);
 This was discussed on
 [2026-01-12](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.vk6mryk88drq).
 
+> [!NOTE]
+> Per [safety_53](safety_53_higher-order_functions.md#body-checking-map) (and
+> [Restricting mutations by callback](safety_53_higher-order_functions.md#restricting-mutations-by-callback)),
+> writing `const ^A` in `call(...)` only restricts mutations through the
+> argument passed to `f`. Because `f` may also capture non-`const` external
+> places (tracked in `^f.erased_external`), calling `f(p)` in
+> `CallsConstCallback` during an immutable borrow of `*p` also requires `f` to
+> be disjoint from `^A` (e.g., `^ f: FT`) or constrained so places transitively
+> reachable by `f` only overlap `^A` in `const` places. Syntax for that
+> non-disjoint `const`-overlap constraint remains open; encoding it in effect
+> types (e.g., `Core.Effect + const ^A`) was rejected (see
+> [decisions/safety_effects.md#const-capabilities-instead-of-write-effects](../decisions/safety_effects.md#const-capabilities-instead-of-write-effects)).
+
 ### **`Core.CppCompat.Const` type constructor for C++ interop**
 
 `Core.CppCompat.Const(T)` will construct a C++ `const` type that may be used to

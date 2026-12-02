@@ -80,6 +80,11 @@ Proposal #8118 adopted `const` instead of `write` effects (with immutable
 borrows from value bindings tracked flow-sensitively), for the effect-catalog
 and generic-bounding reasons recorded above.
 
+**Open sub-question (`safety_53`, "Restricting mutations by callback"):** How
+to declare that places transitively reachable by a callback argument `f` only
+overlap a place set `^X` in `const` places (restricting the arguments passed to
+`f` is done in the parameter types of `f`'s `call` facet type).
+
 ## `invalidate` effect vs. lifetime type capabilities
 
 -   **Status:** `proposed (#8118)`
@@ -108,3 +113,17 @@ indicating a value stays valid for the duration of its use.
 Proposal #8118 (`README.md`, "Temporal safety") adopted an `invalidate` effect
 specifying the invalidated place set, gated by write access to an owner (see
 also `p008118` on limiting invalidation via `const` or non-owning view types).
+
+## Related decisions in other topic files
+
+-   Effect propagation for higher-order functions (effect parameters vs.
+    `apply_effect`): see
+    [erasure_and_polymorphism.md#effect-propagation-for-higher-order-functions-effect-parameters-vs-apply_effect](erasure_and_polymorphism.md#effect-propagation-for-higher-order-functions-effect-parameters-vs-apply_effect).
+-   Generic (place-parameterized) effect parameters vs. concrete-place `call`
+    constraints: see
+    [erasure_and_polymorphism.md#generic-place-parameterized-effect-parameters-vs-concrete-place-call-constraints](erasure_and_polymorphism.md#generic-place-parameterized-effect-parameters-vs-concrete-place-call-constraints).
+-   Syntax for generic and restricted effect parameters (`open`): see
+    [erasure_and_polymorphism.md#syntax-for-generic-and-restricted-effect-parameters](erasure_and_polymorphism.md#syntax-for-generic-and-restricted-effect-parameters).
+-   Associated effects on interfaces and generic move invalidation (`open`):
+    see
+    [erasure_and_polymorphism.md#associated-effects-on-interfaces-and-generic-move-invalidation](erasure_and_polymorphism.md#associated-effects-on-interfaces-and-generic-move-invalidation).

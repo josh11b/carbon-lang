@@ -194,3 +194,265 @@ lowering (`README.md`, `p008118`).
 whether a particular place set is `const` (`safety_47`; note `safety_44`
 records that `const` is the only place-set information present when C++ calls
 Carbon).
+
+## Effect propagation for higher-order functions (effect parameters vs. `apply_effect`)
+
+-   **Status:** `decided` _(mechanism proposed in `safety_53`; concrete syntax,
+    ambiguous deduction, and lambda effect inference remain `open`)_
+-   **Units:** [safety_53](../units/safety_53_higher-order_functions.md)
+-   **Related:**
+    [#call-effects-and-effect-restriction-hierarchy](#call-effects-and-effect-restriction-hierarchy),
+    [decisions/safety_effects.md](safety_effects.md)
+
+### Problem
+
+How a higher-order function (such as `buf.Map` or `buf.Transform`) should allow
+callbacks with varying safety effects, propagate those effects to callers, and
+restrict them so the higher-order function's body checks (for example, repeated
+calls in a loop not invalidating `f` via `^f.any` or invalidating a `RefSpan`
+over `^self.Elts`).
+
+### Options considered
+
+1.  **No effects on callback (`call(x: T)` / `call(ref x: T)`)** (`safety_53`,
+    "Map" and "Transform")
+    -   **Pluses:** Safe; avoids unnecessary effects on the higher-order
+        function.
+    -   **Minuses:** Overly restrictive; rejects any callback that has effects
+        (such as calling `Clear()` or `PushBack()`).
+2.  **Fixed broad effect on callback (`invalidate(^any)`)** (`safety_53`,
+    "Effect propagation with effect parameters" and "Transform effect
+    propagation")
+    -   **Pluses:** Allows callers whose callback has a subset of the declared
+        effects.
+    -   **Minuses:** Overly broad invalidation in callers even when the
+        callback has no effects (for example, `TooBroad` still invalidates `p`
+        when the callback only calls `Core.Print($0)`).
+3.  **`apply_effect(f(^self.Elts))`** (`safety_53`, "Alternative considered:
+    Apply effect")
+    -   **Pluses:** Not separately enumerated beyond propagating effects
+        matching calling `FT` with an object in `^self.Elts`.
+    -   **Minuses:**
+        -   Provides no way to add constraints on the effects to support body
+            checking (such as `Transform`).
+        -   Mixes types with values of those types, and places with objects in
+            those places; would require manufacturing notional values (like
+            C++'s `std::declval<FT>()`, e.g., when only `FT` and not `f` is
+            available) and similarly for places.
+        -   Fails when the places referred to are local variables unnamable in
+            the function signature (the problem addressed by generic effect
+            parameters).
+4.  **Effect parameters deduced from `Core.Call`'s extended return type**
+    (`safety_53`, "Effect propagation with effect parameters" and "Body
+    checking when callbacks have effects")
+    -   **Pluses:**
+        -   Effects of the higher-order function scale with the callback's
+            effects, giving both expressivity (allowing a range of callback
+            effects) and precision (no unnecessary additional effects when the
+            callback has empty or narrower effects).
+        -   Effects are part of the extended return type (an associated
+            constant of `Core.Call`), so they are an output that can be
+            captured by deduction into `E`.
+        -   Restricting `E` via its type allows excluding effects that conflict
+            with body checking (such as invalidating `^f.any` across loop
+            iterations or `^self.Elts` during `Transform`).
+    -   **Minuses:**
+        -   Adds signature verbosity/ceremony (`safety_53`, "Extension:
+            Associated effects" and "Alternative: typed place parameters on
+            effects").
+        -   Multiple uses of `E` with overlapping prefixes can yield zero, one,
+            or multiple consistent deductions (`safety_53`, "Effect
+            deduction").
+
+### Decision and rationale
+
+`safety_53` adopts option 4 (effect parameters deduced from `Core.Call`) and
+rejects `apply_effect` (option 3) for the three reasons recorded above. (Note:
+when the higher-order function itself has invalidation effects, as in
+`Deduplicate`, the callback's reachable places `^COMPARE.any` must also be
+required disjoint from the invalidated place set.)
+
+**Open sub-questions in `safety_53`:**
+
+-   **Lambda effect inference** ("Effect propagation with effect parameters",
+    explicitly out of scope for `safety_53`): whether lambdas deduce their
+    effects automatically from their bodies instead of declaring them
+    explicitly.
+-   **Ambiguous multi-use effect deduction** ("Effect deduction"): whether the
+    compiler should solve across multiple uses of `E` with tie-breakers (prefer
+    not using `^any`, prefer a more specific parameter, ideally yielding the
+    most-specific effect on the higher-order function though choices might not
+    be ordered), or use a simpler algorithm and let the user supply `E`
+    explicitly (noting automatic deduction is much friendlier to the user, and
+    syntax for explicit `E` is unspecified).
+
+## Generic (place-parameterized) effect parameters vs. concrete-place `call` constraints
+
+-   **Status:** `decided` _(stated as "likely need" in `safety_53`; optional
+    typed place parameters remain `open`)_
+-   **Units:** [safety_30](../units/safety_30_points-to_and_aliasing.md),
+    [safety_53](../units/safety_53_higher-order_functions.md)
+-   **Related:**
+    [#erasing-place-set-parameters-before-lowering-vs-checked-generic-specialization](#erasing-place-set-parameters-before-lowering-vs-checked-generic-specialization)
+
+### Problem
+
+Carbon disallows `forall` in general parameter and facet types because of
+specialization (`safety_30`, "Function types"; `safety_53`, "Generic effect
+parameters"). How should `call` constraints and effect parameters handle
+callbacks with `ref` parameters, whose place parameters are free to vary?
+
+### Options considered
+
+1.  **Require specific (possibly symbolic) places in every `call` constraint
+    (`call(^S.Elts ref x: T)`) with non-generic effect parameters**
+    (`safety_30`, "Function types" — "Simple, but maybe too limited";
+    `safety_53`, "Generic effect parameters")
+    -   **Pluses:** Simple (`safety_30`); makes effect values simpler
+        (`safety_53`).
+    -   **Minuses:** May be too limited (`safety_30`); cannot invoke the
+        callback on a place that cannot be named in the function signature,
+        such as a local variable (`CallsTransformOnALocal`, `safety_53`).
+2.  **Free place parameters on `call` constraints with generic
+    (place-parameterized) effect parameters (`E(^x)`, applied to `^none` for
+    locals)** (`safety_30`, "Function types" — "Complex, but expressive";
+    `safety_53`, "Generic effect parameters")
+    -   **Pluses:** Expressive (`safety_30`); preserves the natural free (often
+        implicit) place parameters of `ref` parameters (such as `ClearBuf`);
+        handles unnamable locals via `E(^none)` while retaining effects on
+        places captured by `f` and external references in the local's type
+        (`safety_53`). If ownership was transferred into the local from
+        something reachable by the caller, the compiler can treat that transfer
+        as an invalidation when `^none` is too narrow to prove treating it as a
+        move is safe (`safety_53`).
+    -   **Minuses:** More complex effect values (`safety_30`; `safety_53` by
+        contrast with option 1); requires syntax and deduction rules for
+        parameterized effects (`safety_53`).
+
+### Decision and rationale
+
+`safety_53` favors option 2 ("we likely need the effect parameter `E` to be
+_generic_") for two recorded reasons:
+
+-   The concern with `forall` in constraints is not being able to enforce
+    `where` requirements on associated constants that could change with a
+    specialization not visible at the call site, which does not apply to place
+    parameters because place parameters are planned to be erased (`safety_53`;
+    `safety_30` had earlier suggested forbidding place-set parameters as
+    orphan-rule anchors).
+-   Requiring concrete places in `call` constraints fails for unnamable local
+    variables (`CallsTransformOnALocal`).
+
+**Open sub-question — typed vs. untyped place parameters on effects**
+(`safety_53`, "Alternative: typed place parameters on effects"): Untyped place
+parameters in effect types gain types via effect deduction (similar to untyped
+positional lambda parameters), avoiding extra ceremony in the normal case where
+context is local to one function declaration. `safety_53` states explicit place
+types should not be required on effect types, though optional types might make
+sense for associated effects used with multiple function members, and writing
+types on place parameters in _literal_ effect values is likely important (for
+example, to access members of those places).
+
+## Syntax for generic and restricted effect parameters
+
+-   **Status:** `open`
+-   **Units:** [safety_53](../units/safety_53_higher-order_functions.md),
+    [safety_41](../units/safety_41_effect_syntax.md)
+
+### Problem
+
+How to spell effect parameter declarations (including place-parameterized
+mappings and excluded effects such as not invalidating `^f.any` or
+`^self.Elts`) and effect applications on `call` constraints and function
+signatures (`?EFFECT_DECL_..._RESTRICTED?`, `?WITH_EFFECT?`, and
+`?APPLY_EFFECT?` in `safety_53`, "Syntax proposals").
+
+Starting points noted in `safety_53`: introduce an effect value type such as
+`Core.Effect`; use the same keyword-introduced syntax for `?WITH_EFFECT?` and
+`?APPLY_EFFECT?` (since `call` constraints aim to mirror function declarations
+as closely as practical); and use subtraction (or another operator such as `/`)
+from `Core.Effect` to specify _excluded_ effects rather than included effects.
+
+### Options considered
+
+1.  **Parameters in the name declaration (`E(^y): Core.Effect -
+    invalidate(...)`)** (`safety_53`, "Option: parameters in the name
+    declaration")
+    -   **Pluses:** Declares `E` as a generic with named inputs to the mapping.
+    -   **Minuses:** Disruptive and inconsistent to support writing expressions
+        like `E(^y)` before `:` in the name part of a pattern declaration.
+2.  **Positional parameters in the type (`Core.Effect(1)`)** (`safety_53`,
+    "Option: positional parameters to effects")
+    -   **Pluses:** Avoids writing expressions like `E(^y)` before `:` in a
+        pattern declaration.
+    -   **Minuses:** Any exclusions on that effect must be written in terms of
+        `^$0`, etc.
+3.  **Dedicated keyword effect type with parameter list (`E: effect(^y) -
+    invalidate(^S.Elts)`)** (`safety_53`, "Option: dedicated effect type starts
+    with keyword and includes parameter list")
+    -   **Pluses:** Parameter names are in scope for the rest of the
+        subexpression for describing exclusions.
+    -   **Minuses:** Uses the `effect` keyword for the type of an effect value
+        instead of marking effect use on functions (which would need another
+        keyword such as `with_effect`; note `safety_41` also lists `effect`
+        among candidate footer keywords for effect lists).
+
+### Decision and rationale
+
+Not decided in `safety_53`.
+
+## Associated effects on interfaces and generic move invalidation
+
+-   **Status:** `open` _(associated effects proposed as an opt-in extension in
+    `safety_53`; generic `Core.Move` invalidation has two open options)_
+-   **Units:** [safety_53](../units/safety_53_higher-order_functions.md),
+    [safety_14](../units/safety_14_interface_effects.md)
+-   **Related:**
+    [2026-10-22 discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.agbavytkv95s#heading=h.9eptfv44ad5),
+    [2026-11-05 discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?pli=1&tab=t.uvyw2c4zrz9e#heading=h.blybmhq0k9uu)
+
+### Problem
+
+How to obtain greater precision than `unknown` or `invalidate(^any)` when the
+effects of an interface method vary by implementation — illustrated in
+`safety_53` ("Extension: Associated effects") by moving a generic `U: Core.Move
+& I`, where `buf(i32)` returns a pointer into `owned disjoint` `^Self.Elts`
+(need not be invalidated by moving `u`) while `Core.Optional(i32)` returns a
+pointer into `owned may_overlap` `^Self.Elt` (is invalidated by moving `u`).
+
+### Options considered
+
+For interfaces generally:
+
+1.  **Broad `unknown` or `invalidate(^any)` effect** (`safety_53`)
+    -   **Pluses:** Avoids additional signature complexity.
+    -   **Minuses:** Less precise / conservative invalidation.
+2.  **Associated `Core.Effect` constants on interfaces** (`safety_53`)
+    -   **Pluses:** Increased precision when an interface method's effects are
+        unknown.
+    -   **Minuses:** More verbose tracking of effects in signatures; makes
+        supporting effect literals important to specify associated effect
+        values in `impl`s.
+
+For generic `Core.Move` invalidation specifically (`safety_53`):
+
+1.  **Conservative invalidation without a constraint**
+    -   Move in a generic context invalidates `p`; `safety_53` notes it would
+        be desirable to allow a constraint for cases where `p` remains valid.
+2.  **Limit `Core.Move`'s effect to `^self` plus a disjoint constraint**
+    -   Constrain the generic function so `^u.(I.F)()` is disjoint from `^u`
+        (satisfied for `buf(i32)` via `disjoint`, rejected for
+        `Core.Optional(i32)` via `may_overlap`).
+    -   **Pluses / Minuses:** Simpler than option 3 by contrast; not further
+        enumerated in `safety_53`.
+3.  **Associated effect on `Core.Move` plus a disjoint constraint**
+    -   Constrain the generic function so `Core.Move`'s associated effect is
+        disjoint from `^u.(I.F)()`.
+    -   **Pluses:** More freedom and precision.
+    -   **Minuses:** More complicated contracts.
+
+### Decision and rationale
+
+`safety_53` proposes associated `Core.Effect` constants as an opt-in extension
+enabled by effect parameters (interfaces may still use `unknown` or
+`invalidate(^any)`), and leaves the two `Core.Move` constraint approaches open.

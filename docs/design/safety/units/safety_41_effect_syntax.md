@@ -241,6 +241,10 @@ of 4 would match other parts of the type signature.
 
 Some possible keywords for the effect list: ~~`where`~~, `effect`, `effects`,
 `results`, ~~`after`~~, ~~`then`~~, `which`, ~~`post`~~, ~~`with`~~
+_(Note: [safety_53](safety_53_higher-order_functions.md#syntax-proposals) also
+considers `effect` for applying an effect parameter `effect(E)` or naming a
+parameterized effect type `effect(^y)`; see
+[decisions/erasure_and_polymorphism.md#syntax-for-generic-and-restricted-effect-parameters](../decisions/erasure_and_polymorphism.md#syntax-for-generic-and-restricted-effect-parameters).)_
 
 &nbsp;
 

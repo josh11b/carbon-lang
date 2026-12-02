@@ -195,5 +195,6 @@ safety properties of concern in Carbon:
 -   Specialization
 -   Inheritance:
     [safety unit 36](https://docs.google.com/document/d/1iIdFpb_B9K9_uyB61PBvbYN-0OU9L06hiVGs3ESRTLs/edit?tab=t.0)
--   Function types
+-   Function types / higher-order functions:
+    [safety unit 53](safety_53_higher-order_functions.md)
 -   Rust interop story

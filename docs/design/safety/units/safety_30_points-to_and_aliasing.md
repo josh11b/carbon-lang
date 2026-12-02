@@ -937,6 +937,19 @@ fn F2(ref x: C, ref y: C, b: bool) -> ref D {
 
 ### **Function types**
 
+> [!NOTE]
+> Addressed in [safety_53](safety_53_higher-order_functions.md#generic-effect-parameters):
+> because place-set parameters are erased before lowering (see
+> [safety_47](safety_47_separate_compilation.md) and
+> [proposal #8118](../README.md#compile-time-enforcement)), the specialization
+> concern with `forall` in constraints does not apply to place parameters.
+> `safety_53` does not adopt the concrete-place-only option because it cannot
+> name local places (such as `CallsTransformOnALocal`), and instead favors free
+> (often implicit) place parameters on `ref` parameters in `call` constraints
+> paired with generic (place-parameterized) effect parameters (`E(^x)`, applied
+> to `^none` for locals; see
+> [decisions/erasure_and_polymorphism.md#generic-place-parameterized-effect-parameters-vs-concrete-place-call-constraints](../decisions/erasure_and_polymorphism.md#generic-place-parameterized-effect-parameters-vs-concrete-place-call-constraints)).
+
 We don't allow `forall` in the types of parameters, since it is hard to satisfy
 that requirement with specialization. This leaves two choices for how function
 parameters support types with place set parameters
