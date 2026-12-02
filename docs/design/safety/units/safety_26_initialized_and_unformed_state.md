@@ -11,13 +11,14 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 Initialized and unformed state is described in accepted
 [proposal \#257: "Initialization of memory and variables"](https://github.com/carbon-language/carbon-lang/pull/257)
 and pending
-[proposal \#5913 Reworking unformed state](https://github.com/carbon-language/carbon-lang/pull/5913).
+[proposal \#7640 Reworking unformed state](https://github.com/carbon-language/carbon-lang/pull/7640)
+(replacing closed \#5913).
 
 &nbsp;
 
-[Safety unit \#25](https://docs.google.com/document/u/0/d/1snTRAXs8AYGw0TCmKeiZQMR8suhLbpuhWJFbEohOf9Y/edit)
-introduces a hybrid approach to memory safety as the currently most promising
-direction for Carbon.
+[Safety unit \#25](safety_25_hybrid_flow-sensitive_and_fixed-by-types_permissions.md)
+introduces the hybrid approach to memory safety adopted in
+[proposal \#8118](/proposals/p008118-memory-safety-intro.md).
 
 ## **Proposal**
 
@@ -27,8 +28,17 @@ we define:
 
 -   one bit of flow-sensitive state describing an object as either "definitely
     initialized" or "maybe unformed"
+    -   **Open question:** Whether to track 2 states or 3 states (adding
+        "definitely unformed" / "uninitialized", as listed in
+        [Safety README](../README.md#initialization-safety)) is being decided in
+        [PR #7640](https://github.com/carbon-language/carbon-lang/pull/7640#discussion_r4318980424).
+        A related open question is whether to allow omitting the initializer
+        (`var x: T;`) for types with neither an unformed state nor a default
+        constructor when the code definitely initializes from a
+        never-initialized state. See
+        [decisions/initialization.md](../decisions/initialization.md).
 -   the `MaybeUnformed(T)` type from
-    [proposal \#5913 Reworking unformed state](https://github.com/carbon-language/carbon-lang/pull/5913).
+    [proposal \#7640 Reworking unformed state](https://github.com/carbon-language/carbon-lang/pull/7640).
 -   two
     [safety effects](https://docs.google.com/document/d/1VTZYFerXB1gH4e7YARwuHBz-a7qSqyw5omcSw1tTxO0/edit?tab=t.0)
     that can be placed on a function signature:
@@ -164,7 +174,7 @@ fn Swap(ref p: PairOfPointers) {
 
   p.b = ~q;
   // ✅ All Ok. Nothing can observe p.a or p.b in a moved-from state, since
-  // they are not atomic (thread-safe, "Syncable") types.
+  // `p` is not in a `shared` place (not accessible across threads).
 }
 ```
 

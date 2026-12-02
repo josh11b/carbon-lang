@@ -60,7 +60,7 @@ Not trying to prevent deadlock, no guarantee of forward progress
 
 {{% note %}}
 
-- Thread safety WIP: [examples](https://docs.google.com/document/d/1d6QYzR4lNT32ZMUfK8v6Ff9oFuhD19tA-fviWpp7JDU/edit?tab=t.e2wembz1kcfh#heading=h.lmtmcn7hexe0), safety units [27](https://docs.google.com/document/d/1iaZYwiJBjUpoPqSNuUGAsG8SVRdlaLw3BKvDNTD81WE/edit?tab=t.0), [37](https://docs.google.com/document/d/1WCpAS5RynIsV0g1Y8QNl0UYiN591gGYontr362mfbcw/edit?tab=t.0), [43](https://docs.google.com/document/d/1WVWcmJdVBlapza_kPj2l3mOO-yw_hNXpb2u-Ren-I5M/edit?tab=t.0)
+- Thread safety details WIP (high-level model accepted in [proposal #8118](/proposals/p008118-memory-safety-intro.md)): [examples](https://docs.google.com/document/d/1d6QYzR4lNT32ZMUfK8v6Ff9oFuhD19tA-fviWpp7JDU/edit?tab=t.e2wembz1kcfh#heading=h.lmtmcn7hexe0), safety units [27](https://docs.google.com/document/d/1iaZYwiJBjUpoPqSNuUGAsG8SVRdlaLw3BKvDNTD81WE/edit?tab=t.0), [37](https://docs.google.com/document/d/1WCpAS5RynIsV0g1Y8QNl0UYiN591gGYontr362mfbcw/edit?tab=t.0), [43](https://docs.google.com/document/d/1WVWcmJdVBlapza_kPj2l3mOO-yw_hNXpb2u-Ren-I5M/edit?tab=t.0)
 
 {{% /note %}}
 
@@ -148,7 +148,7 @@ References: [safety unit 43: Unstructured Threads Pt 2](https://docs.google.com/
 
 ## `shared` references are similar to Rust's `&`
 
-- Deeply immutable until you reach something with interior mutability
+- Unguarded data is deeply read-only; safe interior mutability opts into `shared` operations, and `guarded` variables require holding their guarding lock
 - 🦀 Rust: getting that `&` reference to share across threads uses a shared borrow
 - Carbon: gets a similar result using sharing safety effects
 

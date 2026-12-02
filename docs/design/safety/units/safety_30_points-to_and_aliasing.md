@@ -17,9 +17,9 @@ can be assigned.
 
 &nbsp;
 
-[Safety unit \#25](https://docs.google.com/document/u/0/d/1snTRAXs8AYGw0TCmKeiZQMR8suhLbpuhWJFbEohOf9Y/edit)
-introduces a hybrid approach to memory safety as the currently most promising
-direction for Carbon.
+[Safety unit \#25](safety_25_hybrid_flow-sensitive_and_fixed-by-types_permissions.md)
+introduces the hybrid approach to memory safety adopted in
+[proposal \#8118](/proposals/p008118-memory-safety-intro.md).
 
 ## **Proposal**
 

@@ -126,3 +126,71 @@ concerns"):** A consuming `var self` parameter on an interface method does not
 guarantee the method can be called at most once, because a type can implement
 another copying interface (`SecretCopy`) allowing a generic function to copy
 `i` and call `Method` more than once.
+
+## Erasing place-set parameters before lowering vs. `checked-generic` specialization
+
+-   **Status:** `proposed (#8118)` _(erasure decided; `const` specialization
+    remains `open`)_
+-   **Units:** [safety_47](../units/safety_47_separate_compilation.md),
+    [safety_44](../units/safety_44_calling_cpp.md)
+-   **Related:**
+    [README: Compile-time enforcement](../README.md#compile-time-enforcement),
+    [proposal #8118](/proposals/p008118-memory-safety-intro.md),
+    [`#safety` on 2026-04-03](https://discord.com/channels/655572317891461132/708431848715452476/1489655171066888284)
+
+### Problem
+
+Whether place-set (`^A`) parameters — especially explicit `[]` deduced function
+parameters and parameters to types — should be erased before lowering
+(`runtime`) or default to `checked-generic` (included in specifics and
+specialization, such as `disjoint` vs. `may_overlap` and `const`).
+
+### Options considered
+
+1.  **Erase place-set parameters before lowering (`runtime`)** (`safety_47`,
+    `README.md`, `p008118`)
+    -   **Pluses:**
+        -   Preserves separate compilation and ABI compatibility (`safety_47`,
+            `README.md`, `p008118`).
+        -   Supports reverse C++ interop, where C++ has no concrete place-set
+            arguments to supply (`safety_44`, `safety_47`).
+        -   Reduces proliferation of specifics, lowering compile overhead
+            (`safety_47`).
+        -   Matches Rust, which always erases lifetime parameters
+            (`safety_47`).
+        -   Avoids code generation assuming non-local aliasing or exclusivity
+            invariants that unsafe or unannotated C++ code could violate
+            (`p008118`).
+    -   **Minuses:**
+        -   Only static type information is available for `impl` selection:
+            cannot select a `disjoint` specialization over `may_overlap` when
+            arguments happen to be disjoint (potential loss of optimization,
+            and not fully coherent if mixed with non-erased parameters, though
+            the `may_overlap` path remains valid; `safety_47`).
+2.  **Default explicit `[]` and type place-set parameters to `checked-generic`**
+    (`safety_47`, 2026-04-02 update; not chosen)
+    -   **Pluses:**
+        -   Reduced separate-compilation concerns for types, since type
+            definitions are typically in the same file as declarations (though
+            `.api` forward declarations with `.impl` definitions are allowed;
+            `safety_47`).
+        -   Expected harder transition from `runtime` to `generic` than from
+            `generic` to `runtime` (`safety_47`).
+        -   Allows specialization on `disjoint` vs. `may_overlap` (and `const`),
+            with a possible lint suggesting making a parameter generic when an
+            erased parameter misses a specialization (`safety_47`).
+    -   **Minuses:**
+        -   Concern linked in `#safety` on 2026-04-03 (details not copied into
+            `safety_47`).
+        -   Reverse C++ interop lacks place-set arguments for instantiation
+            (`safety_44`); increases specifics (`safety_47`).
+
+### Decision and rationale
+
+Proposal #8118 adopted erasure of compile-time safety annotations before
+lowering (`README.md`, `p008118`).
+
+**Open sub-question:** Whether to support specializing a function solely on
+whether a particular place set is `const` (`safety_47`; note `safety_44`
+records that `const` is the only place-set information present when C++ calls
+Carbon).

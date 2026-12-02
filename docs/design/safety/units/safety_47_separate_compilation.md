@@ -8,13 +8,28 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
 ## **Proposal**
 
-In order to support separate compilation, place set (`^A`) parameters, when not
-introduced specifically as generic, are considered runtime. As a result, the
-values of those parameters are treated as unknown at compile time.
+> [!NOTE]
+> [Proposal #8118](../README.md#compile-time-enforcement) establishes that
+> compile-time safety information is **erased before lowering** to preserve
+> separate compilation, ABI compatibility, and C++ interop, and code generation
+> does not assume non-local aliasing or exclusivity invariants
+> ([p008118](/proposals/p008118-memory-safety-intro.md)). The earlier option
+> below of defaulting explicit `[]` and type place-set parameters to
+> `checked-generic` (enabling `disjoint` vs. `may_overlap` specialization) was
+> not chosen (recorded in
+> [decisions/erasure_and_polymorphism.md](../decisions/erasure_and_polymorphism.md#erasing-place-set-parameters-before-lowering-vs-checked-generic-specialization)).
+> Whether to allow specializing a function on whether a place set is `const`
+> remains an **open question** (below).
+
+In order to support separate compilation, ABI compatibility, and interop with
+unsafe code including C++, place set (`^A`) parameters are erased before
+lowering (`runtime`). As a result, the values of those parameters are treated as
+unknown at lowering time.
 
 &nbsp;
 
-The details of how this is specified follow the syntax for specifying whether
+_(Superseded `checked-generic` exploration retained for context:)_ The details
+of how this is specified follow the syntax for specifying whether
 something is generic, which was raised in
 [leads issue \#6932](https://github.com/carbon-language/carbon-lang/issues/6932)
 and resolved by proposal #7254 using contextual defaults: parameters default to
@@ -86,8 +101,10 @@ runtime.
 
 &nbsp;
 
-**Question**: do we want to support a way to say a function is only specialized
-on whether a particular place set is `const`.
+**Open question**: do we want to support a way to say a function is only
+specialized on whether a particular place set is `const`? _(Left open after
+[proposal #8118](../README.md#compile-time-enforcement); see
+[decisions/erasure_and_polymorphism.md](../decisions/erasure_and_polymorphism.md#erasing-place-set-parameters-before-lowering-vs-checked-generic-specialization).)_
 
 &nbsp;
 

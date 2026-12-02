@@ -479,7 +479,8 @@ function being called. However, there will be no concrete argument values for
 those place set parameters to instantiate the Carbon function with. The only
 information present in the C++ code is whether those place sets are `const`. We
 need to still be able to generate code for those Carbon functions for the C++
-code to call.
+code to call — handled by erasing safety information before lowering per
+[proposal #8118](../README.md#compile-time-enforcement).
 
 ## **Future work**
 

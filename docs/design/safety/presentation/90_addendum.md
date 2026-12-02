@@ -167,12 +167,13 @@ References: safety units
 - Rule: something that could overlap an immutable borrow can't be passed mutably
   - Validation that signatures of calls agree with flow-sensitive state
   - Checked in the second "safety effect checking" step that doesn't affect semantics
+  - Enforces _copy-depth immutability_: shallow for external unowned and shared-ownership pointers, deep for singly owned data
 - But Carbon's immutable borrows are not first class
   - Only for parameters and locals, not in data structures
 - Tracking which places are immutable similar to which places have been shared across threads
   - Both are flow-sensitive tracking of status of places
   - Difference in triggers (value parameter borrows vs. safety effects)
-  - Difference in capabilities (no writes vs. no reads or writes)
+  - Difference in capabilities (no writes vs. deeply read-only for unguarded data, no reads/writes on `guarded` data without lock)
 
 ---
 

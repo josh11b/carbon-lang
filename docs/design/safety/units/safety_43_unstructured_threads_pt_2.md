@@ -37,7 +37,10 @@ applies to refs.
 
 ### **`shared` place set modifier**
 
-We introduce a place set modifier (like `const`), named `shared`. A `shared`
+We introduce a place set modifier (like `const`), named `shared` _(described in
+[proposal #8118](../README.md#data-race-safety) as a `shared` attribute on
+places, tracked flow-sensitively within a function and written explicitly on
+`shared` reference and pointer parameters)_. A `shared`
 place set:
 
 -   Includes anything _reachable_ from its places.
@@ -110,9 +113,13 @@ fn G(shared ref i: Atomic(i32)) -> i32 {
 
 &nbsp;
 
-**OPEN QUESTION**: Is the `shared` modifier flow sensitive? Is it applied to
-local unnamed place sets by the `shared` effect, rather than having them be
-invalidated?
+**ANSWERED QUESTION** _(resolved by
+[proposal #8118](../README.md#data-race-safety); see
+[decisions/threads.md](../decisions/threads.md#flow-sensitive-shared-on-local-unnamed-place-sets-vs-invalidation))_:
+Is the `shared` modifier flow sensitive? Is it applied to local unnamed place
+sets by the `shared` effect, rather than having them be invalidated? Yes —
+`shared` is tracked flow-sensitively on local places within a function (Option 2
+below).
 
 ### **`shared` effect**
 
@@ -366,6 +373,16 @@ Carbon code. Any object that implements `Core.ThreadGuard` can be named in a
 
 &nbsp;
 
+> [!NOTE]
+> [Proposal #8118](../README.md#data-race-safety) adopted lock-held constraints
+> on function signatures and lock acquire/release safety effects (matching the
+> `TODO`s below) rather than `ThreadGuardLock` / `ThreadGuardReadLock` token
+> objects (see
+> [decisions/threads.md](../decisions/threads.md#lock-constraints-and-effects-vs-lock-wrappers-and-mutex-invalidation)).
+> Because `#8118` defers concrete syntax to follow-up proposals, the
+> `ThreadGuardLock` / `MutexLock` examples below remain as pre-constraint
+> sketches.
+
 A `ThreadGuard` object can be locked, which produces a `Core.ThreadGuardLock`
 object that is connected to the `ThreadGuard` by a place set parameter. When
 unlocked, it invalidates non-`shared` pointers to everything `guarded` by it
@@ -414,7 +431,11 @@ place set parameter and exposing its shared `^Guarded` places?
 -   **TODO**: May also want a constraint that a `ThreadGuard` is _not_ locked
     (see [`EXCLUDES`](https://clang.llvm.org/docs/ThreadSafetyAnalysis.html)),
     which is used to prevent deadlock.
-    -   No, we will not do this. It would require tracking all locks that are
+    -   No, we will not do this _(confirmed in
+        [proposal #8118](../README.md#data-race-safety): enforces data-race
+        freedom without attempting to prevent deadlocks; recorded in
+        [decisions/threads.md](../decisions/threads.md#deadlock-prevention--excludes-lock-constraints))_.
+        It would require tracking all locks that are
         held at all times, across all function calls (or locks that are not
         held). This would be very verbose, and it doesn’t protect against
         cross-thread data races and memory safety bugs, it just protects
@@ -677,28 +698,22 @@ fn F(ref c: C(^A)) [[shared(^c)]] {
   var p: ^A i32* = c.p;
 
   // Constructs a reference with the `shared ^c` place set. This produces
-  // a `shared(^c)` effect that invalidates ^r and ^*p since both places are
-  // reachable from ^c and the place sets are not `shared`.
+  // a `shared(^c)` effect: local unnamed place sets (`^r`, `^c`) become
+  // `shared` flow-sensitively, while fixed non-`shared` `^A` (`^*p`) is
+  // invalidated.
   //
   // Both threads have access to `shared ^c`. They can read unguarded fields,
   // and can read/write guarded fields through a Core.Mutex.
   CreateThread(fn[shared ref c] => H(ref c));
 
-  // Option 1:
-  // Error, ^r invalidated by creating `shared ^c` place set.
-  Use(ref r);
-  // Ok, just the local pointer.
-  Use(p);
-  // Error, ^*p invalidated by creating `shared ^c` place set.
-  Use(*p);
-  // Error, ^c invalidated by creating `shared ^c` place set.
-  Use(ref c);
-
-  // Option 2:
+  // Adopted per #8118 (Option 2; Option 1 — invalidating `^r` and `^c` — was
+  // not chosen, see decisions/threads.md):
   // Ok, these unnamed local place sets are now shared in a flow-sensitive
   // manner.
   Use(ref r);
   Use(ref c);
+  // Ok, just the local pointer.
+  Use(p);
   // Error: `^A i32` is not flow-sensitive so was invalidated.
   Use(*p);
 }
@@ -743,8 +758,8 @@ class Arc(^A of T: type = ^DefaultRCPlaceSet.(as T)) {
 ```carbon
 fn F(var r: Arc(i32)) {
   // H can destroy the Arc at any time, or keep its Arc alive as long as
-  // it likes. It can mutate T through GetRef(), or perform a value acquisition
-  // of T at any time.
+  // it likes. It can read T through GetRef() (which returns a `shared ref`),
+  // or perform a value acquisition of T at any time, but cannot mutate T.
   CreateThread(fn[var rcopy = r] => H(~rcopy));
 
   // Valid, a value acquisition can be performed on the i32, which reads

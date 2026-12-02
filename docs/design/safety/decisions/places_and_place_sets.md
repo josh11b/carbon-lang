@@ -73,3 +73,62 @@ source/destination uncertainty above.
 **Open question from `safety_06`:** Whether to distinguish linked place sets of
 a single pointer (or optional pointer, which can only point to a single place
 at a time) from a container that can hold multiple members at once.
+
+## Terminology: "place set" vs. "place group"
+
+-   **Status:** `proposed (#8118)`
+-   **Units:** [safety_42](../units/safety_42_place_terminology.md)
+-   **Related:**
+    [README: Compile-time enforcement](../README.md#compile-time-enforcement),
+    [`#naming` on Discord](https://discord.com/channels/655572317891461132/963846118964350976/1484974247917916350)
+
+### Problem
+
+Choosing terminology for a compile-time set of runtime object locations.
+
+### Options considered
+
+1.  **"place set"** (`safety_42`, `README.md`)
+    -   **Pluses:** Not recorded in `safety_42`.
+    -   **Minuses:** Repeated "s" sound; can sound like "play set"
+        (`safety_42`).
+2.  **"place group"** (`safety_42`, suggested in `#naming`)
+    -   **Pluses:** Avoids the repeated "s" sound / sounding like "play set"
+        (`safety_42`).
+    -   **Minuses:** Not recorded in `safety_42`.
+
+### Decision and rationale
+
+Proposal #8118 adopted "place set" (`README.md`). Rationale for preferring
+"place set" over "place group" was not recorded in `safety_42`.
+
+## Widening/union vs. flow-sensitive type identity
+
+-   **Status:** `proposed (#8118)`
+-   **Units:**
+    [safety_28](../units/safety_28_type_equality_and_place_sets.md)
+-   **Related:**
+    [proposal #8118](/proposals/p008118-memory-safety-intro.md#safety-effects-model-with-flow-sensitive-checking)
+
+### Problem
+
+When flow-sensitive facts differ across program points (such as branches and
+loops), whether place-set parameters on types should be widened to match static
+types or whether type identity itself should become flow-sensitive (`safety_28`,
+appended `[bqe]` notes).
+
+### Options considered
+
+1.  **Widen / abstract facts (e.g., union) to match declared types** (like
+    lifetime parameters in Rust)
+    -   **Pluses / Minuses:** Not separately enumerated in the `[bqe]` note.
+2.  **Tolerate differences directly**
+    -   **Pluses:** Not recorded in the `[bqe]` note.
+    -   **Minuses:** Makes type identity / equality flow-sensitive (`safety_28`,
+        conflicting with keeping flow-sensitive state out of `impl` selection
+        per `p008118`).
+
+### Decision and rationale
+
+Option 1 aligns with proposal #8118's separation of flow-sensitive state from
+type-system decisions; option 2 was not adopted.

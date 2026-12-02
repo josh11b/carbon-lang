@@ -58,3 +58,7 @@ with both value and shared reference/pointer parameters), and possibly `covers`
 constraints (for assignments between parameters or stating one parameter
 overlaps two others that do not overlap). Placeholder syntax
 `require disjoint(x, y)` was superseded by later units.
+
+## Cross-topic references
+
+-   [Copy-depth immutability and immutable borrows](capabilities.md#immutability-depth-for-shared-owners-copy-depth-vs-deep-const)

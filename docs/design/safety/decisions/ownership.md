@@ -45,7 +45,7 @@ pointer types, or using distinct owning types.
 
 Adopted type-based ownership following the 2025-10-20 discussion (incorporated
 into Model 3 in proposal #8118), for the two reasons recorded above. Also see
-[flow_sensitivity.md#overload-resolution-and-impl-selection-ignore-effects](flow_sensitivity.md#overload-resolution-and-impl-selection-ignore-effects).
+[flow_sensitivity.md#overload-resolution-and-impl-selection-ignore-flow-sensitive-state](flow_sensitivity.md#overload-resolution-and-impl-selection-ignore-flow-sensitive-state).
 
 ## "Freshly allocated place set" vs. `Box(T)` for ownership transfer
 

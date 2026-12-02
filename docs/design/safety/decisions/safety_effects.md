@@ -36,3 +36,75 @@ signatures when assigning pointers through pointers (`dst = src`).
 Adopted option 2 (`safety_24`): require function signatures to express the
 overlap on inputs (using place-set parameters on types, widened to the union
 for local inferred place sets).
+
+## `const` capabilities instead of `write` effects
+
+-   **Status:** `proposed (#8118)`
+-   **Units:**
+    [safety_25](../units/safety_25_hybrid_flow-sensitive_and_fixed-by-types_permissions.md),
+    [safety_53](../units/safety_53_higher-order_functions.md)
+-   **Related:**
+    [proposal #8118](/proposals/p008118-memory-safety-intro.md#safety-effects-model-with-flow-sensitive-checking)
+
+### Problem
+
+Whether mutation should be modeled with `write` safety effects on calls (and
+whether callback mutation restrictions should live in effect types) or with
+`const` capabilities in types and places.
+
+### Options considered
+
+1.  **`write` safety effects (Model 2)** (`p008118`)
+    -   **Pluses:** Reduced code duplication for `const`-correctness and
+        delayed commitment to required capabilities until calling a method
+        requiring them (`p008118`).
+    -   **Minuses:** Contributed to proliferation of effects in the effect
+        catalog and larger API contracts; left generic APIs without a type
+        mechanism for callers to bound what could be mutated (`p008118`).
+2.  **`const` capabilities in types/places (Model 3)** (`p008118`, `safety_25`)
+    -   **Pluses:** Reduces effect proliferation and API contract size; gives
+        clients of a generic API a way to limit what that API can do via the
+        type it is instantiated with (`p008118`).
+    -   **Minuses:** Requires `const` annotations rather than delaying via
+        write effects (per option 1 above).
+3.  **Encoding callback mutation restrictions in effect types (e.g.,
+    `Core.Effect + const ^A`)** (`safety_53`, "Restricting mutations by
+    callback")
+    -   **Pluses:** Not separately recorded in `safety_53`.
+    -   **Minuses:** Rejected because mutations are not tracked in the effect
+        system (`safety_53`).
+
+### Decision and rationale
+
+Proposal #8118 adopted `const` instead of `write` effects (with immutable
+borrows from value bindings tracked flow-sensitively), for the effect-catalog
+and generic-bounding reasons recorded above.
+
+## `invalidate` effect vs. lifetime type capabilities
+
+-   **Status:** `proposed (#8118)`
+-   **Units:**
+    [safety_25](../units/safety_25_hybrid_flow-sensitive_and_fixed-by-types_permissions.md)
+-   **Related:** [README: Temporal safety](../README.md#temporal-safety)
+
+### Problem
+
+How to represent pointer invalidation in the hybrid model: as a safety effect
+marking when invalidation occurs, or as type capabilities (like Rust lifetimes)
+indicating a value stays valid for the duration of its use.
+
+### Options considered
+
+1.  **`invalidate` safety effect** (`safety_25`, `README.md`)
+    -   **Pluses:** Fits `safety_25`'s observation that effects represent
+        strictly _outputs_ updating caller flow-sensitive state that are
+        difficult to encapsulate in a return type.
+    -   **Minuses:** Not separately enumerated in `safety_25`.
+2.  **Lifetime type capabilities (as in Rust)** (`safety_25`)
+    -   **Pluses / Minuses:** Not separately enumerated in `safety_25`.
+
+### Decision and rationale
+
+Proposal #8118 (`README.md`, "Temporal safety") adopted an `invalidate` effect
+specifying the invalidated place set, gated by write access to an owner (see
+also `p008118` on limiting invalidation via `const` or non-owning view types).

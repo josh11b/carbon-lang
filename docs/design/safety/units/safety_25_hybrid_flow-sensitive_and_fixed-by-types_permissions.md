@@ -76,7 +76,8 @@ of flow-sensitive information tracking. So we adopt a hybrid approach:
         initialization of a `MaybeUnformed(T)` object it is given, updating
         the flow-sensitive "initialized" boolean, since we don't have a good
         way of representing that event in types, as seen in
-        [proposal \#5913](https://github.com/carbon-language/carbon-lang/pull/5913).
+        [proposal \#7640](https://github.com/carbon-language/carbon-lang/pull/7640)
+        (replacing closed \#5913).
 
 &nbsp;
 
@@ -116,6 +117,12 @@ flow-sensitive way locally inside a function but using types outside:
     -   \[chandlerc\] Where does `const` fall?
         -   Should we model `const` in a flow-sensitive way in function
             bodies and then synthesize it across the call boundary?
+        -   _Resolved by
+            [proposal #8118](/proposals/p008118-memory-safety-intro.md):_
+            `const` replaces `write` effects as a capability in types/places,
+            while immutable borrows from value bindings are tracked
+            flow-sensitively (see
+            [decisions/safety_effects.md](../decisions/safety_effects.md#const-capabilities-instead-of-write-effects)).
 
 &nbsp;
 
@@ -146,6 +153,9 @@ lifetime parameters, by type capabilities indicating that the value is valid for
 the duration of its use. For all of the safety properties and information
 tracked by the compiler, we will need to determine what is done with effects,
 what is done with types, and what is done with some combination.
+_([Proposal #8118](../README.md#temporal-safety) chose an `invalidate` effect
+gated by write access to an owner; see
+[decisions/safety_effects.md](../decisions/safety_effects.md#invalidate-effect-vs-lifetime-type-capabilities).)_
 
 ## **Future work**
 
@@ -173,7 +183,9 @@ safety properties of concern in Carbon:
     -   Invalidation, deallocation, reallocation, and preventing
         use-after-free
 -   Thread safety, atomics, and preventing data races
-    -   Still WIP
+    -   Direction adopted in [proposal #8118](../README.md#data-race-safety)
+        (`guarded` place sets, lock constraints/effects, `shared` attribute on
+        places)
     -   [Examples](https://docs.google.com/document/d/1d6QYzR4lNT32ZMUfK8v6Ff9oFuhD19tA-fviWpp7JDU/edit?tab=t.e2wembz1kcfh#heading=h.lmtmcn7hexe0)
     -   Safety units
         [27](https://docs.google.com/document/d/1iaZYwiJBjUpoPqSNuUGAsG8SVRdlaLw3BKvDNTD81WE/edit?tab=t.0),

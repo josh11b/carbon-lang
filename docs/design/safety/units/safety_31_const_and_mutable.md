@@ -8,9 +8,9 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
 ## **Background**
 
-[Safety unit \#25](https://docs.google.com/document/u/0/d/1snTRAXs8AYGw0TCmKeiZQMR8suhLbpuhWJFbEohOf9Y/edit)
-introduces a hybrid approach to memory safety as the currently most promising
-direction for Carbon.
+[Safety unit \#25](safety_25_hybrid_flow-sensitive_and_fixed-by-types_permissions.md)
+introduces the hybrid approach to memory safety adopted in
+[proposal \#8118](/proposals/p008118-memory-safety-intro.md).
 
 &nbsp;
 
@@ -59,7 +59,10 @@ It is desirable that Carbon also:
 -   Immutable borrow: value acquisition of an object whose type has a
     non-copying value representation requires that the object not be mutated for
     the duration of that value's use. Similar to the concept in Rust, except in
-    Carbon the immutability is shallow.
+    Carbon it uses _copy-depth immutability_ (shallow for external unowned and
+    shared-ownership pointers, deep for singly owned data; see
+    [Safety README](../README.md#protecting-immutable-borrows-from-mutation) and
+    [decisions/capabilities.md](../decisions/capabilities.md#immutability-depth-for-shared-owners-copy-depth-vs-deep-const)).
 
 &nbsp;
 
@@ -88,8 +91,10 @@ fn F() {
 }
 ```
 
--   Here, we are assuming that we want the immutability of borrowed objects to
-    be flow sensitive, as has been found valuable in the context of Rust.
+-   Immutability of borrowed objects is tracked flow-sensitively (adopted in
+    [proposal #8118](../README.md#protecting-immutable-borrows-from-mutation),
+    as has been found valuable in the context of Rust; see
+    [decisions/capabilities.md](../decisions/capabilities.md#flow-sensitive-tracking-of-immutable-borrows)).
 -   Const-generic / Const preserving / const- generic: When a function's output
     is const if an input is (or some subset of the inputs are) const. Or when
     the signatures of members of an interface include const if the `Self` type

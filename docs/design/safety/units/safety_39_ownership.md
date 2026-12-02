@@ -72,8 +72,11 @@ We add the following refinements:
     and
     [safety unit 33](https://docs.google.com/document/d/198w8Zr6ZaLT7sTzp2zIb5mB_jRNYbP0Girhwqfnt85Y/edit?tab=t.0#heading=h.qqatpk1z2rvv)):
     -   The standard box and `buf` types own allocated heap memory.
-    -   A mutex owns the data it guards, and invalidates references to that
-        data when unlocked.
+    -   A mutex has a place set of `guarded` variables whose access requires
+        holding its lock (rather than owning them and invalidating pointers to
+        them on unlock; see
+        [proposal #8118](../README.md#data-race-safety) and
+        [decisions/threads.md](../decisions/threads.md#lock-constraints-and-effects-vs-lock-wrappers-and-mutex-invalidation)).
     -   Sum types own their data, and invalidate references to that data when
         switching alternatives.
         -   Similarly, a `T*` pointer to a `MaybeUnformed(T)` object is
@@ -121,10 +124,10 @@ objects to generic code, which is the problem that motivated the change in
 -   We can use view types instead of the owning type. For example, instead of
     passing in a `buf(T)` into a function, pass in a `slice(T)`.
 
-This is in addition to
-[the `template` effects option considered in safety unit 14](https://docs.google.com/document/d/1vBgR-1hPExxj5QkqTPBRKIHg6WAY1gH-kfJlx1eGX1g/edit?tab=t.0#heading=h.ny2ijs77anzs),
-which might be a part of our migration to safety story, but is not what we want
-to encourage in the end state for code.
+_([Proposal \#8118](/proposals/p008118-memory-safety-intro.md#safety-effects-model-with-flow-sensitive-checking)
+rejected `template` effects from
+[safety unit 14](safety_14_interface_effects.md); see
+[decisions/erasure_and_polymorphism.md](../decisions/erasure_and_polymorphism.md#template-effects-for-generic-interfaces).)_
 
 &nbsp;
 

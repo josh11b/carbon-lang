@@ -73,7 +73,8 @@ class Rc(T: type, abstract unsafe owned ^A = ^DefaultRcPlaceSet) {
 
   impl as Deref {
     where Result = T;
-    // TODO: Want ^A to inherit the const-ness of self, but it's a different place set.
+    // Under #8118's copy-depth immutability, `Rc` is borrowed shallowly, so
+    // `^A` does not inherit `const` from `self` (see decisions/capabilities.md).
     // TODO: How does sharing Rc across threads know to share/invalidate this?
     fn Op(self) -> ^A ref T;
   }
