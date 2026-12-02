@@ -68,7 +68,7 @@ class Rc(T: type, abstract unsafe owned ^A = ^DefaultRcPlaceSet) {
   impl as Destroy {
     // Must invalidate the output of `Deref` but not `^self.data`.
     // Decrements `refs` and deletes `data` if `refs` goes to 0.
-    fn Op(ref self) [[invalidate(^A)]];
+    fn Op(ref self: partial Self) [[invalidate(^A)]];
   }
 
   impl as Deref {

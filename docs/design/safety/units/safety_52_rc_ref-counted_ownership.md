@@ -203,7 +203,7 @@ into its own parameter from `T`.
 
 ```carbon
 impl as Destroy {
-  fn Op(ref self) [[invalidate(^Q)]];
+  fn Op(ref self: partial Self) [[invalidate(^Q)]];
 }
 ```
 
@@ -514,7 +514,7 @@ class Rc(T: type, abstract unsafe owned disjoint ^Q = ^DefaultRcPlaceSet) {
   }
 
   impl as Destroy {
-    fn Op(ref self) [[invalidate(^Q)]] {
+    fn Op(ref self: partial Self) [[invalidate(^Q)]] {
       if (self.data->refs <= 0) {
         // Placeholder syntax to delete `Data`.
         unsafe Allocator.Delete(self.data);

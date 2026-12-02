@@ -41,9 +41,11 @@ class ListNode {
 
   // Unlike `RemoveTail`, here `^self` will be freed after this function
   // returns.
-  fn destroy(self) [[free(^A, ^A.any)]] {
-    if let .Some(n: ListNode ^A *) = self.next {
-      Allocator.Release(n);
+  impl as Core.Destroy {
+    fn Op(ref self: partial Self) [[free(^A, ^A.any)]] {
+      if let .Some(n: ListNode ^A *) = self.next {
+        Allocator.Release(n);
+      }
     }
   }
 

@@ -67,14 +67,14 @@ fn H() {
   // error: free(^f3 + ^f3.owned) invalidated the place set of `c.p`.
   c.p;
 
-  // If C as Destructible exists:
+  // If C defines a custom `Core.Destroy` impl (not `Core.TrivialDestroy`):
   // error: free(^f2 + ^f2.owned) invalidated the place set of `^c.any` which is written
-  // to by c.(Destructible.Op).
+  // to by c's `Core.Destroy.Op`.
 }
 
-impl C as Destructible {
+impl C as Core.Destroy {
   // Self is C |^A|. As a ref, by default it has a `write(^self.any)` effect.
-  fn Op(ref self);
+  fn Op(ref self: partial Self);
 }
 ```
 

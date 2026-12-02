@@ -60,11 +60,17 @@ we define:
 
 &nbsp;
 
-A local variable starts "maybe unformed" and becomes "definitely initialized"
-once it is initialized with a non-`MaybeUnformed` value, or calling a function
-with an `[[init]]` effect that contains its place. It becomes "maybe unformed"
-when moved from (using some future `~` operator) or after calling a function
-with a `[[move_from]]` effect that overlaps its place.
+A local variable declared without an initializer (`var x: T;`) is initialized
+via `(T as Core.Default).Op()` and starts "definitely initialized" if `T`
+implements `Core.Default`; otherwise, if `T` implements `Core.UnformedInit`, it
+is initialized via `(T as Core.UnformedInit).Op()` and starts "maybe unformed"
+(otherwise the declaration is an error; see
+[issue #6739](../issues/i006739-default-initialization.md)). Once "maybe
+unformed", it becomes "definitely initialized" when initialized with a
+non-`MaybeUnformed` value, or calling a function with an `[[init]]` effect that
+contains its place. It becomes "maybe unformed" when moved from (using some
+future `~` operator) or after calling a function with a `[[move_from]]` effect
+that overlaps its place.
 
 &nbsp;
 

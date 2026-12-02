@@ -491,7 +491,7 @@ unsafe impl MutexLock(^M: Mutex) as ThreadGuardLock(^M) {}
 // Safety: The ^Guarded place set must be `shared()` when unlock occurs.
 impl MutexLock(^M: Mutex) as Destroy {
   // shared(^Guarded) satisfies the ThreadGuardLock requirements.
-  fn Op(ref self) [[shared(^Guarded)]];
+  fn Op(ref self: partial Self) [[shared(^Guarded)]];
 }
 ```
 
@@ -731,7 +731,7 @@ class Arc(^A of T: type = ^DefaultRCPlaceSet.(as T)) {
   var data: shared ^A Data*;
 
   impl as Destroy {
-    fn Op(ref self) [[invalidate(^A)]];
+    fn Op(ref self: partial Self) [[invalidate(^A)]];
   }
 
   fn GetRef(const ref self) -> shared ^A ref T;
@@ -811,7 +811,7 @@ class Rc(^A of T: type = ^DefaultRCPlaceSet.(as T)) {
   var data: ^A Data*;
 
   impl as Destroy {
-    fn Op(ref self) [[invalidate(^A)]];
+    fn Op(ref self: partial Self) [[invalidate(^A)]];
   }
 
   fn GetRef(ref self) -> ^A ref T;

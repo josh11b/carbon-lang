@@ -457,7 +457,7 @@ class Arc(^A of T: type = ^DefaultRCPlaceSet.(as T)) {
   var data: ^A Data*;
 
   impl as Destroy {
-    fn Op(ref self) [[invalidate(^A)]];
+    fn Op(ref self: partial Self) [[invalidate(^A)]];
   }
 
   fn GetRef(ref self) -> ^A ref T;
@@ -503,7 +503,7 @@ class Rc(^A of T: type = ^DefaultRCPlaceSet.(as T)) {
   var data: ^A Data*;
 
   impl as Destroy {
-    fn Op(ref self) [[invalidate(^A)]];
+    fn Op(ref self: partial Self) [[invalidate(^A)]];
   }
 
   fn GetRef(ref self) -> ^A ref T;

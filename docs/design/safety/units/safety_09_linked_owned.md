@@ -58,12 +58,14 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
         then A then stop.
 
 ```carbon
-fn destruct(ref self) {
-  // Optional(T).Take() is { returned var ret: Self = ~self; self = .None; return var; }
-  // Note that this transfers ownership, since `tmp` has type "optional pointer to
-  // owning place set".
-  if let .Some(tmp: auto) = self.next.Take() {
-    Allocator.Release(tmp);
+impl as Core.Destroy {
+  fn Op(ref self: partial Self) {
+    // Optional(T).Take() is { returned var ret: Self = ~self; self = .None; return var; }
+    // Note that this transfers ownership, since `tmp` has type "optional pointer to
+    // owning place set".
+    if let .Some(tmp: auto) = self.next.Take() {
+      Allocator.Release(tmp);
+    }
   }
 }
 ```

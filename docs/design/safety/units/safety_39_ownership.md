@@ -576,7 +576,10 @@ class BumpArenaAllocator {
   alias ^Elts = ^allocs.Elts.Elts.(as Core.CppCompat.VoidBase);
 
   class Deallocator(^A) {
-    impl as BoxDeallocate fn [T: type](p: T*) { p->(Destroy.Op)(); }
+    // Explicit static destruction is unsafe (per #6161); `Core.SelfDestruct` is
+    // the current name in pending PR #7362 (rename open in #7630). Use
+    // `p->(Core.DynamicDestroy.Op)()` for safe dynamic-type destruction.
+    impl as BoxDeallocate fn [T: type](p: T*) { unsafe Core.SelfDestruct(ref *p); }
   }
 
   fn Allocate[T: type](ref self, x: T) -> Box(T, Deallocator(^Elts));
