@@ -11,7 +11,7 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 [Safety unit \#32](https://docs.google.com/document/u/0/d/1d0Vi6M72wemy2UWk10-QrZ_Gt9zf0lR1iXS-A2PH_S8/edit)
 proposed a syntax for specifying place set arguments. We would like to resolve
 questions about how place set parameters are introduced, and how they can be
-specified with minimal ceremony
+specified with minimal ceremony.
 
 &nbsp;
 
@@ -613,11 +613,11 @@ class Work(^C of Context, ^S of Scope) [[may_overlap(^C, ^S)]] {
 fn MakeWork(
     ref context: Context,
     const ref parent: Scope,
-    const ref global: Scope) -> Work(^context, ^(parent, global))
+    const ref global: Scope) -> Work(^context, ^(parent, global)) {
   if (context.UseParent()) {
-    return { .context: &context, .scope: &parent };
+    return { .context = &context, .scope = &parent };
   } else {
-    return { .context: &context, .scope: &global };
+    return { .context = &context, .scope = &global };
   }
 }
 
@@ -634,7 +634,7 @@ class PendingWork(^A of Context) {
 
   // ^any to mean this can overlap anything since it won't be used.
   fn FromWork(work: Work(^C, ^any)) -> PendingWork(^C) {
-    return { .context = work.context, .scope_id = work.scope.id };
+    return { .context = work.context, .scope_id = work.scope->id };
   }
   // Without `^any` would have extra rigamarole here to ignore `^S` parameter.
   //   fn FromWork(work: Work(^C, ^S)) -> PendingWork(^C) [[may_overlap(^C, ^S)]]
@@ -710,7 +710,7 @@ fn F1(e1: E(i32*)) -> i32* {
   return r1;
 }
 
-class Ptr(^A as T: type) {
+class Ptr(^A of T: type) {
   // Specifying the type of the pointee is optional.
   var p: ^A*;
 }
@@ -720,7 +720,7 @@ class Ptr(^A as T: type) {
 // QUESTION: Would this be allowed?
 //   final impl Ptr(^A) as Factory(^F i32)
 // Concern: Doesn't make it clear that there is a type parameter.
-final impl forall [T: type] Ptr(^A T) as Factory(^F i32) {
+final impl forall [T: type] Ptr(^A T) as Factory(^F i32)
 // Or:
 //   final impl forall [^A of T: type, ^F of i32] Ptr(^A) as Factory(^F)
     // Specifying the type of the pointee is optional.

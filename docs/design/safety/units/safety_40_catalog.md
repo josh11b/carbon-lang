@@ -84,7 +84,7 @@ In parameters
 
 -   `^` (in parameters only): means a new disjoint place set; see
     [safety unit 34](https://docs.google.com/document/d/1J3P_uEKtLFscz2zw1VWsBm4EBiHXd6yGJvjCLSeojJ8/edit?tab=t.0#heading=h.8jbw7w11h3q)
--   `^any`: means a place set that may overlap other parameter place set; see
+-   `^any`: means a place set that may overlap other parameter place sets; see
     [safety unit 34](https://docs.google.com/document/d/1J3P_uEKtLFscz2zw1VWsBm4EBiHXd6yGJvjCLSeojJ8/edit?tab=t.0#heading=h.ynlktizbt11x)
 
 &nbsp;

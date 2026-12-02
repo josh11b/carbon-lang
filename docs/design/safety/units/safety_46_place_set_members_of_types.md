@@ -162,7 +162,7 @@ class String {
   // treatment of only inline storage versus storage could either be
   // inline or allocated.
   private ^Elts owned ^Allocated of char;
-  private var p: slice(^Elt);
+  private var p: slice(^Elts);
 
   private choice InlineStorage {
     // ^inline_buf ⊆ ^Elts

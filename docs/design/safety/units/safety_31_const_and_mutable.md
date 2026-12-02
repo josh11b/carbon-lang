@@ -1152,7 +1152,7 @@ fn UseMatrix() {
   var m: Matrix8x8 = .MakeZero();
   // Invalid to get a non-const ref to column sum, even when
   // starting with a mutable `Matrix8x8`.
-  // ❌ let ref: Vector8 = GetColumnSum(ref m);
+  // ❌ let ref sum: Vector8 = GetColumnSum(ref m);
 }
 ```
 
@@ -1188,14 +1188,14 @@ fn CallsConstCallback
     (p: T* |^A|, f: FT) {
   // Immutable borrow of `*p`.
   let v: T = *p;
-  // Even if `*p` was mutable before the call to `CallsCallback`,
+  // Even if `*p` was mutable before the call to `CallsConstCallback`,
   // we still require no mutation of `*p` by `f`.
   f(p);
   Print(v);
 }
 
 // Mutation allowed
-fn CallsCallback[T: type, ^A: mutable, FT: call(T* |^A|)](p: ^A T*, f: FT);
+fn CallsCallback[T: type, ^A: mutable, FT: call(T* |^A|)](p: T* |^A|, f: FT);
 ```
 
 &nbsp;

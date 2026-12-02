@@ -43,5 +43,5 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 | https://docs.google.com/document/d/1thUAArSHobE44yiwpkXQXg7E6d8OQxeNoYRPWimYCPU/edit?tab=t.0 | [Safety Unit No. 48: structured threads](safety_48_structured_threads.md) |
 | https://docs.google.com/document/d/1HnUDlHLd1gj3v0LkCkiESAI61sJNYmwV25gtkDv54O4/edit?tab=t.0 | [Safety Unit No. 49: C++ callback examples](safety_49_cpp_callback_examples.md) |
 | https://docs.google.com/document/d/15i97ROSLnbdwCuPYvpLMwyXqIE-mvqQG_hVc7VRciHc/edit?tab=t.0 | [Safety Unit No. 51: example APIs](safety_51_example_apis.md) |
-| https://docs.google.com/document/d/1hei7srfGmDU9Em0-MZjgwvMPGfFOa41Cx-BdmCNPAJA/edit?tab=t.0 | [Safety Unit No. 52: Rc (ref-counted ownership)](safety_52_rc_ref-couted_ownership.md) |
+| https://docs.google.com/document/d/1hei7srfGmDU9Em0-MZjgwvMPGfFOa41Cx-BdmCNPAJA/edit?tab=t.0 | [Safety Unit No. 52: Rc (ref-counted ownership)](safety_52_rc_ref-counted_ownership.md) |
 | https://docs.google.com/document/d/1SseNkqulL7pk1D7B-JAKXNaRQ9u5o9cj4R5vwEo3fQU/edit?tab=t.0 | [Safety Unit No. 53: higher-order functions](safety_53_higher-order_functions.md) |

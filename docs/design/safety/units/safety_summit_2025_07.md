@@ -611,7 +611,7 @@ Desirable to diagnose this as an error at compile time
 fn UseAfterFree() {
   var v: Vec = Make();
   if let cursor: i32 = v.Start() {
-    let ref first = v.Ref(cursor);
+    let ref first: i32 = v.Ref(cursor);
     v.PushBack(11);
     // BAD!
     first += 1;
@@ -625,7 +625,7 @@ class C {
 fn UseAfterFree() {
   var c: C = { .v = Make() };
   if let cursor: i32 = c.v.Start() {
-    let ref first = c.v.Ref(cursor);
+    let ref first: i32 = c.v.Ref(cursor);
     c = { .v = Make() };
     // BAD!
     first += 1;
@@ -904,7 +904,7 @@ let p: T shared(A) * = q;
 fn F(ref shared r: R) -> ref immutable Q;
 
 fn G(ref shared r: R) {
-  let p: P shared * = &r;
+  let p: R shared * = &r;
   // `q` borrows from `r`
   let ref immutable q: Q = F(ref r);
   // Can't use `r` or `p` here (except to reborrow as immutable).
@@ -960,7 +960,7 @@ class BubbleParams(T: Iterate) {
 // Helper for `BubbleSort`, next.
 // Swaps elements of `v` starting with `right_cursor` with
 // `left_ref` to make `left_ref` the smallest.
-fn Bubble[T: Iterate](params: BubbleParams(T)) {
+fn Bubble[T: Iterate](var params: BubbleParams(T)) {
   // `left_ref` aliases `params.v` (and `params.left_ref`)
   let ref shared left_ref: i32 = *params.left_ref;
   while (true) {
@@ -999,7 +999,7 @@ fn BubbleSort[T: Iterate](ref v: T) {
 
 Shared ownership of an object allows aliasing in long-lived heap objects that
 are accessed in call stacks wholly unrelated to where they were created and
-where static aliasing information is available from the code structure.
+where static aliasing information is unavailable from the code structure.
 
 &nbsp;
 

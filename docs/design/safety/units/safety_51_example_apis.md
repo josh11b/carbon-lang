@@ -72,7 +72,7 @@ class Rc(T: type, abstract unsafe owned ^A = ^DefaultRcPlaceSet) {
   }
 
   impl as Deref {
-    where .Result = T;
+    where Result = T;
     // TODO: Want ^A to inherit the const-ness of self, but it's a different place set.
     // TODO: How does sharing Rc across threads know to share/invalidate this?
     fn Op(self) -> ^A ref T;

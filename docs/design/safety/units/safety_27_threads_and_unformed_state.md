@@ -122,7 +122,7 @@ fn Swap(ref a: BadAtomicI32, ref b: BadAtomicI32) {
   b = ~c;
 }
 
-fn OtherThread(ref a: BadAtomicI32) -> i32 {
+fn OtherThread(ref a: BadAtomicI32) {
   // Bad things happen here if `a.Acquire()` ends up seeing `i64.Max` internally. It
   // returns a value that is independent from the expected states of the program.
   a.Release(a.Acquire() + 1);
@@ -160,8 +160,8 @@ class Lock(T: type) {
   fn Use[F: Fn(ref T)](ref self, f: F);
 }
 
-fn Swap(ref guard: Lock((a: i32, b: i32))) {
-  guard.Use(fn (ref p: (a: i32, b: i32)) {
+fn Swap(ref guard: Lock({.a: i32, .b: i32})) {
+  guard.Use(fn (ref p: {.a: i32, .b: i32}) {
     var c: i32 = ~p.a;
     // The `Lock` prevents other threads from seeing `p.b` in an unformed state, since
     // it owns the storage.
@@ -193,7 +193,7 @@ fn SwapWithAtomicGuard(ref guard: AtomicI32, ref a: i32, ref b: i32) {
   // for acknowledgement.
   guard.Release(guard.Acquire() + 1);
   while (guard.Acquire() < 2) {}
-  var c: AtomicI32 = ~a;
+  var c: i32 = ~a;
 
   // The guard keeps the other thread from reading `^a` but it's got to be `unsafe`
   // somehow.
@@ -202,7 +202,7 @@ fn SwapWithAtomicGuard(ref guard: AtomicI32, ref a: i32, ref b: i32) {
   // somehow.
   b = ~c;
 
-  // When `a` is 0, the other thread can use it. Release our use of it.
+  // When `guard` is 0, the other thread can use it. Release our use of it.
   guard.Release(0);
 }
 ```

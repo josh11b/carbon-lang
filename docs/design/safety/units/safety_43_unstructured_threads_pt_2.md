@@ -199,7 +199,7 @@ binding outside of a lock on the guard mutex:
 ```carbon
 class C {
   var mu: Core.Mutex;
-  ^mu.Guardedguarded(mu) var i: i32;
+  guarded(mu) var i: i32;
 }
 
 fn F(shared ref c: C) {
@@ -317,13 +317,13 @@ concurrently holding a non-shared `ref` to `C`.
 
 ```carbon
 class A {
-  Mutex mu;
-  guarded(mu) b: B;
+  var mu: Mutex;
+  guarded(mu) var b: B;
 }
 
 class B {
-  Mutex mu;
-  guarded(mu) c: C;
+  var mu: Mutex;
+  guarded(mu) var c: C;
 }
 
 fn FThread1(shared ref a: A) {
@@ -448,10 +448,10 @@ unsafe interface ThreadGuard {
   guarded ^Guarded;
 }
 
-// Existance gives RW access to places in ^Guarded through shared refs.
+// Existence gives RW access to places in ^Guarded through shared refs.
 unsafe interface ThreadGuardLock(^T of ThreadGuard) {}
 
-// Existance gives RO access to places in ^Guarded through shared refs.
+// Existence gives RO access to places in ^Guarded through shared refs.
 unsafe interface ThreadGuardReadLock(^T of ThreadGuard) {}
 ```
 

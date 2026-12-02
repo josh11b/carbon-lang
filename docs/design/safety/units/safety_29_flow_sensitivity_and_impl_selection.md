@@ -74,7 +74,8 @@ validity of the cast will be checked in the flow-sensitive second check pass.
 -   Do a forward-only analysis to determine an approximation to flow-sensitive
     state, and then assert that later refinements don't change any overload or
     impl selection decisions.
-    -   This would require some sort of override&nbsp;
+    -   This would require some sort of override (such as an explicit cast) when
+        a later refinement changes the forward approximation.
 -   Have separate flow-sensitive and static bound place set parameters to
     pointers, and only use the static bound in impl selection.
     -   More to track, more to say.
@@ -181,9 +182,9 @@ state.
 
 Note that the methods in an interface may have different types than the explicit
 or `Self` parameter. The common case where this works well is when the function
-takes the unrestricted type even when the `impl` found based on the restricted
-type. This makes sense when the functions in the interface have different
-requirements, as in this example:
+takes the unrestricted type even when the `impl` is found based on the
+restricted type. This makes sense when the functions in the interface have
+different requirements, as in this example:
 
 ```carbon
 interface Process {
@@ -205,10 +206,12 @@ Alternative approaches don't work as well:
     usable.
 
 When in a context where we have local flow-sensitive state tracking that
-property,&nbsp;
+property, explicit casts between the two types are checked in the second
+(flow-sensitive) pass.
 
 It is always safe to convert to the uncertain type, and if the flow-sensitive
-state&nbsp;
+state shows the restriction is satisfied, converting to the restrictive type is
+allowed as well.
 
 ## **auto**
 

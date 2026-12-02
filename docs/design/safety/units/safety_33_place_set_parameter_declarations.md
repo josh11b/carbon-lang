@@ -560,10 +560,9 @@ other parameters. That allocation will be released by the callee and so will be
 invalidated before the caller receives the returns. As a result, the returns
 will not reference that allocation. What can be returned are references to
 external place sets, and owned objects whose ownership is transferred out of the
-`var` inside the function body.
-
-by the return (ownership transfer is future work to be addressed in a later
-safety unit). So we apply the following policy for a `var x: C` declaration:
+`var` inside the function body or by the return (ownership transfer is future
+work to be addressed in a later safety unit). So we apply the following policy
+for a `var x: C` declaration:
 
 -   No explicit place set syntax on `var` parameters, same as value parameters.
 -   The storage associated with a `var` parameter matches the name of the

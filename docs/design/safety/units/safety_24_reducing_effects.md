@@ -27,7 +27,7 @@ Carbon:
 
 ```carbon
 class C |^A| {
-  p: const i32 ^A *;
+  var p: const i32 ^A *;
 }
 
 fn F(ref c: C |^|, a: const i32 ^ *) {
@@ -43,7 +43,7 @@ fn G|^A|(ref c: C |^A|, a: const i32 ^A *) {
 fn H() {
   var f: i32 = 0;
   // C has implied place set ^f which is applied to its field p.
-  var c: C = { .f = &f };
+  var c: C = { .p = &f };
   var f2: i32 = 1;
 
   // Ok. Place set ^f overlaps C|^f|.
@@ -59,7 +59,7 @@ fn H() {
     let f3: i32 = 1;
     // G requires the place sets of its parameters to overlap.
     // C has an implied place set, so we can add to it. It becomes |^f + ^f2 + ^f3|.
-    // Ok. Place set ^f2 overlaps C|^f2|.
+    // Ok. Place set ^f3 overlaps C|^f + ^f2 + ^f3|.
     G(ref c, &f3);
     // `free(^f3 + ^f3.owned)` effect invalidates c.p with place set `^f + ^f2 + ^f3`.
   }
@@ -99,7 +99,7 @@ fn g<'a>(c: &mut C<'a>, a: &'a i32) {  //'
 
 fn h() {
   let f: i32 = 0;
-  let mut c: C = C{ f: &f };
+  let mut c: C = C{ p: &f };
   let f2: i32 = 1;
 
   // Ok.

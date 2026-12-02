@@ -250,7 +250,7 @@ and continue to be used after another `Rc` object is destroyed.
 
 ```carbon
 impl as Deref {
-  where .Result = T;
+  where Result = T;
   fn Op(self) -> ^Q ref T;
 }
 
@@ -455,7 +455,7 @@ fn F(ref r: Rc(C)) {
 
 &nbsp;
 
-&nbsp;The `Rc` protects the pointer given to the method as `self`. This follows
+The `Rc` protects the reference given to the method as `self`. This follows
 from:
 
 -   If a class wishes to destroy itself, it needs access to an unowned pointer,
@@ -525,14 +525,14 @@ class Rc(T: type, abstract unsafe owned disjoint ^Q = ^DefaultRcPlaceSet) {
   }
 
   impl as Deref {
-    where .Result = T;
+    where Result = T;
     fn Op(self) -> ^Q ref T { return self.data->t; }
   }
 
   impl as Copy {
     fn Op(self) -> Self {
       self.data->refs += 1;
-      return { .data = data };
+      return { .data = self.data };
     }
   }
 }

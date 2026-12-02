@@ -191,11 +191,11 @@ restrictions:
 
 &nbsp;
 
-Applying this to the example, the function `F` would have a safety effect
+Applying this to the example, the function `G` would have a safety effect
 specification of `[[call(^x.Reset(), no-move_from(^x.any))]]`. This means
 "`^x.any` is read or written after the call to `Reset`, so `Reset` may not
 perform a `move_from` or `free` effect on `^x.any`." This would be sufficient to
-reject the call to `F` in `H()`.
+reject the call to `G` in `Outer()`.
 
 &nbsp;
 

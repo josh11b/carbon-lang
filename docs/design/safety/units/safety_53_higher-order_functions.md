@@ -11,7 +11,7 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 A higher-order function takes a function as an argument and applies it. For
 example, a container might have methods like map, reduce, transform, and so on
 that apply a function to each of the elements of the container. There are two
-concerns, but related to the side effects of calling an unknown function.
+concerns, both related to the side effects of calling an unknown function.
 
 &nbsp;
 
@@ -63,7 +63,7 @@ fn ExplicitCaller() {
   var a: buf(i32) = (1, 20, 300);
   class C(^A of i32) {
     var p: ^A i32*;
-    impl as call(x: i32)
+    impl as call(x: i32) {
       fn (self, arg: i32) { *self.p += arg; }
     }
   }
@@ -137,7 +137,7 @@ fn CallsFixedGeneric() {
   let p: i32* = &a[0];
   let f: auto = fn [p] { *p += $0; }
   // ❌ Rejected: `^f` is not disjoint from `^a`
-  Generic(ref a, f);
+  GenericFixed(ref a, f);
 }
 ```
 
@@ -200,7 +200,7 @@ fn BroadEffects() {
   // `b.MapWithBroadEffect(f)` has an `invalidate(^a.Elts)` effect
   // which is within `invalidate(^b.Elts.any)` and so is allowed.
   b.MapWithBroadEffect(f);
-  // Correctly rejected since `b.Map(f)` has invalidated `^a.Elts`
+  // Correctly rejected since `b.MapWithBroadEffect(f)` has invalidated `^a.Elts`
   // ❌ Core.Print(*p);
 }
 
@@ -250,10 +250,10 @@ fn BigEffects() {
   // f(x) will invalidate `^x->Elts`.
   let f: auto = fn { $0->Clear(); };
 
-  // ✅ Here `f` takes `x: ^a*`; has an `invalidate(^a.Elts)` effect
-  // which is within `invalidate(^f.any)` and so is allowed.
+  // ✅ Here `f` takes `x: ^a*` and has an `invalidate(^a.Elts)` effect,
+  // so `E` is deduced as `invalidate(^a.Elts)`.
   b.MapWithEffectPropagation(f);
-  // Correctly rejected since `b.Map(f)` has invalidated `^a.Elts`
+  // Correctly rejected since `b.MapWithEffectPropagation(f)` has invalidated `^a.Elts`
   // ❌ Core.Print(*p);
 }
 
@@ -353,8 +353,8 @@ fn CallbackInvalidatesFutureCalls() {
   var unrelated: buf(i32) = (6, 5, 4);
 
   // Should be rejected: Call to `a.Clear()` invalidates `^a.Elts` and `p`,
-  // which is problem for the *next* call to `f`.
-  b.MapWithEffectPropagation(fn [p, ref a] { *p += 1; a.Clear(); });
+  // which is a problem for the *next* call to `f`.
+  unrelated.MapWithEffectPropagation(fn [p, ref a] { *p += 1; a.Clear(); });
 }
 ```
 
@@ -370,7 +370,7 @@ fn CallbackInvalidatesFutureCalls() {
   var p: ^a.Elts* = &a[0];
   var unrelated: buf(i32) = (6, 5, 4);
 
-  let callback: auto fn [p, ref a](x: i32) invalidate(^a.Elts) {
+  let callback: auto = fn [p, ref a](x: i32) invalidate(^a.Elts) {
     // Okay until `p` is invalidated by `a.Clear()` below.
     *p += 1;
     // Invalidates anything overlapping `^a.Elts` including `p`.
@@ -378,7 +378,7 @@ fn CallbackInvalidatesFutureCalls() {
   }
 
   // Should be rejected
-  b.MapWithEffectPropagation(callback);
+  unrelated.MapWithEffectPropagation(callback);
 }
 ```
 
@@ -444,7 +444,7 @@ class buf(T: ...) {
     for (ref y in s) {
       // Important that calling `f` here has no effect that
       // invalidates `s`.
-      f(ref yu);
+      f(ref y);
     }
   }
 }
@@ -559,7 +559,7 @@ We didn't need effect parameterization for
 there is an argument that we don't need it in general. The idea is that since we
 don't allow `forall` in facet types, we are going to need every `call`
 constraint to include specific places. Hence there is no need to have `forall`
-for effect parameters either. We saw this work out well in
+for effect parameters either.
 
 &nbsp;
 
@@ -611,14 +611,14 @@ fn G() {
   // Lambda with explicit parameter and effect list
   let push_back: auto =
       fn(ref y: buf(i32)) invalidate(^y.Elts) { y.PushBack(42); };
-  // `FT` is deduced to be `typeof(y)` which matches with `x == y` and
+  // `FT` is deduced to be `typeof(push_back)` which matches with `x == y` and
   // `E` deduced to be the map `^y -> invalidate(^y.Elts)`.
-  // `Transform`'s `?APPLY_EFFECT?` sets `^y` to ^self.Elts` to get
+  // `Transform`'s `?APPLY_EFFECT?` sets `^y` to `^self.Elts` to get
   // `invalidate(^self.Elts.Elts)`. With `b` passed as the argument to
   // `self`, the effect of this call is `invalidate(^b.Elts.Elts)`.
   b.Transform(push_back);
 
-  // Example (7): `f` is set to `fn { $0.Pushback(42) }`, but the `impl` of
+  // Example (7): `f` is set to `fn { $0.PushBack(42) }`, but the `impl` of
   // `call(ref x: T)` is the same as `push_back` above, so again `E` deduced
   // to be the map `^y -> invalidate(^y.Elts)` and the final effect of the
   // statement below is `invalidate(^b.Elts.Elts)`.
@@ -714,7 +714,7 @@ class buf(T: ...) {
     for (ref y in s) {
       // Important that calling `f` here has no effect that invalidates
       // `s` or `f`.
-      f(ref yu);
+      f(ref y);
     }
   }
 }
@@ -731,7 +731,7 @@ class buf(T: ...) {
   fn DeduplicateInvalid
       [^COMPARE, E: ?EFFECT_DECL_RESTRICTED?(^COMPARE.any),
        FT: call(x: T, y: T) -> i32 ?WITH_EFFECT?(E)]
-      (ref self, ^COMPARE compare: PT)
+      (ref self, ^COMPARE compare: FT)
       ?APPLY_EFFECT?(E) invalidate(^self.Elts) {
     // ❌ Error: `invalidate(^self.Elts)` effect invalidates `compare`
     // that isn't known to be disjoint.
@@ -742,7 +742,7 @@ class buf(T: ...) {
 
 fn UseAfterInvalidate() {
   var b: buf(i32) = (300, 1, 20, 20);
-  var p: i32* = b[0];
+  var p: i32* = &b[0];
   // Capture and use of `p`.
   let c: auto = fn [p] => if *p > 100 then $1 - $0 else $0 - $1;
   // Invalidates `p` while continuing to use `c`.
@@ -833,7 +833,7 @@ class C(^P of i32) {
 }
 
 impl buf(i32) as I {
-  where I1 = C(^Self.Elts));
+  where I1 = C(^Self.Elts);
   fn F(ref self) -> C(^Self.Elts) {
     // Returns an `owned disjoint` place set pointer.
     return {.p = &self.Front()};
@@ -854,7 +854,7 @@ fn G(generic U: Core.Move & I, var u: U) {
   var p: U.I1 = u.F();
   // Does it invalidate `p` to move-invalidate `u`?
   // It doesn't need to for `U = buf(i32)` but it does for `Optional`.
-  var v = ~u;
+  var v: U = ~u;
   // ❌ Compiler rejects since this could deref `C.p` after it's freed
   // if it points into `u`.
   p.Deref();
@@ -870,7 +870,7 @@ where this code would be allowed. There are two approaches here:
     satisfied for `buf(i32)` since its `^Self.Elts` is declared as `disjoint`,
     but not for `Core.Optional(i32)` which `may_overlap`.
 -   `Core.Move`'s effect could be an associated effect and we could add a
-    constraint on `G` that the effect is disjoint from `^u.(I.F)`. This would
+    constraint on `G` that the effect is disjoint from `^u.(I.F)()`. This would
     give more freedom and precision, but more complicated contracts. This option
     was
     [discussed on 2026-11-05](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?pli=1&tab=t.uvyw2c4zrz9e#heading=h.blybmhq0k9uu).
@@ -971,7 +971,7 @@ fn G() {
 
   // Example (8): `E(^y)` is `invalidate(^a.Elts)` which is in conflict with
   // its type being `Core.Effect - invalidate(^a.Elts)` (note `^S` is deduced
-  // to be ^a`). This restriction prevents effects that invalidate (2),
+  // to be `^a`). This restriction prevents effects that invalidate (2),
   // allowing the body of `Transform` to check.
   // ❌ Compile error: a.Transform(fn [ref a] { a.PopBack(); });
 }
@@ -1015,7 +1015,7 @@ are not tracked in the effect system.
 &nbsp;
 
 Since mutations are restricted only by place capabilities, not effects, what we
-need is a way to say is "the intersection of the places transitively reachable
+need is a way to say "the intersection of the places transitively reachable
 by the callback argument `f` only overlap `^X` in `const` places." Restricting
 the arguments passed to `f` would instead be done in the types of the parameters
 in the signature of `f` declared in its `call` facet type.

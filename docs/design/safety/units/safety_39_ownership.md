@@ -519,7 +519,7 @@ is called:
 
 ```carbon
 class BumpArenaAllocatorTrivialDestroy {
-  private allocs: buf(SafeAlloc(byte));
+  private var allocs: buf(SafeAlloc(byte));
 
   // `.(as Core.CppCompat.VoidBase)` removes the type from the place set
   alias ^Elts = ^allocs.Elts.Elts.(as Core.CppCompat.VoidBase);
@@ -572,7 +572,7 @@ class Box(T: type, Dealloc: BoxDeallocate = DefaultBoxDeallocate) {
 }
 
 class BumpArenaAllocator {
-  private allocs: buf(SafeAlloc(byte));
+  private var allocs: buf(SafeAlloc(byte));
   alias ^Elts = ^allocs.Elts.Elts.(as Core.CppCompat.VoidBase);
 
   class Deallocator(^A) {

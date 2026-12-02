@@ -199,7 +199,7 @@ because the names are different.
 A more "meaningful" type equality relation can be defined as&nbsp;
 
 (facts about ^X, ^Y) \|- C \|^X\| \==\_type C \|^Y\| IF there are known
-facts/constraints provide evidence that X and Y are equivalent.&nbsp;&nbsp;
+facts/constraints that provide evidence that X and Y are equivalent.&nbsp;&nbsp;
 
 Importantly, it can be the case that the facts do **not** provide that evidence,
 or provide evidence to the contrary. When ^X and ^Y are disjoint, then C \|^X\|

@@ -95,7 +95,7 @@ Option 1: Group overlap notes together with effects.
 
 &nbsp;
 
-Option2: Introduce another keyword for overlap notes.
+Option 2: Introduce another keyword for overlap notes.
 
 -   Advantage: Clear difference in meaning from effects
 -   Disadvantage: More syntax.
@@ -182,7 +182,7 @@ With a long type signature:
 fn FunctionWithLongName(
     ref a: ALongTypeName, ref b: BLongTypeName,
     ref c: CLongTypeName, ref d: DLongTypeName)
-    -> ref CLongTypename
+    -> ref CLongTypeName
 <keyword>
     <effect>,
     <effect> {
@@ -193,7 +193,7 @@ fn FunctionWithLongName(
 fn FunctionWithLongName(
     ref a: ALongTypeName, ref b: BLongTypeName,
     ref c: CLongTypeName, ref d: DLongTypeName)
-    -> ref CLongTypename
+    -> ref CLongTypeName
 <keyword> <effect>, <effect> {
   var v: ...
 }
