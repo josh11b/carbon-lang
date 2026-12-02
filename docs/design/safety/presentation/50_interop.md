@@ -5,11 +5,20 @@ outputs = ["Reveal"]
 
 # Carbon / C++ interop
 
+<!--
+Part of the Carbon Language project, under the Apache License v2.0 with LLVM
+Exceptions. See /LICENSE for license information.
+SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+-->
+
+<!-- rumdl-disable MD024 -->
+
 ## Allows mixing C++ and Carbon during migration
 
 {{% note %}}
 
-Realistically, one file migrated to Carbon would still call and be called by other C++ code. Interop allows that to continue.
+Realistically, one file migrated to Carbon would still call and be called by
+other C++ code. Interop allows that to continue.
 
 {{% /note %}}
 
@@ -38,20 +47,25 @@ fn Run() {
 
 <div class="fragment" data-fragment-index="2">
 
-- Assumes returns can alias anything reachable from parameters, including ``*this``
+-   Assumes returns can alias anything reachable from parameters, including
+    ``*this``
 
 </div>
 <div class="fragment" data-fragment-index="3">
 
-- `unknown` effect: all non-const `std::vector` methods will invalidate all derived pointers and iterators
+-   `unknown` effect: all non-const `std::vector` methods will invalidate all
+    derived pointers and iterators
 
 </div>
 
 {{% note %}}
 
-- In addition to the straightforward C++ interop from permissive Carbon, we also support calling C++ from strict Carbon
-- This relies on a heuristic for determining a conservative safety contract for C++ functions.
-- Here is the same use-after-free example, except **Click** with a C++ standard vector.
+-   In addition to the straightforward C++ interop from permissive Carbon, we
+    also support calling C++ from strict Carbon
+-   This relies on a heuristic for determining a conservative safety contract
+    for C++ functions.
+-   Here is the same use-after-free example, except **Click** with a C++
+    standard vector.
 
 {{% /note %}}
 
@@ -78,11 +92,12 @@ fn Run() {
 
 <div class="fragment" data-fragment-index="2">
 
-- `[]` operator can invalidate in other containers, such as `absl::flat_hash_map`
+-   `[]` operator can invalidate in other containers, such as
+    `absl::flat_hash_map`
 
 </div><div class="fragment" data-fragment-index="4">
 
-- Can't be more precise without additional information about the C++ API
+-   Can't be more precise without additional information about the C++ API
 
 </div>
 
@@ -102,15 +117,16 @@ void F(`<1>const int& a`, `<1>const int& b`, `<2>int& c`, `<2>int& d`);
 
 <div class="fragment" data-fragment-index="1">
 
-- `a` and `b` are `const` and so may overlap
+-   `a` and `b` are `const` and so may overlap
 
 </div><div class="fragment" data-fragment-index="2">
 
-- `c` and `d` are not `const` and so must be disjoint from each other and from `a` and `b`
+-   `c` and `d` are not `const` and so must be disjoint from each other and from
+    `a` and `b`
 
 </div><div class="fragment" data-fragment-index="3">
 
-- As if this Carbon function:
+-   As if this Carbon function:
 
 ```
 fn F(const ref a: i32, const ref b: i32,
@@ -132,9 +148,10 @@ when calling C++ functions.
 
 ### Data structure aliasing
 
-- C++ classes that can reference external/unowned memory have an additional place set parameter in Carbon
-  - Includes C++ base classes accessed by a pointer or reference
-- Assumption is returned objects could reference anything passed in
+-   C++ classes that can reference external/unowned memory have an additional
+    place set parameter in Carbon
+    -   Includes C++ base classes accessed by a pointer or reference
+-   Assumption is returned objects could reference anything passed in
 
 ---
 
@@ -142,12 +159,15 @@ when calling C++ functions.
 
 ### Heuristic is precise for simple APIs
 
-Don't have to write a wrapper to call C++ functions unless there is something interesting to say about the safety contract (some choice not expressed in the C++ signature)
+Don't have to write a wrapper to call C++ functions unless there is something
+interesting to say about the safety contract (some choice not expressed in the
+C++ signature)
 
-- Functions that don't take pointer parameters beyond `this`
-- Functions that don't return pointers or references
-  - Or the caller shouldn't hold onto the return, like with `Cpp.std.cout <<`...
-- Or the heuristic is close enough that no wrapper is needed
+-   Functions that don't take pointer parameters beyond `this`
+-   Functions that don't return pointers or references
+    -   Or the caller shouldn't hold onto the return, like with
+        `Cpp.std.cout <<`...
+-   Or the heuristic is close enough that no wrapper is needed
 
 ---
 
@@ -155,13 +175,14 @@ Don't have to write a wrapper to call C++ functions unless there is something in
 
 ### Heuristic is sufficient for light usage
 
-- Fewer wrappers means less boilerplate, toil, and friction
+-   Fewer wrappers means less boilerplate, toil, and friction
 
 {{% note %}}
 
 References:
-- [Safety Unit No. 38: C++ const& params](https://docs.google.com/document/d/19NO1pBXB8VUFb6kO08qssE6RkuW84SzLU8WjWT91mEg/edit?tab=t.0#heading=h.7hwbrvenqhof)
-- [Safety Unit No. 44: calling C++](https://docs.google.com/document/d/1sXzXLttz93aQv5Dql_lPAIhk0B9njJKB3SsvRvV3UWk/edit?tab=t.0)
+
+-   [Safety Unit No. 38: C++ const& params](https://docs.google.com/document/d/19NO1pBXB8VUFb6kO08qssE6RkuW84SzLU8WjWT91mEg/edit?tab=t.0#heading=h.7hwbrvenqhof)
+-   [Safety Unit No. 44: calling C++](https://docs.google.com/document/d/1sXzXLttz93aQv5Dql_lPAIhk0B9njJKB3SsvRvV3UWk/edit?tab=t.0)
 
 {{% /note %}}
 
@@ -169,12 +190,15 @@ References:
 
 ## Reverse interop: C++ calling Carbon
 
-- Actual argument values of place parameters are erased, and so are not required to call Carbon
-  - (also needed for separate compilation)
-- Carbon assumes C++ code respects the aliasing constraints specified in Carbon signatures
+-   Actual argument values of place parameters are erased, and so are not
+    required to call Carbon
+    -   (also needed for separate compilation)
+-   Carbon assumes C++ code respects the aliasing constraints specified in
+    Carbon signatures
 
 {{% note %}}
 
-Reference: [Safety Unit No. 47: separate compilation](https://docs.google.com/document/d/14TjtgXoIB4eAp_JDO_2BF_bpOukU229iOeI0ZR8oidc/edit?tab=t.0)
+Reference:
+[Safety Unit No. 47: separate compilation](https://docs.google.com/document/d/14TjtgXoIB4eAp_JDO_2BF_bpOukU229iOeI0ZR8oidc/edit?tab=t.0)
 
 {{% /note %}}

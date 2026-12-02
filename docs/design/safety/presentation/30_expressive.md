@@ -3,19 +3,30 @@ weight = 30
 outputs = ["Reveal"]
 +++
 
+<!--
+Part of the Carbon Language project, under the Apache License v2.0 with LLVM
+Exceptions. See /LICENSE for license information.
+SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+-->
+
+<!-- rumdl-disable-next-line MD041 -->
 ## Coming up in Part 2 after the break:
 
-- **Expressivity**: common C++ patterns
-- **Other kinds of safety**: thread and initialization safety
-- **Incremental migration**: C++ → _permissive_ → _strict_
-- **C++ interop**: mixing C++ and Carbon, _safely_
-- **Eliminating UB**: monotonically reducing undefined behavior
+-   **Expressivity**: common C++ patterns
+-   **Other kinds of safety**: thread and initialization safety
+-   **Incremental migration**: C++ → _permissive_ → _strict_
+-   **C++ interop**: mixing C++ and Carbon, _safely_
+-   **Eliminating UB**: monotonically reducing undefined behavior
 
 {{% note %}}
 
-This covers the "use after free" part of the talk and the 6 core safety ingredients.
+This covers the "use after free" part of the talk and the 6 core safety
+ingredients.
 
-After the break in Part 2, we'll see how this pays off in expressivity for C++ patterns, how the exact same mechanisms enforce thread safety and initialization safety, and how permissive mode and C++ interop let us migrate existing C++ code incrementally to strict memory-safe Carbon.
+After the break in Part 2, we'll see how this pays off in expressivity for C++
+patterns, how the exact same mechanisms enforce thread safety and initialization
+safety, and how permissive mode and C++ interop let us migrate existing C++ code
+incrementally to strict memory-safe Carbon.
 
 Questions before the break?
 
@@ -32,7 +43,7 @@ Questions before the break?
 </div>
 <div class="col-container"><div class="col-4">
 
-#### Chandler Carruth <br/> @chandlerc1024 <br/> chandlerc@{google,gmail}.com
+### Chandler Carruth <br/> @chandlerc1024 <br/> chandlerc@{google,gmail}.com
 
 </div><div class="col right">
 
@@ -47,36 +58,39 @@ https://chandlerc.blog/slides/2026-ndc-techtown-memory-safety/#/60
 
 {{% note %}}
 
-
 {{% /note %}}
 
 ---
 
-# Expressivity
+## Expressivity
 
-## Support for common C++ patterns
+### Support for common C++ patterns
 
 ---
 
-## Expressivity is important
+### Expressivity is important
 
 Benefits:
-- Can show more things memory safe
-- Adds flexibility when structuring code
-- Enables migration of C++ code to Carbon
 
-Goal: Represent common C++ coding patterns in strict Carbon with minimal use of `unsafe` and rearchitecting.
+-   Can show more things memory safe
+-   Adds flexibility when structuring code
+-   Enables migration of C++ code to Carbon
+
+Goal: Represent common C++ coding patterns in strict Carbon with minimal use of
+`unsafe` and rearchitecting.
 
 {{% note %}}
 
-Just going to briefly touch on a number of different ways Carbon is more expressive than Rust. This is in addition to the cases where increased precision in the safety analysis
-that I've been talking about leads to more code being accepted as safe.
+Just going to briefly touch on a number of different ways Carbon is more
+expressive than Rust. This is in addition to the cases where increased precision
+in the safety analysis that I've been talking about leads to more code being
+accepted as safe.
 
 {{% /note %}}
 
 ---
 
-## Mutability without exclusivity
+### Mutability without exclusivity
 
 ```carbon{}
 // Parameters can optionally alias
@@ -98,17 +112,16 @@ fn FisherYatesShuffle(ref vec: buf(i32)) {
 
 <div class="fragment" data-fragment-index="3">
 
-- 🦀 Would need changes to work under Rust's "shared XOR mutable" restriction
-  - The two references may point to the same element
+-   🦀 Would need changes to work under Rust's "shared XOR mutable" restriction
+    -   The two references may point to the same element
 
 </div>
 
 <div class="fragment" data-fragment-index="4">
 
-- Unsafe code making an aliasing pointer won't introduce UB
+-   Unsafe code making an aliasing pointer won't introduce UB
 
 </div>
-
 
 {{% note %}}
 
@@ -123,9 +136,9 @@ code won't optimize assuming there aren't aliasing pointers.
 
 ---
 
-## Self reference
+### Self reference
 
-- An object can have pointers to other fields in the same instance
+-   An object can have pointers to other fields in the same instance
 
 ```carbon{}
 class Form {
@@ -135,17 +148,18 @@ class Form {
 }
 ```
 
-- This is used in some small-size optimization implementations
-  - Pointer either points to an inline buffer or heap allocation
+-   This is used in some small-size optimization implementations
+    -   Pointer either points to an inline buffer or heap allocation
 
 ---
 
-## C++ features supported by Carbon but not Rust
+### C++ features supported by Carbon but not Rust
 
 Carbon has a large commitment to supporting C++ features independent of safety
-- Inheritance
-- Specialization
-- Templates
-- Implicit conversions
-- Function overloading
-- ...
+
+-   Inheritance
+-   Specialization
+-   Templates
+-   Implicit conversions
+-   Function overloading
+-   ...

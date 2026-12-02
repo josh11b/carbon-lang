@@ -74,7 +74,7 @@ source/destination uncertainty above.
 a single pointer (or optional pointer, which can only point to a single place
 at a time) from a container that can hold multiple members at once.
 
-## Terminology: "place set" vs. "place group"
+## Terminology: "place set" versus "place group"
 
 -   **Status:** `proposed (#8118)`
 -   **Units:** [safety_42](../units/safety_42_place_terminology.md)
@@ -102,7 +102,7 @@ Choosing terminology for a compile-time set of runtime object locations.
 Proposal #8118 adopted "place set" (`README.md`). Rationale for preferring
 "place set" over "place group" was not recorded in `safety_42`.
 
-## Widening/union vs. flow-sensitive type identity
+## Widening/union versus flow-sensitive type identity
 
 -   **Status:** `proposed (#8118)`
 -   **Units:**
@@ -119,8 +119,8 @@ appended `[bqe]` notes).
 
 ### Options considered
 
-1.  **Widen / abstract facts (e.g., union) to match declared types** (like
-    lifetime parameters in Rust)
+1.  **Widen / abstract facts (for example, union) to match declared types**
+    (like lifetime parameters in Rust)
     -   **Pluses / Minuses:** Not separately enumerated in the `[bqe]` note.
 2.  **Tolerate differences directly**
     -   **Pluses:** Not recorded in the `[bqe]` note.

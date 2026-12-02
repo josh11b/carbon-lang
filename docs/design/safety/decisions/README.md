@@ -7,9 +7,10 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 -->
 
 This directory collects decision packets (options considered, pluses and
-minuses, and rationale) recorded while updating [safety units](../units/index.md)
-to match the final design. When drafting proposals, each topic file serves as
-the staging input for that proposal's "Alternatives considered" section.
+minuses, and rationale) recorded while updating
+[safety units](../units/index.md) to match the final design. When drafting
+proposals, each topic file serves as the staging input for that proposal's
+"Alternatives considered" section.
 
 GitHub leads issues live separately in `../issues/` (one file per issue); link
 to them from here rather than duplicating them.
@@ -17,7 +18,8 @@ to them from here rather than duplicating them.
 ## Topic files
 
 Create files lazily as decisions are recorded, seeded from the mechanisms and
-safety categories in [Carbon's memory safety model](../README.md#carbons-memory-safety-model):
+safety categories in
+[Carbon's memory safety model](../README.md#carbons-memory-safety-model):
 
 | File | Primary safety units |
 | :--- | :--- |
@@ -34,7 +36,7 @@ safety categories in [Carbon's memory safety model](../README.md#carbons-memory-
 
 Cross-cutting or example units (`safety_summit_2025_07`, 20, 40, 51) route
 decisions to whichever topic file fits best. Add, split, or merge topic files
-(e.g., `immutable_borrows.md`) as proposal boundaries solidify.
+(for example, `immutable_borrows.md`) as proposal boundaries solidify.
 
 ## Conventions
 
@@ -45,7 +47,7 @@ decisions to whichever topic file fits best. Add, split, or merge topic files
     trade-off, say that it was not recorded.
 -   **Update instead of duplicating:** Before adding a new heading, check the
     topic file for an existing entry covering the same decision and merge or
-    update it (e.g., when a later unit supersedes an earlier one).
+    update it (for example, when a later unit supersedes an earlier one).
 -   **Cross-cutting decisions:** Place the full packet in one primary topic
     file and add a one-line link stub in any secondary topic file.
 -   **Back-links from units:** When updating a unit to reflect a decision, add

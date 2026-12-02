@@ -15,9 +15,9 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 > does not assume non-local aliasing or exclusivity invariants
 > ([p008118](/proposals/p008118-memory-safety-intro.md)). The earlier option
 > below of defaulting explicit `[]` and type place-set parameters to
-> `checked-generic` (enabling `disjoint` vs. `may_overlap` specialization) was
-> not chosen (recorded in
-> [decisions/erasure_and_polymorphism.md](../decisions/erasure_and_polymorphism.md#erasing-place-set-parameters-before-lowering-vs-checked-generic-specialization)).
+> `checked-generic` (enabling `disjoint` versus `may_overlap` specialization)
+> was not chosen (recorded in
+> [decisions/erasure_and_polymorphism.md](../decisions/erasure_and_polymorphism.md#erasing-place-set-parameters-before-lowering-versus-checked-generic-specialization)).
 > Whether to allow specializing a function on whether a place set is `const`
 > remains an **open question** (below).
 
@@ -104,7 +104,7 @@ runtime.
 **Open question**: do we want to support a way to say a function is only
 specialized on whether a particular place set is `const`? _(Left open after
 [proposal #8118](../README.md#compile-time-enforcement); see
-[decisions/erasure_and_polymorphism.md](../decisions/erasure_and_polymorphism.md#erasing-place-set-parameters-before-lowering-vs-checked-generic-specialization).)_
+[decisions/erasure_and_polymorphism.md](../decisions/erasure_and_polymorphism.md#erasing-place-set-parameters-before-lowering-versus-checked-generic-specialization).)_
 
 &nbsp;
 

@@ -5,6 +5,12 @@ outputs = ["Reveal"]
 
 # Alias tracking
 
+<!--
+Part of the Carbon Language project, under the Apache License v2.0 with LLVM
+Exceptions. See /LICENSE for license information.
+SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+-->
+
 ## 3rd safety ingredient
 
 {{% note %}}
@@ -46,26 +52,34 @@ class buf(T: ...) {
 
 <div class="fragment" data-fragment-index="2">
 
-- `^Elts` in the return is short for `^self.Elts`
-- Defines how the return aliases the parameters
+-   `^Elts` in the return is short for `^self.Elts`
+-   Defines how the return aliases the parameters
 
 </div><div class="fragment" data-fragment-index="3">
 
-- `p` is given the type `^x.Elts i32*`
-  - `^x.Elts` part is determined by compiler, optional in source
-  - provides the connection between ``p`` and ``x``
+-   `p` is given the type `^x.Elts i32*`
+    -   `^x.Elts` part is determined by compiler, optional in source
+    -   provides the connection between ``p`` and ``x``
 
 </div><div class="fragment" data-fragment-index="4">
 
-- This is enough to connect `p` to `x` in our `Run()` example
-  - We'll revisit alias tracking comprehensively after introducing _invalidation effects_ and _flow tracking_ to see how they all work together
+-   This is enough to connect `p` to `x` in our `Run()` example
+    -   We'll revisit alias tracking comprehensively after introducing
+        _invalidation effects_ and _flow tracking_ to see how they all work
+        together
 
 </div>
 
 {{% note %}}
 
-- **Click** `^Elts` in the return type is short for `^self.Elts`, declaring how the returned reference aliases the `self` parameter.
-- **Click** This gives `p` the type `^x.Elts i32*`, connecting `p` to the elements owned by `x`.
-- **Click** That's the only piece of alias tracking we need to complete our motivating use-after-free example. Once we introduce invalidation effects and flow-sensitive tracking for locals, we'll come back to alias tracking more comprehensively to see how parameter aliasing, return aliasing, and data structures fit together with effects and flow tracking.
+-   **Click** `^Elts` in the return type is short for `^self.Elts`, declaring
+    how the returned reference aliases the `self` parameter.
+-   **Click** This gives `p` the type `^x.Elts i32*`, connecting `p` to the
+    elements owned by `x`.
+-   **Click** That's the only piece of alias tracking we need to complete our
+    motivating use-after-free example. Once we introduce invalidation effects
+    and flow-sensitive tracking for locals, we'll come back to alias tracking
+    more comprehensively to see how parameter aliasing, return aliasing, and
+    data structures fit together with effects and flow tracking.
 
 {{% /note %}}

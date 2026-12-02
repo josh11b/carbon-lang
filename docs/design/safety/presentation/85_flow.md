@@ -5,6 +5,12 @@ outputs = ["Reveal"]
 
 # Appendix: Flow-sensitivity
 
+<!--
+Part of the Carbon Language project, under the Apache License v2.0 with LLVM
+Exceptions. See /LICENSE for license information.
+SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+-->
+
 ---
 
 ## Flow-sensitivity is used in a few places
@@ -13,7 +19,9 @@ outputs = ["Reveal"]
 -   Which places are currently shared across threads
 -   Which places have been initialized
 
-Gives a precise answer without having to be explicit in the source, but flow-sensitive analysis comes after semantics, so can't influence overload or impl selection. Only affects _validity_.
+Gives a precise answer without having to be explicit in the source, but
+flow-sensitive analysis comes after semantics, so can't influence overload or
+impl selection. Only affects _validity_.
 
 ---
 
@@ -72,7 +80,6 @@ fn F() {
 
 </div></div>
 
-
 {{% note %}}
 
 If the place parameter on a local is omitted, **Click** it is given a new place
@@ -82,16 +89,18 @@ of places that are possible at each point.
 
 \<step through the analysis\>
 
-- **Click** Initialization and **Click**  assignment statements overwrite the place set
-  based on the type of the right hand side. **Click** **Click** 
-- **Click** When two control paths join, we take the union of the places
-  that are possible on the two paths. **Click**
-- **Click** Note that `p` can only reference `x` or `y` when the loop is exited.
-- By having different values at different points, we can get
-  more precision than if we had a fixed place set with the union
-  over the course of the whole function.
-- **Click** Here `p` remains valid even when the local `z` is invalidated from leaving its scope.
-- **Click** Allowing its use.
+-   **Click** Initialization and **Click** assignment statements overwrite the
+    place set based on the type of the right hand side. **Click** **Click**
+-   **Click** When two control paths join, we take the union of the places
+    that are possible on the two paths. **Click**
+-   **Click** Note that `p` can only reference `x` or `y` when the loop is
+    exited.
+-   By having different values at different points, we can get
+    more precision than if we had a fixed place set with the union
+    over the course of the whole function.
+-   **Click** Here `p` remains valid even when the local `z` is invalidated from
+    leaving its scope.
+-   **Click** Allowing its use.
 
 {{% /note %}}
 

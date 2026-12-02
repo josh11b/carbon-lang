@@ -156,7 +156,7 @@ Initialization related, from
 -   `[[init(^A)]]`: the function will definitely initialize all of the places in
     `^A`.
 -   `[[move_from(^A)]]`: the function may move from a place in `^A`. QUESTION:
-    Rename to `unform`?
+    Rename to `make_unformed` (or `unformed`)?
 
 Invalidation related, from
 [safety unit 39](https://docs.google.com/document/d/144k9aoV7ABxcbJChjsuIwt7iRA5Jt-NIwpeW57de2xc/edit?tab=t.0):
@@ -188,14 +188,14 @@ open; see
 -   `Core.Effect`: type of effect values, used for deduced effect parameters on
     higher-order functions (deduced from `Core.Call`'s extended return type;
     see
-    [decisions/erasure_and_polymorphism.md](../decisions/erasure_and_polymorphism.md#effect-propagation-for-higher-order-functions-effect-parameters-vs-apply_effect))
+    [decisions/erasure_and_polymorphism.md](../decisions/erasure_and_polymorphism.md#effect-propagation-for-higher-order-functions-effect-parameters-versus-apply_effect))
     and optionally as associated constants on interfaces in place of broad
     `unknown` / `invalidate(^any)` effects (see
     [decisions/erasure_and_polymorphism.md](../decisions/erasure_and_polymorphism.md#associated-effects-on-interfaces-and-generic-move-invalidation)).
 -   Generic (place-parameterized) effect parameters (such as `E(^x)`, with
     `E(^none)` for unnamable locals): support callbacks with free `ref` place
     parameters (see
-    [decisions/erasure_and_polymorphism.md](../decisions/erasure_and_polymorphism.md#generic-place-parameterized-effect-parameters-vs-concrete-place-call-constraints)).
+    [decisions/erasure_and_polymorphism.md](../decisions/erasure_and_polymorphism.md#generic-place-parameterized-effect-parameters-versus-concrete-place-call-constraints)).
 -   Excluded effects on effect parameter types (for example,
     `Core.Effect - invalidate(...)`): restrict callback effects so repeated
     calls do not invalidate `^f.any` or active borrows/spans during body

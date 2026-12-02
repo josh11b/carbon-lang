@@ -6,8 +6,8 @@ Exceptions. See /LICENSE for license information.
 SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 -->
 
--   **Issue:** [#5261: We should add `ref` bindings to Carbon, paralleling
-    reference expressions](https://github.com/carbon-language/carbon-lang/issues/5261)
+-   **Issue:**
+    [#5261: We should add `ref` bindings to Carbon, paralleling reference expressions](https://github.com/carbon-language/carbon-lang/issues/5261)
 -   **Closed:** 2026-03-18
 -   **Related proposals:**
     -   [Proposal #5434: `ref` parameters, arguments, returns and `val` returns](/proposals/p005434-ref-parameters-arguments-returns-and-val-returns.md)
@@ -24,7 +24,7 @@ way to bind a name directly to a reference expression. That asymmetry caused
 friction for:
 
 -   mutating `self` parameters (`addr self: Self*`), where refactoring between
-    `self` and `addr self` required changing all member uses (`self.` vs.
+    `self` and `addr self` required changing all member uses (`self.` versus
     `self->`);
 -   lambda captures;
 -   nested bindings when destructuring a `var` (issue #5250);
@@ -66,9 +66,9 @@ options below cover both #5261 and the deciding proposal #5434.
         -   Adds another pointer-like construct that lifetime safety must track
             (though value bindings already have pointer-like lifetime
             semantics).
-        -   Still requires surfacing `ref` vs. `let` vs. `var` in signatures
-            (such as `Call` and overloading), creating a risk of a "slippery
-            slope" toward reference types if not actively resisted.
+        -   Still requires surfacing `ref` versus `let` versus `var` in
+            signatures (such as `Call` and overloading), creating a risk of a
+            "slippery slope" toward reference types if not actively resisted.
 2.  **Keep pointers only (no `ref` bindings).**
     -   **Pluses:**
         -   Keeps indirection explicit and avoids adding a new binding category
@@ -88,10 +88,10 @@ options below cover both #5261 and the deciding proposal #5434.
     -   **Minuses:**
         -   Requires lifting the restrictions that make `ref` bindings simpler
             (non-rebindable, not stored in objects).
-        -   Introduces multi-level reference ergonomics issues (e.g., needing
-            `**a` in some contexts).
+        -   Introduces multi-level reference ergonomics issues (for example,
+            needing `**a` in some contexts).
 4.  **Make `ref` a type qualifier / allow `ref` fields in classes and structs**
-    (e.g., `Optional(ref T)`).
+    (for example, `Optional(ref T)`).
     -   **Pluses:**
         -   Would let generic wrappers like `Optional` or `Result`, and tuple
             objects, hold references directly.
@@ -122,7 +122,7 @@ options below cover both #5261 and the deciding proposal #5434.
 ### Aliasing and move-in/move-out semantics
 
 1.  **Restrict `ref` parameters to `noalias` and `nocapture` (or return-only
-    capture via `bound`)** to permit move-in/move-out calling conventions.
+    capture by way of `bound`)** to permit move-in/move-out calling conventions.
     -   **Pluses:**
         -   Leaves room for register-based move-in/move-out calling conventions
             with less indirection for small types without making the calling
@@ -156,7 +156,7 @@ Closed on 2026-03-18 as decided by the leads' approval of proposal #5434 (merged
 -   Required `ref` at call sites for non-`self` `ref` arguments (chosen as a
     "try it and see" rule because mutation visibility to readers outweighed the
     extra typing).
--   Abstracting/deducing over `let` vs. `var` vs. `ref` was deferred to
+-   Abstracting/deducing over `let` versus `var` versus `ref` was deferred to
     separate work (pending proposal #5389).
 -   Proposal #5434 initially adopted `bound` plus experimental `noalias` and
     `captures(none)` / `captures(ret: address, provenance)` rules to enable

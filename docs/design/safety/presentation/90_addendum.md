@@ -5,6 +5,14 @@ outputs = ["Reveal"]
 
 # Addendum
 
+<!--
+Part of the Carbon Language project, under the Apache License v2.0 with LLVM
+Exceptions. See /LICENSE for license information.
+SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+-->
+
+<!-- rumdl-disable MD024 -->
+
 ## How we got here
 
 ---
@@ -13,17 +21,20 @@ outputs = ["Reveal"]
 
 ### First approach: Ante's Rust-like model
 
-- Take Rust and add non-exclusive mutable borrows
-- Struggled with transitions between the three modes:
-  - Exclusive (needed for things that e.g. reallocate)
-  - Non-exclusive mutable (more flexible when applicable)
-  - Immutable shared
-- Concerns about having too many pointer types
-- Lacked expressivity and precision
-  - Field granularity requires additional mechanisms (view types)
-  - Doesn't handle different methods requiring different capabilities from fields
-- Expected to work, and so became our backup plan while we explored other options
-- [The Algebra of Loans in Rust](https://nadrieril.github.io/blog/2025/12/21/the-algebra-of-loans-in-rust.html): most promising direction
+-   Take Rust and add non-exclusive mutable borrows
+-   Struggled with transitions between the three modes:
+    -   Exclusive (needed for things that for example reallocate)
+    -   Non-exclusive mutable (more flexible when applicable)
+    -   Immutable shared
+-   Concerns about having too many pointer types
+-   Lacked expressivity and precision
+    -   Field granularity requires additional mechanisms (view types)
+    -   Doesn't handle different methods requiring different capabilities from
+        fields
+-   Expected to work, and so became our backup plan while we explored other
+    options
+-   [The Algebra of Loans in Rust](https://nadrieril.github.io/blog/2025/12/21/the-algebra-of-loans-in-rust.html):
+    most promising direction
 
 {{% note %}}
 
@@ -31,8 +42,10 @@ FIXME: Split into multiple slides
 
 References:
 
-- [Ante programming language](https://antelang.org/): has "safe shared mutability" and algebraic effects
-- [The Algebra of Loans in Rust](https://nadrieril.github.io/blog/2025/12/21/the-algebra-of-loans-in-rust.html): most promising direction for adding expressivity to Rust-like models
+-   [Ante programming language](https://antelang.org/): has "safe shared
+    mutability" and algebraic effects
+-   [The Algebra of Loans in Rust](https://nadrieril.github.io/blog/2025/12/21/the-algebra-of-loans-in-rust.html):
+    most promising direction for adding expressivity to Rust-like models
 
 {{% /note %}}
 
@@ -42,15 +55,21 @@ References:
 
 ### 2nd: Safety effects model with flow-sensitive checking
 
-- Inspired by group borrows blog posts ([nmsmith](https://gist.github.com/nmsmith/cdaa94aa74e8e0611221e65db8e41f7b), [verdagon.dev](https://verdagon.dev/blog/group-borrowing))
-- Very precise in simple cases
-- Delays commitment to what capabilities are needed by a type until actually calling the method that needs those capabilities
-- Can add more kinds of effects to increase precision
-- Example: writes were an effect rather than `const` restricting what the type could do
-  - Less code duplication to be const correct ([nim-lang.org](https://nim-lang.org/araq/writetracking.html))
-- Struggles with precision when there is type erasure
-- Found potential workarounds, but ends up far down the road of reproducing the body of the function in the signature
-  - `F` calls `G` and so has whatever effects `G` has
+-   Inspired by group borrows blog posts
+    ([nmsmith](https://gist.github.com/nmsmith/cdaa94aa74e8e0611221e65db8e41f7b),
+    [verdagon.dev](https://verdagon.dev/blog/group-borrowing))
+-   Very precise in simple cases
+-   Delays commitment to what capabilities are needed by a type until actually
+    calling the method that needs those capabilities
+-   Can add more kinds of effects to increase precision
+-   Example: writes were an effect rather than `const` restricting what the type
+    could do
+    -   Less code duplication to be const correct
+        ([nim-lang.org](https://nim-lang.org/araq/writetracking.html))
+-   Struggles with precision when there is type erasure
+-   Found potential workarounds, but ends up far down the road of reproducing
+    the body of the function in the signature
+    -   `F` calls `G` and so has whatever effects `G` has
 
 {{% note %}}
 
@@ -58,9 +77,13 @@ FIXME: Split into multiple slides
 
 References:
 
-- nmsmith's "An alternative model for "lifetimes" in Mojo.md": [https://gist.github.com/nmsmith/cdaa94aa74e8e0611221e65db8e41f7b](https://gist.github.com/nmsmith/cdaa94aa74e8e0611221e65db8e41f7b)
-- Evan Ovadia's "Group Borrowing: Zero-Cost Memory Safety with Fewer Restrictions": [https://verdagon.dev/blog/group-borrowing](https://verdagon.dev/blog/group-borrowing)
-- Araq's "Write tracking for Nim": [https://nim-lang.org/araq/writetracking.html](https://nim-lang.org/araq/writetracking.html)
+-   nmsmith's "An alternative model for "lifetimes" in Mojo.md":
+    [https://gist.github.com/nmsmith/cdaa94aa74e8e0611221e65db8e41f7b](https://gist.github.com/nmsmith/cdaa94aa74e8e0611221e65db8e41f7b)
+-   Evan Ovadia's "Group Borrowing: Zero-Cost Memory Safety with Fewer
+    Restrictions":
+    [https://verdagon.dev/blog/group-borrowing](https://verdagon.dev/blog/group-borrowing)
+-   Araq's "Write tracking for Nim":
+    [https://nim-lang.org/araq/writetracking.html](https://nim-lang.org/araq/writetracking.html)
 
 {{% /note %}}
 
@@ -70,12 +93,16 @@ References:
 
 ### Final model: Goldilocks hybrid
 
-- Hybrid between the two previous models
-- Uses types, `const`, and ownership to limit possible effects with type erasure
-- Uses safety effects and flow-sensitivity sparingly where they are most helpful
-  - Reference card of effects, not a wall poster
-- Fewer pointer types (since never exclusive) and more compatibility between them than the Ante approach
-- "`const` only on pointers/references not types" and "preserve `const`" reduce the need for code duplication for const correctness
+-   Hybrid between the two previous models
+-   Uses types, `const`, and ownership to limit possible effects with type
+    erasure
+-   Uses safety effects and flow-sensitivity sparingly where they are most
+    helpful
+    -   Reference card of effects, not a wall poster
+-   Fewer pointer types (since never exclusive) and more compatibility between
+    them than the Ante approach
+-   "`const` only on pointers/references not types" and "preserve `const`"
+    reduce the need for code duplication for const correctness
 
 {{% note %}}
 
@@ -90,15 +117,20 @@ and flow-sensitivity, but limited to the cases where that was most
 impactful.
 
 Safety effects and flow-sensitivity are most helpful when:
-- representing transitions
-- adding precision when not using all capabilities of the type
-  - this includes things like "not assuming that invalidation is required when writing" and field granularity
+
+-   representing transitions
+-   adding precision when not using all capabilities of the type
+    -   this includes things like "not assuming that invalidation is required
+        when writing" and field granularity
 
 They struggle with:
-- type erasure (generics, inheritance), and
-- feeding into the type information used to make decisions that affect semantics like overload resolution.
 
-So Carbon uses these tools more as a late check that the code is valid, not to determine semantics.
+-   type erasure (generics, inheritance), and
+-   feeding into the type information used to make decisions that affect
+    semantics like overload resolution.
+
+So Carbon uses these tools more as a late check that the code is valid, not to
+determine semantics.
 
 The exclusivity in this final model is restricted to single ownership.
 This doesn't prevent there being other pointers to the object, which
@@ -109,20 +141,24 @@ pointers of the Ante-inspired model.
 
 ---
 
-# Addendum
+## Addendum
 
-## `const`
+### `const`
 
 ---
 
-## `const`
+### `const`
 
-- Means: restricting permission to mutate through this path
-- Const in Carbon is on places (and therefore pointers and references), not types
-- Const ≠ immutability
-  - Arises naturally from non-exclusive pointers: if pointer `p` can point to `x` or `y`, and `x` is immutable, can't change through `p`, but a change to `y` might be observed through `p`.
-  - Better match for C++
-- Invalidation requires mutation, can use const to limit permissions, reducing the effects of generic or otherwise type erased code
+-   Means: restricting permission to mutate through this path
+-   Const in Carbon is on places (and therefore pointers and references), not
+    types
+-   Const ≠ immutability
+    -   Arises naturally from non-exclusive pointers: if pointer `p` can point
+        to `x` or `y`, and `x` is immutable, can't change through `p`, but a
+        change to `y` might be observed through `p`.
+    -   Better match for C++
+-   Invalidation requires mutation, can use const to limit permissions, reducing
+    the effects of generic or otherwise type erased code
 
 {{% note %}}
 
@@ -137,17 +173,18 @@ References: safety units
 
 ---
 
-## Immutable borrows instead of expensive copies
+### Immutable borrows instead of expensive copies
 
-- If you don't mutate an object, a `const` reference is equivalent to a copy
-  - Much cheaper for some types
-- Carbon defaults to "value" calling convention
-  - Different behavior for different types
-  - Copies types where that is cheap
-  - Or an immutable borrow \+ `const` reference
-    - An error if a copy is needed
-    - Means expensive copies will be explicit in source
-- Good for generics where `T` or `const T&` will be more efficient depending on `T`
+-   If you don't mutate an object, a `const` reference is equivalent to a copy
+    -   Much cheaper for some types
+-   Carbon defaults to "value" calling convention
+    -   Different behavior for different types
+    -   Copies types where that is cheap
+    -   Or an immutable borrow \+ `const` reference
+        -   An error if a copy is needed
+        -   Means expensive copies will be explicit in source
+-   Good for generics where `T` or `const T&` will be more efficient depending
+    on `T`
 
 {{% note %}}
 
@@ -162,28 +199,34 @@ References: safety units
 
 ---
 
-## Immutable borrows
+### Immutable borrows
 
-- Rule: something that could overlap an immutable borrow can't be passed mutably
-  - Validation that signatures of calls agree with flow-sensitive state
-  - Checked in the second "safety effect checking" step that doesn't affect semantics
-  - Enforces _copy-depth immutability_: shallow for external unowned and shared-ownership pointers, deep for singly owned data
-- But Carbon's immutable borrows are not first class
-  - Only for parameters and locals, not in data structures
-- Tracking which places are immutable similar to which places have been shared across threads
-  - Both are flow-sensitive tracking of status of places
-  - Difference in triggers (value parameter borrows vs. safety effects)
-  - Difference in capabilities (no writes vs. deeply read-only for unguarded data, no reads/writes on `guarded` data without lock)
+-   Rule: something that could overlap an immutable borrow can't be passed
+    mutably
+    -   Validation that signatures of calls agree with flow-sensitive state
+    -   Checked in the second "safety effect checking" step that doesn't
+        affect semantics
+    -   Enforces _copy-depth immutability_: shallow for external unowned and
+        shared-ownership pointers, deep for singly owned data
+-   But Carbon's immutable borrows are not first class
+    -   Only for parameters and locals, not in data structures
+-   Tracking which places are immutable similar to which places have been shared
+    across threads
+    -   Both are flow-sensitive tracking of status of places
+    -   Difference in triggers (value parameter borrows versus safety effects)
+    -   Difference in capabilities (no writes versus deeply read-only for
+        unguarded data, no reads/writes on `guarded` data without lock)
 
 ---
 
-## Preserve `const`
+### Preserve `const`
 
-- "Preserve `const`" means:
-  - Function doesn't mutate through parameter
-  - Function returns a derived reference
-  - Caller can figure out if derived reference should be `const` based on what was passed in to the parameter
-- Avoids `const` and non-`const` versions of the same function
+-   "Preserve `const`" means:
+    -   Function doesn't mutate through parameter
+    -   Function returns a derived reference
+    -   Caller can figure out if derived reference should be `const` based on
+        what was passed in to the parameter
+-   Avoids `const` and non-`const` versions of the same function
 
 ```
 class C {

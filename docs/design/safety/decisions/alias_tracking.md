@@ -61,4 +61,4 @@ overlaps two others that do not overlap). Placeholder syntax
 
 ## Cross-topic references
 
--   [Copy-depth immutability and immutable borrows](capabilities.md#immutability-depth-for-shared-owners-copy-depth-vs-deep-const)
+-   [Copy-depth immutability and immutable borrows](capabilities.md#immutability-depth-for-shared-owners-copy-depth-versus-deep-const)

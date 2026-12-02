@@ -19,7 +19,7 @@ Initializing a tuple or struct from a compound literal such as
 `var cd: (C, D) = (MakeA(), MakeB());` can involve multiple calls per element:
 evaluating the element expression (`MakeA`/`MakeB`), converting the result, and
 copying into the destination. The leads needed to decide how these operations
-are ordered within vs. across elements, including:
+are ordered within versus across elements, including:
 
 -   the lifetime of temporaries across calls;
 -   non-literal compound scrutinees such as `var cd: (C, D) = MakeAB();` (where
@@ -46,7 +46,7 @@ are ordered within vs. across elements, including:
             destruction order).
     -   **Minuses:**
         -   Keeps temporaries live across subsequent function calls, forcing
-            more register movement and storage (demonstrated via Compiler
+            more register movement and storage (demonstrated by way of Compiler
             Explorer in #6456 and included in proposal #5545).
         -   Callers have no general way to rewrite initialization to recover
             depth-first efficiency.
@@ -71,7 +71,7 @@ are ordered within vs. across elements, including:
             are initialized in declaration order and destroyed in reverse
             initialization order (if a class needs fixed initialization order,
             a separate opt-in facility is needed rather than hiding reordering
-            via layer-wise evaluation).
+            by way of layer-wise evaluation).
 3.  **Hybrid:** evaluate the scrutinee breadth-first, then run conversion and
     pattern matching depth-first.
     -   **Pluses:**
@@ -83,8 +83,8 @@ are ordered within vs. across elements, including:
 4.  **Unspecified evaluation order** (similar to C++ function arguments).
     -   **Pluses:**
         -   Avoids locking code into an order so superficially simple
-            reorderings (e.g., argument swaps) do not promise a specific order;
-            also avoids picking one order in the spec.
+            reorderings (for example, argument swaps) do not promise a specific
+            order; also avoids picking one order in the spec.
     -   **Minuses:**
         -   Even C++ specifies initialization order for compound literals.
         -   In practice an unspecified-but-stable order invites accidental

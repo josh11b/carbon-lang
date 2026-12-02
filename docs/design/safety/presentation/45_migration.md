@@ -5,6 +5,14 @@ outputs = ["Reveal"]
 
 # Migrating C++ → _strict_ Carbon
 
+<!--
+Part of the Carbon Language project, under the Apache License v2.0 with LLVM
+Exceptions. See /LICENSE for license information.
+SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+-->
+
+<!-- rumdl-disable MD024 -->
+
 ## Using permissive mode and interop
 
 {{% note %}}
@@ -19,12 +27,13 @@ Going to show how these tools allow this migration to be incremental.
 
 ### Non-goals
 
-- Adding safety annotations to C++ code
-- Proving arbitrary C++ code is safe
+-   Adding safety annotations to C++ code
+-   Proving arbitrary C++ code is safe
 
 {{% note %}}
 
-We are not opposed to safety annotations in C++, but that is not the thrust of our approach. We do _not_ expect to do _analysis_ of C++ code.
+We are not opposed to safety annotations in C++, but that is not the thrust of
+our approach. We do _not_ expect to do _analysis_ of C++ code.
 
 {{% /note %}}
 
@@ -34,12 +43,12 @@ We are not opposed to safety annotations in C++, but that is not the thrust of o
 
 ### Instead, our goals are:
 
-- Mechanical migration of C++ to permissive Carbon
-- Deploy safety annotations and safety checking in Carbon
-- **Incremental** steps for each of these migrations 
-  - Fine-grained C++ → Carbon migration
-  - Safety annotations can be introduced gradually
-  - Flexible order and layering
+-   Mechanical migration of C++ to permissive Carbon
+-   Deploy safety annotations and safety checking in Carbon
+-   **Incremental** steps for each of these migrations
+    -   Fine-grained C++ → Carbon migration
+    -   Safety annotations can be introduced gradually
+    -   Flexible order and layering
 
 ---
 
@@ -52,9 +61,9 @@ We are not opposed to safety annotations in C++, but that is not the thrust of o
 
 **Permissive mode** acts as an intermediate step between C++ and strict Carbon
 
-- Allows a mechanical migration from C++
-- Syntax and semantics of Carbon
-- Safety checks are relaxed, no safety annotations required
+-   Allows a mechanical migration from C++
+-   Syntax and semantics of Carbon
+-   Safety checks are relaxed, no safety annotations required
 
 </div><div class="col" style="text-align: center;">
 
@@ -81,10 +90,10 @@ strict Carbon
 
 **C++ interop** in both directions
 
-- Migrate in smaller pieces
-- In any order
-- Permissive Carbon can call C++ freely
-- Strict Carbon can call C++, with restrictions
+-   Migrate in smaller pieces
+-   In any order
+-   Permissive Carbon can call C++ freely
+-   Strict Carbon can call C++, with restrictions
 
 </div><div class="col" style="text-align: center;">
 
@@ -96,15 +105,17 @@ Carbon ⇄ C++
 
 ## Every step improves safety
 
-- _Permissive_ Carbon is safer than C++
-  - Less undefined behavior (UB)
-- Strict checking doesn't _introduce_ UB even when interacting with permissive or unsafe code
+-   _Permissive_ Carbon is safer than C++
+    -   Less undefined behavior (UB)
+-   Strict checking doesn't _introduce_ UB even when interacting with permissive
+    or unsafe code
 
 {{% note %}}
 
-- Our use cases include code bases with lots of unsafe code.
-- Not in a position for strict code to make assumptions that the unsafe code could violate.
-- Will talk about this more later.
+-   Our use cases include code bases with lots of unsafe code.
+-   Not in a position for strict code to make assumptions that the unsafe code
+    could violate.
+-   Will talk about this more later.
 
 {{% /note %}}
 
@@ -113,10 +124,12 @@ Carbon ⇄ C++
 ## "unsafe"
 
 `unsafe`: Escape hatch to perform dangerous unchecked operations
-- No `unsafe` blocks, just `unsafe` operations
-- Operations that would be considered dangerous in C++ are marked `unsafe` even in permissive mode (reinterpret or const cast)
-- Anything that can't be checked is an `unsafe` operation in strict mode
-- Calls to unsafe functions must be marked `unsafe`
+
+-   No `unsafe` blocks, just `unsafe` operations
+-   Operations that would be considered dangerous in C++ are marked `unsafe`
+    even in permissive mode (reinterpret or const cast)
+-   Anything that can't be checked is an `unsafe` operation in strict mode
+-   Calls to unsafe functions must be marked `unsafe`
 
 {{% note %}}
 
@@ -130,12 +143,12 @@ compared to Rust.
 
 ## Multi-step migration strategy
 
-1. Migrate C++ → permissive Carbon
-2. Define safety contract in permissive Carbon
-   - Uses Carbon-specific safety annotations
-   - Affects strict Carbon callers
-3. Switch Carbon from permissive → strict
-   - Requires fixing violations or `unsafe`
+1.  Migrate C++ → permissive Carbon
+2.  Define safety contract in permissive Carbon
+    -   Uses Carbon-specific safety annotations
+    -   Affects strict Carbon callers
+3.  Switch Carbon from permissive → strict
+    -   Requires fixing violations or `unsafe`
 
 <p>&nbsp;</p>
 
@@ -143,15 +156,16 @@ compared to Rust.
 
 ### Alternatively:
 
-1. Define safety contract with a Carbon wrapper
-   - Implemented with C++ interop
-2. Migrate C++ to Carbon later
+1.  Define safety contract with a Carbon wrapper
+    -   Implemented with C++ interop
+2.  Migrate C++ to Carbon later
 
 </div>
 
 {{% note %}}
 
-Reference: [Safety Unit No. 45: Permissive mode](https://docs.google.com/document/d/1kfgjozZBNbvSl32m4mzf4JA2l7R87HE2A0HmL8GLwqY/edit?tab=t.0)
+Reference:
+[Safety Unit No. 45: Permissive mode](https://docs.google.com/document/d/1kfgjozZBNbvSl32m4mzf4JA2l7R87HE2A0HmL8GLwqY/edit?tab=t.0)
 
 {{% /note %}}
 
@@ -211,9 +225,9 @@ class Tournament {
 
 {{% note %}}
 
-- This is a direct translation
-- Have two `vector` fields that become `buf`s
-- No safety annotations needed yet
+-   This is a direct translation
+-   Have two `vector` fields that become `buf`s
+-   No safety annotations needed yet
 
 {{% /note %}}
 
@@ -347,8 +361,9 @@ class Tournament {
 
 {{% note %}}
 
-- We only get safety errors once we try and switch to strict mode.
-- This error is saying we need a safety annotation because we are calling a function that invalidates.
+-   We only get safety errors once we try and switch to strict mode.
+-   This error is saying we need a safety annotation because we are calling a
+    function that invalidates.
 
 {{% /note %}}
 
@@ -412,8 +427,10 @@ class Tournament {
 
 {{% note %}}
 
-- To fix this error, we add the safety effect to the function signature, so callers of this function are aware of the invalidation.
-- We declare an alias to give a public name to the owned place set so it can appear in this class' API.
+-   To fix this error, we add the safety effect to the function signature, so
+    callers of this function are aware of the invalidation.
+-   We declare an alias to give a public name to the owned place set so it can
+    appear in this class' API.
 
 {{% /note %}}
 
@@ -494,17 +511,17 @@ fn Finals(ref t: Tournament,
 
 {{% note %}}
 
-- *Click* We can update the calling code as an independent step.
-- *Click* There are two safety errors in ``Finals``.
-- *Click* The first one looks like a use after free error, caused by the invalidation effect on the `EliminationRound` method,
-- *Click* and the use of a reference into the `Tournament` object afterwards.
+-   _Click_ We can update the calling code as an independent step.
+-   _Click_ There are two safety errors in ``Finals``.
+-   _Click_ The first one looks like a use after free error, caused by the
+    invalidation effect on the `EliminationRound` method,
+-   _Click_ and the use of a reference into the `Tournament` object afterwards.
 
 {{% /note %}}
 
 ---
 
 ## Example: permissive -> strict (step 2)
-
 
 <div class="col-container" style="flex: auto; flex-flow: row wrap">
 <div class="col">
@@ -576,13 +593,15 @@ fn Finals(ref t: Tournament,
 
 {{% note %}}
 
-- The `l` pointer that got invalidated came from a call to the `Venue` method.
-- We can fix the error by making its return more precise, so it doesn't overlap the place set that gets invalidated.
+-   The `l` pointer that got invalidated came from a call to the `Venue` method.
+-   We can fix the error by making its return more precise, so it doesn't
+    overlap the place set that gets invalidated.
 
 Note that this example shows an issue we saw in the wild:
 
-- Presented a real-world example in "Memory safety everywhere with both Carbon and Rust", RustConf 2025
-- Example taken from Dawn, a WebGPU implementation
+-   Presented a real-world example in "Memory safety everywhere with both Carbon
+    and Rust", RustConf 2025
+-   Example taken from Dawn, a WebGPU implementation
 
 The second error is the propagation of the invalidation effect, as before.
 
@@ -592,15 +611,20 @@ The second error is the propagation of the invalidation effect, as before.
 
 ## Field granularity
 
-We could prove this example is safe due to the additional precision of field granularity.
-- This example is a retheming of code from Dawn, a WebGPU implementation
+We could prove this example is safe due to the additional precision of field
+granularity.
+
+-   This example is a retheming of code from Dawn, a WebGPU implementation
 
 <br/>
 
 <br/>
 
-🦀 There is a proposed change to the Rust safety model called [view types](https://smallcultfollowing.com/babysteps/series/view-types/) for providing field granularity
-- A work-in-progress
+🦀 There is a proposed change to the Rust safety model called
+[view types](https://smallcultfollowing.com/babysteps/series/view-types/) for
+providing field granularity
+
+-   A work-in-progress
 
 {{% note %}}
 

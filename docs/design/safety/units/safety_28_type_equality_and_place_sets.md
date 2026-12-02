@@ -239,7 +239,8 @@ There is then a design choice:&nbsp;&nbsp;
 -   the facts get widened / abstracted (for example union, as suggested), and in
     the end they must match what is declared (like lifetime parameters in Rust)
     _(aligns with [proposal #8118](/proposals/p008118-memory-safety-intro.md);
-    see [decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#wideningunion-vs-flow-sensitive-type-identity))_
+    see
+    [decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#wideningunion-versus-flow-sensitive-type-identity))_
 -   we tolerate the differences \- but then type identity / equality is very
     much flow-sensitive _(not adopted: conflicts with keeping flow-sensitive
     state out of `impl` selection)_

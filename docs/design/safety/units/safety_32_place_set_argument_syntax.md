@@ -121,7 +121,7 @@ I'm assuming not.
 
 &nbsp;
 
-### **Place set expression** {#place-set-expression}
+### **Place set expression**
 
 The expression to the left of a `*` in a pointer type is a _place set
 expression_. It is made up of three optional components. In order, these

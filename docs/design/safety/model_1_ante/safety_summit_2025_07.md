@@ -721,7 +721,7 @@ fn SwappedGood(bound long: const i32 *) -> bound(long) const i32 * {
 
 &nbsp;
 
-#### **Self-reference to field (worked)** {#self-reference-to-field-(worked)}
+#### **Self-reference to field (worked)**
 
 A class may want to safely hold a pointer to another field.
 
@@ -1400,7 +1400,7 @@ Only shared pointers and references have `AliasSet`.
     -   This is part of why the `AliasSet` is a set.
     -   Specifying `AliasSet` explicitly in the return will be discussed as
         part of
-        [Data structures and shared ownership](#proposed-safety-model-\(data-structures\)).
+        [Data structures and shared ownership](#proposed-safety-model-data-structures).
 -   A return type with multiple lifetime bounds inside would require naming
     which `bound` each one can alias in the return type signature.
 
@@ -1437,7 +1437,7 @@ var c: C = ...;
 Following a shared pointer member of a class gives something with the `AliasSet`
 of the pointer, and is independent of the `AliasSet` of the containing class.
 
-##### Covering and implicit conversions {#covering-and-implicit-conversions}
+##### Covering and implicit conversions
 
 Assigning a shared pointer to another, you can gain more aliasing in the
 resulting view of the pointee, but you can not reduce aliasing. Stated another
@@ -1457,7 +1457,7 @@ let p: T shared(A) * = q;
 
 -   This defines how `AliasSet` interacts with variance.
 
-##### Overlap, disjoint, and borrowing {#overlap,-disjoint,-and-borrowing}
+##### Overlap, disjoint, and borrowing
 
 -   Two `AliasSet`s `A` and `B` _overlap_ if there exists some element `a` of
     `A` and `b` of `B` where `a` is a prefix of `b` or `b` is a prefix of `a`
@@ -1523,12 +1523,12 @@ Functions will need the ability to restrict the relationship between the
 &nbsp;
 
 -   By default, parameters are unconstrained, and so each pair of parameters may
-    have [overlapping](#overlap,-disjoint,-and-borrowing) `AliasSet`.
+    have [overlapping](#overlap-disjoint-and-borrowing) `AliasSet`.
     -   Expectation is that the compiler can give a diagnostic if constraints
         are needed by the body of the function definition.
 -   To support calling a function that has both value and shared
     reference/pointer parameters, we will want some way to say a parameter (or
-    set of parameters?) is [disjoint](#overlap,-disjoint,-and-borrowing) from
+    set of parameters?) is [disjoint](#overlap-disjoint-and-borrowing) from
     another parameter's (or set of parameters') `AliasSet`.
     -   Placeholder syntax:
         `fn F(x: .., y: ...) require disjoint(x, y) -> ...`
@@ -1952,7 +1952,7 @@ class Node {
 
 &nbsp;
 
-### **Proposed safety model (data structures)** {#proposed-safety-model-(data-structures)}
+### **Proposed safety model (data structures)**
 
 #### **Deep sharing and shallow immutability**
 
@@ -2620,7 +2620,7 @@ fn G() {
 
 Likely this will be part of specifying aliasing and lifetime info together, so
 we can use the self-reference story for lifetimes for aliasing as well, see
-"[Self-reference to field](#self-reference-to-field-\(worked\))."
+"[Self-reference to field](#self-reference-to-field-worked)."
 
 ### **Assignment requiring exclusive versus shared**
 
@@ -2634,7 +2634,7 @@ TODO
     with only `shared` access."
     -   `T:! Core.Assign where .Op impls call[ref shared self`...
 
-## **Rust lifetimes vs aliasing** {#rust-lifetimes-vs-aliasing}
+## **Rust lifetimes vs aliasing**
 
 **Q: Do Rust lifetimes participate in expressing aliasing relationships?**
 

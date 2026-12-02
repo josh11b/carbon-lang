@@ -10,8 +10,9 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 > **Status (Model 2 syntax — partially superseded):** The `[[write(^p.Elt)]]`
 > annotation in `F` uses superseded Model 2 syntax (replaced by `const` in
 > [proposal #8118](/proposals/p008118-memory-safety-intro.md)). The motivating
-> example and copy-depth vs. immutability table carry forward; see Unit 52 and
-> [decisions/capabilities.md](../decisions/capabilities.md#immutability-depth-for-shared-owners-copy-depth-vs-deep-const).
+> example and copy-depth versus immutability table carry forward; see Unit 52
+> and
+> [decisions/capabilities.md](../decisions/capabilities.md#immutability-depth-for-shared-owners-copy-depth-versus-deep-const).
 
 ## **Examples**
 
@@ -73,7 +74,7 @@ fn Trouble() {
 [Safety Unit No. 17: Box -\> owned](https://docs.google.com/document/d/1V1V-qzCFbgwU5z-7m1ACJPKavKFTKY2N5Rf4KyVhhYQ/edit?tab=t.0):
 
 -   The place set is not owned by the instance, and so doesn't have the
-    disjointness properties
+    disjoint properties
     -   Maybe it could be owned by the global place set?
 -   Copying, and therefore the immutability of value acquisitions, is shallow.
 

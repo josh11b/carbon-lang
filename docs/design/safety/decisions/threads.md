@@ -6,7 +6,7 @@ Exceptions. See /LICENSE for license information.
 SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 -->
 
-## Type-based thread-safety markers vs. `shared` attribute on places
+## Type-based thread-safety markers versus `shared` attribute on places
 
 -   **Status:** `proposed (#8118)`
 -   **Units:** [safety_27](../units/safety_27_threads_and_unformed_state.md),
@@ -67,7 +67,7 @@ mutexes) opt into `shared` operations, and mutexes use Clang
 
 Whether passing unowned pointers across threads should also prevent data races
 on types with copy value representations, or only prevent mutating active
-pointer-representation value acquisitions (Rules 1–2 vs. Rules 3–4 in
+pointer-representation value acquisitions (Rules 1–2 versus Rules 3–4 in
 `safety_37`).
 
 ### Options considered
@@ -128,7 +128,7 @@ types?"):
 Not decided in `safety_37` (which notes `Mutex` and `Atomic` may take different
 paths).
 
-## Flow-sensitive `shared` on local unnamed place sets vs. invalidation
+## Flow-sensitive `shared` on local unnamed place sets versus invalidation
 
 -   **Status:** `proposed (#8118)`
 -   **Units:** [safety_43](../units/safety_43_unstructured_threads_pt_2.md)
@@ -160,7 +160,7 @@ Proposal #8118 (`README.md`, "Data-race safety") tracks the `shared` attribute
 flow-sensitively on places within a function (matching Option 2). Further
 rationale for Option 2 over Option 1 was not recorded in `safety_43`.
 
-## Lock constraints and effects vs. lock wrappers and mutex invalidation
+## Lock constraints and effects versus lock wrappers and mutex invalidation
 
 -   **Status:** `proposed (#8118)`
 -   **Units:** [safety_27](../units/safety_27_threads_and_unformed_state.md),
@@ -196,10 +196,10 @@ multiple mutexes).
         `shared ref` to a class containing two mutexes (`safety_43`).
 4.  **`guarded` place sets with function-signature lock constraints and
     acquire/release safety effects** (`safety_43` `TODO`s; `README.md`)
-    -   **Pluses:** Addresses `TryLock` (via effects per return branch) and
-        multi-mutex classes (via constraints such as `where locked(mu)`);
-        builds on Clang's `-Wthread-safety` annotations to ease transitioning
-        annotated C++ code (`README.md`).
+    -   **Pluses:** Addresses `TryLock` (by way of effects per return branch)
+        and multi-mutex classes (by way of constraints such as
+        `where locked(mu)`); builds on Clang's `-Wthread-safety` annotations to
+        ease transitioning annotated C++ code (`README.md`).
     -   **Minuses:** Not separately recorded beyond `TryAcquireLock` needing
         two return paths/types with different effects (`safety_43`).
 

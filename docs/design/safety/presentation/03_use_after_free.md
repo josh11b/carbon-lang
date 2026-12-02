@@ -5,6 +5,12 @@ outputs = ["Reveal"]
 
 # Temporal safety
 
+<!--
+Part of the Carbon Language project, under the Apache License v2.0 with LLVM
+Exceptions. See /LICENSE for license information.
+SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+-->
+
 ## Preventing use after free at compile time
 
 ---
@@ -48,13 +54,16 @@ int main() {
 This is a minimal example of use after free.
 Every use after free has four steps. **Click**
 
-1. To have a "free," you need an allocation. Here, the C++ standard ``vector`` type allocates on the heap to store its elements.
+1.  To have a "free," you need an allocation. Here, the C++ standard ``vector``
+    type allocates on the heap to store its elements.
 
-2. To have a "use," you need to capture an address into the allocation.
+2.  To have a "use," you need to capture an address into the allocation.
 
-3. The "free" is any deallocation or reallocation that invalidates the captured address.
+3.  The "free" is any deallocation or reallocation that invalidates the captured
+    address.
 
-4. And finally we have the "use" after the free, dereferencing the dangling pointer ``p``.
+4.  And finally we have the "use" after the free, dereferencing the dangling
+    pointer ``p``.
 
 {{% /note %}}
 
@@ -99,8 +108,9 @@ fn Run() {
 
 {{% note %}}
 
-- In Carbon, the code looks similar, except that it uses Carbon's `buf` type, which is its equivalent for C++'s `vector` or Rust's `Vec`.
-- The steps are the same, but the compiler gives an error.
+-   In Carbon, the code looks similar, except that it uses Carbon's `buf` type,
+    which is its equivalent for C++'s `vector` or Rust's `Vec`.
+-   The steps are the same, but the compiler gives an error.
 
 {{% /note %}}
 
@@ -125,14 +135,15 @@ fn Run() {
 
 <div class="fragment" data-fragment-index="1" >
 
-- The safety annotations are on the `buf` type
-  - Explains how to safely use that type's API
+-   The safety annotations are on the `buf` type
+    -   Explains how to safely use that type's API
 
 </div><div class="fragment" data-fragment-index="2" >
 
-- How are these connected?
-  - Need to associate pointer `p` with the fact that it could point to an element of `x`
-  - Connect the capture `p` to the invalidation by `PushBack`
+-   How are these connected?
+    -   Need to associate pointer `p` with the fact that it could point to an
+        element of `x`
+    -   Connect the capture `p` to the invalidation by `PushBack`
 
 </div>
 
@@ -140,6 +151,8 @@ fn Run() {
 
 **slide**
 
-Before showing the definition of `buf` with its safety annotations, I'm going to introduce the ingredients Carbon uses to connect these operations in the type system.
+Before showing the definition of `buf` with its safety annotations, I'm going to
+introduce the ingredients Carbon uses to connect these operations in the type
+system.
 
 {{% /note %}}

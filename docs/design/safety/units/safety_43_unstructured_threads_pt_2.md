@@ -115,7 +115,7 @@ fn G(shared ref i: Atomic(i32)) -> i32 {
 
 **ANSWERED QUESTION** _(resolved by
 [proposal #8118](../README.md#data-race-safety); see
-[decisions/threads.md](../decisions/threads.md#flow-sensitive-shared-on-local-unnamed-place-sets-vs-invalidation))_:
+[decisions/threads.md](../decisions/threads.md#flow-sensitive-shared-on-local-unnamed-place-sets-versus-invalidation))_:
 Is the `shared` modifier flow sensitive? Is it applied to local unnamed place
 sets by the `shared` effect, rather than having them be invalidated? Yes —
 `shared` is tracked flow-sensitively on local places within a function (Option 2
@@ -151,11 +151,11 @@ thread:
 -   Now the pointer must be _invalidated_ as the other thread owns the place.
     Invalidating non-`shared` place sets is not enough.
 
-### **`guarded` var modifier** {#guarded-var-modifier}
+### **`guarded` var modifier**
 
 A `var` binding can be modified by `guarded(<relative path to guard object>)`. A
 guard object
-[implements `Core.ThreadGuard`](#core.threadguard,-core.mutex-and-locks). If a
+[implements `Core.ThreadGuard`](#corethreadguard-coremutex-and-locks). If a
 `var` is `guarded`, it can only be bound to a value or reference in one of two
 ways:
 
@@ -363,7 +363,7 @@ in Carbon would require `unsafe`, so we can require `unsafe` for the
 synchronization of an unowned pointee as well. This leaves no solid use case for
 an equivalent annotation to `PT_GUARDED_BY` in the Carbon model.
 
-### **`Core.ThreadGuard`, `Core.Mutex` and Locks** {#core.threadguard,-core.mutex-and-locks}
+### **`Core.ThreadGuard`, `Core.Mutex` and Locks**
 
 `Core.ThreadGuard` is an interface provided by the language. `Core.Mutex` is a
 class that implements `ThreadGuard`. We would expect implementations of
@@ -378,7 +378,7 @@ Carbon code. Any object that implements `Core.ThreadGuard` can be named in a
 > on function signatures and lock acquire/release safety effects (matching the
 > `TODO`s below) rather than `ThreadGuardLock` / `ThreadGuardReadLock` token
 > objects (see
-> [decisions/threads.md](../decisions/threads.md#lock-constraints-and-effects-vs-lock-wrappers-and-mutex-invalidation)).
+> [decisions/threads.md](../decisions/threads.md#lock-constraints-and-effects-versus-lock-wrappers-and-mutex-invalidation)).
 > Because `#8118` defers concrete syntax to follow-up proposals, the
 > `ThreadGuardLock` / `MutexLock` examples below remain as pre-constraint
 > sketches.
@@ -456,7 +456,7 @@ Potential interface definition:
 // These use `unsafe interface` because the implementation must be done correctly to
 // prevent memory safety issues.
 
-// Implementors return a ThreadGuardLock(^self) (or ThreadGuardReadLock(^self)
+// Implementers return a ThreadGuardLock(^self) (or ThreadGuardReadLock(^self)
 // when a lock is acquired, which signals to the type system that objects
 // guarded by ^self can be accessed through `shared` references until a
 // `shared()` effect occurs on them.
@@ -649,7 +649,7 @@ valid. And we won’t require a mutable pointer to synchronize through a
 place set? Here we just assume it is diagnosed as an error. If it’s converted to
 const, then it acts like the “Const unowned pointer” case below.
 
-#### **Const unowned pointer** {#const-unowned-pointer}
+#### **Const unowned pointer**
 
 to summarize passing a pointer with a non-`shared` place set across threads is
 not valid.

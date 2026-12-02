@@ -143,7 +143,7 @@ fn CallsFixedGeneric() {
 
 &nbsp;
 
-### **Effect propagation with effect parameters** {#effect-propagation-with-effect-parameters}
+### **Effect propagation with effect parameters**
 
 The above declaration of `Map` is safe but overly restrictive, not allowing any
 effects on `f`.
@@ -341,7 +341,7 @@ fn CallbackInvalidatesArgument() {
 
 &nbsp;
 
-#### **Callback invalidates future calls to itself** {#callback-invalidates-future-calls-to-itself}
+#### **Callback invalidates future calls to itself**
 
 We can instead make a callback that is legal to call once, but has effects that
 prevent it from being called a second time:
@@ -547,7 +547,7 @@ fn G() {
 
 &nbsp;
 
-#### **Generic effect parameters** {#generic-effect-parameters}
+#### **Generic effect parameters**
 
 For callback functions with `ref` parameters, like `Transform` has, we likely
 need the effect parameter `E` to be _generic_, that is parameterized by places.
@@ -686,7 +686,7 @@ caller, such as a parameter. The compiler can always treat that ownership
 transfer as an invalidation if it can't prove that treating it as a move is
 safe, due to `^none` being too narrow.
 
-### **Body checking Transform** {#body-checking-transform}
+### **Body checking Transform**
 
 We need to limit the effects so that we can check `Transform`. In particular, we
 want to exclude the effects from (8) since they invalidate (2). This would be
@@ -793,7 +793,7 @@ FIXME: Requested by Chandler
 FIXME: a type like C++ `std::any` where the actual type is erased, along with
 any external places.
 
-## **Extension: Associated effects** {#extension:-associated-effects}
+## **Extension: Associated effects**
 
 Once we have effect parameters, we can use values of `Core.Effect` as associated
 constants in interfaces, in order to get similar increased precision when the
@@ -1039,7 +1039,7 @@ in function signatures is valuable, even though we often skip them for lambdas
 where brevity is important. I don't think they should be required, since the
 normal case has enough ceremony without them, and in the examples so far all the
 context is local to a single function declaration. Having types for parameters
-might make sense for [associated effects](#extension:-associated-effects),
+might make sense for [associated effects](#extension-associated-effects),
 particularly if the effect will be used with multiple function members.
 
 &nbsp;
@@ -1048,7 +1048,7 @@ The capability to write types for the place parameters in literal effect values
 is likely to be important, however. For example, this would enable accessing the
 members of those places.
 
-## **Effect deduction** {#effect-deduction}
+## **Effect deduction**
 
 In the above approach, to deduce a generic effect parameter `E(^x, ^y, ^z)`, we
 are given a parameter pattern and a scrutinee type. For example, we might have a

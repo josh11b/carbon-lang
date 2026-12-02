@@ -59,7 +59,7 @@ validity of the cast will be checked in the flow-sensitive second check pass.
 -   Ignore any state that is ever set in a flow-sensitive way in `impl`
     selection.
     -   Concern: We did want safety properties that we care about for `impl`
-        selection like disjointness/overlap and initialized/unformed to be
+        selection like disjoint/overlapping and initialized/unformed to be
         flow-sensitive at least some of the time.
 -   Forbid having two `impl`s where picking between them requires knowing
     whether flow-sensitive state satisfies constraints on one of them.

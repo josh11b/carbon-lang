@@ -29,16 +29,17 @@ be spelled.
 
 ## Options considered
 
-1.  **Always use compound keywords** (e.g., `unsafe_as`, `try_as`).
+1.  **Always use compound keywords** (for example, `unsafe_as`, `try_as`).
     -   **Pluses:**
         -   Simple, uninventive, and conventional; avoids multi-token operator
             whitespace/line-break edge cases.
         -   Cannot be misread as `(x unsafe) as y`.
     -   **Minuses:**
-        -   Inflexible under composition (e.g., `unsafe_try_as`).
+        -   Inflexible under composition (for example, `unsafe_try_as`).
         -   Splits `unsafe` and `as` into separate tokens, weakening simple
             keyword-based auditing for either "all unsafe code" or "all casts".
-2.  **Always use separate modifier keywords** (e.g., `unsafe as`, `try as`).
+2.  **Always use separate modifier keywords** (for example, `unsafe as`,
+    `try as`).
     -   **Pluses:**
         -   Flexible and composable when multiple modifiers apply.
         -   Consistent with Carbon's modifier keywords on declaration
@@ -55,14 +56,14 @@ be spelled.
             `(x unsafe) as y` (though #5930 noted this does not appear to be a
             problem in practice for Python's `a not in b`).
 3.  **Treat only `unsafe` as a separate modifier keyword; use compound keywords
-    otherwise** (e.g., `as`, `unsafe as`, `try_as`, `unsafe try_as`).
+    otherwise** (for example, `as`, `unsafe as`, `try_as`, `unsafe try_as`).
     -   **Pluses:**
         -   Preserves a single auditable `unsafe` keyword across all unsafe
             constructs while keeping other operators as single tokens.
     -   **Minuses:**
         -   Treats `unsafe` inconsistently from other operator modifiers, and
-            loses canonical keyword auditing for the base operator (e.g., `as`
-            inside `try_as`) when non-`unsafe` modifiers are combined.
+            loses canonical keyword auditing for the base operator (for example,
+            `as` inside `try_as`) when non-`unsafe` modifiers are combined.
 
 ## Resolution and rationale
 

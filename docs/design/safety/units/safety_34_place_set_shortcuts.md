@@ -243,7 +243,7 @@ what the current instance is.
 This was the result of
 [discussions 2026-01-06 to \-07](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.1j0j60hx0kfg).
 
-## **Examples** {#examples}
+## **Examples**
 
 Common definitions assumed to be in the `Core` package for examples:
 
@@ -576,7 +576,7 @@ class DataAndCursor {
 
 &nbsp;
 
-#### **Preserving multiple lifetimes in a return** {#preserving-multiple-lifetimes-in-a-return}
+#### **Preserving multiple lifetimes in a return**
 
 A class may group together multiple non-owning pointers with different
 lifetimes.

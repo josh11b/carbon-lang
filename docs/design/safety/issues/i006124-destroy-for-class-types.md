@@ -74,10 +74,11 @@ management.
             (per the 2025-12-09 follow-up) gives clean toolchain integration
             while preserving the outward "as-if blanket impl" behavior.
     -   **Minuses:**
-        -   Introduces two closely named interfaces (`Destructor` vs.
+        -   Introduces two closely named interfaces (`Destructor` versus
             `Destroy`), which later motivated #7508.
         -   Left virtual destructors, `partial` types, and the exact opt-out
-            mechanism (e.g., an `Indestructible` interface) for follow-up work.
+            mechanism (for example, an `Indestructible` interface) for follow-up
+            work.
 
 Note: In #6124, the initial compile-time performance comparison between blanket
 and per-class `impl`s was explicitly set aside as less compelling than desired
@@ -110,10 +111,15 @@ an error. The outward behavior was unchanged, and this provided cleaner
 toolchain integration.
 
 **Subsequent evolution:** Pending proposal PR #7362 (not yet merged, though
-partially implemented in `core/prelude/destroy.carbon` via #7773, #7942, and
-#8140) subsequently reworked this split to remove `Core.Destructor` and reduce
+partially implemented in `core/prelude/destroy.carbon` by way of #7773, #7942,
+and
+
+## 8140) subsequently reworked this split to remove `Core.Destructor` and reduce
+
 special-casing: user types implement `Core.Destroy` (with a default no-op
 `private fn Op`), while a private compiler-implemented `Core.SubobjectDestroy`
 destroys subobjects and a separate helper (`Core.SelfDestruct`; rename open in
-#7630) performs complete static-type destruction. See
+
+## 7630) performs complete static-type destruction. See
+
 [Issue #7508](i007508-renaming-destructor.md).

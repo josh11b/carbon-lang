@@ -16,8 +16,8 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
     -   Pending proposal PR
         [#7362: Regularise Carbon destructors](https://github.com/carbon-language/carbon-lang/pull/7362)
         (partially implemented in
-        [`core/prelude/destroy.carbon`](/core/prelude/destroy.carbon) via PRs
-        #7773, #7942, and #8140)
+        [`core/prelude/destroy.carbon`](/core/prelude/destroy.carbon) by way of
+        PRs #7773, #7942, and #8140)
     -   Open follow-up leads issue
         [#7630: What should we call the explicit object destruction method?](https://github.com/carbon-language/carbon-lang/issues/7630)
 
@@ -96,7 +96,7 @@ initially proposed making it an error to constrain on `Core.Destructor`
     `Core.Destroy` + private `Core.SubobjectDestroy` + an explicit
     static-destruction helper.**
     -   **Pluses:**
-        -   Removes the `Destructor` vs. `Destroy` interface split entirely:
+        -   Removes the `Destructor` versus `Destroy` interface split entirely:
             users both implement (when customizing cleanup) and constrain on
             `Core.Destroy`.
         -   Reduces special-casing compared to the two-public-interface model.
@@ -109,7 +109,8 @@ initially proposed making it an error to constrain on `Core.Destructor`
 ## Resolution and rationale
 
 Closed on 2026-08-11 with the comment: _"Resolved by new destruction design in
-#7362."_
+
+## 7362."_
 
 Rather than picking a new name for `Core.Destructor`, PR #7362 revised the
 design so `Core.Destructor` no longer exists (eliminating the two public
@@ -128,4 +129,5 @@ interfaces that caused the confusion and excess special-casing):
 **Note:** PR #7362 is still open (not yet merged as an accepted proposal),
 though much of its structure is already implemented in
 [`core/prelude/destroy.carbon`](/core/prelude/destroy.carbon) (PRs #7773,
-#7942, and #8140).
+
+## 7942, and #8140)

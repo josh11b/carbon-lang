@@ -6,7 +6,7 @@ Exceptions. See /LICENSE for license information.
 SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 -->
 
-## Two vs. three local initialization flow states
+## Two versus three local initialization flow states
 
 -   **Status:** `open`
 -   **Units:**
@@ -17,9 +17,9 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
 ### Problem
 
-`safety_26` specifies a 2-state local flow bit (`"definitely initialized"` vs.
-`"maybe unformed"`), whereas `README.md` (added by proposal #8118) lists 3
-states (`initialized`, `uninitialized`, or `maybe unformed`). Whether the
+`safety_26` specifies a 2-state local flow bit (`"definitely initialized"`
+versus `"maybe unformed"`), whereas `README.md` (added by proposal #8118) lists
+3 states (`initialized`, `uninitialized`, or `maybe unformed`). Whether the
 analysis should include a third `"definitely unformed"` / `"uninitialized"`
 state is being decided in pending PR #7640.
 

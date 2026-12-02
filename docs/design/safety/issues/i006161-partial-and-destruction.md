@@ -25,7 +25,7 @@ base and abstract classes return `partial Self` (and `.base` fields in a
 class's object representation have type `partial Base`), three questions arose:
 
 1.  Should `partial` types — especially `partial` of an `abstract` class —
-    implement `Destroy` (e.g., to clean up if construction fails partway
+    implement `Destroy` (for example, to clean up if construction fails partway
     through)?
 2.  Should `Destructor.Op` take `ref self: Self` or `ref self: partial Self` to
     prevent calling virtual or abstract methods on already-destroyed derived
@@ -41,8 +41,9 @@ class's object representation have type `partial Base`), three questions arose:
     does** (including `partial` of an `abstract` class).
     -   **Pluses:**
         -   Allows cleaning up partially constructed base subobjects if
-            construction of a derived object fails (or exits via future control
-            flow such as exceptions, coroutine abort, or `?`), avoiding leaks.
+            construction of a derived object fails (or exits by way of future
+            control flow such as exceptions, coroutine abort, or `?`), avoiding
+            leaks.
         -   Matches the class object representation, where `base b: T` is a
             field of type `partial T`, so derived-class destruction uniformly
             calls `Destroy` on subobjects.
@@ -57,9 +58,9 @@ class's object representation have type `partial Base`), three questions arose:
         -   Enforces a single rule that once construction of `partial` state
             begins, it must run to a complete object before being destroyed.
     -   **Minuses:**
-        -   Forces factory functions to delay constructing base subobjects
-            until failure is impossible (via `returned var` move semantics),
-            and forbids local `partial` variables that need cleanup.
+        -   Forces factory functions to delay constructing base subobjects until
+            failure is impossible (by way of `returned var` move semantics), and
+            forbids local `partial` variables that need cleanup.
 3.  **`partial` types implement `Destroy` only when the non-`partial` type
     does** (`partial base` yes, `partial abstract` no).
     -   **Pluses:**
@@ -81,7 +82,7 @@ class's object representation have type `partial Base`), three questions arose:
             `final`, `base`, and `abstract` classes.
         -   Fits well with a potential future C++ virtual-base mapping where
             `partial T` excludes virtual bases ("base subobject destruction"
-            vs. "complete object destruction").
+            versus "complete object destruction").
     -   **Minuses:**
         -   Prevents calling helper methods from a destructor unless those
             methods also accept `partial Self`.
@@ -98,14 +99,14 @@ class's object representation have type `partial Base`), three questions arose:
             runtime errors rather than compile-time errors.
 3.  **Alternative interface shapes when `partial` was disallowed on `final`
     types** (discussed before allowing `partial` on `final` types): require
-    `impl partial Self as Destructor`, or introduce 2 interfaces (final vs.
+    `impl partial Self as Destructor`, or introduce 2 interfaces (final versus
     partial) or 3 interfaces (`T`, `partial T`, and both).
     -   **Pluses:**
         -   Would avoid changing `partial` for `final` types.
     -   **Minuses:**
         -   More interfaces or inconsistent `impl` headers across class kinds.
 
-### Static vs. dynamic (virtual) destruction
+### Static versus dynamic (virtual) destruction
 
 1.  **Have `(Base as Destroy).Op` perform virtual dispatch, while
     `partial Base` performs static dispatch.**

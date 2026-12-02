@@ -14,7 +14,7 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 > [safety_48](safety_48_structured_threads.md)) and rejected marking thread
 > safety on types. The type-based `Sync` / `Lock(T)` exploration below is
 > superseded (recorded in
-> [decisions/threads.md](../decisions/threads.md#type-based-thread-safety-markers-vs-shared-attribute-on-places));
+> [decisions/threads.md](../decisions/threads.md#type-based-thread-safety-markers-versus-shared-attribute-on-places));
 > the problem statement, lock-free unformed-bit question, and place-set
 > approach remain relevant context.
 

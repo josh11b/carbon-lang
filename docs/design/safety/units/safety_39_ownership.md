@@ -19,7 +19,7 @@ approach of
 and the clearer definition of ownership from discussion on
 [2026-02-24](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.rqzlfn8r9nep#heading=h.rs549xyhshh0)
 and
-[safety unit 33](https://docs.google.com/document/d/198w8Zr6ZaLT7sTzp2zIb5mB_jRNYbP0Girhwqfnt85Y/edit?tab=t.0#heading=h.qqatpk1z2rvv).&nbsp;
+[safety unit 33](https://docs.google.com/document/d/198w8Zr6ZaLT7sTzp2zIb5mB_jRNYbP0Girhwqfnt85Y/edit?tab=t.0#heading=h.qqatpk1z2rvv).
 
 ## **Proposal**
 
@@ -76,7 +76,7 @@ We add the following refinements:
         holding its lock (rather than owning them and invalidating pointers to
         them on unlock; see
         [proposal #8118](../README.md#data-race-safety) and
-        [decisions/threads.md](../decisions/threads.md#lock-constraints-and-effects-vs-lock-wrappers-and-mutex-invalidation)).
+        [decisions/threads.md](../decisions/threads.md#lock-constraints-and-effects-versus-lock-wrappers-and-mutex-invalidation)).
     -   Sum types own their data, and invalidate references to that data when
         switching alternatives.
         -   Similarly, a `T*` pointer to a `MaybeUnformed(T)` object is
@@ -463,7 +463,7 @@ not invalidated by relocation of `x`, but ultimately we realized it was simpler
 to allow `^x.fields` and `^x.owned` to overlap, and define `^x` as all the parts
 of `x` that are invalidated by relocation of `x`.
 
-### **SafeAlloc** {#safealloc}
+### **SafeAlloc**
 
 \[UPDATE 2026-04-15\] Probably should just be spelled `Alloc` not `SafeAlloc`.
 
@@ -598,7 +598,7 @@ class BumpArenaAllocator {
 This approach was discussed
 [2026-03-12](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.tdfoi5f3nylo).
 
-### **Buf** {#buf}
+### **Buf**
 
 Carbon's analog of C++'s `std::vector`. Here written without the small-size
 optimization. With the small size optimization, `^Elts` would be a union with

@@ -66,21 +66,20 @@ we define:
             the interface's declaration.
         -   This effect is required if it moves from a place in `^A`, even
             if that place has type `MaybeUnformed(T)` (see
-            [the section on moving from an object with type `MaybeUnformed(T)`](#moving-from-an-object-with-type-maybeunformed\(t\))).
+            [the section on moving from an object with type `MaybeUnformed(T)`](#moving-from-an-object-with-type-maybeunformedt)).
 
 &nbsp;
 
-A local variable declared without an initializer (`var x: T;`) is initialized
-via `(T as Core.Default).Op()` and starts "definitely initialized" if `T`
+A local variable declared without an initializer (`var x: T;`) is initialized by
+way of `(T as Core.Default).Op()` and starts "definitely initialized" if `T`
 implements `Core.Default`; otherwise, if `T` implements `Core.UnformedInit`, it
-is initialized via `(T as Core.UnformedInit).Op()` and starts "maybe unformed"
-(otherwise the declaration is an error; see
+is initialized by way of `(T as Core.UnformedInit).Op()` and starts "maybe
+unformed" (otherwise the declaration is an error; see
 [issue #6739](../issues/i006739-default-initialization.md)). Once "maybe
-unformed", it becomes "definitely initialized" when initialized with a
-non-`MaybeUnformed` value, or calling a function with an `[[init]]` effect that
-contains its place. It becomes "maybe unformed" when moved from (using some
-future `~` operator) or after calling a function with a `[[move_from]]` effect
-that overlaps its place.
+unformed", it becomes "definitely initialized" when initialized with a non-`MaybeUnformed`
+value, or calling a function with an `[[init]]` effect that contains its place.
+It becomes "maybe unformed" when moved from (using some future `~` operator) or
+after calling a function with a `[[move_from]]` effect that overlaps its place.
 
 &nbsp;
 
@@ -131,7 +130,7 @@ fn LoopInvalidates() {
 
 ## **Details**
 
-### **Class fields with type `T`** {#class-fields-with-type-t}
+### **Class fields with type `T`**
 
 A field of type `T` (not `MaybeUnformed(T)`) must be formed when accessed unless
 we have local flow-sensitive context that is tracking that it isn't. We can
@@ -215,7 +214,7 @@ class ArrayOfSizeAtMost2 {
 
 &nbsp;
 
-### **Moving from an object with type `MaybeUnformed(T)`** {#moving-from-an-object-with-type-maybeunformed(t)}
+### **Moving from an object with type `MaybeUnformed(T)`**
 
 An object with type `MaybeUnformed(T)` may be passed an object that is
 initialized. In fact, it could have declared type `T`, since there is an

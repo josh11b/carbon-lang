@@ -155,7 +155,7 @@ tracked by the compiler, we will need to determine what is done with effects,
 what is done with types, and what is done with some combination.
 _([Proposal #8118](../README.md#temporal-safety) chose an `invalidate` effect
 gated by write access to an owner; see
-[decisions/safety_effects.md](../decisions/safety_effects.md#invalidate-effect-vs-lifetime-type-capabilities).)_
+[decisions/safety_effects.md](../decisions/safety_effects.md#invalidate-effect-versus-lifetime-type-capabilities).)_
 
 ## **Future work**
 

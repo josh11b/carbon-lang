@@ -45,12 +45,14 @@ interface I { ... }
 fn F[^A, T: I](ref s: Core.Slice(^A i32), t: T, b: Core.Box(T)) -> ^?? ref i32;
 ```
 
-`^s` is an [object place set](?tab=t.0#heading=h.9ybga4jq1jxg), representing the
-whole object, but we could also use `^b.owned` for places
-[owned](?tab=t.0#heading=h.qqatpk1z2rvv) by `b` (`^b.Elt`), or `^s.fields` for
-the union of the fields of `s`. We exclude the
-[external](?tab=t.0#heading=h.qqatpk1z2rvv) place set of `s`, since that gets
-its own named place set, in this case `^A`.
+`^s` is an
+[object place set](https://docs.google.com/document/d/198w8Zr6ZaLT7sTzp2zIb5mB_jRNYbP0Girhwqfnt85Y/edit?tab=t.0#heading=h.9ybga4jq1jxg),
+representing the whole object, but we could also use `^b.owned` for places
+[owned](https://docs.google.com/document/d/198w8Zr6ZaLT7sTzp2zIb5mB_jRNYbP0Girhwqfnt85Y/edit?tab=t.0#heading=h.qqatpk1z2rvv)
+by `b` (`^b.Elt`), or `^s.fields` for the union of the fields of `s`. We exclude
+the
+[external](https://docs.google.com/document/d/198w8Zr6ZaLT7sTzp2zIb5mB_jRNYbP0Girhwqfnt85Y/edit?tab=t.0#heading=h.qqatpk1z2rvv)
+place set of `s`, since that gets its own named place set, in this case `^A`.
 
 ### **^x.erased\_external**
 
@@ -134,7 +136,9 @@ Carbon, and if it should be different for permissive and strict mode. We
 preferred having them be the same, so that the meaning of functions was more
 consistent, and
 [less context sensitive](https://github.com/carbon-language/carbon-lang/blob/trunk/docs/project/principles/low_context_sensitivity.md).
-We wanted a [broad default](?tab=t.0#heading=h.iyqtuuzlx71) for a few reasons:
+We wanted a
+[broad default](https://docs.google.com/document/d/1Yflg3Mi59lnrM4YaFexdRI1qAbndOChRr8TTLQdXvis/edit?tab=t.0#heading=h.4z2n2fypvktw)
+for a few reasons:
 
 -   It was more often usable in signatures, allowing us to omit the
     specifications in more circumstances. The alternative was more verbose than
@@ -156,7 +160,7 @@ that are not explicitly marked as being contained in an abstract place set. The
 idea is that parameters start included in the return, but when you give an
 explicit name to a place set, the expectation is to label all the positions in
 the signature where it is used. If this isn't the desired behavior,
-[`^any`](#^any) is a terse way to get everything in the return.
+[`^any`](#any) is a terse way to get everything in the return.
 
 &nbsp;
 
@@ -168,7 +172,7 @@ Discussed
 [b](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.1dvbbrp5a6t3)
 [c](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.tdfoi5f3nylo).
 
-### **Type parameters and `ref` returns** {#type-parameters-and-ref-returns}
+### **Type parameters and `ref` returns**
 
 \[UPDATED 2026-03-26\]
 
@@ -185,9 +189,9 @@ return exclude the place sets of value and `var` parameters:
 In both cases, the default return of `^default.any` could reference the external
 place sets of those arguments, including those that are erased by generics, as
 in the example at
-[the beginning of this section](?tab=t.0#heading=h.1sh034pzllng). For `var`
-returns, there is also the possibility of transferring ownership from the
-argument to the return, but ownership and its transfer is future work.
+[the beginning of this section](https://docs.google.com/document/d/1Yflg3Mi59lnrM4YaFexdRI1qAbndOChRr8TTLQdXvis/edit?tab=t.0#heading=h.4s2zugz1e33l).
+For `var` returns, there is also the possibility of transferring ownership from
+the argument to the return, but ownership and its transfer is future work.
 
 #### **Example**
 
@@ -199,8 +203,9 @@ fn F[^A](^A ref x: C, const ^A ref y: C,
   -> (^A ref C, const ^A ref C, ref i32, const ref i32);
 ```
 
--   We first run the [deduction rules](?tab=t.0#heading=h.e4spnwla3ypw) to
-    determine that:
+-   We first run the
+    [deduction rules](https://docs.google.com/document/d/198w8Zr6ZaLT7sTzp2zIb5mB_jRNYbP0Girhwqfnt85Y/edit?tab=t.0#heading=h.e4spnwla3ypw)
+    to determine that:
     -   `^A` \= `^x` ∪ `^y` \= `^(x, y)`&nbsp;
     -   `^default` \= `^z` ∪ `^w` ∪ `^v` \= `^(z, w, v)`&nbsp;
 -   The `^A ref` return references `^(x, y)`.
@@ -216,7 +221,8 @@ types, or variant and invariant cases. Am I wrong?
 ### **Always const and preserve const**
 
 For those cases where the return has a `const` modifier or includes a place set
-that is [marked `const` in its introduction](?tab=t.0#heading=h.2sk6lizmmvy),
+that is
+[marked `const` in its introduction](https://docs.google.com/document/d/198w8Zr6ZaLT7sTzp2zIb5mB_jRNYbP0Girhwqfnt85Y/edit?tab=t.0#heading=h.2sk6lizmmvy),
 the result is always const. Without the `const` modifier or a const place set,
 the mutability of the result is determined by the mutability of the place sets
 in the caller, so the behavior preserves the caller's const. Note that a mutable
@@ -284,7 +290,7 @@ let const ref r9: i32 = F8(ref c, ref i);
 
 &nbsp;
 
-### **Value returns** {#value-returns}
+### **Value returns**
 
 \[UPDATED 2026-03-26\]
 
@@ -356,9 +362,9 @@ values, read only memory like string literals, and maybe some immutable leaked
 things. Since places in `^eternal` are never going to be invalidated, it is
 pretty harmless to include it in a returned const place set. `^eternal` would
 have been a plausible default for strict Carbon in the
-[narrow defaults option](#option:-narrow-defaults).
+[narrow defaults option](#option-narrow-defaults).
 
-### **^any** {#^any}
+### **^any**
 
 \[UPDATED 2026-03-13\]
 
@@ -368,10 +374,10 @@ should include the union `^(x, y,` ...`).any`. We could potentially include some
 globals to really lean into the name "any;" for example it would be fine to
 include `^eternal` in `const ^any`. `^any` was an alternative default
 considered, a particularly broad choice for
-[the broad defaults option](?tab=t.0#heading=h.iyqtuuzlx71), which would have
-been relatively easy to explain, but didn't match the principle that if you mark
-a place set explicitly, you should mark all places where it could be used, and
-so should not be included in the default.
+[the broad defaults option](https://docs.google.com/document/d/1Yflg3Mi59lnrM4YaFexdRI1qAbndOChRr8TTLQdXvis/edit?tab=t.0#heading=h.4z2n2fypvktw),
+which would have been relatively easy to explain, but didn't match the principle
+that if you mark a place set explicitly, you should mark all places where it
+could be used, and so should not be included in the default.
 
 &nbsp;
 
@@ -400,7 +406,7 @@ and 2026-03-12
 [\#safety starting on 2026-03-13](https://discord.com/channels/655572317891461132/708431848715452476/1482182671047065802)
 [2026-03-16](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.lh3pl3n8x23f).
 
-### **Option: narrow defaults** {#option:-narrow-defaults}
+### **Option: narrow defaults**
 
 One category of alternatives we considered was to have returns by default
 narrowly reference parameters. With narrow defaults, we would generally allow
@@ -556,7 +562,7 @@ where the default is that returns are derived either from the lifetime of `self`
 (if present), or the single input lifetime parameter if there is only one. Rust
 has no default if there are multiple input lifetime parameters and none of them
 are for `self`. `^self_or_solo.any` might be a compromise for strict Carbon in
-the [narrow defaults option](#option:-narrow-defaults). By being somewhat
+the [narrow defaults option](#option-narrow-defaults). By being somewhat
 narrow, we retain most of the benefit of compiler enforcement on the transition.
 But it is still a default that would be used by functions in strict mode, and
 not infrequently since this was chosen by Rust based on their experience with

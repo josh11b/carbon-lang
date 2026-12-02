@@ -22,7 +22,8 @@ signatures when assigning pointers through pointers (`dst = src`).
     -   **Pluses:** Preserves the ability to say `dst` and `src` _must_ not
         alias before the call, while allowing them to alias afterward.
     -   **Minuses:** Retains pointer-assignment effects in the effect catalog
-        (see also [proposal #8118](/proposals/p008118-memory-safety-intro.md#safety-effects-model-with-flow-sensitive-checking)
+        (see also
+        [proposal #8118](/proposals/p008118-memory-safety-intro.md#safety-effects-model-with-flow-sensitive-checking)
         on effect catalog verbosity).
 2.  **Require `^*dst.any` to already overlap `^*src.any` on `dst = src`**
     (similar to Rust requiring `src`'s lifetime not be shorter than `dst`'s)
@@ -63,11 +64,11 @@ whether callback mutation restrictions should live in effect types) or with
         mechanism for callers to bound what could be mutated (`p008118`).
 2.  **`const` capabilities in types/places (Model 3)** (`p008118`, `safety_25`)
     -   **Pluses:** Reduces effect proliferation and API contract size; gives
-        clients of a generic API a way to limit what that API can do via the
-        type it is instantiated with (`p008118`).
-    -   **Minuses:** Requires `const` annotations rather than delaying via
+        clients of a generic API a way to limit what that API can do by way of
+        the type it is instantiated with (`p008118`).
+    -   **Minuses:** Requires `const` annotations rather than delaying by way of
         write effects (per option 1 above).
-3.  **Encoding callback mutation restrictions in effect types (e.g.,
+3.  **Encoding callback mutation restrictions in effect types (for example,
     `Core.Effect + const ^A`)** (`safety_53`, "Restricting mutations by
     callback")
     -   **Pluses:** Not separately recorded in `safety_53`.
@@ -85,7 +86,7 @@ to declare that places transitively reachable by a callback argument `f` only
 overlap a place set `^X` in `const` places (restricting the arguments passed to
 `f` is done in the parameter types of `f`'s `call` facet type).
 
-## `invalidate` effect vs. lifetime type capabilities
+## `invalidate` effect versus lifetime type capabilities
 
 -   **Status:** `proposed (#8118)`
 -   **Units:**
@@ -112,16 +113,17 @@ indicating a value stays valid for the duration of its use.
 
 Proposal #8118 (`README.md`, "Temporal safety") adopted an `invalidate` effect
 specifying the invalidated place set, gated by write access to an owner (see
-also `p008118` on limiting invalidation via `const` or non-owning view types).
+also `p008118` on limiting invalidation by way of `const` or non-owning view
+types).
 
 ## Related decisions in other topic files
 
--   Effect propagation for higher-order functions (effect parameters vs.
+-   Effect propagation for higher-order functions (effect parameters versus
     `apply_effect`): see
-    [erasure_and_polymorphism.md#effect-propagation-for-higher-order-functions-effect-parameters-vs-apply_effect](erasure_and_polymorphism.md#effect-propagation-for-higher-order-functions-effect-parameters-vs-apply_effect).
--   Generic (place-parameterized) effect parameters vs. concrete-place `call`
+    [erasure_and_polymorphism.md#effect-propagation-for-higher-order-functions-effect-parameters-versus-apply_effect](erasure_and_polymorphism.md#effect-propagation-for-higher-order-functions-effect-parameters-versus-apply_effect).
+-   Generic (place-parameterized) effect parameters versus concrete-place `call`
     constraints: see
-    [erasure_and_polymorphism.md#generic-place-parameterized-effect-parameters-vs-concrete-place-call-constraints](erasure_and_polymorphism.md#generic-place-parameterized-effect-parameters-vs-concrete-place-call-constraints).
+    [erasure_and_polymorphism.md#generic-place-parameterized-effect-parameters-versus-concrete-place-call-constraints](erasure_and_polymorphism.md#generic-place-parameterized-effect-parameters-versus-concrete-place-call-constraints).
 -   Syntax for generic and restricted effect parameters (`open`): see
     [erasure_and_polymorphism.md#syntax-for-generic-and-restricted-effect-parameters](erasure_and_polymorphism.md#syntax-for-generic-and-restricted-effect-parameters).
 -   Associated effects on interfaces and generic move invalidation (`open`):

@@ -148,7 +148,7 @@ We use `^x.fields` to mean the place set of all fields of `x`, and `^x.owned` to
 mean all the place sets owned by `x`. (We might eventually define `^x.external`
 to be the union of all external place sets, but this document doesn't use that,
 since they generally have their own names, though see `erased_external` in
-[place sets in returns](?tab=t.0#heading=h.1sh034pzllng).)
+[place sets in returns](https://docs.google.com/document/d/1Yflg3Mi59lnrM4YaFexdRI1qAbndOChRr8TTLQdXvis/edit?tab=t.0#heading=h.4s2zugz1e33l).)
 
 ```carbon
 // ^A is external
@@ -173,7 +173,7 @@ var p: ^o.owned i32* = o.GetPtr();
 
 ## **Proposal**
 
-### **Introduced place set parameters** {#introduced-place-set-parameters}
+### **Introduced place set parameters**
 
 Place set parameters are either "explicit" when declared in parens `(`...`)` or
 "deduced" when declared in square brackets `[`...`]` like other compile-time
@@ -245,7 +245,7 @@ casting to const using "`const ^`\<id\>". We could also use "`^`\<id\> \[`of`
 -   the place part of the place set described by a `^` expression
 -   the mutability aspect of a place set
 
-### **Explicit place set parameters** {#explicit-place-set-parameters}
+### **Explicit place set parameters**
 
 Here are some examples of using
 [the "introduced place set parameters" syntax of the previous section](#introduced-place-set-parameters)
@@ -505,7 +505,7 @@ The `^x` for a name `x` may not be used in a deducible position in the
 parameters, to enforce the simpler model that `^x` only ever refers to the
 argument matched by the `x` parameter.
 
-#### **`val` parameters** {#val-parameters}
+#### **`val` parameters**
 
 Assuming we go with the
 [decision from safety unit 32](https://docs.google.com/document/d/1d0Vi6M72wemy2UWk10-QrZ_Gt9zf0lR1iXS-A2PH_S8/edit?tab=t.0#bookmark=id.f5rr8suf2wrc)
@@ -617,7 +617,7 @@ This naming was
 
 &nbsp;
 
-### **Place set in the types of parameters** {#place-set-in-the-types-of-parameters}
+### **Place set in the types of parameters**
 
 A place set argument to a type used in a parameter is either variant or
 invariant, see
@@ -753,7 +753,7 @@ semantics. And in general, we will want to be able to use `^*p` in place set
 expressions when there is a pointer parameter named `p`. For example, we might
 use it as the argument to an `[[init(^*p)]]` effect.
 
-### **Deduced place set parameters** {#deduced-place-set-parameters}
+### **Deduced place set parameters**
 
 A deduced place set parameter (as in `fn F[^A,` ...`](`...`)`) is determined
 from the equality and subset constraints from the previous sections.

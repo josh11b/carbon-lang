@@ -818,7 +818,7 @@ pointers.)_
 -   A `ref` or non-copying `val` return has the union of the `PlaceSet` of the
     parameters it borrows from (originally written using `bound` parameters from
     proposal #5434, which were removed in proposal #8110 so lifetime
-    relationships are expressed via place sets instead).
+    relationships are expressed by way of place sets instead).
     -   This is part of why the `PlaceSet` is a set.
     -   Specifying `PlaceSet` explicitly in the return will be discussed as
         part of
@@ -860,7 +860,7 @@ var c: C = ...;
 Following a shared pointer member of a class gives something with the `PlaceSet`
 of the pointer, and is independent of the `PlaceSet` of the containing class.
 
-##### Covering and implicit conversions {#covering-and-implicit-conversions}
+##### Covering and implicit conversions
 
 Assigning a shared pointer to another, you can gain more aliasing in the
 resulting view of the pointee, but you can not reduce aliasing. Stated another
@@ -881,7 +881,7 @@ let p: T shared(A) * = q;
 
 -   This defines how `PlaceSet` interacts with variance.
 
-##### Overlap, disjoint, and borrowing {#overlap,-disjoint,-and-borrowing}
+##### Overlap, disjoint, and borrowing
 
 -   Two `PlaceSet`s `A` and `B` _overlap_ if there exists some element `a` of
     `A` and `b` of `B` where `a` is a prefix of `b` or `b` is a prefix of `a`
@@ -909,12 +909,12 @@ Functions will need the ability to restrict the relationship between the
 &nbsp;
 
 -   By default, parameters are unconstrained, and so each pair of parameters may
-    have [overlapping](#overlap,-disjoint,-and-borrowing) `PlaceSet`.
+    have [overlapping](#overlap-disjoint-and-borrowing) `PlaceSet`.
     -   Expectation is that the compiler can give a diagnostic if constraints
         are needed by the body of the function definition.
 -   To support calling a function that has both value and shared
     reference/pointer parameters, we will want some way to say a parameter (or
-    set of parameters?) is [disjoint](#overlap,-disjoint,-and-borrowing) from
+    set of parameters?) is [disjoint](#overlap-disjoint-and-borrowing) from
     another parameter's (or set of parameters') `PlaceSet`.
     -   Placeholder syntax:
         `fn F(x: .., y: ...) require disjoint(x, y) -> ...`

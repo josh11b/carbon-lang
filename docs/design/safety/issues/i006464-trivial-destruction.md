@@ -6,7 +6,7 @@ Exceptions. See /LICENSE for license information.
 SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 -->
 
--   **Issue:** [#6464: Is trivial destruction expressable as a
+-   **Issue:** [#6464: Is trivial destruction expressible as a
     requirement?](https://github.com/carbon-language/carbon-lang/issues/6464)
 -   **Closed:** 2026-07-01
 -   **Related issues, PRs, and code:**
@@ -14,16 +14,17 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
         [#6161](i006161-partial-and-destruction.md)
     -   Pending proposal PR
         [#7362: Regularise Carbon destructors](https://github.com/carbon-language/carbon-lang/pull/7362)
-    -   Implemented in [`core/prelude/destroy.carbon`](/core/prelude/destroy.carbon)
-        via PR #8140 (merged 2026-11-24)
+    -   Implemented in
+        [`core/prelude/destroy.carbon`](/core/prelude/destroy.carbon) by way of
+        PR #8140 (merged 2026-11-24)
 
 ## Problem
 
 Follow-up to #6161 and #6124 asking three design questions about trivial
 destruction:
 
-1.  Can code query whether a type `T` is trivially destructible (e.g., to skip
-    per-element destruction loops on an array or container of `T`)?
+1.  Can code query whether a type `T` is trivially destructible (for example, to
+    skip per-element destruction loops on an array or container of `T`)?
 2.  Can a type `T` require that `T` (and any base types) are trivially
     destructible, diagnosed at type definition rather than first use?
 3.  Can a base type `T` require that all derived child types are trivially
@@ -45,7 +46,7 @@ destruction:
     `impl`s).
     -   **Pluses:**
         -   Lets generic code and containers query/constrain trivial
-            destructibility cleanly via `impls Core.TrivialDestroy`.
+            destructibility cleanly by way of `impls Core.TrivialDestroy`.
         -   Prevents user code from falsely claiming trivial destruction when a
             type or subobject has a destructor.
         -   Consistent with #6124's rule that `Core.Destroy` is implemented
@@ -79,7 +80,7 @@ destruction:
             custom destructor means it must be run for valid code (matching the
             expected model for custom copy/move).
 5.  **Dedicated feature to require derived classes to be trivially destructible
-    (question 3) vs. deferring.**
+    (question 3) versus deferring.**
     -   **Pluses of deferring:**
         -   A generic mixin-based mechanism (requiring children to include a
             mixin asserting trivial destructibility) may solve this without a
@@ -91,7 +92,7 @@ destruction:
 
 ## Resolution and rationale
 
-Closed on 2026-07-01 as already decided via #6124 and the associated open
+Closed on 2026-07-01 as already decided by way of #6124 and the associated open
 discussion:
 
 -   Add `Core.TrivialDestroy` to indicate whether a type can be destroyed

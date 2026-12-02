@@ -36,7 +36,7 @@ determine the safety annotations on the result. This determines the semantics of
 calling the function from a Carbon perspective. There are a number of different
 aspects of this translation, covered in the following sections.
 
-### **Translating C++ types into Carbon** {#translating-c++-types-into-carbon}
+### **Translating C++ types into Carbon**
 
 Every type in the C++ signature will be translated into a corresponding Carbon
 type. We already have some of these defined for vocabulary types: C++'s
@@ -57,7 +57,7 @@ corresponding Carbon type exists, one will be synthesized by the compiler:
 
 The `this` pointer implicitly passed to C++ methods is translated to a `ref
 self` parameter. This means it is treated like a reference, not a pointer, for
-purposes of [determining whether the signature is safe](#safe-c++-signatures).
+purposes of [determining whether the signature is safe](#safe-c-signatures).
 
 &nbsp;
 
@@ -213,7 +213,7 @@ class CWrapped(^A of i32) {
 Note that since we are specifying place sets, this requires `unsafe` before
 `adapt`.
 
-### **Parameter aliasing** {#parameter-aliasing}
+### **Parameter aliasing**
 
 As a heuristic, we will use the "shared XOR mutable" rule from Rust:
 
@@ -430,7 +430,7 @@ Carbon, representing that it may have captured the address of `v`. When
 `x.DoThing()` is called, anything owned by something `x` has captured is
 invalidated.
 
-### **Safe C++ signatures** {#safe-c++-signatures}
+### **Safe C++ signatures**
 
 If any of the translated Carbon types of the parameters of the C++ function have
 a place-set parameter, the function is considered unsafe, and requires an
@@ -472,7 +472,7 @@ this heuristic outweigh the safety cost.
 \[UPDATE 2026-04-01\]
 
 C++ code is not going to carry the
-[additional place set arguments for types with unowning pointers](#translating-c++-types-into-carbon).
+[additional place set arguments for types with unowning pointers](#translating-c-types-into-carbon).
 As a result, when C++ code calls Carbon code, it will be with unknown place
 sets. We will assume that those place sets satisfy the constraints of the Carbon
 function being called. However, there will be no concrete argument values for
@@ -484,7 +484,7 @@ code to call — handled by erasing safety information before lowering per
 
 ## **Future work**
 
-### **Capture-to-global effect** {#capture-to-global-effect}
+### **Capture-to-global effect**
 
 To fully safely model a C++ function that captures the address from some
 parameter and stores it in a global variable, we would need to invalidate all

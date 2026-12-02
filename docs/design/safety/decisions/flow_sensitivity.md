@@ -12,7 +12,7 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 -   **Units:** [safety_09](../units/safety_09_linked_owned.md),
     [safety_29](../units/safety_29_flow_sensitivity_and_impl_selection.md)
 -   **Related:**
-    [ownership.md#type-based-ownership-vs-place-set-based-ownership](ownership.md#type-based-ownership-vs-place-set-based-ownership),
+    [ownership.md#type-based-ownership-versus-place-set-based-ownership](ownership.md#type-based-ownership-versus-place-set-based-ownership),
     [proposal #8118](/proposals/p008118-memory-safety-intro.md#safety-effects-model-with-flow-sensitive-checking),
     [`#safety` on 2025-12-11](https://discord.com/channels/655572317891461132/708431848715452476/1448710100922531944),
     [2025-12-15 open discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.6k7rnspkx3mh#heading=h.llulj3kbokk)
@@ -45,7 +45,7 @@ as a second pass after static type checking.
     (`safety_29`, "Alternatives considered")
     -   **Pluses:** Not separately recorded in `safety_29`.
     -   **Minuses:** Safety properties cared about for `impl` selection (like
-        disjointness/overlap and initialized/unformed) are wanted to be
+        disjoint/overlapping and initialized/unformed) are wanted to be
         flow-sensitive at least some of the time.
 3.  **Forbid two `impl`s where choosing between them requires flow-sensitive
     state** (`safety_29`, "Alternatives considered")

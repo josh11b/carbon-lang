@@ -5,40 +5,58 @@ outputs = ["Reveal"]
 
 # Conclusion
 
+<!--
+Part of the Carbon Language project, under the Apache License v2.0 with LLVM
+Exceptions. See /LICENSE for license information.
+SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+-->
+
 ---
 
 ## In summary
 
 Smooth and incremental transition from C++ to safe Carbon
 
-- Memory Safe
-  - Compile-time use-after-free checking
-- Expressive
-  - Common C++ patterns made safe without rearchitecting
-- Incremental
-  - Interop and permissive mode
+-   Memory Safe
+    -   Compile-time use-after-free checking
+-   Expressive
+    -   Common C++ patterns made safe without rearchitecting
+-   Incremental
+    -   Interop and permissive mode
 
 ---
 
 ## More resources: Safety units
- 
+
 Safety units are how we've developed the memory safety design
-- [Google Drive folder](https://drive.google.com/drive/folders/1Wenw_38k-dKKk81feVzhsbaRYDrOvJag)
-- High-level overview accepted in [proposal #8118](/proposals/p008118-memory-safety-intro.md); detailed designs and syntax will follow in subsequent proposals
+
+-   [Google Drive folder](https://drive.google.com/drive/folders/1Wenw_38k-dKKk81feVzhsbaRYDrOvJag)
+-   High-level overview accepted in
+    [proposal #8118](/proposals/p008118-memory-safety-intro.md); detailed
+    designs and syntax will follow in subsequent proposals
 
 <br/>
 <br/>
 
 Some safety units of interest:
 
-- Catalog of place set expressions and safety annotations: [safety unit 40](https://docs.google.com/document/d/1wkOJaUyp19iMywKdbhCRjTvEe7s2RqDLZ2k--81OeMQ/edit?tab=t.0)
-- Initialization safety: [safety unit 26](https://docs.google.com/document/d/1Aegbp2LwLI8NuWCpfv8G8pOfBqTGWoczBM6Ej5M4WQA/edit?tab=t.0)
-- Thread safety details WIP (high-level model accepted in [proposal #8118](/proposals/p008118-memory-safety-intro.md)): [examples](https://docs.google.com/document/d/1d6QYzR4lNT32ZMUfK8v6Ff9oFuhD19tA-fviWpp7JDU/edit?tab=t.e2wembz1kcfh#heading=h.lmtmcn7hexe0), safety units [27](https://docs.google.com/document/d/1iaZYwiJBjUpoPqSNuUGAsG8SVRdlaLw3BKvDNTD81WE/edit?tab=t.0), [37](https://docs.google.com/document/d/1WCpAS5RynIsV0g1Y8QNl0UYiN591gGYontr362mfbcw/edit?tab=t.0), [43](https://docs.google.com/document/d/1WVWcmJdVBlapza_kPj2l3mOO-yw_hNXpb2u-Ren-I5M/edit?tab=t.0)
+-   Catalog of place set expressions and safety annotations:
+    [safety unit 40](https://docs.google.com/document/d/1wkOJaUyp19iMywKdbhCRjTvEe7s2RqDLZ2k--81OeMQ/edit?tab=t.0)
+-   Initialization safety:
+    [safety unit 26](https://docs.google.com/document/d/1Aegbp2LwLI8NuWCpfv8G8pOfBqTGWoczBM6Ej5M4WQA/edit?tab=t.0)
+-   Thread safety details WIP (high-level model accepted in
+    [proposal #8118](/proposals/p008118-memory-safety-intro.md)):
+    [examples](https://docs.google.com/document/d/1d6QYzR4lNT32ZMUfK8v6Ff9oFuhD19tA-fviWpp7JDU/edit?tab=t.e2wembz1kcfh#heading=h.lmtmcn7hexe0),
+    safety units
+    [27](https://docs.google.com/document/d/1iaZYwiJBjUpoPqSNuUGAsG8SVRdlaLw3BKvDNTD81WE/edit?tab=t.0),
+    [37](https://docs.google.com/document/d/1WCpAS5RynIsV0g1Y8QNl0UYiN591gGYontr362mfbcw/edit?tab=t.0),
+    [43](https://docs.google.com/document/d/1WVWcmJdVBlapza_kPj2l3mOO-yw_hNXpb2u-Ren-I5M/edit?tab=t.0)
 
 <br/>
 <br/>
 
-This presentation: https://chandlerc.blog/slides/2026-ndc-techtown-memory-safety/#/
+This presentation:
+https://chandlerc.blog/slides/2026-ndc-techtown-memory-safety/#/
 
 ---
 

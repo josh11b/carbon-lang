@@ -15,7 +15,7 @@ to Markdown.
 FIXME: What problem are you trying to solve? How important is that problem? Who
 is impacted by it?
 
-## **Background** {#background}
+## **Background**
 
 -   Group Borrowing: Zero-Cost Memory Safety with Fewer Restrictions
     [https\://verdagon.dev/blog/group-borrowing](https://verdagon.dev/blog/group-borrowing)
@@ -39,7 +39,7 @@ destroyed, it must be in a child group
 
 ## **Proposal**
 
-### **Place** {#place}
+### **Place**
 
 A _place_ is memory address with an object of a particular type `T`. For
 purposes of this section, `T` is not an aggregate.
@@ -106,7 +106,7 @@ purposes of this section, `T` is not an aggregate.
     made to understand more complicated control flow, such as where two branches
     have the same condition.
 
-### **Alias sets** {#alias-sets}
+### **Alias sets**
 
 TODO: Terminology has unfortunate overlap with the `alias` keyword, which is
 sometimes used with alias sets, but is an unrelated feature.
@@ -174,7 +174,7 @@ sometimes used with alias sets, but is an unrelated feature.
 Parameters without specified alias sets default to "may alias." This reflects
 the expectation of unannotated code from C++. This also encourages broader
 applicability of the function, trusting that the compiler can identify cases
-where disjointness is needed.
+where disjoint alias sets are needed.
 
 -   `fn F(p: i32*)`: &nbsp;`p` is a pointer to a singleton alias set `^*p`,
     which represents the place `p` points to upon entering the function. `^*p`
@@ -702,13 +702,13 @@ accessing fields and elements of alias sets
     the type of the field `m`.
 -   Similarly, any linked alias set defined as a named member of type `T` may
     also be identified using the member access syntax (`.`). For example, in
-    [the `Buf(T)` example](?tab=t.0#bookmark=id.8jb97adcxd2l), `Buf(T)` has a
-    linked alias set `^Elts` as a member, which is referenced in
-    [the `MakeSlice` example](?tab=t.0#bookmark=id.owevg8dcg3st). If `^B` is a
-    linked alias set member of type `T`, then `^a.B` gives the set of `^B`
-    associated with all places in `^a`.
+    [the `Buf(T)` example](https://docs.google.com/document/d/1VTZYFerXB1gH4e7YARwuHBz-a7qSqyw5omcSw1tTxO0/edit?tab=t.0#bookmark=id.8jb97adcxd2l),
+    `Buf(T)` has a linked alias set `^Elts` as a member, which is referenced in
+    [the `MakeSlice` example](https://docs.google.com/document/d/1VTZYFerXB1gH4e7YARwuHBz-a7qSqyw5omcSw1tTxO0/edit?tab=t.0#bookmark=id.owevg8dcg3st).
+    If `^B` is a linked alias set member of type `T`, then `^a.B` gives the set
+    of `^B` associated with all places in `^a`.
 
-### **Flow-sensitive typing** {#flow-sensitive-typing}
+### **Flow-sensitive typing**
 
 Pointers and ref bindings in function bodies don't generally specify their alias
 set. Instead, a minimal set is determined by the compiler, and may vary at
@@ -735,7 +735,7 @@ fn F() {
   // Prefer just `j` unformed.
   var k: i32 = ~*p;
 
-  // Does this intialize `j`? or Maybe(initialize) both `i` and `j`?
+  // Does this initialize `j`? or Maybe(initialize) both `i` and `j`?
   // Prefer just `j` initialized.
   *p = 4;
 }
@@ -1132,12 +1132,13 @@ class ThreadSafeWorkQueue(Work: type) {
     concurrency.
 -   Globals: The system as stated makes it straightforward to track writes to
     globals and globally accessible state (as identified by
-    [global alias sets](?tab=t.0#bookmark=id.c2ii9hd3dfkt)).
+    [global alias sets](https://docs.google.com/document/d/1VTZYFerXB1gH4e7YARwuHBz-a7qSqyw5omcSw1tTxO0/edit?tab=t.0#bookmark=id.c2ii9hd3dfkt)).
 -   Atomics and mutex: FIXME
 
 ### **Standard interfaces and vocabulary types**
 
--   `interface AssignWith(T)`: [here](?tab=t.0#bookmark=id.c6xsbq8yst3y)
+-   `interface AssignWith(T)`:
+    [here](https://docs.google.com/document/d/1VTZYFerXB1gH4e7YARwuHBz-a7qSqyw5omcSw1tTxO0/edit?tab=t.0#bookmark=id.c6xsbq8yst3y)
 -   FIXME: move, destruction
 -   `Core.Allocator`:
 
@@ -1227,8 +1228,10 @@ class Box(T:! type) {
 
 &nbsp;
 
--   `class Core.Buf(T)`: [here](?tab=t.0#bookmark=id.8jb97adcxd2l)
--   `class Core.Slice(T, ^a)`: [here](?tab=t.0#bookmark=id.owevg8dcg3st)
+-   `class Core.Buf(T)`:
+    [here](https://docs.google.com/document/d/1VTZYFerXB1gH4e7YARwuHBz-a7qSqyw5omcSw1tTxO0/edit?tab=t.0#bookmark=id.8jb97adcxd2l)
+-   `class Core.Slice(T, ^a)`:
+    [here](https://docs.google.com/document/d/1VTZYFerXB1gH4e7YARwuHBz-a7qSqyw5omcSw1tTxO0/edit?tab=t.0#bookmark=id.owevg8dcg3st)
 
 &nbsp;
 
@@ -1287,10 +1290,11 @@ class RC(T:! type, ^A = ^DefaultRCAliasSet) {
 
 &nbsp;
 
-Note the use of a [global alias set](?tab=t.0#bookmark=id.c2ii9hd3dfkt) as the
-default for the external alias set parameter. This allows the RC's to be shared
-across threads, which suggests that it will need to use atomics and/or other
-synchronization, potentially for both the count and the data.
+Note the use of a
+[global alias set](https://docs.google.com/document/d/1VTZYFerXB1gH4e7YARwuHBz-a7qSqyw5omcSw1tTxO0/edit?tab=t.0#bookmark=id.c2ii9hd3dfkt)
+as the default for the external alias set parameter. This allows the RC's to be
+shared across threads, which suggests that it will need to use atomics and/or
+other synchronization, potentially for both the count and the data.
 
 #### **Transfer of ownership**
 

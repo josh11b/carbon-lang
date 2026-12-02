@@ -13,7 +13,8 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 > [proposal #8118](/proposals/p008118-memory-safety-intro.md#safety-effects-model-with-flow-sensitive-checking).
 > The motivating `ListNode` problem, infinite place-set approximations
 > (`regular`, `.any`, `.?.`), and non-singleton append insight carry forward
-> (see [decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md)).
+> (see
+> [decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md)).
 
 ## **Example**
 

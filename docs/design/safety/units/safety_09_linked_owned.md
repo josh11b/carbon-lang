@@ -101,7 +101,7 @@ necessarily be assumed. Can we give an example?
 &nbsp;
 
 _(Superseded by the 2025-10-20 pivot to type-based ownership below; recorded in
-[decisions/ownership.md](../decisions/ownership.md#freshly-allocated-place-set-vs-boxt-for-ownership-transfer).)_
+[decisions/ownership.md](../decisions/ownership.md#freshly-allocated-place-set-versus-boxt-for-ownership-transfer).)_
 Added 2025-10-15: Do we continue to support the "freshly allocated place set"
 concept, or represent that with an owning type like `Box(T)`? Let's see how the
 previous examples would change to use `Box(T)`:

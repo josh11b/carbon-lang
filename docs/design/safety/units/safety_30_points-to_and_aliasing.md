@@ -368,7 +368,7 @@ F5(p2, p3, p1);
 
 &nbsp;
 
-#### **Flow-check pass** {#flow-check-pass}
+#### **Flow-check pass**
 
 After the function completes typechecking, there is a second pass that
 determines flow-sensitive state, including the flow-sensitive place sets. In
@@ -502,7 +502,7 @@ Note that indeed, there is no legal way to call `TwoRef` with `ref p1, ref p2`
 (or `ref p1, p2` if the signature was changed to remove `ref` from the second
 parameter).
 
-### **Impl selection and `may_overlap`** {#impl-selection-and-may_overlap}
+### **Impl selection and `may_overlap`**
 
 Impl selection is done as part of the deduction step of the typecheck pass, as
 is currently implemented in the toolchain. Once selected, the arguments may need
@@ -938,7 +938,8 @@ fn F2(ref x: C, ref y: C, b: bool) -> ref D {
 ### **Function types**
 
 > [!NOTE]
-> Addressed in [safety_53](safety_53_higher-order_functions.md#generic-effect-parameters):
+> Addressed in
+> [safety_53](safety_53_higher-order_functions.md#generic-effect-parameters):
 > because place-set parameters are erased before lowering (see
 > [safety_47](safety_47_separate_compilation.md) and
 > [proposal #8118](../README.md#compile-time-enforcement)), the specialization
@@ -948,7 +949,7 @@ fn F2(ref x: C, ref y: C, b: bool) -> ref D {
 > (often implicit) place parameters on `ref` parameters in `call` constraints
 > paired with generic (place-parameterized) effect parameters (`E(^x)`, applied
 > to `^none` for locals; see
-> [decisions/erasure_and_polymorphism.md#generic-place-parameterized-effect-parameters-vs-concrete-place-call-constraints](../decisions/erasure_and_polymorphism.md#generic-place-parameterized-effect-parameters-vs-concrete-place-call-constraints)).
+> [decisions/erasure_and_polymorphism.md#generic-place-parameterized-effect-parameters-versus-concrete-place-call-constraints](../decisions/erasure_and_polymorphism.md#generic-place-parameterized-effect-parameters-versus-concrete-place-call-constraints)).
 
 We don't allow `forall` in the types of parameters, since it is hard to satisfy
 that requirement with specialization. This leaves two choices for how function

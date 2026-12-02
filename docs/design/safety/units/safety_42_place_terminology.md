@@ -74,6 +74,6 @@ suggested "place group" instead of "place set" in order to avoid the repeated
 _(Not adopted:
 [proposal #8118](../README.md#compile-time-enforcement) uses "place set";
 recorded in
-[decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#terminology-place-set-vs-place-group).)_
+[decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#terminology-place-set-versus-place-group).)_
 
 &nbsp;

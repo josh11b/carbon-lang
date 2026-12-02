@@ -6,7 +6,7 @@ Exceptions. See /LICENSE for license information.
 SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 -->
 
-## Type-based ownership vs. place-set-based ownership
+## Type-based ownership versus place-set-based ownership
 
 -   **Status:** `proposed (#8118)`
 -   **Units:** [safety_09](../units/safety_09_linked_owned.md)
@@ -26,10 +26,10 @@ pointer types, or using distinct owning types.
     -   **Pluses:** Not separately enumerated in the 2025-10-20 follow-up.
     -   **Minuses** (2025-10-20 follow-up):
         -   A non-owning pointer should support copying, whereas an owning
-            pointer should only move (unless cloning via allocation and copy).
-            Without distinct types, the difference between `PopBack` (transfers
-            ownership) and `PeekBack` (does not) does not show up in function
-            signatures.
+            pointer should only move (unless cloning by way of allocation and
+            copy). Without distinct types, the difference between `PopBack`
+            (transfers ownership) and `PeekBack` (does not) does not show up in
+            function signatures.
         -   An owning container may store multiple pointers to implementation
             objects all parameterized with a linked place set (for example, a
             doubly linked list), preventing the compiler from accurately
@@ -47,10 +47,10 @@ Adopted type-based ownership following the 2025-10-20 discussion (incorporated
 into Model 3 in proposal #8118), for the two reasons recorded above. Also see
 [flow_sensitivity.md#overload-resolution-and-impl-selection-ignore-flow-sensitive-state](flow_sensitivity.md#overload-resolution-and-impl-selection-ignore-flow-sensitive-state).
 
-## "Freshly allocated place set" vs. `Box(T)` for ownership transfer
+## "Freshly allocated place set" versus `Box(T)` for ownership transfer
 
 -   **Status:** `superseded by`
-    [#type-based-ownership-vs-place-set-based-ownership](#type-based-ownership-vs-place-set-based-ownership)
+    [#type-based-ownership-versus-place-set-based-ownership](#type-based-ownership-versus-place-set-based-ownership)
 -   **Units:** [safety_09](../units/safety_09_linked_owned.md)
 
 ### Problem
@@ -74,10 +74,10 @@ such as `Box(T)`.
 
 ### Decision and rationale
 
-Followed on 2025-10-20 by the decision to track ownership via types
+Followed on 2025-10-20 by the decision to track ownership by way of types
 (`safety_09`, 2025-10-20 follow-up).
 
-## Forbidding ownership cycles vs. unique ownership allowing cycles
+## Forbidding ownership cycles versus unique ownership allowing cycles
 
 -   **Status:** `open`
 -   **Units:** [safety_09](../units/safety_09_linked_owned.md)
@@ -93,15 +93,15 @@ a forest) or only requiring at most one owner.
     "Proposal")
     -   **Pluses:** Allows safe destruction without ownership cycles.
     -   **Minuses:** Requires enforcing on assignment `self.p = x` that `^self`
-        is not transitively reachable via ownership edges from `^*x` (and `^*x`
-        is not already owned).
+        is not transitively reachable by way of ownership edges from `^*x` (and
+        `^*x` is not already owned).
 2.  **Require unique ownership without forbidding cycles** (`safety_09`,
     "Further thoughts", 2025-10-13)
     -   **Pluses:** May be sufficient for safe destruction: given cycle
         `A -> B -> C -> A`, releasing `A` either nulls `A`'s pointer before
-        releasing (e.g., via `self.next.Take()`), breaking the cycle so `B`,
-        `C`, `A` are released and destruction stops, or `A` becomes invalid and
-        cannot later be freed.
+        releasing (for example, by way of `self.next.Take()`), breaking the
+        cycle so `B`, `C`, `A` are released and destruction stops, or `A`
+        becomes invalid and cannot later be freed.
     -   **Minuses:** Not recorded in `safety_09`.
 
 ### Decision and rationale

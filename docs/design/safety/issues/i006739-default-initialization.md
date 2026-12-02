@@ -14,8 +14,9 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
         [#257](https://github.com/carbon-language/carbon-lang/pull/257) and
         earlier PR
         [#5913](https://github.com/carbon-language/carbon-lang/pull/5913)
-    -   Implemented in [`core/prelude/default.carbon`](/core/prelude/default.carbon)
-        via PRs #6934 and #6962 (merged 2026-03)
+    -   Implemented in
+        [`core/prelude/default.carbon`](/core/prelude/default.carbon) by way of
+        PRs #6934 and #6962 (merged 2026-03)
     -   Pending proposal PR
         [#7640: Reworking unformed state, again](https://github.com/carbon-language/carbon-lang/pull/7640)
 
@@ -36,9 +37,10 @@ copy-initialization `A a = {};` for an `explicit` constructor), producing a
 confusing diagnostic about the deleted copy constructor and missing
 `Core.ImplicitAs(Cpp.A)`. This left no ergonomic way in Carbon to invoke C++'s
 default-initialization semantics (`A a;`), because under proposal #257 and PR
-#5913 an uninitialized `var x: T;` put `x` into an unformed state instead.
 
-## Options considered
+## 5913 an uninitialized `var x: T;` put `x` into an unformed state instead
+
+### Options considered
 
 Note: Discussion on #6739 was concise (three comments); the trade-offs below
 record only what was raised in the issue thread.
@@ -75,7 +77,7 @@ record only what was raised in the issue thread.
     (noted parenthetically as a possible alternative to erroring in the third
     branch below, though not used by current proposals).
 
-## Resolution and rationale
+### Resolution and rationale
 
 Leads decision (2026-03-05): add `Core.Default` for default initialization to a
 non-unformed state:

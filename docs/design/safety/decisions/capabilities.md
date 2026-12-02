@@ -6,7 +6,7 @@ Exceptions. See /LICENSE for license information.
 SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 -->
 
-## Immutability depth for shared owners (copy-depth vs. deep-const)
+## Immutability depth for shared owners (copy-depth versus deep-const)
 
 -   **Status:** `proposed (#8118)`
 -   **Units:** [safety_20](../units/safety_20_examples_from_summit.md),
@@ -23,7 +23,7 @@ How deep immutability extends during value acquisition (immutable borrow) for
 different pointer and ownership kinds, especially shared owners (`Rc`) and
 singly owned data (`Box`/`buf`).
 
-`safety_20` summarized copy vs. immutability depth:
+`safety_20` summarized copy versus immutability depth:
 
 -   `unowned`: shallow copy, shallow immutable
 -   `single owner`: deep copy (if allowed), deep immutable

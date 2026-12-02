@@ -343,7 +343,7 @@ fn Make(... fwd args: ... Args) -> Self {
 
 &nbsp;
 
-### **Thread safety** {#thread-safety}
+### **Thread safety**
 
 `Rc` is explicitly not thread-safe, but we need to prevent creating a copy of an
 `Rc` on two threads at the same time, as their shared access to the reference

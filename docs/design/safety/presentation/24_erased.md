@@ -5,11 +5,21 @@ outputs = ["Reveal"]
 
 # Erased generics
 
+<!--
+Part of the Carbon Language project, under the Apache License v2.0 with LLVM
+Exceptions. See /LICENSE for license information.
+SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+-->
+
+<!-- rumdl-disable MD024 -->
+
 ## 6th safety ingredient
 
 {{% note %}}
 
-One of the more challenging aspects of the safety design is maintaining as much precision as possible with erased generics and other language features that erase types.
+One of the more challenging aspects of the safety design is maintaining as much
+precision as possible with erased generics and other language features that
+erase types.
 
 This problem motivated major changes in the development of our safety model.
 
@@ -19,16 +29,18 @@ This problem motivated major changes in the development of our safety model.
 
 ## Generics are erased rather than monomorphized
 
-- Checked generically before instantiation
-- Concrete types and their place parameters are erased
-- Allows interop and separate compilation
-- Avoids lots of duplicate instantiations
+-   Checked generically before instantiation
+-   Concrete types and their place parameters are erased
+-   Allows interop and separate compilation
+-   Avoids lots of duplicate instantiations
 
 ---
 
 ## Erased generics: interface effects
 
-Here we have an interface (like a Rust trait). Different types will implement this interface in different ways. What effects should the method in the interface have?
+Here we have an interface (like a Rust trait). Different types will implement
+this interface in different ways. What effects should the method in the
+interface have?
 
 ```carbon{}
 interface Notified {
@@ -36,18 +48,22 @@ interface Notified {
 }
 ```
 
-- A generic function using the `Notified` interface is checked before instantiation using whatever effect is in the interface
-- To be safe, a type's implementation of this interface must have a subset of the interface's safety effects
+-   A generic function using the `Notified` interface is checked before
+    instantiation using whatever effect is in the interface
+-   To be safe, a type's implementation of this interface must have a subset of
+    the interface's safety effects
 
 {{% note %}}
 
-Carbon's generic story allows types to say how they implement interfaces,
-much like Rust's traits. Because generics are checked before instantiation with the concrete type erased, it isn't immediately clear what effect
-should be on the interface's method, since different types will implement
-the interface in different ways.
+Carbon's generic story allows types to say how they implement interfaces, much
+like Rust's traits. Because generics are checked before instantiation with the
+concrete type erased, it isn't immediately clear what effect should be on the
+interface's method, since different types will implement the interface in
+different ways.
 
 References:
-- [Safety Unit No. 25: hybrid flow-sensitive and fixed-by-types permissions](https://docs.google.com/document/d/1snTRAXs8AYGw0TCmKeiZQMR8suhLbpuhWJFbEohOf9Y/edit?tab=t.0)
+
+-   [Safety Unit No. 25: hybrid flow-sensitive and fixed-by-types permissions](https://docs.google.com/document/d/1snTRAXs8AYGw0TCmKeiZQMR8suhLbpuhWJFbEohOf9Y/edit?tab=t.0)
 
 {{% /note %}}
 
@@ -55,7 +71,9 @@ References:
 
 ## Erased generics: interface effects
 
-Here we have an interface (like a Rust trait). Different types will implement this interface in different ways. What effects should the method in the interface have?
+Here we have an interface (like a Rust trait). Different types will implement
+this interface in different ways. What effects should the method in the
+interface have?
 
 ```carbon{}
 interface Notified {
@@ -63,9 +81,12 @@ interface Notified {
 }
 ```
 
-- A generic function using the `Notified` interface is checked before instantiation using whatever effect is in the interface
-- To be safe, a type's implementation of this interface must have a subset of the interface's safety effects
-  - `unknown` is the maximum effect that the type allows, invalidating anything reachable that is owned by something writable
+-   A generic function using the `Notified` interface is checked before
+    instantiation using whatever effect is in the interface
+-   To be safe, a type's implementation of this interface must have a subset of
+    the interface's safety effects
+    -   `unknown` is the maximum effect that the type allows, invalidating
+        anything reachable that is owned by something writable
 
 {{% note %}}
 
@@ -74,7 +95,11 @@ but if no bound is known, you can use `unknown` to mean the maximum
 effect for the type.
 
 References:
-- `unknown` effect (safety units [39](https://docs.google.com/document/d/144k9aoV7ABxcbJChjsuIwt7iRA5Jt-NIwpeW57de2xc/edit?tab=t.0) and [40](https://docs.google.com/document/d/1wkOJaUyp19iMywKdbhCRjTvEe7s2RqDLZ2k--81OeMQ/edit?tab=t.0))
+
+-   `unknown` effect (safety units
+    [39](https://docs.google.com/document/d/144k9aoV7ABxcbJChjsuIwt7iRA5Jt-NIwpeW57de2xc/edit?tab=t.0)
+    and
+    [40](https://docs.google.com/document/d/1wkOJaUyp19iMywKdbhCRjTvEe7s2RqDLZ2k--81OeMQ/edit?tab=t.0))
 
 {{% /note %}}
 
@@ -88,10 +113,11 @@ interface Notified {
 }
 ```
 
-- Can use a non-owning type to avoid invalidation
-  - Use `std::span` instead of `std::vector` if you aren't changing the vector's size
-  - Leverages Carbon's freedom to have multiple pointers to the same thing
-- Casting to `const` also limits effects
+-   Can use a non-owning type to avoid invalidation
+    -   Use `std::span` instead of `std::vector` if you aren't changing the
+        vector's size
+    -   Leverages Carbon's freedom to have multiple pointers to the same thing
+-   Casting to `const` also limits effects
 
 {{% note %}}
 
@@ -100,8 +126,12 @@ less capable type like a span or slice will avoid invalidations when
 they are not necessary.
 
 References:
-- [Safety Unit No. 25: hybrid flow-sensitive and fixed-by-types permissions](https://docs.google.com/document/d/1snTRAXs8AYGw0TCmKeiZQMR8suhLbpuhWJFbEohOf9Y/edit?tab=t.0)
-- `unknown` effect (safety units [39](https://docs.google.com/document/d/144k9aoV7ABxcbJChjsuIwt7iRA5Jt-NIwpeW57de2xc/edit?tab=t.0) and [40](https://docs.google.com/document/d/1wkOJaUyp19iMywKdbhCRjTvEe7s2RqDLZ2k--81OeMQ/edit?tab=t.0))
+
+-   [Safety Unit No. 25: hybrid flow-sensitive and fixed-by-types permissions](https://docs.google.com/document/d/1snTRAXs8AYGw0TCmKeiZQMR8suhLbpuhWJFbEohOf9Y/edit?tab=t.0)
+-   `unknown` effect (safety units
+    [39](https://docs.google.com/document/d/144k9aoV7ABxcbJChjsuIwt7iRA5Jt-NIwpeW57de2xc/edit?tab=t.0)
+    and
+    [40](https://docs.google.com/document/d/1wkOJaUyp19iMywKdbhCRjTvEe7s2RqDLZ2k--81OeMQ/edit?tab=t.0))
 
 {{% /note %}}
 
@@ -124,34 +154,37 @@ fn `<5>ConcreteCaller`(`<6>^ ref x`: C(`<7>^D`), `<6>^ ref y`: C(`<7>^D`)) {
 
 <div class="fragment" data-fragment-index="6">
 
-- `^x.any` and `^y.any` in `ConcreteCaller` are _disjoint_
+-   `^x.any` and `^y.any` in `ConcreteCaller` are _disjoint_
 
 </div><div class="fragment" data-fragment-index="7">
 
-- but both `x` and `y` can reference `^D`
+-   but both `x` and `y` can reference `^D`
 
 </div><div class="fragment" data-fragment-index="8">
 
-- Call to `Generic` deduces `T` to be `C(^D)`, erasing `^D` inside `Generic`
+-   Call to `Generic` deduces `T` to be `C(^D)`, erasing `^D` inside `Generic`
 
 </div><div class="fragment" data-fragment-index="9">
 
-- So inside `Generic`, `^z.any` and `^w.any` _overlap_
-- Invariant: every reachable place must have a place name in the local scope
-  - When the generic call erases `^D`, those places get added to `^z.any` and `^w.any`
+-   So inside `Generic`, `^z.any` and `^w.any` _overlap_
+-   Invariant: every reachable place must have a place name in the local scope
+    -   When the generic call erases `^D`, those places get added to `^z.any`
+        and `^w.any`
 
 </div>
 
 {{% note %}}
 
 Here we have:
-- **Click** an interface,
-- **Click** a generic function that operates on types that implement that interface,
-- **Click** a type `C` with a place parameter
-- **Click** that implements the interface
-- **Click** and a function that operates on
-- **Click** two `C` parameters that are required to be disjoint
-- **Click** ...
+
+-   **Click** an interface,
+-   **Click** a generic function that operates on types that implement that
+    interface,
+-   **Click** a type `C` with a place parameter
+-   **Click** that implements the interface
+-   **Click** and a function that operates on
+-   **Click** two `C` parameters that are required to be disjoint
+-   **Click** ...
 
 {{% /note %}}
 
@@ -170,15 +203,21 @@ class D(^X, ^Y) {
 }
 ```
 
-Same erasure model applies to runtime type erasure via inheritance
-- Virtual methods in base class must have safety effects that encompass derived implementation effects
-- Just like methods in an interface for erased generics
+Same erasure model applies to runtime type erasure by way of inheritance
+
+-   Virtual methods in base class must have safety effects that encompass
+    derived implementation effects
+-   Just like methods in an interface for erased generics
 
 {{% note %}}
 
 References:
-- [Safety Unit No. 36: inheritance](https://docs.google.com/document/d/1iIdFpb_B9K9_uyB61PBvbYN-0OU9L06hiVGs3ESRTLs/edit?tab=t.0)
-- `unknown` effect (safety units [39](https://docs.google.com/document/d/144k9aoV7ABxcbJChjsuIwt7iRA5Jt-NIwpeW57de2xc/edit?tab=t.0) and [40](https://docs.google.com/document/d/1wkOJaUyp19iMywKdbhCRjTvEe7s2RqDLZ2k--81OeMQ/edit?tab=t.0))
+
+-   [Safety Unit No. 36: inheritance](https://docs.google.com/document/d/1iIdFpb_B9K9_uyB61PBvbYN-0OU9L06hiVGs3ESRTLs/edit?tab=t.0)
+-   `unknown` effect (safety units
+    [39](https://docs.google.com/document/d/144k9aoV7ABxcbJChjsuIwt7iRA5Jt-NIwpeW57de2xc/edit?tab=t.0)
+    and
+    [40](https://docs.google.com/document/d/1wkOJaUyp19iMywKdbhCRjTvEe7s2RqDLZ2k--81OeMQ/edit?tab=t.0))
 
 {{% /note %}}
 
@@ -200,14 +239,21 @@ class D(^X, ^Y) {
 ```
 
 Additionally need to track aliasing when erasing derived types
-- Base class must have place parameters that encompass place parameters of derived classes
-- Maintains invariant that pointers can only reference external objects from type parameters
+
+-   Base class must have place parameters that encompass place parameters of
+    derived classes
+-   Maintains invariant that pointers can only reference external objects from
+    type parameters
 
 {{% note %}}
 
 References:
-- [Safety Unit No. 36: inheritance](https://docs.google.com/document/d/1iIdFpb_B9K9_uyB61PBvbYN-0OU9L06hiVGs3ESRTLs/edit?tab=t.0)
-- `unknown` effect (safety units [39](https://docs.google.com/document/d/144k9aoV7ABxcbJChjsuIwt7iRA5Jt-NIwpeW57de2xc/edit?tab=t.0) and [40](https://docs.google.com/document/d/1wkOJaUyp19iMywKdbhCRjTvEe7s2RqDLZ2k--81OeMQ/edit?tab=t.0))
+
+-   [Safety Unit No. 36: inheritance](https://docs.google.com/document/d/1iIdFpb_B9K9_uyB61PBvbYN-0OU9L06hiVGs3ESRTLs/edit?tab=t.0)
+-   `unknown` effect (safety units
+    [39](https://docs.google.com/document/d/144k9aoV7ABxcbJChjsuIwt7iRA5Jt-NIwpeW57de2xc/edit?tab=t.0)
+    and
+    [40](https://docs.google.com/document/d/1wkOJaUyp19iMywKdbhCRjTvEe7s2RqDLZ2k--81OeMQ/edit?tab=t.0))
 
 {{% /note %}}
 
@@ -228,11 +274,11 @@ References:
 
 </div><div class="fragment" data-fragment-index="3">
 
-3. _Alias tracking_: what a pointer can reference
+3.  _Alias tracking_: what a pointer can reference
 
 </div><div class="fragment" data-fragment-index="4">
 
-4. _Invalidation_: when a pointer can become dangling
+4.  _Invalidation_: when a pointer can become dangling
 
 </div>
 
@@ -266,7 +312,8 @@ class buf(T: ...) {
 
 </div><div class="fragment" data-fragment-index="2">
 
-6.  _Generic checking without monomorphization_: place parameters erased before generating output code
+6.  _Generic checking without monomorphization_: place parameters erased before
+    generating output code
 
 </div>
 

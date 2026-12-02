@@ -62,7 +62,7 @@ It is desirable that Carbon also:
     Carbon it uses _copy-depth immutability_ (shallow for external unowned and
     shared-ownership pointers, deep for singly owned data; see
     [Safety README](../README.md#protecting-immutable-borrows-from-mutation) and
-    [decisions/capabilities.md](../decisions/capabilities.md#immutability-depth-for-shared-owners-copy-depth-vs-deep-const)).
+    [decisions/capabilities.md](../decisions/capabilities.md#immutability-depth-for-shared-owners-copy-depth-versus-deep-const)).
 
 &nbsp;
 
@@ -387,7 +387,7 @@ some advantages:
 -   It simplifies the `impl` lookup story, particularly for ordinary type
     interfaces.
 -   It provides a connection between the input and return that allows
-    [const preserving](?tab=t.0#heading=h.lei00y5mxwzm).
+    [const preserving](https://docs.google.com/document/d/11uPz2JFcq72v7pA8WnPvs98ntTDdfYO59ezygZbLwrE/edit?tab=t.0#heading=h.gr5ntuur38o1).
 -   It is more natural in some cases. For example, when something is made
     immutable due to borrowing, everything at that place becomes immutable,
     including data members, and what links those together are place sets.
@@ -420,9 +420,9 @@ rather than the optional approach
 
 We actually do use three types, since we have both `const` and `maybe_const`,
 but that distinction is about
-[const-preserving](?tab=t.0#heading=h.lei00y5mxwzm) APIs, not about
-flow-sensitivity. For these purposes, `const` and `maybe_const` are both the
-"const" type.
+[const-preserving](https://docs.google.com/document/d/11uPz2JFcq72v7pA8WnPvs98ntTDdfYO59ezygZbLwrE/edit?tab=t.0#heading=h.gr5ntuur38o1)
+APIs, not about flow-sensitivity. For these purposes, `const` and `maybe_const`
+are both the "const" type.
 
 &nbsp;
 
@@ -646,12 +646,12 @@ unless they are in a `match_first` block.
 
 &nbsp;
 
-Note that [fine-grained const](#optional:-fine-grained-const), if we support
+Note that [fine-grained const](#optional-fine-grained-const), if we support
 that, is going to add a wrinkle to this, since that will mean there are
 different types for every field. In that case, an `impl` query would match any
 const-superset impl.
 
-### **Default const place set** {#default-const-place-set}
+### **Default const place set**
 
 **UPDATE:** Renamed old `^default` to `^mutable_default` and old
 `^const_default` to `^default`. This gives the more specific place set the more
@@ -742,8 +742,9 @@ fn MaybeConst(ref |maybe_const| r: C);
 
 Alternative considered: I originally made `^default` `const` instead of
 `maybe_const`, avoiding the need for a separate `const ^default`. The new
-approach is a bit more [const preserving](?tab=t.0#heading=h.lei00y5mxwzm) by
-default, and works better with things like `ref |maybe_const| r`.
+approach is a bit more
+[const preserving](https://docs.google.com/document/d/11uPz2JFcq72v7pA8WnPvs98ntTDdfYO59ezygZbLwrE/edit?tab=t.0#heading=h.gr5ntuur38o1)
+by default, and works better with things like `ref |maybe_const| r`.
 
 ### **Value returns**
 
@@ -782,7 +783,7 @@ fn GetD(c: C) -> val |^c.d| D {
 
 fn ChangeC(ref c: C);
 fn ChangeD(ref d: D);
-fn ChangeE(ref e: E);
+fn ChangeFieldE(ref e: E);
 fn UseD(d: D);
 
 fn FunctionReturnsBorrowOfField() {
@@ -792,7 +793,7 @@ fn FunctionReturnsBorrowOfField() {
 
   // ✅ Allowed, only `c.d` is immutable.
   // This may require fine-grained const.
-  ChangeE(ref c.e);
+  ChangeFieldE(ref c.e);
 
   // Invalid: `c.d` is immutable.
   // ❌ ChangeD(ref c.d);
@@ -829,7 +830,7 @@ class C {
   fn Read(self) -> val D;
 
   // Explicitly returning `D` from the `d` field of `self`.
-  fn ReadD(self) -> val |^self.d| D;
+  fn ReadFieldD(self) -> val |^self.d| D;
 
   // Using default place sets, so returned `D` could overlap
   // either `^self` or `^z`.
@@ -852,7 +853,7 @@ fn DifferentReads() {
   let d1: D = c1.Read();
 
   // Immutable borrow of `c1.d` for the life of `d2`.
-  let d2: D = c1.ReadD();
+  let d2: D = c1.ReadFieldD();
 
   var c2: C = .Make();
 
@@ -956,7 +957,7 @@ const overloading. This is because safety attributes are flow-sensitive and we
 don't use flow-sensitive information in `impl` lookup, see
 [safety unit 29](https://docs.google.com/document/d/1jUbB1FEvPI80dFqN9SQI6yETnan3wKB0k2zkSjLYB68/edit?tab=t.0).
 Being generic across const/mutability also means not duplicating the code, and
-preserves [fine-grained const](#optional:-fine-grained-const) without having to
+preserves [fine-grained const](#optional-fine-grained-const) without having to
 write 2^*n* versions of the function (where _n_ is the number of fields).
 
 &nbsp;
@@ -966,7 +967,7 @@ mutable or const arguments. The caller that specifies the place set argument can
 use the place set link between the inputs and outputs to determine the
 mutability of the result. This gives const-preserving behavior by default. For
 `impl`s, this can be seen in
-[the `C2` example in the "Impl lookup" section](?tab=t.0#bookmark=id.xlcnqw3puouv).
+[the `C2` example in the "Impl lookup" section](https://docs.google.com/document/d/11uPz2JFcq72v7pA8WnPvs98ntTDdfYO59ezygZbLwrE/edit?tab=t.0#bookmark=id.xlcnqw3puouv).
 Here is an example showing the same behavior on a method:
 
 ```carbon
@@ -1215,10 +1216,10 @@ This was discussed on
 > argument passed to `f`. Because `f` may also capture non-`const` external
 > places (tracked in `^f.erased_external`), calling `f(p)` in
 > `CallsConstCallback` during an immutable borrow of `*p` also requires `f` to
-> be disjoint from `^A` (e.g., `^ f: FT`) or constrained so places transitively
-> reachable by `f` only overlap `^A` in `const` places. Syntax for that
-> non-disjoint `const`-overlap constraint remains open; encoding it in effect
-> types (e.g., `Core.Effect + const ^A`) was rejected (see
+> be disjoint from `^A` (for example, `^ f: FT`) or constrained so places
+> transitively reachable by `f` only overlap `^A` in `const` places. Syntax for
+> that non-disjoint `const`-overlap constraint remains open; encoding it in
+> effect types (for example, `Core.Effect + const ^A`) was rejected (see
 > [decisions/safety_effects.md#const-capabilities-instead-of-write-effects](../decisions/safety_effects.md#const-capabilities-instead-of-write-effects)).
 
 ### **`Core.CppCompat.Const` type constructor for C++ interop**
@@ -1241,7 +1242,7 @@ I expect to place these type constructors in the same namespace
 (`Core.CppCompat`) as other types used for C++ compatibility, like `Long32` (see
 [https\://github.com/carbon-language/carbon-lang/pull/6331\#discussion\_r2512229290](https://github.com/carbon-language/carbon-lang/pull/6331#discussion_r2512229290)).
 
-### **Optional: Fine-grained const** {#optional:-fine-grained-const}
+### **Optional: Fine-grained const**
 
 We can increase precision and expressivity by including a specific set of fields
 that may be mutated as an exception to the const-ness of a place set (or a limit

@@ -6,7 +6,7 @@ Exceptions. See /LICENSE for license information.
 SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 -->
 
-## Tracking captures across type erasure (`BaseTask(^A)` vs. `.derived` effects)
+## Tracking captures across type erasure (`BaseTask(^A)` versus `.derived` effects)
 
 -   **Status:** `proposed (#8118)`
 -   **Units:** [safety_11](../units/safety_11_type_erasure.md)
@@ -27,7 +27,7 @@ use-after-free when the task outlives the pointed-to object.
     -   **Pluses:** Delegates which referenced data is permitted to a parameter
         that the consumer of the type can set.
     -   **Minuses:** Not separately enumerated in `safety_11`.
-2.  **Flow-sensitive effect tracking via `.(as BadTask).count_ptr` or
+2.  **Flow-sensitive effect tracking by way of `.(as BadTask).count_ptr` or
     `.derived`** (`safety_11`, "Observation & conclusion"; the annotated
     Model 2 code block was later trimmed)
     -   **Pluses:** Preserves full-fidelity alias tracking across
@@ -127,7 +127,7 @@ guarantee the method can be called at most once, because a type can implement
 another copying interface (`SecretCopy`) allowing a generic function to copy
 `i` and call `Method` more than once.
 
-## Erasing place-set parameters before lowering vs. `checked-generic` specialization
+## Erasing place-set parameters before lowering versus `checked-generic` specialization
 
 -   **Status:** `proposed (#8118)` _(erasure decided; `const` specialization
     remains `open`)_
@@ -143,7 +143,7 @@ another copying interface (`SecretCopy`) allowing a generic function to copy
 Whether place-set (`^A`) parameters — especially explicit `[]` deduced function
 parameters and parameters to types — should be erased before lowering
 (`runtime`) or default to `checked-generic` (included in specifics and
-specialization, such as `disjoint` vs. `may_overlap` and `const`).
+specialization, such as `disjoint` versus `may_overlap` and `const`).
 
 ### Options considered
 
@@ -176,9 +176,9 @@ specialization, such as `disjoint` vs. `may_overlap` and `const`).
             `safety_47`).
         -   Expected harder transition from `runtime` to `generic` than from
             `generic` to `runtime` (`safety_47`).
-        -   Allows specialization on `disjoint` vs. `may_overlap` (and `const`),
-            with a possible lint suggesting making a parameter generic when an
-            erased parameter misses a specialization (`safety_47`).
+        -   Allows specialization on `disjoint` versus `may_overlap` (and
+            `const`), with a possible lint suggesting making a parameter generic
+            when an erased parameter misses a specialization (`safety_47`).
     -   **Minuses:**
         -   Concern linked in `#safety` on 2026-04-03 (details not copied into
             `safety_47`).
@@ -195,7 +195,7 @@ whether a particular place set is `const` (`safety_47`; note `safety_44`
 records that `const` is the only place-set information present when C++ calls
 Carbon).
 
-## Effect propagation for higher-order functions (effect parameters vs. `apply_effect`)
+## Effect propagation for higher-order functions (effect parameters versus `apply_effect`)
 
 -   **Status:** `decided` _(mechanism proposed in `safety_53`; concrete syntax,
     ambiguous deduction, and lambda effect inference remain `open`)_
@@ -209,8 +209,8 @@ Carbon).
 How a higher-order function (such as `buf.Map` or `buf.Transform`) should allow
 callbacks with varying safety effects, propagate those effects to callers, and
 restrict them so the higher-order function's body checks (for example, repeated
-calls in a loop not invalidating `f` via `^f.any` or invalidating a `RefSpan`
-over `^self.Elts`).
+calls in a loop not invalidating `f` by way of `^f.any` or invalidating a
+`RefSpan` over `^self.Elts`).
 
 ### Options considered
 
@@ -237,8 +237,8 @@ over `^self.Elts`).
             checking (such as `Transform`).
         -   Mixes types with values of those types, and places with objects in
             those places; would require manufacturing notional values (like
-            C++'s `std::declval<FT>()`, e.g., when only `FT` and not `f` is
-            available) and similarly for places.
+            C++'s `std::declval<FT>()`, for example, when only `FT` and not `f`
+            is available) and similarly for places.
         -   Fails when the places referred to are local variables unnamable in
             the function signature (the problem addressed by generic effect
             parameters).
@@ -253,9 +253,9 @@ over `^self.Elts`).
         -   Effects are part of the extended return type (an associated
             constant of `Core.Call`), so they are an output that can be
             captured by deduction into `E`.
-        -   Restricting `E` via its type allows excluding effects that conflict
-            with body checking (such as invalidating `^f.any` across loop
-            iterations or `^self.Elts` during `Transform`).
+        -   Restricting `E` by way of its type allows excluding effects that
+            conflict with body checking (such as invalidating `^f.any` across
+            loop iterations or `^self.Elts` during `Transform`).
     -   **Minuses:**
         -   Adds signature verbosity/ceremony (`safety_53`, "Extension:
             Associated effects" and "Alternative: typed place parameters on
@@ -286,14 +286,14 @@ required disjoint from the invalidated place set.)
     explicitly (noting automatic deduction is much friendlier to the user, and
     syntax for explicit `E` is unspecified).
 
-## Generic (place-parameterized) effect parameters vs. concrete-place `call` constraints
+## Generic (place-parameterized) effect parameters versus concrete-place `call` constraints
 
 -   **Status:** `decided` _(stated as "likely need" in `safety_53`; optional
     typed place parameters remain `open`)_
 -   **Units:** [safety_30](../units/safety_30_points-to_and_aliasing.md),
     [safety_53](../units/safety_53_higher-order_functions.md)
 -   **Related:**
-    [#erasing-place-set-parameters-before-lowering-vs-checked-generic-specialization](#erasing-place-set-parameters-before-lowering-vs-checked-generic-specialization)
+    [#erasing-place-set-parameters-before-lowering-versus-checked-generic-specialization](#erasing-place-set-parameters-before-lowering-versus-checked-generic-specialization)
 
 ### Problem
 
@@ -319,7 +319,7 @@ callbacks with `ref` parameters, whose place parameters are free to vary?
     `safety_53`, "Generic effect parameters")
     -   **Pluses:** Expressive (`safety_30`); preserves the natural free (often
         implicit) place parameters of `ref` parameters (such as `ClearBuf`);
-        handles unnamable locals via `E(^none)` while retaining effects on
+        handles unnamable locals by way of `E(^none)` while retaining effects on
         places captured by `f` and external references in the local's type
         (`safety_53`). If ownership was transferred into the local from
         something reachable by the caller, the compiler can treat that transfer
@@ -343,15 +343,15 @@ _generic_") for two recorded reasons:
 -   Requiring concrete places in `call` constraints fails for unnamable local
     variables (`CallsTransformOnALocal`).
 
-**Open sub-question — typed vs. untyped place parameters on effects**
+**Open sub-question — typed versus untyped place parameters on effects**
 (`safety_53`, "Alternative: typed place parameters on effects"): Untyped place
-parameters in effect types gain types via effect deduction (similar to untyped
-positional lambda parameters), avoiding extra ceremony in the normal case where
-context is local to one function declaration. `safety_53` states explicit place
-types should not be required on effect types, though optional types might make
-sense for associated effects used with multiple function members, and writing
-types on place parameters in _literal_ effect values is likely important (for
-example, to access members of those places).
+parameters in effect types gain types by way of effect deduction (similar to
+untyped positional lambda parameters), avoiding extra ceremony in the normal
+case where context is local to one function declaration. `safety_53` states
+explicit place types should not be required on effect types, though optional
+types might make sense for associated effects used with multiple function
+members, and writing types on place parameters in _literal_ effect values is
+likely important (for example, to access members of those places).
 
 ## Syntax for generic and restricted effect parameters
 
@@ -441,8 +441,8 @@ For generic `Core.Move` invalidation specifically (`safety_53`):
         be desirable to allow a constraint for cases where `p` remains valid.
 2.  **Limit `Core.Move`'s effect to `^self` plus a disjoint constraint**
     -   Constrain the generic function so `^u.(I.F)()` is disjoint from `^u`
-        (satisfied for `buf(i32)` via `disjoint`, rejected for
-        `Core.Optional(i32)` via `may_overlap`).
+        (satisfied for `buf(i32)` by way of `disjoint`, rejected for
+        `Core.Optional(i32)` by way of `may_overlap`).
     -   **Pluses / Minuses:** Simpler than option 3 by contrast; not further
         enumerated in `safety_53`.
 3.  **Associated effect on `Core.Move` plus a disjoint constraint**
