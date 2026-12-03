@@ -426,10 +426,11 @@ modifier ordering (`const ^A of T` versus `^A const of T` versus
 `^A of T const`); omitting parens for `str`; explicit default placeholder and
 struct-pattern parameter syntax (`{^A ...}` versus `^{A ...}`).
 
--   **Open follow-up (`safety_31`):** `CallsCallbackThatCanMutate`
+-   **Open question (`safety_31`):** `CallsCallbackThatCanMutate`
     (`fn CallsCallbackThatCanMutate[T: type, ^A,
     FT: call(^A T*)](p: ^A T*, f: FT)`) wants mutability polymorphism for a
-    single callback-forwarding function (deferred for follow-up under Model B).
+    single callback-forwarding function, which does not directly map to Model B
+    pointer parameters.
 
 ## Pointer variance and forbidding multi-deduced unions in parameters
 
@@ -602,7 +603,7 @@ file, `safety_34`).
     members.
 2.  **Bare `^` (trailing space required) for anonymous disjoint parameters**
     versus inventing an unused name `^X`:
-    -   **Pluses of `^ `:** No invented name; avoids two names for the same
+    -   **Pluses of `^`:** No invented name; avoids two names for the same
         object; being disjoint is visible without checking whether `^X` repeats.
         Trailing space disambiguates `p: ^ C*` from `p: ^C*`.
     -   **Return inclusion sub-decision:** On `2026-02-23`, leads initially

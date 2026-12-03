@@ -112,7 +112,7 @@ In parameters
     and
     [decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#place-set-shortcuts-implicit-introduction-disjoint-caret-any-member-shorthand).
 -   `^any`: means a place set that may overlap other parameter place sets
-    (including parameters marked `^ `); see
+    (including parameters marked `^`); see
     [safety unit 34](https://docs.google.com/document/d/1J3P_uEKtLFscz2zw1VWsBm4EBiHXd6yGJvjCLSeojJ8/edit?tab=t.0#heading=h.ynlktizbt11x).
 -   `unsafe owned ^A` (on class parameters): allows a class to treat a parameter
     place set as owned (for example, invalidating it on destruction) without
@@ -133,7 +133,7 @@ In returns \[updated 03-26-2026 removing ^var, ^val, ^permissive, updating
     and
     [external place set type parameters](https://docs.google.com/document/d/198w8Zr6ZaLT7sTzp2zIb5mB_jRNYbP0Girhwqfnt85Y/edit?tab=t.0#heading=h.y6303hwbwzrx)
     that were not explicitly placed in a named abstract place set (including
-    parameters marked `^ `), along with all `var` (disjoint from all other
+    parameters marked `^`), along with all `var` (disjoint from all other
     parameter place sets) and `val` (const, disjoint from mutable, may overlap
     non-mutable) parameters.
     -   Note that `var` parameters cease existing before the return completes,

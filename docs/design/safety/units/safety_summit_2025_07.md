@@ -454,8 +454,9 @@ fn StaticTask(ref context: Context) {
 
 #### **Generics and specialization with pointers (motivation)**
 
-Specifics and specializations of an impl may create different behaviour wrt
-holding/returning pointers, even including introducing dangling pointers.
+Specifics and specializations of an impl may create different behavior with
+respect to holding/returning pointers, even including introducing dangling
+pointers.
 
 &nbsp;
 
@@ -568,7 +569,7 @@ interface Iterate {
   // returns a cursor identifying the first element.
   fn Start(self) -> Optional(i32);
 
-  // Return `None` if `cursor` was the last element,
+  // Returns `None` if `cursor` was the last element,
   // otherwise returns a cursor identifying the next
   // element.
   fn Next(self, cursor: i32) -> Optional(i32);
@@ -875,14 +876,14 @@ of the pointer, and is independent of the `PlaceSet` of the containing class.
 ##### Covering and implicit conversions
 
 Assigning a shared pointer to another, you can gain more aliasing in the
-resulting view of the pointee, but you can not reduce aliasing. Stated another
+resulting view of the pointee, but you cannot reduce aliasing. Stated another
 way: you can assign shared pointers when the aliasing of the right-hand side is
 in some sense a subset of the memory of the left side.
 
--   `PlaceSet` `A` _covers_ `PlaceSet B` if for every element `b` in `B`,
+-   `PlaceSet` `A` _covers_ `PlaceSet` `B` if for every element `b` in `B`,
     there is an element `a` of `A` that is a prefix of (or equal to) `b`.
 -   The `PlaceSet` of a class covers all of its data members.
--   This example is allowed if `PlaceSet` `A` covers `PlaceSet B`, due to an
+-   This example is allowed if `PlaceSet` `A` covers `PlaceSet` `B`, due to an
     implicit conversion defined for `shared` pointers and references:
 
 ```carbon

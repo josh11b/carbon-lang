@@ -1177,10 +1177,11 @@ fn CallsConstCallback
 fn CallsCallback[T: type, ^A mutable, FT: call(^A T*)](p: ^A T*, f: FT);
 ```
 
-_(Open interaction with Model B pointer parameters — deferred for follow-up
-decision: under Model B, `p: ^A T*` in `CallsCallbackThatCanMutate` requires
-mutable `p`, whereas this example intends a single function forwarding `const`
-`p` to a read-only callback and mutable `p` to a mutating callback.)_
+_(Open question under Model B pointer parameters: `p: ^A T*` in
+`CallsCallbackThatCanMutate` requires mutable `p`, whereas this example intends
+a single function forwarding `const` `p` to a read-only callback and mutable `p`
+to a mutating callback; see
+[decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#packaging-type-with-place-set-parameters-and-pointer-parameter-mutability).)_
 
 &nbsp;
 

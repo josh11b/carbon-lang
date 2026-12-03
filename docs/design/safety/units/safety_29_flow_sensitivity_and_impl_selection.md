@@ -119,10 +119,10 @@ and
 ### **Conversion between two types**
 
 The other approach to representing safety properties is to have two types. One
-of those types represents when the restriction that a property is true that
-allows more operations ("definitely X" like "definitely initialized"), and the
-other represents the case when it is uncertain whether that property is true
-("maybe not X", like `MaybeUnformed`). For local variables, the compiler will
+of those types represents the restriction that a property is true, which allows
+more operations ("definitely X" like "definitely initialized"), and the other
+represents the case when it is uncertain whether that property is true ("maybe
+not X", like `MaybeUnformed`). For local variables, the compiler will
 (unconditionally, unlike the previous case) track flow-sensitive state about
 that property. If the static type is the restrictive version but the
 flow-sensitive state says it does not satisfy the restriction, then the compiler
