@@ -835,7 +835,7 @@ class C(^P of i32) {
 impl buf(i32) as I {
   where I1 = C(^Self.Elts);
   fn F(ref self) -> C(^Self.Elts) {
-    // Returns an `owned disjoint` place set pointer.
+    // Returns a `disjoint owned` place set pointer.
     return {.p = &self.Front()};
   }
 }
@@ -843,7 +843,7 @@ impl buf(i32) as I {
 impl Core.Optional(i32) as I {
   where I1 = C(^Self.Elt);
   fn F(ref self) -> C(^Self.Elt) {
-    // Returns an `owned may_overlap` place set pointer.
+    // Returns a `may_overlap owned` place set pointer.
     return {.p = &self.Get()};
   }
 }

@@ -110,3 +110,200 @@ Proposal #8118 rejected Model 1 in part because combining mutability,
 exclusivity, and thread-sharing axes produced too many distinct pointer and
 reference types, and kept immutable borrows for value representations
 (`README.md`, "Protecting immutable borrows from mutation").
+
+## Mutability on place sets versus object types
+
+-   **Status:** `decided` _(2026-01-05, 2026-01-06 to 2026-01-07, and
+    2026-01-12)_
+-   **Units:** [safety_31](../units/safety_31_const_and_mutable.md)
+
+### Problem
+
+Whether `const` / mutability should attach to place sets or directly to object
+types as in C++.
+
+### Options considered
+
+1.  **Mutability on place sets plus `Core.CppCompat.Const(T)` workaround for
+    C++ `const` fields and `const` template parameters** (`safety_31`)
+    -   **Pluses:**
+        -   Fixes the proposal #5389 issue where extended-type `.type` excludes
+            `const`.
+        -   Retains `const` overloading for extended-type interfaces (including
+            the call operator) by way of `ref`'s place-set parameter.
+        -   Avoids C++'s non-assignable structs from `const` fields.
+        -   Avoids equivalent-but-different `let x: T` versus `let x: const T`.
+        -   Simplifies `impl` lookup for ordinary type interfaces.
+        -   Connects inputs and returns for const-preserving APIs.
+        -   Naturally links an object and its members when immutably borrowed.
+    -   **Minuses:** C++ `const` fields and template parameters require
+        `Core.CppCompat.Const(T)`.
+2.  **C++ `const` modifier on object types** (`safety_31`; sub-options: all
+    versus some type interfaces sensitive to `const`)
+    -   **Pluses:** Supports `const` overloading on type interfaces
+        (`G[T: I](ref x: T)` deducing `T = const C`).
+    -   **Minuses:**
+        -   Every `impl` must consider plain, `const`, or both.
+        -   Implementing both lets `UseGet[T: I](x: T)` select different
+            `impl`s for `C` versus `const C` despite value bindings not
+            distinguishing `const`.
+        -   Splitting `QTypeIface` versus `UTypeIface` causes ambiguous
+            `((const C) as UTypeIface & QTypeIface) as type`.
+
+### Decision and rationale
+
+Adopted option 1 (`safety_31`, 2026-01-05 / 06–07 / 12) for the reasons
+recorded above.
+
+## Two-type versus three-type approach for const and mutable
+
+-   **Status:** `decided` _(2026-01-06 to 2026-01-07)_
+-   **Units:** [safety_31](../units/safety_31_const_and_mutable.md)
+-   **Related:** [flow_sensitivity.md](flow_sensitivity.md)
+
+### Problem
+
+How many static mutability categories to combine with flow-sensitive immutable
+borrow tracking.
+
+### Options considered
+
+1.  **Two-type approach (`maybe_const`/`const` treated together as `const` for
+    flow sensitivity, plus `mutable`)** (`safety_31`)
+    -   `mutable` places are restricted flow-sensitively during live immutable
+        borrows.
+    -   **Pluses:** Flow-sensitive information never casts away `const`, only
+        restricts statically mutable places during borrows.
+    -   **Minuses:** Not separately recorded in `safety_31`.
+2.  **Three-type optional approach ("always const", "always mutable since never
+    borrowed", "initially mutable, const when borrowed")** (`safety_31`)
+    -   **Pluses:** Not separately recorded in `safety_31`.
+    -   **Minuses:** Limited value distinguishing the last two; forces changing
+        a declared mutable type when adding a borrow; extra complexity without
+        corresponding benefit.
+
+### Decision and rationale
+
+Adopted option 1 (`safety_31`, 2026-01-06 to 2026-01-07), because
+flow-sensitive information never casts away `const` and only restricts
+statically mutable places during borrows.
+
+## Const-preserving generics versus const overloading
+
+-   **Status:** `decided` _(open specialization sub-question noted below)_
+-   **Units:** [safety_31](../units/safety_31_const_and_mutable.md)
+-   **Related:**
+    [flow_sensitivity.md#overload-resolution-and-impl-selection-ignore-flow-sensitive-state](flow_sensitivity.md#overload-resolution-and-impl-selection-ignore-flow-sensitive-state),
+    [erasure_and_polymorphism.md#erasing-place-set-parameters-before-lowering-versus-checked-generic-specialization](erasure_and_polymorphism.md#erasing-place-set-parameters-before-lowering-versus-checked-generic-specialization)
+
+### Problem
+
+How APIs should preserve `const` from inputs to outputs without duplicating
+overloads or allowing callers to bypass class invariants.
+
+### Options considered
+
+1.  **`maybe_const` place sets for const-preserving generics, plus `const ^A`
+    for always-`const` returns** (`safety_31`)
+    -   Always-`const` returns protect class invariants (such as
+        `Matrix8x8.ColumnSum`) so callers cannot cast away `const`.
+    -   In `impl` lookup, `const` and `maybe_const` are treated identically;
+        `maybe_const` delays commitment until pass 2; `mutable` versus
+        `maybe_const` `impl`s share type structure and therefore require
+        `match_first`.
+    -   **Pluses:** Avoids `const` overloading (whose friction follows from
+        `safety_29` ignoring flow-sensitive state in `impl` lookup), avoids
+        code duplication, and preserves fine-grained `const` without `2^n`
+        versions for `n` fields.
+    -   **Minuses:** Not separately recorded in `safety_31`.
+2.  **C++-style `const` overloading** (`safety_31`)
+    -   **Pluses:** Not separately recorded in `safety_31`.
+    -   **Minuses:** Not separately recorded beyond the trade-offs in option 1.
+
+### Decision and rationale
+
+Adopted option 1 (`safety_31`). Note: specializing on `const` under place-set
+erasure remains `open` per
+[safety_47](../units/safety_47_separate_compilation.md).
+
+## Not extending value acquisitions into non-value returns
+
+-   **Status:** `decided`
+-   **Units:** [safety_31](../units/safety_31_const_and_mutable.md)
+
+### Problem
+
+Whether returning an object-initializing expression or `ref` return whose place
+set overlaps a value parameter extends that value parameter's immutable borrow.
+
+### Options considered
+
+`safety_31` did not enumerate competing alternatives; it contrasts Carbon with
+Rust shared borrows.
+
+### Decision and rationale
+
+Object-init and `ref` returns do not extend a value parameter's immutable
+borrow even when place sets overlap (`safety_31`): unlike Rust shared borrows,
+Carbon values cannot appear as aggregate fields, and `ref` returns cannot be
+derived from or contain an input value.
+
+## Separating const and immutable concepts
+
+-   **Status:** `decided`
+-   **Units:** [safety_summit_2025_07](../units/safety_summit_2025_07.md),
+    [safety_31](../units/safety_31_const_and_mutable.md)
+
+### Problem
+
+Whether `const` and `immutable` should be merged into a single concept or kept
+separate.
+
+### Options considered
+
+1.  **Merge `const` and `immutable`** (`safety_summit_2025_07`, noted as a
+    possibility for later)
+    -   **Pluses / Minuses:** Not recorded.
+2.  **Separate `const` and `immutable` concepts while using `const` syntax plus
+    flow-sensitive immutable borrows for value acquisitions** (`safety_31`)
+    -   **Pluses / Minuses:** Not separately recorded.
+
+### Decision and rationale
+
+`safety_31` separates the concepts while using `const` syntax plus
+flow-sensitive immutable borrows for value acquisitions.
+
+## Open const and borrow refinements
+
+-   **Status:** `open`
+-   **Units:** [safety_31](../units/safety_31_const_and_mutable.md),
+    [safety_summit_2025_07](../units/safety_summit_2025_07.md)
+-   **Related:** open leads issue
+    [#8149: First class immutable borrows](https://github.com/carbon-language/carbon-lang/issues/8149)
+
+### Problem
+
+Several `const` and immutable-borrow refinements remain open for follow-up.
+
+### Options considered
+
+-   **Fine-grained `const` / view types** (`safety_31`; per-field mutability
+    exceptions, placeholder `maybe_const\{.x}`):
+    -   **Pluses:** Supports factoring code that mutates unborrowed fields;
+        hideable by way of progressive disclosure.
+    -   **Minuses:** Verbosity, complexity, and an `impl` lookup wrinkle
+        matching any const-superset `impl`.
+-   **Type-filtered immutable borrows (`^x.(as T)`)** (`safety_31`):
+    restricting borrows to pointers targeting types that could be part of `T`
+    (no separate pluses/minuses recorded).
+-   **Other open items:**
+    -   Generic value bindings with unknown value representation
+        (`safety_summit_2025_07` notes conservative assumption matching
+        reference value representation).
+    -   Returning immutable borrows without values (leads issue `#8149`).
+    -   Templates observing `maybe_const` versus `const` and static versus
+        flow-sensitive mutability (`safety_31`).
+
+### Decision and rationale
+
+Open (not yet decided).

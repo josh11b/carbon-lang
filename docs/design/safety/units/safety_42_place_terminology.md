@@ -55,11 +55,13 @@ var p: ^A i32*;
     -   Owning types have owning place sets.
     -   Appending things like `.fields` or `.any` to a place or place set will
         result in a place set.
-    -   Expressions like `^var` or `^any` are place sets.
+    -   Expressions like `^default` or `^any` are place sets _(originally
+        `^var`, removed 2026-03-26; see
+        [safety unit 40](safety_40_catalog.md))_.
 -   `^` is the _places of_ operator: it takes an expression and gives the place
     that expression references, or the place set of places possibly referenced.
     The allowed expressions after a `^` are expanded to include things like
-    `^var` and `^x.any`.
+    `^default` and `^x.any`.
 
 &nbsp;
 

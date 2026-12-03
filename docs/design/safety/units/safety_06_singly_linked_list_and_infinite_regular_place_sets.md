@@ -11,10 +11,14 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 > annotations (`var ^A` linked place-set ownership, `[[free]]`, `[[write]]`,
 > and `^out` assignment effects), superseded by
 > [proposal #8118](/proposals/p008118-memory-safety-intro.md#safety-effects-model-with-flow-sensitive-checking).
-> The motivating `ListNode` problem, infinite place-set approximations
-> (`regular`, `.any`, `.?.`), and non-singleton append insight carry forward
-> (see
+> The motivating `ListNode` problem, `.any` (with regular-language place sets
+> and `.?.` remaining open options rather than adopted in later units), and the
+> non-singleton append insight carry forward (see
 > [decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md)).
+> Post-type `^A`, `^A + ^B` unions, and `x2.^A` were superseded by `const` West,
+> `^(A, B)`, and prefix `^` in
+> [safety_32](safety_32_place_set_argument_syntax.md) (see
+> [decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#const-west-syntax-and-tuple-unions-versus-pipes-and-plus)).
 
 ## **Example**
 
@@ -242,7 +246,12 @@ fn Caller() {
 &nbsp;
 
 **Insight:** Place set assignment effects are appends when applied to place sets
-that are not singleton.
+that are not singleton. _([safety_24](safety_24_reducing_effects.md) later
+dropped pointer-assignment effects;
+[safety_30](safety_30_points-to_and_aliasing.md) replaces local flow-sensitive
+place sets on ordinary pointer assignment, while
+[safety_39](safety_39_ownership.md) widens or adds by way of `[[mix]]` and
+`[[move]]`.)_
 
 Rationale: When assigning a pointer, the place set of that pointer is definitely
 updated. But for both containers and these paths with `.?.` or `.any`, only one

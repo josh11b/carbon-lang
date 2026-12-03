@@ -26,7 +26,11 @@ signatures when assigning pointers through pointers (`dst = src`).
         [proposal #8118](/proposals/p008118-memory-safety-intro.md#safety-effects-model-with-flow-sensitive-checking)
         on effect catalog verbosity).
 2.  **Require `^*dst.any` to already overlap `^*src.any` on `dst = src`**
-    (similar to Rust requiring `src`'s lifetime not be shorter than `dst`'s)
+    (similar to Rust requiring `src`'s lifetime not be shorter than `dst`'s;
+    note `safety_24` wrote "overlap", while
+    [safety_30](../units/safety_30_points-to_and_aliasing.md) requires the LHS
+    static place set to be a **superset** of the RHS — `p_static_a =
+    p_static_ab` is rejected even though `^a` overlaps `^(a, b)`)
     -   **Pluses:** Eliminates `<-` and `smoosh` assignment effects.
     -   **Minuses:** Removes the expressivity of asserting that `dst` and `src`
         must not alias as inputs while allowing them to alias after the
@@ -116,6 +120,154 @@ specifying the invalidated place set, gated by write access to an owner (see
 also `p008118` on limiting invalidation by way of `const` or non-owning view
 types).
 
+## Function effect annotation syntax
+
+-   **Status:** `open`
+-   **Units:** [safety_41](../units/safety_41_effect_syntax.md),
+    [safety_40](../units/safety_40_catalog.md)
+-   **Related:**
+    [leads issue #7063](https://github.com/carbon-language/carbon-lang/issues/7063),
+    [erasure_and_polymorphism.md#syntax-for-generic-and-restricted-effect-parameters](erasure_and_polymorphism.md#syntax-for-generic-and-restricted-effect-parameters)
+
+### Problem
+
+How to write safety effects and place-set overlap notes on function
+declarations.
+
+### Options considered
+
+**Overall form (`safety_41`):**
+
+1.  **`[[...]]` attribute syntax** (`safety_40` placeholder)
+    -   **Pluses:** Not separately recorded in `safety_41`. (`safety_30` notes
+        that placing `disjoint` in trailing `[[...]]` lets it reference `^p`
+        for `ref p` parameters not yet in scope before `(`.)
+    -   **Minuses:** Easy to confuse with C++ attributes; makes effects appear
+        as if modifiers on the return type; makes line wrapping/formatting
+        harder (lengthens the first line of the signature); puts multiple
+        effects on a long single line.
+2.  **Keyword-introduced footer with comma-separated effect list** (`safety_41`)
+    -   **Pluses:** Belongs at the end because effects reference parameter names
+        and introduce no names; allows formatting to group effects on separate
+        lines; reduces clutter on the type signature; speeds scanning for the
+        return type and for effects; avoids extra wrapper syntax around each
+        effect; isolates diffs to the type signature from diffs to effects;
+        preserves attribute syntax space for C++ attributes; effect keywords
+        need only be reserved inside the effect section.
+    -   **Minuses:** Not separately recorded in `safety_41`.
+
+**Placement of place-set overlap notes versus safety effects (`safety_41`):**
+
+1.  **Option 1: Group overlap notes together with effects in one footer**
+    -   **Pluses:** Less syntax.
+    -   **Minuses:** Muddies meaning (requires a vaguer keyword or labels
+        overlap notes as if they were effects).
+2.  **Option 2: Separate footer keyword for overlap notes after `-> <return>`**
+    -   **Pluses:** Clear difference in meaning from effects.
+    -   **Minuses:** More syntax.
+3.  **Option 3: Place overlap notes after parameters, before `-> <return>`**
+    (see also `where ^A <= ^B` sketch in `safety_40`)
+    -   **Pluses:** Overlap notes apply only to parameters (not the return,
+        extended return, or post-return effects); no parsing disambiguation from
+        the return (`)` without `->` next signals an overlap note).
+    -   **Minuses:** Longer type-signature line to wrap; more syntax.
+
+**Sub-options recorded in `safety_41`:**
+
+-   **Indentation:** Keyword at column 0 (matching Rust `where`, maximizing line
+    width) versus 4-space indent (matching `clang-format` after `(`).
+-   **Effect keyword candidates:** `effect`, `effects`, `results`, `which`
+    (struck through without recorded rationale in `safety_41`: ~~`where`~~,
+    ~~`after`~~, ~~`then`~~, ~~`post`~~, ~~`with`~~). `safety_53` notes a
+    potential collision with `effect(E)` / `effect(^y)` for effect parameters.
+-   **Overlap-note keyword candidates:** Option 2: `for`, `when`, `need`/`needs`
+    (struck through: ~~`with`~~, ~~`where`~~); Option 3: `where`, `for`, `when`,
+    `need`/`needs` (struck through: ~~`with`~~).
+
+### Decision and rationale
+
+Open (tracked in leads issue #7063).
+
+## Ownership transfer effects (`mix` versus `move`)
+
+-   **Status:** `decided` _(both `mix` and `move` adopted)_
+-   **Units:** [safety_39](../units/safety_39_ownership.md),
+    [safety_40](../units/safety_40_catalog.md)
+-   **Related:**
+    [ownership.md#related-decisions-in-other-topic-files](ownership.md#related-decisions-in-other-topic-files)
+
+### Problem
+
+How function signatures should express ownership transfer without conservatively
+invalidating all pointers to the transferred owned objects.
+
+### Options considered
+
+1.  **`[[invalidate(...)]]` alone** (`safety_39`)
+    -   **Pluses:** No additional effects; subsumes `[[mix]]`.
+    -   **Minuses:** Loses precision (invalidates pointers even when the owned
+        object remains alive at the same address).
+2.  **`[[mix(^A)]]`** (`safety_39`, 2026-03-14 update; similar to unit 19
+    `[[smoosh]]`)
+    -   **Pluses:** Does not require that every place be transferred; supports
+        conditional transfers (`MaybeSwap`) and partial or cyclic transfers
+        (`PopBack`, `SwapBoxes`); widens flow-sensitive pointers instead of
+        invalidating them.
+    -   **Minuses:** Diagnosed as an error if `^A` is known to include a place
+        invalidated by the call (such as a destroyed `var` parameter), so it
+        cannot keep pointers alive across transfers out of an invalidated `var`.
+3.  **`[[move(^A, ^B)]]`** (`safety_39`, 2026-03-14 update)
+    -   **Pluses:** Updates flow-sensitive pointers from `^A.xi` to `^B.xi`
+        (more precise swaps, and lets pointers survive transfer out of an
+        invalidated `var`); subsumed by `[[mix(^(A, B).owned)]]` with loss of
+        precision.
+    -   **Minuses:** Requires all places in mutable `^A` to be moved (generally
+        singleton place sets); cannot be used for conditional moves.
+
+### Decision and rationale
+
+Adopted both `[[mix(^A)]]` and `[[move(^A, ^B)]]` (`safety_39`, 2026-03-14
+update) to cover both conditional/partial transfers and precise singleton moves.
+
+## Assignment overwrite contracts and operations on invalidated pointers
+
+-   **Status:** `open`
+-   **Units:** [safety_30](../units/safety_30_points-to_and_aliasing.md),
+    [safety_40](../units/safety_40_catalog.md)
+
+### Problem
+
+Normal `ref` invariance widens `^flow.*p` to `^(a, b)` on `Assign(ref p, &b)`
+(required for soundness if `Assign` is a no-op). Stronger contracts are needed
+to avoid widening or to allow overwriting an invalidated pointer.
+
+### Options considered
+
+Candidate contracts from `safety_30` (progressive disclosure) and `safety_40`:
+
+1.  **Overwrite `lhs` on all control paths _after reading old `lhs`_**
+    (`safety_30`)
+    -   For owning types that deallocate old `lhs`.
+    -   **Pluses / Minuses:** Not separately enumerated beyond supporting
+        owning types.
+2.  **Overwrite `lhs` _without reading `lhs` at all_
+    (`[[overwrites(^self, ^A)]]` paired with `[[ignores(^A)]]`)**
+    (`safety_30`, `safety_40`)
+    -   Enables overwriting after invalidation.
+    -   **Pluses:** Better supports a type where only one pointer was
+        invalidated (`safety_40`).
+    -   **Minuses:** Not separately recorded.
+3.  **`out` parameter instead of `[[overwrites]]`** (`safety_40`)
+    -   **Pluses / Minuses:** Not separately recorded.
+4.  **`MaybeInvalid(T)` type wrapper** (`safety_40`)
+    -   **Pluses:** Not separately recorded.
+    -   **Minuses:** `[[overwrites]]` better supports a type where only one
+        pointer was invalidated (`safety_40`).
+
+### Decision and rationale
+
+Open (not yet decided).
+
 ## Related decisions in other topic files
 
 -   Effect propagation for higher-order functions (effect parameters versus
@@ -129,3 +281,6 @@ types).
 -   Associated effects on interfaces and generic move invalidation (`open`):
     see
     [erasure_and_polymorphism.md#associated-effects-on-interfaces-and-generic-move-invalidation](erasure_and_polymorphism.md#associated-effects-on-interfaces-and-generic-move-invalidation).
+-   Definite destruction effect (`destroy` versus `invalidate`) in permissive
+    mode: see
+    [cpp_interop_and_permissive_mode.md#definite-destruction-effect-destroy-versus-invalidate-in-permissive-mode](cpp_interop_and_permissive_mode.md#definite-destruction-effect-destroy-versus-invalidate-in-permissive-mode).

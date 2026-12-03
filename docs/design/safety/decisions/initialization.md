@@ -74,3 +74,60 @@ noted parenthetically in #6739).
 ### Decision and rationale
 
 Open (not yet decided).
+
+## Lock-free synchronization with an unformed object
+
+-   **Status:** `open`
+-   **Units:** [safety_27](../units/safety_27_threads_and_unformed_state.md)
+-   **Related:** [threads.md](threads.md)
+
+### Problem
+
+Still-relevant soundness questions retained from `safety_27` for `unsafe`
+lock-free code (safe code under `safety_43` / proposal #8118 cannot share
+mutable unowned `ref`s across threads):
+
+1.  Where `unsafe` and diagnostics belong in `SwapWithAtomicGuard`.
+2.  Whether cross-thread synchronization (`atomic.Release(1)`) must be
+    diagnosed as an error while a `ref`'s unformed bit is set
+    (`SwapWithAtomicForSomeReason`).
+
+### Options considered
+
+No competing alternatives were enumerated in `safety_27`.
+
+### Decision and rationale
+
+Open (not yet decided).
+
+## Initialization and move-from effects on MaybeUnformed parameters
+
+-   **Status:** `proposed (#8118)` _(open sub-question noted below)_
+-   **Units:**
+    [safety_26](../units/safety_26_initialized_and_unformed_state.md),
+    [safety_40](../units/safety_40_catalog.md)
+-   **Related:** [safety_effects.md](safety_effects.md)
+
+### Problem
+
+How functions express initialization and move-from state transitions on
+`MaybeUnformed(T)` parameters, and why `[[move_from]]` is required even when
+the parameter type is `MaybeUnformed(T)`.
+
+### Options considered
+
+-   **`[[init(^A)]]`** (may be conditional, for example on a success return)
+    and **`[[move_from(^A)]]`** (`safety_26`, `safety_40`).
+-   No competing alternatives were separately enumerated.
+
+### Decision and rationale
+
+Requires `[[move_from]]` even on `MaybeUnformed(T)` parameters because callers
+can pass initialized `T` by way of implicit adapter conversion
+(`T -> MaybeUnformed(T)`) and must know the argument may now be unformed
+(`safety_26`, `safety_40`).
+
+**Open sub-question (`safety_26`):** Whether calling `G(...)` while a `T` field
+is temporarily unformed is an error only when `G` has a parameter that can
+transitively reference the containing object, or for any call if global
+reachability is possible without `unsafe`.

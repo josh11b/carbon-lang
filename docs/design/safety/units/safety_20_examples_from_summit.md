@@ -77,7 +77,7 @@ fn Trouble() {
     disjoint properties.
     -   Maybe it could be owned by the global place set? _(Resolved in
         [safety unit 52](safety_52_rc_ref-counted_ownership.md): `Rc` takes an
-        `abstract unsafe owned disjoint` place-set parameter defaulting to
+        `abstract unsafe disjoint owned` place-set parameter defaulting to
         `private abstract ^DefaultRcPlaceSet`; see
         [decisions/ownership.md](../decisions/ownership.md#shared-ownership-with-abstract-and-unsafe-owned-place-set-parameters).)_
 -   Copying, and therefore the immutability of value acquisitions, is shallow.
@@ -89,7 +89,7 @@ fn Trouble() {
 | **unowned** | \-- | no | shallow | shallow |
 | **single owner** | exactly 1 | yes | deep if allowed | deep |
 | **shared owner** | \>= 1 | no\* | shallow | shallow\*\* |
-| **mutex** | exactly 1 | yes | no | shallow |
+| **mutex**\*\*\* | exactly 1 | yes | no | shallow |
 
 &nbsp;
 
@@ -104,3 +104,9 @@ fn Trouble() {
     [proposal #8118](../README.md#protecting-immutable-borrows-from-mutation):
     shared-ownership pointers are borrowed shallowly under copy-depth
     immutability.)_
+-   \*\*\* _(Superseded by
+    [safety unit 43](safety_43_unstructured_threads_pt_2.md) and
+    [proposal #8118](../README.md#data-race-safety): mutexes use `guarded` place
+    sets with lock constraints and effects rather than owning their guarded
+    variables; see
+    [decisions/threads.md](../decisions/threads.md#lock-constraints-and-effects-versus-lock-wrappers-and-mutex-invalidation).)_

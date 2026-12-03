@@ -81,3 +81,114 @@ cleanly with overload resolution and `impl` selection). Note that `auto` on
 `var q: auto = F(p);` (`safety_29`) gets an omitted (flow-sensitively tracked)
 place-set argument checked in pass 2 rather than feeding flow-sensitive state
 into pass-1 `impl` selection.
+
+Note also `safety_09`'s parenthetical "(and ideally also ignoring place sets)":
+Model 3 (`safety_28`–`safety_31`) uses _static_ place sets in `impl` selection
+while ignoring flow-sensitive state, and erases place-set parameters before
+lowering per [safety_47](../units/safety_47_separate_compilation.md).
+
+## Impl lookup rules for the two-type conversion approach
+
+-   **Status:** `decided` _(priority sub-choice is `open`)_
+-   **Units:**
+    [safety_29](../units/safety_29_flow_sensitivity_and_impl_selection.md)
+
+### Problem
+
+When using a two-type conversion encoding (restrictive versus uncertain static
+types), how `impl` lookup should match restrictive and uncertain queries
+against restrictive and uncertain `impl`s.
+
+### Options considered
+
+1.  **Restrictive query matches restrictive or uncertain `impl`; uncertain
+    query matches only uncertain `impl`** (`safety_29`)
+    -   **Pluses:** No cast needed when flow state matches the static type or
+        only an uncertain `impl` exists; casting to uncertain picks the
+        uncertain overload.
+    -   **Minuses:** Rejects restrictive-static plus uncertain-flow on an
+        overloaded `impl` until cast; rejects uncertain-static plus
+        restrictive-flow on a restrictive-only `impl` until cast; silently
+        picks the uncertain overload for uncertain-static plus restrictive-flow
+        when overloaded.
+2.  **Erase the difference between uncertain and restrictive when matching**
+    (`safety_29`, rejected)
+    -   **Pluses:** Not separately recorded in `safety_29`.
+    -   **Minuses:** No way to cast the static type to select an overload.
+3.  **Ignore uncertain `impl` for a restrictive static type** (`safety_29`,
+    rejected)
+    -   **Pluses:** Not separately recorded in `safety_29`.
+    -   **Minuses:** Requires casts even though the `impl` is usable.
+
+### Decision and rationale
+
+Adopted option 1 (`safety_29`). **Open sub-choice:** automatically prioritize
+restrictive `impl`s versus requiring explicit `match_first` / `impl_priority`
+when both match.
+
+## Type deduced by auto for locals with optional place-set parameters
+
+-   **Status:** `open`
+-   **Units:**
+    [safety_29](../units/safety_29_flow_sensitivity_and_impl_selection.md)
+
+### Problem
+
+Which type `auto` should deduce for local variables whose types have optional
+place-set parameters.
+
+### Options considered
+
+1.  **Static type (`^i i32*`), falling back to flow-sensitive when unavailable
+    before pass 2** (`safety_29`, proposed)
+    -   **Pluses:** Flow-sensitive `i32*` is shorter to opt into; matches
+        `let`/`alias`; captures all available type information; easier to
+        diagnose "too specific" than wrong `impl` selection.
+    -   **Minuses:** Prevents reassignment `p = &j;`; `auto` has two behaviors
+        depending on prior code.
+2.  **Flow-sensitive type (`i32*`)** (`safety_29`)
+    -   **Pluses:** Allows reassignment; low cost if overloading on
+        flow-sensitive state is rare.
+    -   **Minuses:** Does not feed place-set information into `impl` selection.
+3.  **Two spellings of `auto` (placeholder `auto |auto|`)** (`safety_29`)
+    -   **Pluses:** Avoids dual meaning depending on prior code; diagnoses when
+        no static place set exists; keeps `auto` usable for unwritable types
+        without forcing static state.
+    -   **Minuses:** Not separately recorded in `safety_29`.
+
+### Decision and rationale
+
+Open (`safety_29` proposed option 1).
+
+## Hybrid encoding patterns and unnamable local flow state
+
+-   **Status:** `proposed (#8118)`
+-   **Units:**
+    [safety_25](../units/safety_25_hybrid_flow-sensitive_and_fixed-by-types_permissions.md)
+
+### Problem
+
+How to divide safety information between static types and flow-sensitive state
+in the hybrid model, and how to represent local flow-sensitive state.
+
+### Options considered
+
+-   **Effects strictly as outputs versus inputs encoded in types**
+    (`safety_25`, `[chandlerc]` rationale): without encoding inputs into types,
+    you lose soundness, lose definition checking, flatten generics into
+    transitive effects, or rebuild a parallel generic type system. _(Note:
+    [safety_33](../units/safety_33_place_set_parameter_declarations.md) later
+    placed input overlap constraints in `[[...]]`.)_
+-   **Two hybrid encoding patterns** (`safety_25`):
+    1.  Two static types with flow-sensitive conversion control
+        ([safety_26](../units/safety_26_initialized_and_unformed_state.md),
+        [safety_31](../units/safety_31_const_and_mutable.md)).
+    2.  Single type with an optional component omitted locally
+        ([safety_30](../units/safety_30_points-to_and_aliasing.md)).
+-   **Unnamable local flow-sensitive state** (`safety_25`): never named
+    directly in source; observed only by way of snapshots at calls.
+
+### Decision and rationale
+
+Adopted in the hybrid model (`safety_25`, proposal #8118) for the reasons
+recorded above.

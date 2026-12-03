@@ -13,15 +13,22 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 > [decisions/safety_effects.md](../decisions/safety_effects.md#dropping---and-smoosh-pointer-assignment-effects)).
 > Inline comments mentioning `free(...)` and `write(...)` reflect Model 2
 > terminology superseded by `invalidate(...)` and `const` in
-> [proposal #8118](/proposals/p008118-memory-safety-intro.md).
+> [proposal #8118](/proposals/p008118-memory-safety-intro.md). The `|`...`|`
+> pipe, post-type `^`, and `^A + ^B` union syntax in the example below were
+> superseded by `const` West and `^(A, B)` in
+> [safety_32](safety_32_place_set_argument_syntax.md) (see
+> [decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#const-west-syntax-and-tuple-unions-versus-pipes-and-plus)).
 
 ## **`<-`: Assigning pointers through pointers** {#<-:-assigning-pointers-through-pointers}
 
 To get rid of `<-` and `smoosh` assignment effects, require that assigning a
-pointer `dst = src` satisfies that `^*dst.any` already overlaps `^*src.any`. If
-we require the function signature to already require this, it allows them to
-alias as inputs too. This removes some expressivity: the ability to say `dst`
-and `src` _must_ not alias before, but they can alias after.
+pointer `dst = src` satisfies that `^*dst.any` already overlaps `^*src.any`
+_(later refined in [safety_30](safety_30_points-to_and_aliasing.md): the
+left-hand side's static place set must be a superset of the right-hand side's,
+not merely overlapping)_. If we require the function signature to already
+require this, it allows them to alias as inputs too. This removes some
+expressivity: the ability to say `dst` and `src` _must_ not alias before, but
+they can alias after.
 
 &nbsp;
 
@@ -79,6 +86,8 @@ fn H() {
   // If C defines a custom `Core.Destroy` impl (not `Core.TrivialDestroy`):
   // error: free(^f2 + ^f2.owned) invalidated the place set of `^c.any` which is written
   // to by c's `Core.Destroy.Op`.
+  // (Note: in Model 3, `^c.any` excludes named external place-set parameters
+  // `^A`; destructor access is governed by `[[ignores(^A)]]`; see safety_33b.)
 }
 
 impl C as Core.Destroy {
@@ -86,6 +95,10 @@ impl C as Core.Destroy {
   fn Op(ref self: partial Self);
 }
 ```
+
+_(In Model 3, per [safety_33b](safety_33b_place_sets_in_returns.md), `^c.any`
+excludes named external place-set parameters (`^A`); destructor access is
+governed by `[[ignores(^A)]]`.)_
 
 &nbsp;
 

@@ -10,7 +10,10 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
 [Safety unit \#32](https://docs.google.com/document/u/0/d/1d0Vi6M72wemy2UWk10-QrZ_Gt9zf0lR1iXS-A2PH_S8/edit)
 proposed a syntax for specifying place set arguments. We would like to resolve
-questions about how place set parameters are written.
+questions about how place set parameters are written. _(Return rules were split
+into [safety unit 33b](safety_33b_place_sets_in_returns.md); shortcuts such as
+implicit introduction, bare `^ `, and `^any` in parameters are added in
+[safety unit 34](safety_34_place_set_shortcuts.md).)_
 
 &nbsp;
 
@@ -55,6 +58,12 @@ F(p, p); ✅
 This opens the door to a Carbon syntax that gives a similar interpretation to
 function signatures as C++. This gives the easiest path for migrating from C++,
 and gives consistent rules for interpreting Carbon and C++ declarations.
+_(Note: for calling C++ in strict mode,
+[safety unit 44](safety_44_calling_cpp.md#parameter-aliasing) later adopted a
+"shared XOR mutable" heuristic for reference parameters — ignored in permissive
+mode — and unannotated C++ `int*` translates to `Core.Optional(i32*)` per
+proposal #6357; see
+[decisions/cpp_interop_and_permissive_mode.md](../decisions/cpp_interop_and_permissive_mode.md#heuristic-safety-classification-and-aliasing-for-calling-c).)_
 
 &nbsp;
 
@@ -77,7 +86,7 @@ parameters. For example, we want to accept this code:
 ```carbon
 fn DefaultsWithMixedConst(const ref x: i32, ref y: i32);
 
-fn Caller1(generic ^B const, generic ^C mutable,
+fn Caller1(^B const, ^C mutable,
            const ^B ref z: i32, ^C ref w: i32) {
   DefaultsWithMixedConst(ref z, ref w);
 }
@@ -95,7 +104,7 @@ in:
 ```carbon
 fn ExplicitDeduced[^A](const ^A ref x: i32, ^A ref y: i32);
 
-fn Caller2(generic ^B const, generic ^C mutable,
+fn Caller2(^B const, ^C mutable,
            const ^B ref z: i32, ^C ref w: i32) {
   ExplicitDeduced(ref z, ref w);
 }
@@ -145,9 +154,13 @@ going forward:
         `Optional(T)` is invalidated by setting the optional to `None`.
 
 We use `^x.fields` to mean the place set of all fields of `x`, and `^x.owned` to
-mean all the place sets owned by `x`. (We might eventually define `^x.external`
-to be the union of all external place sets, but this document doesn't use that,
-since they generally have their own names, though see `erased_external` in
+mean all the place sets owned by `x` _(refined in
+[safety unit 39](safety_39_ownership.md) to include places owned by `^x.fields`
+and allow overlap with `^x` and `^x.fields`; see
+[decisions/ownership.md](../decisions/ownership.md#including-private-owned-place-sets-in-aowned))_.
+(We might eventually define `^x.external` to be the union of all external place
+sets, but this document doesn't use that, since they generally have their own
+names, though see `erased_external` in
 [place sets in returns](https://docs.google.com/document/d/1Yflg3Mi59lnrM4YaFexdRI1qAbndOChRr8TTLQdXvis/edit?tab=t.0#heading=h.4s2zugz1e33l).)
 
 ```carbon
@@ -202,12 +215,15 @@ forms:
 
 &nbsp;
 
-The `^`\<id\> parameters are always checked-generic compile-time parameters:
-parameters of compile-time entities (like classes and interfaces) and deduced
-`[`...`]` function parameters default to checked-generic without a keyword,
-while explicit `(`...`)` function parameters default to `runtime` and require
-`generic` when checked-generic. Introduced place set parameters default to being
-"maybe\_const" unless marked `const` or `mutable`.
+_(Superseded by [safety unit 47](safety_47_separate_compilation.md) and
+[proposal #8118](../README.md#compile-time-enforcement): place-set parameters
+are erased before lowering rather than checked-generic compile-time parameters,
+so explicit function place-set parameters no longer take the `generic` keyword;
+see
+[decisions/erasure_and_polymorphism.md](../decisions/erasure_and_polymorphism.md#erasing-place-set-parameters-before-lowering-versus-checked-generic-specialization).
+The obsolete `generic` keywords have been removed from the examples below.)_
+Introduced place set parameters default to being "maybe\_const" unless marked
+`const` or `mutable`.
 
 &nbsp;
 
@@ -341,9 +357,15 @@ default will be a flow-sensitive place set (see
 &nbsp;
 
 If the argument is omitted or consists only of a type, the argument defaults to
-being mutable unless the parameter is marked `const`. An argument including
-`const` is always const. Otherwise the mutability of the argument matches the
-named place set expression.
+being mutable unless the parameter is marked `const`. In function pointer
+parameters (`p: [const] [^A] T*`), mutability mirrors `ref` parameters by way of
+`^*p <= ^A` (so `p: ^A T*` makes `^*p` mutable and `p: const ^A T*` makes `^*p`
+`maybe_const`, preserving the caller's mutability when returned as `-> ^A T*`;
+see
+[decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#packaging-type-with-place-set-parameters-and-pointer-parameter-mutability)).
+For other explicit type arguments (such as inside `class Slice(^A of T)`), an
+argument including `const` is always const, and otherwise the mutability of the
+argument matches the named place set expression.
 
 &nbsp;
 
@@ -471,30 +493,30 @@ fn F2(const ref x: C);
 // ^x ⊆ ^default, ^x maybe_const
 // fn F2[^x](const ^x ref x: C) [[^x <= ^default]];
 
-fn F3(generic ^A, ^A ref x: C);
+fn F3(^A, ^A ref x: C);
 // ^x ⊆ ^A, ^x mutable
-// fn F3[^x mutable](generic ^A, ^x ref x: C) [[^x <= ^A]];
+// fn F3[^x mutable](^A, ^x ref x: C) [[^x <= ^A]];
 
-fn F4(generic ^A, const ^A ref x: C);
+fn F4(^A, const ^A ref x: C);
 // ^x ⊆ ^A, ^x maybe_const
-// fn F4[^x](generic ^A, const ^x ref x: C) [[^x <= ^A]];
+// fn F4[^x](^A, const ^x ref x: C) [[^x <= ^A]];
 
-fn F5(generic ^A const, ^A ref x: C);
+fn F5(^A const, ^A ref x: C);
 // ^x ⊆ ^A, ^x const
-// fn F5[^x const](generic ^A const, ^x ref x: C) [[^x <= ^A]];
+// fn F5[^x const](^A const, ^x ref x: C) [[^x <= ^A]];
 
-fn F6(generic ^A const, const ^A ref x: C);
+fn F6(^A const, const ^A ref x: C);
 // ^x ⊆ ^A, ^x const
-// fn F6[^x const](generic ^A const, const ^x ref x: C) [[^x <= ^A]];
+// fn F6[^x const](^A const, const ^x ref x: C) [[^x <= ^A]];
 // F5 and F6 are equivalent, the const on `^A ref` is redundant.
 
-fn F7(generic ^A mutable, ^A ref x: C);
+fn F7(^A mutable, ^A ref x: C);
 // ^x ⊆ ^A, ^x mutable
-// fn F7[^x mutable](generic ^A mutable, ^x ref x: C) [[^x <= ^A]];
+// fn F7[^x mutable](^A mutable, ^x ref x: C) [[^x <= ^A]];
 
-fn F8(generic ^A mutable, const ^A ref x: C);
+fn F8(^A mutable, const ^A ref x: C);
 // ^x ⊆ ^A, ^x maybe_const
-// fn F8[^x](generic ^A mutable, const ^x ref x: C) [[^x <= ^A]];
+// fn F8[^x](^A mutable, const ^x ref x: C) [[^x <= ^A]];
 // ^A pointers are mutable, but mutation through `x` is not.
 // ❌ let p: ^A* = &x;
 ```
@@ -561,9 +583,10 @@ other parameters. That allocation will be released by the callee and so will be
 invalidated before the caller receives the returns. As a result, the returns
 will not reference that allocation. What can be returned are references to
 external place sets, and owned objects whose ownership is transferred out of the
-`var` inside the function body or by the return (ownership transfer is future
-work to be addressed in a later safety unit). So we apply the following policy
-for a `var x: C` declaration:
+`var` inside the function body or by the return (see ownership transfer in
+[safety unit 39](safety_39_ownership.md) and
+[decisions/safety_effects.md](../decisions/safety_effects.md#ownership-transfer-effects-mix-versus-move)).
+So we apply the following policy for a `var x: C` declaration:
 
 -   No explicit place set syntax on `var` parameters, same as value parameters.
 -   The storage associated with a `var` parameter matches the name of the
@@ -663,27 +686,27 @@ with a `mutable` constraint:
 
 ```carbon
 // ✅ maybe_const -> const
-fn G1(generic ^A, x: View(^A u8));
+fn G1(^A, x: View(^A u8));
 // ✅ maybe_const -> maybe_const
-fn G2(generic ^A, x: Slice(^A u8));
+fn G2(^A, x: Slice(^A u8));
 // ✅ maybe_const -> mutable
 // In this case, the actual argument type of `x` in the caller
 // must have a mutable place set argument.
-fn G3(generic ^A, x: RingQueue(^A u8));
+fn G3(^A, x: RingQueue(^A u8));
 
 // ✅ const -> const
-fn G4(generic ^A const, x: View(^A u8));
+fn G4(^A const, x: View(^A u8));
 // ✅ const -> maybe_const
-fn G5(generic ^A const, x: Slice(^A u8));
+fn G5(^A const, x: Slice(^A u8));
 // ❌ const -> mutable
-// ❌ fn G6(generic ^A const, x: RingQueue(^A u8));
+// ❌ fn G6(^A const, x: RingQueue(^A u8));
 
 // ✅ mutable -> const
-fn G7(generic ^A mutable, x: View(^A u8));
+fn G7(^A mutable, x: View(^A u8));
 // ✅ mutable -> maybe_const
-fn G8(generic ^A mutable, x: Slice(^A u8));
+fn G8(^A mutable, x: Slice(^A u8));
 // ✅ mutable -> mutable
-fn G9(generic ^A mutable, x: RingQueue(^A u8));
+fn G9(^A mutable, x: RingQueue(^A u8));
 ```
 
 &nbsp;
@@ -856,7 +879,7 @@ parameters? We could allow the union of one deduced place set with an
 [explicit place set parameter](#explicit-place-set-parameters).
 
 ```carbon
-fn F6[^A](generic ^B, p: ^(A, B) i32*);
+fn F6[^A](^B, p: ^(A, B) i32*);
 
 var x: i32 = 0;
 var y: i32 = 1;

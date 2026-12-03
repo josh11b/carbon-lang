@@ -53,13 +53,20 @@ Conversions and subsets
     [31](https://docs.google.com/document/d/11uPz2JFcq72v7pA8WnPvs98ntTDdfYO59ezygZbLwrE/edit?tab=t.0#heading=h.h5xw2nozmns5)
     and
     [32](https://docs.google.com/document/d/1d0Vi6M72wemy2UWk10-QrZ_Gt9zf0lR1iXS-A2PH_S8/edit?tab=t.0#heading=h.f0q58hd8yg8m).
+-   `shared ^A`: cross-thread shared place set (deeply `const` for unguarded
+    places; precludes reading/writing `guarded` places without holding the
+    guarding lock; mutually exclusive with non-`shared` place sets, compatible
+    with value place sets); see
+    [safety unit 43](safety_43_unstructured_threads_pt_2.md) and
+    [decisions/threads.md](../decisions/threads.md#type-based-thread-safety-markers-versus-shared-attribute-on-places).
 
 &nbsp;
 
 Members
 
 -   `^A.B`: assuming `^A` is declared as having places of type `T`, the `T.B`
-    members of places in place set `^A`.
+    members of places in place set `^A`. Inside `class` scope, `^X` is shorthand
+    for `^self.X` (see [safety unit 34](safety_34_place_set_shortcuts.md)).
 -   `^A.fields`: places of all fields, transitively, of the places in `^A`.
     These share fate with `^A`. See
     [safety unit 33](https://docs.google.com/document/d/198w8Zr6ZaLT7sTzp2zIb5mB_jRNYbP0Girhwqfnt85Y/edit?tab=t.0#heading=h.qqatpk1z2rvv).
@@ -68,8 +75,11 @@ Members
     [33](https://docs.google.com/document/d/198w8Zr6ZaLT7sTzp2zIb5mB_jRNYbP0Girhwqfnt85Y/edit?tab=t.0#heading=h.qqatpk1z2rvv),
     [39](https://docs.google.com/document/d/144k9aoV7ABxcbJChjsuIwt7iRA5Jt-NIwpeW57de2xc/edit?tab=t.0#heading=h.r4p9ajv1uxy9)).
     This may or may not overlap `^A` and `^A.fields`.
--   `^A.erased_external`:
+-   `^A.erased_external`: union of external place-set arguments erased by
+    generics on places whose root type is symbolic (placeholder syntax); see
     [safety unit 33b](https://docs.google.com/document/d/1Yflg3Mi59lnrM4YaFexdRI1qAbndOChRr8TTLQdXvis/edit?tab=t.0#heading=h.twhilwkuv2j1)
+    and
+    [decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#erased_external-recursive-any-and-return-mutability-rules).
 -   `^A.any`:
     [safety unit 33b](https://docs.google.com/document/d/1Yflg3Mi59lnrM4YaFexdRI1qAbndOChRr8TTLQdXvis/edit?tab=t.0#heading=h.sd3p8tjlroqh);
     the union of:
@@ -82,10 +92,28 @@ Members
 
 In parameters
 
--   `^` (in parameters only): means a new disjoint place set; see
+-   `[const] [^<expr>] [<type>] *` and `[const] [^<expr>] ref`: "`const` West"
+    argument syntax, sharing one scope namespace with a notional object for
+    `^A`; see [safety unit 32](safety_32_place_set_argument_syntax.md) and
+    [decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#const-west-syntax-and-tuple-unions-versus-pipes-and-plus).
+-   `^A [const | mutable] [of T]` (modifier order open; erased before lowering
+    per [safety unit 47](safety_47_separate_compilation.md)): explicit or
+    deduced place-set parameter declaration, defaulting to `maybe_const` (on
+    function pointer parameters `p: [const] [^A] T*`, mutability mirrors `ref`
+    parameters by way of `^*p <= ^A`); undefined `^A` names are implicitly
+    introduced on first use in signatures. See
+    [safety unit 33](safety_33_place_set_parameter_declarations.md),
+    [safety unit 34](safety_34_place_set_shortcuts.md), and
+    [decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#packaging-type-with-place-set-parameters-and-pointer-parameter-mutability).
+-   `^` (in parameters only, trailing space required): means a new disjoint
+    place set (remains included in `^default` for returns, and may be overlapped
+    by `^any`); see
     [safety unit 34](https://docs.google.com/document/d/1J3P_uEKtLFscz2zw1VWsBm4EBiHXd6yGJvjCLSeojJ8/edit?tab=t.0#heading=h.8jbw7w11h3q)
--   `^any`: means a place set that may overlap other parameter place sets; see
-    [safety unit 34](https://docs.google.com/document/d/1J3P_uEKtLFscz2zw1VWsBm4EBiHXd6yGJvjCLSeojJ8/edit?tab=t.0#heading=h.ynlktizbt11x)
+    and
+    [decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#place-set-shortcuts-implicit-introduction-disjoint-caret-any-member-shorthand).
+-   `^any`: means a place set that may overlap other parameter place sets
+    (including parameters marked `^ `); see
+    [safety unit 34](https://docs.google.com/document/d/1J3P_uEKtLFscz2zw1VWsBm4EBiHXd6yGJvjCLSeojJ8/edit?tab=t.0#heading=h.ynlktizbt11x).
 -   `unsafe owned ^A` (on class parameters): allows a class to treat a parameter
     place set as owned (for example, invalidating it on destruction) without
     invalidating fields typed with that place set; see
@@ -97,12 +125,17 @@ In parameters
 In returns \[updated 03-26-2026 removing ^var, ^val, ^permissive, updating
 ^default\]
 
--   `^default`: contains the place sets for
+-   `^default` (with `^default.any` as the default return place set; see
+    [safety unit 33b](safety_33b_place_sets_in_returns.md) and
+    [decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#default-return-place-set-defaultany-versus-narrow-and-mode-specific-defaults)):
+    contains the place sets for
     [`ref` parameters](https://docs.google.com/document/d/198w8Zr6ZaLT7sTzp2zIb5mB_jRNYbP0Girhwqfnt85Y/edit?tab=t.0#heading=h.q0eaxdeu8dk)
     and
     [external place set type parameters](https://docs.google.com/document/d/198w8Zr6ZaLT7sTzp2zIb5mB_jRNYbP0Girhwqfnt85Y/edit?tab=t.0#heading=h.y6303hwbwzrx)
-    that were not explicitly placed in an abstract place set, along with all
-    `var` and `val` parameters.
+    that were not explicitly placed in a named abstract place set (including
+    parameters marked `^ `), along with all `var` (disjoint from all other
+    parameter place sets) and `val` (const, disjoint from mutable, may overlap
+    non-mutable) parameters.
     -   Note that `var` parameters cease existing before the return completes,
         but that their `erased_external` and `owned` members can affect the
         output.
@@ -137,6 +170,18 @@ In general
     except `^unsafe`; see
     [safety unit 52](safety_52_rc_ref-counted_ownership.md) and
     [decisions/ownership.md](../decisions/ownership.md#boxleak-and-converting-unsafe-place-sets).
+-   `let ^A;` / `let ^A of T;` with `^A var x: T;`: forward declaration of a
+    class member or local place set before the variables belonging to it are
+    declared; see [safety unit 46](safety_46_place_set_members_of_types.md) and
+    [decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#separate-declaration-and-definition-of-place-sets).
+    In interfaces, `let ^A [const | mutable] [of T];` declares an associated
+    place-set constant (contained within `^self.any` or interface arguments; see
+    [safety unit 35](safety_35_place_set_associated_constants.md) and
+    [decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#interface-associated-place-set-constants-and-containment)).
+-   `[disjoint | may_overlap] owned ^A of T;`: class-body declaration of an
+    owning place set (replacing earlier `unsafe owned ^A: T;`; see
+    [safety unit 39](safety_39_ownership.md) and
+    [decisions/ownership.md](../decisions/ownership.md#safe-owned-member-declarations-of-versus-colon)).
 
 &nbsp;
 
@@ -148,12 +193,19 @@ Maybe, undecided: \[updated 03-26-2026 removing ^ref\]
 -   `^eternal`: from
     [safety unit 33b](https://docs.google.com/document/d/1Yflg3Mi59lnrM4YaFexdRI1qAbndOChRr8TTLQdXvis/edit?tab=t.0#heading=h.msr6ez4qn2jh),
     analogous to Rust's `'static`.
+-   `^shared_default` (or `^shared`): proposed default place set for unnamed
+    `shared` place sets; see
+    [safety unit 43](safety_43_unstructured_threads_pt_2.md) and
+    [decisions/threads.md](../decisions/threads.md#default-unnamed-place-set-for-shared-place-sets).
 
 ## **Types**
 
 -   `MaybeUnformed(T)`: represents a `T` value that has an unformed state and
     may or may not be initialized; see
     [safety unit 26](https://docs.google.com/document/u/0/d/1Aegbp2LwLI8NuWCpfv8G8pOfBqTGWoczBM6Ej5M4WQA/edit)
+-   `Core.CppCompat.Const(T)`: type constructor representing a C++ `const` type
+    for C++ interop cases without a Carbon place set (`const` fields and `const`
+    template parameters); see [safety unit 31](safety_31_const_and_mutable.md).
 
 ## **Effects**
 
@@ -162,7 +214,9 @@ we'll probably get more serious about it once we have a complete set.
 
 &nbsp;
 
-These are modifiers on the return of a function.
+These are modifiers on the return of a function. _(Concrete declaration syntax
+is open; see [safety unit 41](safety_41_effect_syntax.md) and
+[decisions/safety_effects.md](../decisions/safety_effects.md#function-effect-annotation-syntax).)_
 
 &nbsp;
 
@@ -170,26 +224,50 @@ Initialization related, from
 [safety unit 26](https://docs.google.com/document/d/1Aegbp2LwLI8NuWCpfv8G8pOfBqTGWoczBM6Ej5M4WQA/edit?tab=t.0#heading=h.yufyo6myhb5q):
 
 -   `[[init(^A)]]`: the function will definitely initialize all of the places in
-    `^A`.
--   `[[move_from(^A)]]`: the function may move from a place in `^A`. QUESTION:
+    `^A` (may be gated by a condition such as a success return; see
+    [safety unit 26](safety_26_initialized_and_unformed_state.md)).
+-   `[[move_from(^A)]]`: the function may move from a place in `^A`. Required
+    even for parameters of type `MaybeUnformed(T)`, because an initialized `T`
+    implicitly converts to `MaybeUnformed(T)` (see
+    [safety unit 26](safety_26_initialized_and_unformed_state.md)). QUESTION:
     Rename to `make_unformed` (or `unformed`)?
 
 Invalidation related, from
 [safety unit 39](https://docs.google.com/document/d/144k9aoV7ABxcbJChjsuIwt7iRA5Jt-NIwpeW57de2xc/edit?tab=t.0):
 
 -   `[[invalidate(^A)]]`: Invalidates pointers to places in `^A`.
--   `[[mix(^A)]]`: Ownership transfer between places in `^A`.
+-   `[[destroy(^A)]]` (placeholder name): Marks a place in `^A` as _definitely_
+    destroyed (rather than conservatively invalidated) to enable definite-UB
+    diagnostics in permissive mode; invalidates but does not `[[destroy]]` owned
+    members unless explicitly specified. Subsumed by `[[invalidate(^A)]]`; see
+    [safety unit 45](safety_45_permissive_mode.md) and
+    [decisions/cpp_interop_and_permissive_mode.md](../decisions/cpp_interop_and_permissive_mode.md#definite-destruction-effect-destroy-versus-invalidate-in-permissive-mode).
+-   `[[mix(^A)]]`: Ownership transfer between places in `^A` (diagnosed as an
+    error if `^A` is known to include a place invalidated by the call; see
+    [decisions/safety_effects.md](../decisions/safety_effects.md#ownership-transfer-effects-mix-versus-move)).
 -   `[[move(^A, ^B)]]`: Ownership transfer from `^A.X` to `^B.X` for all owned
     members `X`.
+
+Concurrency related, from
+[safety unit 43](safety_43_unstructured_threads_pt_2.md) and
+[proposal #8118](../README.md#data-race-safety):
+
+-   `[[shared(^A)]]`: Marks places in `^A` as `shared` across threads,
+    invalidating overlapping fixed non-`shared` place sets and transitioning
+    overlapping local unnamed flow-sensitive place sets to `shared` (see
+    [decisions/threads.md](../decisions/threads.md#flow-sensitive-shared-on-local-unnamed-place-sets-versus-invalidation)).
+-   Lock acquire/release safety effects (concrete syntax deferred; see
+    [decisions/threads.md](../decisions/threads.md#lock-constraints-and-effects-versus-lock-wrappers-and-mutex-invalidation)).
 
 Composition
 
 -   `[[X, Y]]`: the effects of both `[[X]]` and `[[Y]]`.
 -   `[[unknown]]`: Broad effects for marking interface methods that shouldn't
-    restrict their implementations. Mentioned in safety units
-    [14](https://docs.google.com/document/d/1vBgR-1hPExxj5QkqTPBRKIHg6WAY1gH-kfJlx1eGX1g/edit?tab=t.0#heading=h.9saphngcyt3a)
-    and
-    [39](https://docs.google.com/document/d/144k9aoV7ABxcbJChjsuIwt7iRA5Jt-NIwpeW57de2xc/edit?tab=t.0).
+    restrict their implementations, and applied by default to C++ calls.
+    Mentioned in safety units
+    [14](https://docs.google.com/document/d/1vBgR-1hPExxj5QkqTPBRKIHg6WAY1gH-kfJlx1eGX1g/edit?tab=t.0#heading=h.9saphngcyt3a),
+    [39](https://docs.google.com/document/d/144k9aoV7ABxcbJChjsuIwt7iRA5Jt-NIwpeW57de2xc/edit?tab=t.0),
+    and [44](safety_44_calling_cpp.md).
     Includes:
     -   `[[invalidate(^any)]]` which is equivalent to
         `[[invalidate(^any.mutable.owned)]]`.
@@ -237,7 +315,21 @@ effects in the same sense as the other annotations that we put in `[[`...`]]`.
 In particular, these are not specific to the return and so can't depend on
 things like whether an error is generated. We may want to use a different syntax
 for them, like putting them in a `where` clause attached to the function instead
-of a parameter. Maybe: `fn F(`...`) where ^A <= ^B ->`...?
+of a parameter. Maybe: `fn F(`...`) where ^A <= ^B ->`...? _(See open placement
+options in [safety unit 41](safety_41_effect_syntax.md) and
+[decisions/safety_effects.md](../decisions/safety_effects.md#function-effect-annotation-syntax).)_
+
+&nbsp;
+
+Concurrency related, from
+[safety unit 43](safety_43_unstructured_threads_pt_2.md) and
+[proposal #8118](../README.md#data-race-safety):
+
+-   `guarded(<path>) var`: marks a class member or local `var` as guarded by the
+    named `Core.ThreadGuard` object (no pointer/ref indirection in `<path>`).
+-   Lock-held constraints on function signatures (placeholder `locked(...)` /
+    `readlocked(...)`, concrete syntax deferred; see
+    [decisions/threads.md](../decisions/threads.md#lock-constraints-and-effects-versus-lock-wrappers-and-mutex-invalidation)).
 
 &nbsp;
 
@@ -251,6 +343,11 @@ Allowing operations on objects with invalidated pointers, from
     invalidated. After this function is called, the `^self` is valid again.
     -   Alternatively, `self` could be marked as an "`out`" parameter, if we
         had such a thing.
+    -   [Safety unit 30](safety_30_points-to_and_aliasing.md) also notes a
+        distinct, weaker overwrite contract (without a placeholder name yet):
+        overwriting `lhs` on all control paths _after_ reading or destroying the
+        old `lhs` value, for owning types whose existing data must be
+        deallocated before replacing it.
 -   `[[ignores(^A)]]`: does not read any pointers pointing to `^A`, and so may
     be called on objects with `^A` pointers even after an `^A` invalidation
 

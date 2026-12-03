@@ -13,6 +13,7 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 > The motivating `BaseTask`/`BadTask`/`Trouble` example, `BaseTask(^A)` phantom
 > data option, `dyn Task`/generics problem, and `^A.(as T)` notation
 > (referenced by [safety_40](safety_40_catalog.md)) carry forward. See
+> [safety_36](safety_36_inheritance.md) and
 > [decisions/erasure_and_polymorphism.md](../decisions/erasure_and_polymorphism.md).
 
 ## **Example**

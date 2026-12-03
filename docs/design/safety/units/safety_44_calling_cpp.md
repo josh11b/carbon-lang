@@ -123,7 +123,9 @@ pointers annotated `_Nonnull` translate directly to non-null `T*` and
 Reference types are translated into `ref` extended types in Carbon, with the
 exception that `const` reference parameters may be translated into value
 parameters, according to
-[safety unit 38](https://docs.google.com/document/u/0/d/19NO1pBXB8VUFb6kO08qssE6RkuW84SzLU8WjWT91mEg/edit).
+[safety unit 38](https://docs.google.com/document/u/0/d/19NO1pBXB8VUFb6kO08qssE6RkuW84SzLU8WjWT91mEg/edit)
+(see
+[decisions/cpp_interop_and_permissive_mode.md](../decisions/cpp_interop_and_permissive_mode.md#mapping-c-const-reference-parameters)).
 \[UPDATE 2026-03-30\] **QUESTION:** Alternatively we could say that functions
 returning a const reference may be assumed to return a const reference into one
 of the const ref parameters, and so they should not be transformed into `val`
@@ -226,15 +228,19 @@ As a heuristic, we will use the "shared XOR mutable" rule from Rust:
 For example, this C++ code:
 
 ```c
-auto F(const C& a, const C& b, C& x, C& y);
+auto F(const C& a, const C& b, C& x, C& y) -> void;
 ```
 
 is translated to:
 
 ```carbon
-fn Cpp.F(const ref a: Cpp.C, const ref b: Cpp.C,
-         ^ ref x: Cpp.C, ^ ref y: Cpp.C);
+fn Cpp.F(a: Cpp.C, b: Cpp.C, ^ ref x: Cpp.C, ^ ref y: Cpp.C);
 ```
+
+_(Unannotated `const&` parameters in functions not returning `const&` or
+`const*` map to Carbon value parameters per
+[safety unit 38](safety_38_cpp_const_params.md); see
+[decisions/cpp_interop_and_permissive_mode.md](../decisions/cpp_interop_and_permissive_mode.md#mapping-c-const-reference-parameters).)_
 
 (The `^` to mean disjoint is from
 [safety unit 34](https://docs.google.com/document/d/1J3P_uEKtLFscz2zw1VWsBm4EBiHXd6yGJvjCLSeojJ8/edit?tab=t.0#heading=h.8jbw7w11h3q).)
@@ -281,6 +287,12 @@ fn Cpp.F2[^d](const ^d ref a: Cpp.C, ^d ref b: Cpp.C,
 // where ^d is deduced to be ^(a, b, *p).
 ```
 
+_(Whether functions returning `const&` or `const*`, like `F1` and `F2`, should
+keep unannotated `const&` parameters as `const ref` instead of value parameters
+remains an open question in [safety unit 38](safety_38_cpp_const_params.md) and
+above; see
+[decisions/cpp_interop_and_permissive_mode.md](../decisions/cpp_interop_and_permissive_mode.md#mapping-c-const-reference-parameters).)_
+
 &nbsp;
 
 However, since C++ (non-const lvalue) reference (`T&`) and pointer (`T*`)
@@ -293,13 +305,13 @@ parameters from their assumed aliasing.
 // C++, non-const reference return can reference mutable arguments.
 auto F3(const C& a, C& b, C* p) -> C&;
 // -> Carbon
-fn Cpp.F3(const ref a: Cpp.C, ref b: Cpp.C, p: Core.Optional(Cpp.C*))
+fn Cpp.F3(a: Cpp.C, ref b: Cpp.C, p: Core.Optional(Cpp.C*))
     -> ^(b, *p).any ref Cpp.C;
 
 // C++, non-const pointer works the same as a non-const reference
 auto F4(const C& a, C& b, C* p) -> C*;
 // -> Carbon
-fn Cpp.F4(const ref a: Cpp.C, ref b: Cpp.C, p: Core.Optional(Cpp.C*))
+fn Cpp.F4(a: Cpp.C, ref b: Cpp.C, p: Core.Optional(Cpp.C*))
     -> Core.Optional(^(b, *p).any Cpp.C*);
 ```
 

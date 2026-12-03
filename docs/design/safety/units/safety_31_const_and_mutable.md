@@ -45,7 +45,7 @@ It is desirable that Carbon also:
 
 -   Immutable: Means "will not change by any means in safe code."
 -   Const: Means "will not change through this path," but the object can change
-    through other means. Example: if there is a pointer `p: i32* |^a + ^b|` and
+    through other means. Example: if there is a pointer `p: ^(a, b) i32*` and
     `^a` is currently immutable, we can't modify `*p` in case it currently
     points into `^a`, so `*p` is a const view of an `i32`. However, if it
     happens to actually point to `^b` and not `^a`, then we might observe `*p`
@@ -133,89 +133,71 @@ syntactically, there is still an implied place set parameter.
 
 &nbsp;
 
-Using our current placeholder syntax, the `const` operator can be used to cast a
-place set to being const. Declared place sets must be marked with either the
-`maybe_const` or `mutable` constraint. `mutable` is for when there are mutating
-operations on that place set in its scope, whereas `maybe_const` prevents
-mutation of that place set through the annotated ref/pointer. `maybe_const` may
-also be placed in place of a place set in `|`...`|`, otherwise references and
-pointers with no specified place set default to mutable.&nbsp;
+Using the current syntax from
+[safety unit 32](safety_32_place_set_argument_syntax.md),
+[safety unit 33](safety_33_place_set_parameter_declarations.md), and
+[safety unit 33b](safety_33b_place_sets_in_returns.md), place-set annotations
+use "`const` West" prefix syntax (`[const] [^A] T*` for pointers,
+`[const] [^A] ref x: T` for references, `-> [const] [^A] ref T` and
+`-> [^A] val T` for returns) and tuple unions (`^(A, B)`):
+
+-   Conceptually, place sets have three mutability states — `const`, `mutable`,
+    and `maybe_const` — though `maybe_const` is not a surface keyword.
+-   Declared place-set parameters default to `maybe_const` (`[^A]`), or take an
+    explicit `const` (`[^A const]`, always `const`) or `mutable`
+    (`[^A mutable]`) constraint.
+-   Unannotated parameters share a single `maybe_const` `^default` place set
+    (with per-binding subset constraints `^x <= ^default` and
+    `^*p <= ^default`), and unannotated returns default to `^default.any`.
+-   Under Model B pointer parameters (see
+    [decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#packaging-type-with-place-set-parameters-and-pointer-parameter-mutability)),
+    function pointer parameters (`p: [const] [^A] T*`) mirror `ref` parameters
+    by way of `^*p <= ^A`: omitting `const` makes `^x` / `^*p` mutable, while
+    writing `const` makes `^x` / `^*p` `maybe_const` (or `const` if `^A` is
+    declared `const`). On returns (and non-pointer explicit type arguments such
+    as `Slice(const ^A T)`), `const` yields an always-`const` place set;
+    omitting `const` on a return preserves the caller's mutability.
 
 ```carbon
-// Function performs no mutation of `r`. `maybe_const` here is a
-// constraint on the place set `^r`. Like C++ `...(const C& r);`.
-fn ConstRefNoPlaceSet(ref |maybe_const| r: C);
+// Function performs no mutation of `r`. `^r <= ^default` is `maybe_const`.
+// Like C++ `...(const C& r);` for `[[lifetimebound]]` parameters.
+fn ConstRefNoPlaceSet(const ref r: C);
 
-// Function performs no mutation of `r` or `*p`.
-fn DeducedConstPlaceSet[^A: maybe_const](ref |^A| r: C, p: C* |^A|);
+// Function performs no mutation of `r` or `*p`. Under Model B, pointer
+// parameters mirror `ref`: `const ^A` makes `^r` and `^*p` `maybe_const`.
+fn DeducedConstPlaceSet[^A](const ^A ref r: C, p: const ^A C*);
 
-// Function may mutate `r`. `^r` has default constraint of `mutable`.
+// Function may mutate `r`. `^r <= ^default` defaults to mutable.
 fn MutableRef(ref r: C);
 
 // Function may mutate `r` or `*p`.
-fn DeducedMutablePlaceSet[^A: mutable](ref |^A| r: C, p: C* |^A|);
+fn DeducedMutablePlaceSet[^A mutable](^A ref r: C, p: ^A C*);
 
 // Function may mutate `r` but not `*p`, though they may overlap.
-// `const ^A` here means "`^A` but cast to be const."
-fn CastToConst[^A: mutable](ref |^A| r: C, p: C* |const ^A|);
+fn CastToConst[^A mutable](^A ref r: C, p: const ^A C*);
 
-// Invalid syntax: `const` only a modifier on place sets, not a constraint.
-// ❌ fn Invalid[^A: const](ref |^A| r: C);
-
-// Question if we should allow `const` in this context, modifying the
-// implicit place set `^r`.
-// ❓ fn Invalid(ref |const| r: C);
-
-// Invalid syntax: `maybe_const` is only a constraint, not a modifier.
-// ❌ fn Invalid[^A: mutable](ref |maybe_const ^A| r: C);
+// `const` on a place-set parameter requires `^A` to be always `const`.
+fn AlwaysConstPlaceSet[^A const](^A ref r: C);
 
 var x: C = ...;
 
 // ✅ Allowed. No mutation of `x` allowed through `p`, but
 // `*p` will observe any changes to `x`.
-// `const ^x` here means "`^x` but cast to be const."
-var p: C* |const ^x| = &x;
+// `const ^x` here means "`^x` cast to be const."
+var p: const ^x C* = &x;
 
-// Same as `p`, but without specifying what places `q` can
-// point to. Like C++: `const C* q = &x;`
-var q: C* |maybe_const| = &x;
-// ❓ var q: C* |const| = &x;
+// Same as `p`, using a flow-sensitive local place set.
+// Like C++: `const C* q = &x;`
+var q: const C* = &x;
 ```
 
 &nbsp;
 
-**Syntax QUESTION**: This placeholder syntax reflects the semantics, but we
-likely want to change their spelling or omit them entirely using defaults.
-
-&nbsp;
-
-With this placeholder syntax, place sets are one of `const`, `mutable`, or
-`maybe_const`:
-
-&nbsp;
-
-| `^A: maybe_const` | `^A` is `maybe_const` |
-| :---- | :---- |
-| `^A: mutable` | `^A` is `mutable` |
-| `const ^A` | result is `const` ⊆ `^A` |
-| `fn F(v: C); let v: C =` ...`;` | `^v` is `const` ⊆ [`^default`](#default-const-place-set) |
-| `fn F(ref r: C); let ref r: C =` ...`;` | `^r` is `mutable` ⊆ [`^default`](https://docs.google.com/document/d/1VTZYFerXB1gH4e7YARwuHBz-a7qSqyw5omcSw1tTxO0/edit?tab=t.0#heading=h.xb6elrwocdcz) |
-| `fn F(var x: C); var x: C =` ...; | `^x` is `mutable` |
-| `fn F(`...`, ref |^A| r: C);` | `^r` matches `^A` constness and ⊆ `^A` |
-| `fn F(`...`, ref |const ^A| r: C);` | `^r` is `const` (matches `const ^A`) |
-| `fn F(ref |maybe_const| r: C); let ref |maybe_const| r: C =` ...`;` | `^r` is `maybe_const` ⊆ [`^default`](#default-const-place-set) |
-| `fn F(ref |const| r: C); let ref |const| r: C =` ...`;` | `^r` is `const` ⊆ [`^default`](#default-const-place-set) |
-| `fn F(`...`) -> C` | result `mutable` |
-| `fn F(`...`) -> ref C` | result `mutable` ⊆ [`^mutable_default`](https://docs.google.com/document/d/1VTZYFerXB1gH4e7YARwuHBz-a7qSqyw5omcSw1tTxO0/edit?tab=t.0#heading=h.xb6elrwocdcz) |
-| `fn F(`...`) -> ref |^A| C` | result matches `^A` |
-| `fn F(`...`) -> ref |const| C` | result `const` ⊆ [`^default`](#default-const-place-set) |
-| `fn F(`...`) -> val C` | result `const` ⊆ [`^default`](#default-const-place-set) |
-
-&nbsp;
-
-**Syntax QUESTION**: Should you be able to write `|const|` as an alternative to
-`|maybe_const|`? I've included it in the table since it is useful to select
-"always const" returns instead of const-preserving returns.
+_(The superseded placeholder pipe syntax, `maybe_const` keyword,
+`^mutable_default` rules, and summary table originally here were moved to
+[decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#single-default-eliminating-mutable_default)
+and
+[Const-West syntax and tuple unions versus pipes and plus](../decisions/places_and_place_sets.md#const-west-syntax-and-tuple-unions-versus-pipes-and-plus).)_
 
 &nbsp;
 
@@ -228,11 +210,11 @@ overlap that place only be used through a place set marked `const` or
 
 ```carbon
 fn UseValue(a: C);
-fn UseByConstRef(ref |maybe_const| r: C);
+fn UseByConstRef(const ref r: C);
 fn UseByMutRef(ref r: C);
 
 // `*p` and `*q` may overlap
-fn F[^A: mutable](p: C* |^A|, q: C* |^A|) {
+fn F[^A mutable](p: ^A C*, q: ^A C*) {
   var x: C = {...};
 
   // ✅ No borrow, can mutate.
@@ -410,7 +392,7 @@ rather than the optional approach
 [30](https://docs.google.com/document/d/1Hjr98zpZMz5FSku_IJfPLV8qs7RmrzmFjTB5oGScNgM/edit?tab=t.0),
 [29](https://docs.google.com/document/d/1jUbB1FEvPI80dFqN9SQI6yETnan3wKB0k2zkSjLYB68/edit?tab=t.0#heading=h.yt4g69dpi95)).
 
--   In the two-type approach, we have maybe\_const and mutable static types,
+-   In the two-type approach, we have `maybe_const` and mutable static types,
     plus additional flow-sensitive information that overrides the static type
     when there is an immutable borrow.
 -   In the optional approach, there are three versions of static types: const,
@@ -428,19 +410,20 @@ are both the "const" type.
 
 In the two-type approach:
 
--   Following C++, `mutable ^A` is the "restrictive" place set that has the
-    capability to be written, whereas `maybe_const ^A` is the "uncertain" type.
+-   Following C++, a `mutable` `^A` is the "restrictive" place set that has the
+    capability to be written, whereas a `maybe_const` `^A` is the "uncertain"
+    type.
 -   A mutable `^A` may be implicitly converted to a place set with a
-    maybe\_const requirement.
--   A const or maybe\_const `^A` **can't** be passed to something that has a
+    `maybe_const` requirement.
+-   A const or `maybe_const` `^A` **can't** be passed to something that has a
     mutable requirement.
--   A mutable `^A` must be first converted to const or maybe\_const before use
+-   A mutable `^A` must be first converted to const or `maybe_const` before use
     if there is a live overlapping immutable borrow.
 
 &nbsp;
 
 ```carbon
-var p: C* |^A| = ...;
+var p: ^A C* = ...;
 
 // Immutable borrow of *p, adds *flow-sensitive*
 // fact that ^A is const.
@@ -492,12 +475,12 @@ information. The strategy is (discussed
     of it will fail if the place set in the query is flow-sensitive const.
     -   We don't have much choice here, since we decided in unit 29 to perform
         `impl` selection using only the static type.
--   If the found impl is maybe\_const, it can be used for queries whose place
+-   If the found impl is `maybe_const`, it can be used for queries whose place
     sets' static type is either const or mutable. We don't have to commit to
     whether the query is const until the flow checking phase.
-    -   For example, if an impl takes a maybe\_const `^A` and returns something
-        involving `^A`, then if the actual place set is mutable, the returned
-        thing is also mutable because it's in that same place set.
+    -   For example, if an impl takes a `maybe_const` `^A` and returns
+        something involving `^A`, then if the actual place set is mutable, the
+        returned thing is also mutable because it's in that same place set.
     -   The goal is to avoid committing early to using a mutable argument
         based on the static type in case the flow-sensitive information turns
         out to be const.
@@ -525,7 +508,7 @@ fn G[T: I](x: T) -> T {
 ```carbon
 class C1 {}
 // ^A restricted to just being mutable
-impl forall [^A: mutable] C1* |^A| as I {
+impl forall [^A mutable] ^A C1* as I {
   // `F` can mutate `*self` since `^A` known to be mutable.
   fn F(self) -> Self;
 }
@@ -533,18 +516,18 @@ impl forall [^A: mutable] C1* |^A| as I {
 var c1: C1;
 // ✅ Allowed with `^A == ^c1`.
 let p1_mutable: auto = G(&c1);
-// Return type is `C1* |^c1|`, mutable.
+// Return type is `^c1 C1*`, mutable.
 
 // ❌ Error can't select only impl:
-//   impl forall [^A: mutable] C1* |^A| as I
+//   impl forall [^A mutable] ^A C1* as I
 // It does not match since `^A == const ^c1` is not mutable.
-// ❌ let p1_const: auto = G(&c1 as C1* |const ^c1|);
+// ❌ let p1_const: auto = G(&c1 as const ^c1 C1*);
 
 // Borrow of ^c1
 let b1: C1 = c1;
 
 // ❌ Error, selected
-//   impl forall [^A: mutable] C1* |^A| as I
+//   impl forall [^A mutable] ^A C1* as I
 // with `^A == ^c1`, but ^c1 while statically mutable is
 // flow-sensitive const due to live borrow.
 // ❌ let p1_borrowed: auto = G(&c1);
@@ -560,7 +543,7 @@ Use(b1);
 ```carbon
 class C2 {}
 // `^A` could be const or mutable.
-impl forall [^A: maybe_const] C2* |^A| as I {
+impl forall [^A] ^A C2* as I {
   // `F` can't mutate `*self` since `^A` could be const.
   fn F(self) -> Self;
 }
@@ -568,17 +551,17 @@ impl forall [^A: maybe_const] C2* |^A| as I {
 var c2: C2;
 // ✅ Allowed, with `^A == ^c2`.
 let p2_mutable: auto = G(&c2);
-// Return type is `C2* |^c2|`, mutable.
+// Return type is `^c2 C2*`, mutable.
 
 // ✅ Allowed, with `^A == const ^c2`.
-let p2_const: auto = G(&c2 as C2* |const ^c2|);
-// Return type is `C2* |const ^c2|`, const.
+let p2_const: auto = G(&c2 as const ^c2 C2*);
+// Return type is `const ^c2 C2*`, const.
 
 // Borrow of ^c2
 let b2: C2 = c2;
 // ✅ Allowed, with `^A == ^c2`.
 let p2_borrowed: auto = G(&c2);
-// Return type is `C2* |^c2|`, statically mutable, flow-sensitive const
+// Return type is `^c2 C2*`, statically mutable, flow-sensitive const
 // due to live borrow.
 // `p2_mutable` and `p2_borrowed` have the same type including
 // flow-sensitive state.
@@ -595,11 +578,11 @@ Use(b2);
 class C3 {}
 match_first {
   // If statically mutable, use this impl.
-  impl forall [^A: mutable] C3* |^A| as I {
+  impl forall [^A mutable] ^A C3* as I {
     fn F(self) -> Self;
   }
   // Otherwise this impl applies.
-  impl forall [^A: maybe_const] C3* |^A| as I {
+  impl forall [^A] ^A C3* as I {
     // Can't mutate.
     fn F(self) -> Self;
   }
@@ -609,19 +592,19 @@ var c3: C3;
 // ✅ Allowed with `^A == ^c3`. Selects first
 // `mutable` impl.
 let p3_mutable: auto = G(&c3);
-// Return type is `C3* |^c3|`, mutable.
+// Return type is `^c3 C3*`, mutable.
 
 
 // ✅ Allowed, with `^A == const ^c3`. Selects
 // second `maybe_const` impl.
-let p3_const: auto = G(&c3 as C3* |const ^c3|);
-// Return type is `C3* |const ^c3|`, const.
+let p3_const: auto = G(&c3 as const ^c3 C3*);
+// Return type is `const ^c3 C3*`, const.
 
 // Borrow of ^c3
 let b3: C3 = c3;
 
 // ❌ Error, selects first `mutable` impl
-//   impl forall [^A: mutable] C3* |^A| as I
+//   impl forall [^A mutable] ^A C3* as I
 // with `^A == ^c3` since `^c3` is statically mutable,
 // but impl is not usable since `^c3` is flow-sensitive
 // const due to live borrow.
@@ -629,8 +612,8 @@ let b3: C3 = c3;
 
 // ✅ Allowed, selects the second impl again, which allows the ^A
 // place set to be const.
-let p3_borrowed_const: auto = G(&c3 as C3* |const ^c3|);
-// Return type is `C3* |const ^c3|`, const.
+let p3_borrowed_const: auto = G(&c3 as const ^c3 C3*);
+// Return type is `const ^c3 C3*`, const.
 // `p3_const` and `p3_borrowed_const` have the same type.
 
 // Last use of borrow of ^c3
@@ -642,7 +625,12 @@ Use(b3);
 Impls that differ only in constraints on a place set do not have any difference
 in their type structure, so would be rejected by the
 [prioritization rule](https://docs.carbon-lang.dev/docs/design/generics/details.html#prioritization-rule)
-unless they are in a `match_first` block.
+unless they are in a `match_first` block. _(Note: under
+[proposal #8118](../README.md#compile-time-enforcement), place-set parameters
+are erased before lowering; whether to allow specializing on whether a place
+set is `const` remains an open question in
+[safety unit 47](safety_47_separate_compilation.md) and
+[decisions/erasure_and_polymorphism.md](../decisions/erasure_and_polymorphism.md#erasing-place-set-parameters-before-lowering-versus-checked-generic-specialization).)_
 
 &nbsp;
 
@@ -653,54 +641,27 @@ const-superset impl.
 
 ### **Default const place set**
 
-**UPDATE:** Renamed old `^default` to `^mutable_default` and old
-`^const_default` to `^default`. This gives the more specific place set the more
-specific name \-- it makes more sense to have `^mutable_default` ⊆ `^default`
-than `^default` ⊆ `^const_default`. It is also more consistent with the idea
-from
-[the discussion on 2026-01-20](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.t0arjrn0n81z)
-about accumulating constraints on implicitly introduced place sets (in this
-case, adding the mutability restriction).
-
-&nbsp;
-
-We rename the `^default` place set used as the default for mutable references
-and pointers from
+[Safety unit 33](safety_33_place_set_parameter_declarations.md) superseded this
+section's earlier two-default design (`^mutable_default` ⊆ `^default`, renamed
+from `^default` in
 [Memory safety effects](https://docs.google.com/document/d/1VTZYFerXB1gH4e7YARwuHBz-a7qSqyw5omcSw1tTxO0/edit?tab=t.0#heading=h.xb6elrwocdcz)
-to `^mutable_default`.
+following the
+[2026-01-20 discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.t0arjrn0n81z))
+with a single `maybe_const` `^default` place set deduced across unannotated
+parameters using per-binding subset constraints (`^x <= ^default`,
+`^*p <= ^default`), and
+[safety unit 33b](safety_33b_place_sets_in_returns.md) sets the default return
+place set to `^default.any`. The superseded `^mutable_default` design, diagram,
+and earlier rejected always-`const` `^default` alternative were moved to
+[decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#single-default-eliminating-mutable_default).
 
 &nbsp;
 
-We instead make `^default` a `maybe_const` place set used as the default for
-pointers and references to visibly `const` types in C++ parameter lists. For C++
-`const` returns, the actually `const` place set `const ^default` is used
-instead. Similarly, `^default` and `const ^default` are also used as the default
-for place sets in Carbon where no place set is specified explicitly but it is
-known to be or defaults to being `maybe_const` or `const`. `^default` is
-analogous to `^mutable_default` in that it provides a default that allows
-arguments to alias but can be overridden explicitly. This is disjoint from all
-explicit place set parameters in the signature, but contains `^mutable_default`
-and the default place sets of value parameters, as in this diagram:
+Using `^default` allows unannotated arguments to alias by default (matching
+C++'s default aliasing behavior), while remaining disjoint from explicitly
+named place-set parameters. For example, at a C++ function boundary:
 
-&nbsp;
-
-| `^default` |  |  |  |  |  |  |
-| :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-|  | `^mutable_default` |  | value parameters |  |  | explicit place set parameters |
-|  |  |  |  |  |  |  |
-
-&nbsp;
-
-Using `^default` for unspecified const place sets gives the C++'s behavior of
-generally allowing overlap (with the main exception being rarely used
-annotations like `restrict`).
-
-&nbsp;
-
-This `^default` place set is used in the default translation of `const` on C++
-function boundaries.
-
-```c
+```cpp
 // C++
 class C {
  public:
@@ -708,7 +669,7 @@ class C {
   auto G() -> const C*;
 };
 
-auto H(const C* p);
+auto H(const C* p) -> void;
 ```
 
 is equivalent to this Carbon:
@@ -716,47 +677,48 @@ is equivalent to this Carbon:
 ```carbon
 // Carbon
 class C {
-  fn F(ref |^default| self);
-  fn G(ref self) -> Core.Optional(C* |const ^default|);
+  fn F(const ref self);
+  fn G(ref self) -> Core.Optional(const C*);
 }
 
-fn H(p: Core.Optional(C* |^default|));
+fn H(p: Core.Optional(const C*));
 ```
+
+_(Note: per [safety unit 38](safety_38_cpp_const_params.md), C++ `const&`
+function parameters map to Carbon value parameters unless declared
+`[[lifetimebound]]`, whereas C++ `this` translates to `ref self` /
+`const ref self`. Per [safety unit 44](safety_44_calling_cpp.md), calling C++
+in strict mode applies a "shared XOR mutable" aliasing heuristic for reference
+parameters, and unannotated C++ pointers translate to `Core.Optional(...)`.)_
 
 &nbsp;
 
 And this Carbon code uses `^default` implicitly:
 
 ```carbon
-// ^x ⊆ const ^default
+// ^x ⊆ ^default (`const`, disjoint from mutable parameters)
 fn ValueBindingIsAlwaysConst(x: C);
 
-// Return's place set is `const ^default`
+// Return's place set defaults to `^default.any` (excluding `var` parameters)
 fn ValueReturnIsAlwaysConst(...) -> val C;
 
-// ^r ⊆ ^default
-fn MaybeConst(ref |maybe_const| r: C);
+// ^r ⊆ ^default (`maybe_const`)
+fn MaybeConst(const ref r: C);
 ```
-
-&nbsp;
-
-Alternative considered: I originally made `^default` `const` instead of
-`maybe_const`, avoiding the need for a separate `const ^default`. The new
-approach is a bit more
-[const preserving](https://docs.google.com/document/d/11uPz2JFcq72v7pA8WnPvs98ntTDdfYO59ezygZbLwrE/edit?tab=t.0#heading=h.gr5ntuur38o1)
-by default, and works better with things like `ref |maybe_const| r`.
 
 ### **Value returns**
 
 Like a
 [`ref` return](https://docs.google.com/document/d/1Hjr98zpZMz5FSku_IJfPLV8qs7RmrzmFjTB5oGScNgM/edit?tab=t.0#heading=h.ny8dq4wzm4pk),
 a `val` return for a type that has a non-copying value representation will
-reference another object. So it also will need a return syntax that supports an
-annotation (like `|`...`|`) to indicate the place sets that may be referenced,
-when the developer doesn't use the default. In this case, the default will be
-[`const ^default`](https://docs.google.com/document/d/11uPz2JFcq72v7pA8WnPvs98ntTDdfYO59ezygZbLwrE/edit?pli=1&tab=t.0#heading=h.58bzdmcfh493),
-which will generally overlap any `ref` or value input parameter that doesn't
-explicitly specify a place set.
+reference another object. So it also needs a return syntax that supports a
+place-set annotation (`-> [^<expr>] val T`) to indicate the place sets that may
+be referenced when the developer doesn't use the default. Per
+[safety unit 33b](safety_33b_place_sets_in_returns.md#value-returns), the
+default is `^default.any` (updating the earlier
+[`const ^default`](https://docs.google.com/document/d/11uPz2JFcq72v7pA8WnPvs98ntTDdfYO59ezygZbLwrE/edit?pli=1&tab=t.0#heading=h.58bzdmcfh493)
+default, excluding `var` parameters), which overlaps any `ref`, pointer, or
+value input parameter that doesn't explicitly specify a named place set.
 
 &nbsp;
 
@@ -777,7 +739,7 @@ class C {
 }
 
 // Place sets of value returns are implicitly `const`
-fn GetD(c: C) -> val |^c.d| D {
+fn GetD(c: C) -> ^c.d val D {
   return c.d;
 }
 
@@ -823,27 +785,30 @@ class C {
 
   fn Make() -> Self;
 
-  // Return is a value that may reference `self`. Using default
-  // place set of `^default`, so returned `D` is assumed to
-  // reference something overlapping `^self`, but unspecified
-  // what part.
+  // Return is a value that may reference `self`. Using the default
+  // place set `^default.any` (per safety unit 33b), so returned `D`
+  // is assumed to reference something overlapping `^self.any`, without
+  // specifying which part.
   fn Read(self) -> val D;
 
   // Explicitly returning `D` from the `d` field of `self`.
-  fn ReadFieldD(self) -> val |^self.d| D;
+  fn ReadFieldD(self) -> ^self.d val D;
 
   // Using default place sets, so returned `D` could overlap
-  // either `^self` or `^z`.
+  // either `^self.any` or `^z.any`.
   fn ReadEither(self, z: C) -> val D;
 
   // Explicitly returning `D` from either the `d` field of
   // `self` or the `e.m` member of `z`. Returns can borrow
   // `ref` and value parameters.
-  fn ReadExplicit(ref self, z: C) -> val |^self.d + ^z.e.m| D;
+  fn ReadExplicit(ref self, z: C) -> ^(self.d, z.e.m) val D;
 
   // `self` and `z` are in a deduced place set `^A`.
-  fn ReadDeduced[^A: maybe_const C](ref |^A| self, z |^A|: C)
-      -> val |^A.d + ^A.e.m| D;
+  // Placeholder: `z |^A|: C` is retained because safety units 32 and 33 do not
+  // allow explicit place sets on value parameters (`z: C` enters `^default`
+  // implicitly).
+  fn ReadDeduced[^A of C](const ^A ref self, z |^A|: C)
+      -> ^(A.d, A.e.m) val D;
 }
 
 fn DifferentReads() {
@@ -863,7 +828,7 @@ fn DifferentReads() {
   // Immutable borrow of `c1.d` and `c2.e.m` for the life of `d4`.
   let d4: D = c1.ReadExplicit(c2);
 
-  // `^A` is deduced to be `^c1 + ^c2`. So this results in an
+  // `^A` is deduced to be `^(c1, c2)`. So this results in an
   // immutable borrow of `c1.d`, `c1.e.m`, `c2.d`, `c2.e.m` for
   // the life of `d5`.
   let d5: D = c1.ReadDeduced(c2);
@@ -921,13 +886,15 @@ Carbon does not need to extend the borrow of a value given to `G()`.
 
 ```carbon
 // Carbon code
-class S |^A| {
-  var y: i32* |^A|;
+class S(^A of i32) {
+  var y: ^A i32*;
 
   fn Use(self) {}
 }
 
-fn G(unused x: i32, ref |const| y: i32) -> S |^default| {
+// Note: under safety unit 33b, type-parameter returns exclude value parameter
+// place sets (so `^x` is not included in the returned type's place set).
+fn G(unused x: i32, const ref y: i32) -> S(^default) {
   return {.y = &y};
 }
 
@@ -935,7 +902,7 @@ fn F() {
   var i: i32 = 1;
   var j: i32 = 1;
 
-  let s: S = G(i, ref j);
+  let s: S() = G(i, ref j);
   // Allowed. While `S` contains a pointer that may alias with `^i`, the value
   // acquisition cannot be held by `S`, and was thus unacquired at the end of
   // the previous statement.
@@ -973,36 +940,41 @@ Here is an example showing the same behavior on a method:
 ```carbon
 // Carbon
 class C {
-  private var m_: D;
+  // Public place set for private field `m_` (per safety unit 46).
+  let ^MField of D;
   var e: E;
-  fn M(ref |maybe_const| self) -> ref |^self.m_| D {
+
+  fn M(const ref self) -> ^self.MField ref D {
     return self.m_;
   }
+
+  private ^MField var m_: D;
 }
 ```
 
-The `^self.m_` will be const if any input place in `^self` (in this case that is
-just `self`) has a const `m_` field, otherwise not. So:
+The `^self.MField` will be const if any input place in `^self` (in this case
+that is just `self`) has a const `MField` place set (here, field `m_`),
+otherwise not. So:
 
 ```carbon
 fn F() {
   var v: C = {...};
-  let ref |const ^v| c: C = v;
+  let const ^v ref c: C = v;
 
   // Calling `C.M` with `^self == ^v`
   let ref v_result: D = v.M();
-  // `^v_result` is `^v.m_`, which is currently mutable.
+  // `^v_result` is `^v.MField`, which is currently mutable.
 
   // Calling `C.M` with `^self == ^c == const ^v`
-  let ref c_result: D = c.M();
-  // `^c_result` is `const ^v.m_`.
+  let const ref c_result: D = c.M();
+  // `^c_result` is `const ^v.MField`.
 
   // Immutable borrow of `v.e`.
   let e: E = v.e;
 
   let ref v_result2: D = v.M();
   // `v_result2` is identical to `v_result`. They both
-  // have place set `^v.m_` which is currently mutable.
+  // have place set `^v.MField` which is currently mutable.
   // This relies on tracking const per field, which we
   // may only do if we support fine-grained const types.
 
@@ -1019,45 +991,46 @@ Another example (modified from
 class C {
   private var n: i32;
   private var m: i32;
-  // See "Public names for groups of fields" section
-  alias ^fields = ^n + ^m;
+  // See "Public names for groups of fields" section (and safety unit 46,
+  // which adopts `let ^fields of i32;` with `private ^fields var` so the
+  // public API can appear first).
+  alias ^fields = ^(n, m);
 
   fn Make() -> Self;
 
   // Const-generic accessor.
   // Can return either `self.n` or `self.m`. Can't mutate `self`.
-  fn Get(ref |maybe_const| self) -> ref |^self.fields| i32;
-  // In that discussion, we considered allowing `^fields` as a
-  // shorthand for `^self.fields`
-  // ❓ fn Get(ref |maybe_const| self) -> ref |^fields| i32;
+  fn Get(const ref self) -> ^self.fields ref i32;
+  // Adopted in safety unit 34: `^fields` is shorthand for `^self.fields`:
+  // fn Get(const ref self) -> ^fields ref i32;
 
   // Return is a value that may reference `self`.
-  // Using default place sets, so returned `D` is assumed to
-  // reference something overlapping `^self`, but unspecified
-  // what part.
+  // Using the default place set (`^default.any`), so returned `D` is
+  // assumed to reference something overlapping `^self.any`, without
+  // specifying which part.
   fn Read(self) -> val D;
 }
 
 var y: C = .Make();
 
 var z: auto = &y.Get();
-// Extended return type of `y.Get()` is ref |^y.fields| i32,
-// so `z` has type `i32* |^y.fields|`. Since `y` is
+// Extended return type of `y.Get()` is `^y.fields ref i32`,
+// so `z` has type `^y.fields i32*`. Since `y` is
 // mutable, so is `*z`.
 
 // Immutable borrow of `y` for the life of `x`.
 let x: D = y.Read();
 
-// During the borrow of `y`, `^y.all` is const, and
-// so *z is const as well.
+// During the borrow of `y`, `^y.any` is const, and
+// so `*z` is const as well.
 
-// Could use `maybe_const` or `const` here, no difference in practice
-// since there is no return that could either be const preserving or
-// always const.
-fn F(ref |const| w: C) {
+// `const ref` makes `^w` `maybe_const` (there is no difference from an
+// always-`const` `[^A const](^A ref w: C)` here, since there is no return
+// that could either preserve `const` or force `const`).
+fn F(const ref w: C) {
   var p: auto = &w.Get();
-  // Type of `p` is i32* |^w.fields|.
-  // `^w` is fully const, so is `*p`.
+  // Type of `p` is `^w.fields i32*`.
+  // Since `^w` is `maybe_const`, `*p` cannot be mutated.
 }
 ```
 
@@ -1072,35 +1045,35 @@ class C {
   private var x: D;
 
   // Function can't mutate. Return is always `const` instead of `const`
-  // preserving. Explicit syntax:
-  fn AccessConst[^A: maybe_const](ref |^A| self: C) -> ref |const ^A| D {
+  // preserving. Explicit syntax (`^A.any` covers field `self.x`):
+  fn AccessConst[^A](const ^A ref self) -> const ^A.any ref D {
     return self.x;
   }
   // Abbreviated alternative with implicit place set:
-  // fn AccessConst(ref |maybe_const| self: C) -> ref |const| D { ... }
+  // fn AccessConst(const ref self) -> const ref D { ... }
 
   // `const` preserving
-  fn AccessConstPreserving[^A: maybe_const](ref |^A| self: C) -> ref |^A| D {
+  fn AccessConstPreserving[^A](const ^A ref self) -> ^A.any ref D {
     return self.x;
   }
   // Abbreviated alternative with implicit place set:
-  // fn AccessConstPreserving(ref |maybe_const| self: C) -> ref D { ... }
+  // fn AccessConstPreserving(const ref self) -> ref D { ... }
 
   // Return is always `const`
-  fn MutateAndReturnConst[^A: mutable](ref |^A| self: C) -> ref |const ^A| D {
+  fn MutateAndReturnConst[^A mutable](^A ref self) -> const ^A.any ref D {
     self.x = 42;
     return self.x;
   }
   // Abbreviated alternative with implicit place set:
-  // fn MutateAndReturnConst(ref self: C) -> ref |const| D { ... }
+  // fn MutateAndReturnConst(ref self) -> const ref D { ... }
 
   // Return is always mutable
-  fn MutateAndReturnMutable[^A: mutable](ref |^A| self: C) -> ref |^A| D {
+  fn MutateAndReturnMutable[^A mutable](^A ref self) -> ^A.any ref D {
     self.x = 42;
     return self.x;
   }
   // Abbreviated alternative with implicit place set:
-  // fn MutateAndReturnMutable(ref self: C) -> ref D { ... }
+  // fn MutateAndReturnMutable(ref self) -> ref D { ... }
 }
 ```
 
@@ -1122,9 +1095,8 @@ class Vector8 {
 }
 
 class Matrix8x8 {
-  private var m: array(array(f32, 8), 8);
-  // Invariant: col_sum.a[c] = Sum_r m[r][c]
-  private var col_sum: Vector8;
+  // Public place set for private field `col_sum` (per safety unit 46).
+  let ^ColSum of Vector8;
 
   fn MakeZero() -> Self;
 
@@ -1139,18 +1111,19 @@ class Matrix8x8 {
   // not mutate, since that would violate the invariant of
   // this class. So we want the result to be always const,
   // not const preserving.
-  fn ColumnSum(ref |maybe_const| self)
-  // NOTE: This is the main use case I have for supporting
-  // `|const|`, so you could write `ref |const| Vector8` to
-  // mean `ref |const ^default| Vector8`.
-      -> ref |const ^self.col_sum| Vector8 {
+  fn ColumnSum(const ref self) -> const ^self.ColSum ref Vector8 {
     return self.col_sum;
   }
+
+  private var m: array(array(f32, 8), 8);
+  // Invariant: col_sum.a[c] = Sum_r m[r][c]
+  private ^ColSum var col_sum: Vector8;
 }
 
 // The `const` result here needs to match `Matrix8x8.ColumnSum`,
-// not be const preserving.
-fn GetColumnSum(ref |maybe_const| m: Matrix8x8) -> ref |const| Vector8 {
+// not be const preserving (`const ref Vector8` means
+// `const ^default.any ref Vector8`).
+fn GetColumnSum(const ref m: Matrix8x8) -> const ref Vector8 {
   return m.ColumnSum();
 }
 
@@ -1181,8 +1154,8 @@ version of the parameter.
 ```carbon
 // This function doesn't mutate, but callback `f` might.
 fn CallsCallbackThatCanMutate
-    [T: type, ^A: maybe_const, FT: call(T* |^A|)]
-    (p: T* |^A|, f: FT) {
+    [T: type, ^A, FT: call(^A T*)]
+    (p: ^A T*, f: FT) {
   // Since `f` might mutate `*p`, this function can't have an immutable
   // borrow of `*p` over this call.
   f(p);
@@ -1190,8 +1163,8 @@ fn CallsCallbackThatCanMutate
 
 // No mutation by this function or by callback `f`. Note `const ^A`.
 fn CallsConstCallback
-    [T: type, ^A: maybe_const, FT: call(T* |const ^A|)]
-    (p: T* |^A|, f: FT) {
+    [T: type, ^A, FT: call(const ^A T*)]
+    (p: const ^A T*, f: FT) {
   // Immutable borrow of `*p`.
   let v: T = *p;
   // Even if `*p` was mutable before the call to `CallsConstCallback`,
@@ -1201,8 +1174,13 @@ fn CallsConstCallback
 }
 
 // Mutation allowed
-fn CallsCallback[T: type, ^A: mutable, FT: call(T* |^A|)](p: T* |^A|, f: FT);
+fn CallsCallback[T: type, ^A mutable, FT: call(^A T*)](p: ^A T*, f: FT);
 ```
+
+_(Open interaction with Model B pointer parameters — deferred for follow-up
+decision: under Model B, `p: ^A T*` in `CallsCallbackThatCanMutate` requires
+mutable `p`, whereas this example intends a single function forwarding `const`
+`p` to a read-only callback and mutable `p` to a mutating callback.)_
 
 &nbsp;
 
@@ -1259,7 +1237,9 @@ QUESTIONS:
 
 &nbsp;
 
-For example:
+For example (using placeholder `maybe_const\{.x}` syntax, where `\` is set
+difference; no finalized Unit 32/33 syntax exists yet for fine-grained field
+`const` exclusions):
 
 ```carbon
 // Base classes use non-copying representations for values to support polymorphism.
@@ -1271,6 +1251,7 @@ class C {
   // Some annotation that says that this function only needs the `^self`
   // place set to have the `x` field mutable. `F` can still read `self.y`,
   // just not write to it.
+  // Placeholder syntax (`\` is set difference; not finalized in Units 32/33).
   fn F(ref |maybe_const\{.x}| self);
 }
 
@@ -1322,9 +1303,12 @@ and
 ### **Public names for groups of fields**
 
 This would allow giving a public name for an evolvable group of private fields
-for purposes of describing their mutability and aliasing. For syntax, we can use
-the existing `alias` mechanism: `alias ^M = ^m1_ + ^m2_;`. This feature was
-mentioned as "named groups" in
+for purposes of describing their mutability and aliasing. For syntax, we can
+use the existing `alias` mechanism: `alias ^M = ^(m1_, m2_);` _(see also
+[safety unit 46](safety_46_place_set_members_of_types.md), which adopts forward
+declaration with `let ^M;` and membership by way of `^M var` so public place
+sets can precede private fields)_. This feature was mentioned as "named groups"
+in
 [View types for Rust · baby steps](https://smallcultfollowing.com/babysteps/blog/2021/11/05/view-types/)
 and "abstract fields" in
 [View types redux and abstract fields · baby steps](https://smallcultfollowing.com/babysteps/blog/2025/02/25/view-types-redux/).
@@ -1332,7 +1316,8 @@ and "abstract fields" in
 &nbsp;
 
 Also note that names can be used as the values of associated place sets in
-interfaces.
+interfaces (see [safety unit 35](safety_35_place_set_associated_constants.md)
+and [safety unit 46](safety_46_place_set_members_of_types.md)).
 
 &nbsp;
 

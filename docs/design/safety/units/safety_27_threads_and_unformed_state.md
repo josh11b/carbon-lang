@@ -48,7 +48,8 @@ There are three situations we concern ourselves with:
 We do **not** concern ourselves with non-atomic types outside of lock-free
 synchronization. Shared access to a non-atomic type in a way that can be mutated
 by either thread is unsound and will need to be prevented at the thread-crossing
-boundary and `TODO:` is the concern of another safety unit.
+boundary and `TODO:` is the concern of another safety unit (see
+[safety unit 43](safety_43_unstructured_threads_pt_2.md)).
 
 &nbsp;
 
@@ -203,7 +204,12 @@ other non-atomic data.
 
 QUESTION: This is unsound if the atomics are written incorrectly. So there must
 be some unsafe involved, but where? What would be the diagnostic that would
-require it?
+require it? _(Under [safety unit 43](safety_43_unstructured_threads_pt_2.md)
+and [proposal #8118](../README.md#data-race-safety), safe code cannot pass
+mutable unowned references such as `a` and `b` across threads because unguarded
+`shared` data is deeply read-only, so this soundness question applies inside
+`unsafe` lock-free code; see
+[decisions/initialization.md](../decisions/initialization.md#lock-free-synchronization-with-an-unformed-object).)_
 
 &nbsp;
 
@@ -308,7 +314,8 @@ fn Refs(ref a: i32, ref b: i32) {
   // The captured ^a and ^b would need to convert to shared when they move across
   // threads. Is this an error?
   // ❌ Error `^a` is fixed (it's not written, but it's a parameter) and can not
-  // be converted to `shared`.
+  // be converted to `shared`. (Note: under safety unit 43, a function can share
+  // a `ref` parameter by declaring a `[[shared(^a)]]` effect.)
   spawn(fn [ref]() { while (a < i32.Max) { a = ~b; b = a + 1; } });
 
   // BAD: The other thread has a shared view of ^a and ^b, but Swap expects to be the
@@ -328,8 +335,9 @@ fn Vars() {
       // ❌ Error: ^a is shared, can't move out of a shared place.
       a = ~b; b = a + 1;
 
-      // These are okay but require no other thread places ^a or ^b into
-      // an unformed state.
+      // Superseded by safety unit 43 / proposal #8118: unguarded `shared` data
+      // is deeply read-only, so `a += 1` and `b += 1` are errors without
+      // synchronization (see decisions/threads.md).
       a += 1;
       b += 1;
     }

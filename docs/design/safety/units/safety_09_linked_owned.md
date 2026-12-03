@@ -10,8 +10,11 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 > **Status (Model 2 → pivots to Model 3 — partially superseded):** The early
 > linked-place-set ownership model here is superseded by the 2025-10-20 pivot
 > to type-based ownership at the end of this file and
-> [proposal #8118](/proposals/p008118-memory-safety-intro.md). See
-> [decisions/ownership.md](../decisions/ownership.md) and
+> [proposal #8118](/proposals/p008118-memory-safety-intro.md). The `^A + ^B`
+> union and post-type `^` pointer syntax in `ThreadSafeWorkQueue` were
+> superseded by [safety_32](safety_32_place_set_argument_syntax.md) (see
+> [decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#const-west-syntax-and-tuple-unions-versus-pipes-and-plus)).
+> See also [decisions/ownership.md](../decisions/ownership.md) and
 > [decisions/flow_sensitivity.md](../decisions/flow_sensitivity.md).
 
 ## **Proposal**
@@ -163,4 +166,8 @@ better is ownership tracking by types.
 **Insight:** As a general rule: effects are about validation, not selecting
 different behaviors which are keyed off of types. We should be able to do
 overload resolution and impl selection using types ignoring effects (and ideally
-also ignoring place sets).
+also ignoring place sets). (In Model 3,
+[safety_28](safety_28_type_equality_and_place_sets.md) through
+[safety_31](safety_31_const_and_mutable.md), `impl` selection uses _static_
+place sets and ignores only flow-sensitive state, while erasing place-set
+parameters before lowering per [safety_47](safety_47_separate_compilation.md).)

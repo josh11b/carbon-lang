@@ -52,7 +52,10 @@ place set:
 -   Is mutually exclusive with non-`shared` place sets, but is compatible with
     _value_ place sets.
     -   Creating a `shared` place set invalidates any non-`shared` place set
-        that it overlaps, that is non-`shared` references and pointers.
+        that it overlaps, that is non-`shared` references and pointers (except
+        local unnamed flow-sensitive place sets, which become `shared` per
+        [proposal #8118](../README.md#data-race-safety); see Option 2 below and
+        [decisions/threads.md](../decisions/threads.md#flow-sensitive-shared-on-local-unnamed-place-sets-versus-invalidation)).
     -   While a `shared` place set exists, constructing a new reference to it
         will have a `shared` place set.
 
@@ -123,10 +126,12 @@ below).
 
 ### **`shared` effect**
 
-The `shared(^A)` effect invalidates any (non-`shared`) place sets that overlap
-with `^A` and any place reachable from `^A`. It also marks the places in `^A` as
-being `shared` so any new place set formed from those places will be modified to
-be `shared`.
+The `shared(^A)` effect invalidates any fixed non-`shared` place sets that
+overlap with `^A` and any place reachable from `^A` (local unnamed
+flow-sensitive place sets become `shared` instead, per
+[proposal #8118](../README.md#data-race-safety)). It also marks the places in
+`^A` as being `shared` so any new place set formed from those places will be
+modified to be `shared`.
 
 &nbsp;
 
@@ -138,7 +143,12 @@ places?
 
 &nbsp;
 
-**TODO**: When a class is shared across threads, we need to act on the origin
+**TODO** _(resolved in
+[safety unit 52](safety_52_rc_ref-counted_ownership.md): sending/moving an
+owning object across threads runs `Destroy` invalidation effects on the origin
+thread; see below and
+[decisions/ownership.md](../decisions/ownership.md#cross-thread-sharing-of-rc-versus-arc))_:
+When a class is shared across threads, we need to act on the origin
 thread as if `Destroy` happened, and invoke its safety effects on the origin
 thread:
 
@@ -195,8 +205,10 @@ removes access to guarded objects through shared bindings.
 
 &nbsp;
 
-Locking the guard object only requires a `const ref` so it can be done when the
-guard object’s place is `shared` (assuming it is not guarded by something else).
+Locking the guard object uses a `shared ref` (matching
+[proposal #8118](../README.md#data-race-safety), where types with safe interior
+mutability opt into `shared` operations) so it can be done when the guard
+object’s place is `shared` (assuming it is not guarded by something else).
 
 &nbsp;
 
@@ -488,7 +500,7 @@ class Mutex;
 class MutexLock(^M of Mutex) {
   // Could make this optional in order to allow
   // unlocking before Destroy.
-  private var mu: const ^M Mutex*;
+  private var mu: shared ^M Mutex*;
   friend Mutex;
 }
 
@@ -497,10 +509,10 @@ class Mutex {
 
   friend MutexLock(^self);
 
-  fn AcquireLock(const ref self) -> MutexLock(^self);
-  fn TryAcquireLock(const ref self) -> Optional(MutexLock(^self));
+  fn AcquireLock(shared ref self) -> MutexLock(^self);
+  fn TryAcquireLock(shared ref self) -> Optional(MutexLock(^self));
 
-  private fn ReleaseLock(const ref self);
+  private fn ReleaseLock(shared ref self);
 
   // This is ^unsafe because it's going to come from some C API. It is owned and
   // encapsulated by Mutex. (This is of course platform specific.)
@@ -563,9 +575,12 @@ boxed object.
 &nbsp;
 
 When moving an object across threads with an `owned` place set, the place set is
-invalidated on the origin thread. To do this, all existing (non-`shared`)
-references that overlap the place set are invalidated, this is the same as for
-non-owned pointers. But the place owned by the `owned` place set itself does not
+invalidated on the origin thread. To do this, all existing references (including
+`shared` references, per the `Destroy`-on-send rule in
+[safety unit 52](safety_52_rc_ref-counted_ownership.md)) that overlap the place
+set are invalidated; see
+[decisions/threads.md](../decisions/threads.md#moving-an-allocated-owned-object-box-across-threads).
+But the place owned by the `owned` place set itself does not
 become shared (unlike unowned pointers), so future references made from the
 place are not `shared`.
 
@@ -738,7 +753,7 @@ atomic) inside the `Arc` payload.
 ```carbon
 private abstract ^DefaultRcPlaceSet;
 
-class Arc(T: type, abstract unsafe owned disjoint ^A = ^DefaultRcPlaceSet) {
+class Arc(T: type, abstract unsafe disjoint owned ^A = ^DefaultRcPlaceSet) {
   private class Data {
     var t: T;
     var refs: Atomic(i32);
@@ -756,7 +771,7 @@ class Arc(T: type, abstract unsafe owned disjoint ^A = ^DefaultRcPlaceSet) {
 }
 ```
 
-_(Updated to the separate untyped `abstract unsafe owned disjoint` parameter and
+_(Updated to the separate untyped `abstract unsafe disjoint owned` parameter and
 `Deref` interface from [safety unit 52](safety_52_rc_ref-counted_ownership.md);
 see
 [decisions/ownership.md](../decisions/ownership.md#shared-ownership-with-abstract-and-unsafe-owned-place-set-parameters).)_
@@ -827,7 +842,7 @@ origin thread is an error since its `data` pointer is invalidated.
 ```carbon
 private abstract ^DefaultRcPlaceSet;
 
-class Rc(T: type, abstract unsafe owned disjoint ^A = ^DefaultRcPlaceSet) {
+class Rc(T: type, abstract unsafe disjoint owned ^A = ^DefaultRcPlaceSet) {
   private class Data {
     var t: T;
     var refs: i32;

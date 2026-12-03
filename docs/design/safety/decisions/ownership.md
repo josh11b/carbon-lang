@@ -80,7 +80,11 @@ Followed on 2025-10-20 by the decision to track ownership by way of types
 ## Forbidding ownership cycles versus unique ownership allowing cycles
 
 -   **Status:** `open`
--   **Units:** [safety_09](../units/safety_09_linked_owned.md)
+-   **Units:**
+    [safety_06](../units/safety_06_singly_linked_list_and_infinite_regular_place_sets.md),
+    [safety_09](../units/safety_09_linked_owned.md)
+-   **Related:**
+    [`#safety` on 2025-10-08](https://discord.com/channels/655572317891461132/708431848715452476/1425531969911128084)
 
 ### Problem
 
@@ -103,6 +107,31 @@ a forest) or only requiring at most one owner.
         cycle so `B`, `C`, `A` are released and destruction stops, or `A`
         becomes invalid and cannot later be freed.
     -   **Minuses:** Not recorded in `safety_09`.
+
+### Decision and rationale
+
+Not decided in `safety_09`. Earlier, `safety_06` raised whether `ListNode`
+acyclicity comes from destructor `free` effects or from assuming all linked
+place sets represent ownership (counterexample: an optional pointer asserted
+absent in the destructor rather than freed).
+
+## Library ownership-transfer helpers versus assignment
+
+-   **Status:** `open`
+-   **Units:** [safety_09](../units/safety_09_linked_owned.md)
+
+### Problem
+
+Whether pointer ownership updates in structures such as linked lists should
+rely on library helpers beyond ordinary assignment.
+
+### Options considered
+
+`safety_09` notes that pointer operations beyond assignment (such as Rust's
+`mem::replace`, `Option::take`, and `swap`) make linked-list implementations
+clearer that the number of owners does not change, avoiding temporarily
+violating and re-establishing invariants. No separate pluses or minuses for
+assignment were enumerated.
 
 ### Decision and rationale
 
@@ -147,7 +176,7 @@ scoped `var`'s place set to an `Rc` that outlives it, and pointers to both
         rationale for `disjoint` is not separately restated in `safety_52`
         beyond `safety_39`'s `disjoint`/`may_overlap` requirement on `owned`
         place sets).
-3.  **Separate untyped `abstract unsafe owned disjoint ^Q = ^DefaultRcPlaceSet`
+3.  **Separate untyped `abstract unsafe disjoint owned ^Q = ^DefaultRcPlaceSet`
     with `private abstract ^DefaultRcPlaceSet;`** (`safety_52`)
     -   **Pluses:**
         -   Untyped `^Q` separated from `T` supports pointers to both `Data` and
@@ -305,3 +334,183 @@ Adopted option 2 (`safety_52`), resolving the `TODO`s in `safety_51` (including
 the question of whether sharing inspects class parameters versus field pointers)
 and `safety_43` (allowing `Rc` to be sent across threads while making subsequent
 use or destruction of invalidated `Rc` handles an error).
+
+## Modifier before owned place sets versus owned-only with inclusion
+
+-   **Status:** `open`
+-   **Units:** [safety_46](../units/safety_46_place_set_members_of_types.md),
+    [safety_39](../units/safety_39_ownership.md)
+
+### Problem
+
+Whether `owned` place-set declarations in classes should carry a `disjoint` or
+`may_overlap` prefix modifier (`safety_39`, 2026-03-26 update), or whether
+`owned` should mean separate disjoint allocation only and inline/small-buffer
+storage should be expressed using place-set inclusion (`safety_46`, "Question:
+Remove the modifier before owned place sets?").
+
+### Options considered
+
+1.  **`disjoint owned ^Elts of T` / `may_overlap owned ^Elts of T`**
+    (`safety_39`, also still used in `safety_52` and `safety_53`)
+    -   **Pluses:** Explicitly marks whether the owned place set may include
+        subobjects of `self` (such as with small-size optimization;
+        `safety_39`).
+    -   **Minuses:** Requires a prefix modifier on `owned` declarations.
+2.  **`owned ^Elts of T` for disjoint separate allocations only, plus place-set
+    inclusion for inline storage** (`safety_46`, including 2026-04-01 update)
+    -   Sum types give inline storage its own owning place set; small-size
+        optimized containers represent `^Elts` as a union (either
+        `alias ^Elts = ^(Allocation, InObjectBuffer);` or forward-declaring
+        `let ^Elts of char;` with `private ^Elts owned ^Allocated of char;` and
+        `^Elts inline_buf` in `choice InlineStorage`).
+    -   **Pluses / Minuses:** Not further enumerated in `safety_46` (which also
+        asks whether `private ^Elts owned ^Allocated of char;` is even needed,
+        noting no known difference in treatment between inline-only storage and
+        storage that could be either inline or allocated).
+
+### Decision and rationale
+
+Left open in `safety_46`; later units (`safety_52`, `safety_53`) continue to
+write `disjoint` / `may_overlap`. Where the modifier is written, the safety
+units standardize on `disjoint owned` / `may_overlap owned` (matching
+[presentation/09_ownership.md](../presentation/09_ownership.md)); no recorded
+arguments favor either order over `owned disjoint` / `owned may_overlap`, so the
+keyword order remains free to update later if desired.
+
+## Safe `owned` member declarations (`of` versus colon)
+
+-   **Status:** `decided`
+-   **Units:** [safety_39](../units/safety_39_ownership.md)
+-   **Related:**
+    [#shared-ownership-with-abstract-and-unsafe-owned-place-set-parameters](#shared-ownership-with-abstract-and-unsafe-owned-place-set-parameters),
+    [#modifier-before-owned-place-sets-versus-owned-only-with-inclusion](#modifier-before-owned-place-sets-versus-owned-only-with-inclusion)
+
+### Problem
+
+How owning place sets should be declared in a `class` body, and where `unsafe`
+should be placed.
+
+### Options considered
+
+1.  **`unsafe owned ^A: T;`** (earlier unit 17 syntax)
+    -   **Pluses / Minuses:** Not separately enumerated in `safety_39`.
+2.  **`[disjoint | may_overlap] owned ^A of T;`** (`safety_39`, 2026-03-26
+    update)
+    -   Moves `unsafe` from the declaration onto the _operations_ that add or
+        remove objects from the place set (such as `Make`, `Swap`, and
+        deallocation, possibly along with ownership-transfer effects), and
+        replaces `:` with `of`.
+    -   **Pluses / Minuses:** Not separately enumerated beyond specifying
+        whether the owned place set may include subobjects of `self` (for
+        example, with small-size optimization).
+
+### Decision and rationale
+
+Adopted option 2 (`safety_39`, 2026-03-26 update). On _class parameters_ for
+shared ownership (such as `Core.Rc`), `safety_52` retains `unsafe owned`.
+
+## Primitive `UnsafeAlloc(T)` beneath `HeapArray(T)` and `buf(T)`
+
+-   **Status:** `decided` _(naming updated from `SafeAlloc` to `HeapArray`)_
+-   **Units:** [safety_39](../units/safety_39_ownership.md)
+-   **Related:**
+    [presentation/09_ownership.md](../presentation/09_ownership.md)
+
+### Problem
+
+Whether heap allocation of dynamically sized arrays should expose only a
+size-carrying safe type (`HeapArray(T)`, originally `SafeAlloc(T)`), or also an
+un-sized primitive (`UnsafeAlloc(T)`) underneath it.
+
+### Options considered
+
+1.  **Size-carrying `HeapArray(T)` only** (`safety_39`)
+    -   **Pluses:** Stores size inline to keep it in sync with the allocation
+        and enable bounds checks.
+    -   **Minuses:** Inappropriate for users who need to store a single size for
+        several allocations (parallel arrays / structure of arrays).
+2.  **Un-sized `UnsafeAlloc(T)` primitive beneath `HeapArray(T)` and `buf(T)`**
+    (`safety_39`, 2026-02-24 discussion)
+    -   **Pluses:** Supports parallel arrays / structure of arrays while letting
+        `HeapArray(T)` wrap it safely and `buf(T)` build on
+        `HeapArray(MaybeUnformed(T))` plus size.
+    -   **Minuses:** Operations on `UnsafeAlloc(T)` require callers to pass the
+        correct size and are `unsafe`.
+
+### Decision and rationale
+
+Adopted option 2 (`safety_39`).
+
+**Naming history:** Originally `SafeAlloc` in `safety_39`; a 2026-04-15 update
+suggested `Alloc`; the 2026-07-07 memory safety discussion noted reserving
+`alloc` for the function and naming the type `AllocArray` or `HeapArray` (noting
+a C++ heapify algorithm name conflict with "heap array"). Standardized on
+`HeapArray` (matching `presentation/09_ownership.md`).
+
+## Including private owned place sets in `^A.owned`
+
+-   **Status:** `decided`
+-   **Units:** [safety_39](../units/safety_39_ownership.md),
+    [safety_33](../units/safety_33_place_set_parameter_declarations.md)
+
+### Problem
+
+Whether `^A.owned` should include only owned place sets exposed by a type's
+public API, or all places owned by `^A` and `^A.fields` (including private owned
+place sets).
+
+### Options considered
+
+1.  **Restrict `^A.owned` to public owned place sets** (`safety_39`, explicitly
+    rejected; paired with restricting returns to public owned place sets)
+    -   **Pluses:** Not separately recorded in `safety_39`.
+    -   **Minuses:** Private usages of owned data still need invalidation (for
+        example, referring to another object of the same type; see
+        [example](https://carbon.godbolt.org/z/9qGdfxPrs)).
+2.  **Include all places owned by places in `^A` or `^A.fields`** (`safety_39`,
+    refining `safety_33`)
+    -   **Pluses:** Handles private usages of owned data and fields' owned
+        places.
+    -   **Minuses:** Not separately recorded in `safety_39`.
+
+### Decision and rationale
+
+Adopted option 2 (`safety_39`) because private usages of owned data still
+require invalidation.
+
+## Allowing `^x.fields` and `^x.owned` to overlap for relocation invalidation
+
+-   **Status:** `decided`
+-   **Units:** [safety_39](../units/safety_39_ownership.md)
+
+### Problem
+
+Keeping `^x.fields` disjoint from `^x.owned` did not properly invalidate owned
+objects backed by storage within `x` (such as sum types or small-size
+optimization) when `x` is relocated (for example, during `UnsafeAlloc.Grow`).
+
+### Options considered
+
+1.  **Keep `^x.fields` disjoint from `^x.owned`** (`safety_39`, prior rule)
+    -   **Minuses:** Fails to invalidate inline owned storage on relocation.
+2.  **Add a `move` invalidation effect** (`safety_39`, prior to ownership
+    transfer `[[move]]`)
+    -   **Minuses:** Does not capture the distinction when returning a pointer
+        or reference to owned data.
+3.  **Add a separate place set splitting `^x.owned` by relocation
+    invalidation** (`safety_39`)
+    -   **Pluses / Minuses:** More complex than option 4.
+4.  **Allow `^x.fields` and `^x.owned` to overlap, defining `^x` as all parts
+    of `x` invalidated by relocating `x`** (`safety_39`)
+    -   **Pluses:** Simpler than adding a new place set.
+    -   **Minuses:** Not separately recorded in `safety_39`.
+
+### Decision and rationale
+
+Adopted option 4 (`safety_39`, "Resolved question") because it is simpler.
+
+## Related decisions in other topic files
+
+-   Ownership transfer effects (`[[mix(^A)]]` versus `[[move(^A, ^B)]]`): see
+    [safety_effects.md#ownership-transfer-effects-mix-versus-move](safety_effects.md#ownership-transfer-effects-mix-versus-move).

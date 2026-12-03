@@ -13,7 +13,9 @@ FIXME: previously safety unit
 and
 [17](https://docs.google.com/document/d/1V1V-qzCFbgwU5z-7m1ACJPKavKFTKY2N5Rf4KyVhhYQ/edit?tab=t.0)
 
--   ownership transfer (if we decide to support that)
+-   ownership transfer (later designed in
+    [safety unit 39](safety_39_ownership.md); see
+    [decisions/safety_effects.md](../decisions/safety_effects.md#ownership-transfer-effects-mix-versus-move))
 -   shared ownership (RC, previously in
     [safety unit 20](https://docs.google.com/document/d/10mIOM3cOoR9Ewohjw5Qku4Hy6As53MupzF_EUUoktBU/edit?tab=t.0#heading=h.5y9itumh2szo);
     later designed in [safety unit 52](safety_52_rc_ref-counted_ownership.md))
@@ -29,6 +31,11 @@ FIXME
 Syntax: `let` `^`\<id\> \[ `const` \| `mutable` \] \[ `of` \<type expression\>
 \] `;`
 
+_(Note: [safety unit 46](safety_46_place_set_members_of_types.md) also uses
+`let ^A [of T];` to forward-declare class member and local place sets separately
+from `^A var` definitions; see
+[decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#separate-declaration-and-definition-of-place-sets).)_
+
 &nbsp;
 
 Example:
@@ -36,7 +43,7 @@ Example:
 ```carbon
 interface Container {
   let T: type;
-  // Owned (by way of fields, Box, or Buf) or external.
+  // Owned (for example, Box or Buf), fields/subobjects, or external.
   let ^Elts of T;
   fn Front(ref self) -> ^self.Elts ref T;
 }
@@ -58,11 +65,11 @@ implementation of the interface:
 
 -   `^self.any` which includes:
     -   `^self`
-    -   `^self.fields` (fields/subobjects),
-    -   `^self.owned` (things with their own lifetimes),
-    -   `^self.erased_external` (external place sets for `self` are all erased
-        in an interface)
-    -   `^self.erased_external.any`
+    -   `^self.fields.any` (fields/subobjects and transitively reachable places)
+    -   `^self.owned.any` (things with their own lifetimes and transitively
+        reachable places)
+    -   `^self.erased_external.any` (external place sets for `self` are all
+        erased in an interface, plus transitively reachable places)
 -   arguments to the interface itself.
 
 &nbsp;

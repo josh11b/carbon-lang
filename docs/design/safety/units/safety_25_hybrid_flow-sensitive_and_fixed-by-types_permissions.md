@@ -71,7 +71,11 @@ of flow-sensitive information tracking. So we adopt a hybrid approach:
     state small and simple reduces the complexity of the specification of these
     effects. We err on the side of using fewer effects and using types instead
     unless there is a clear benefit to using effects for a particular safety
-    property or tracked information.
+    property or tracked information. _(Note:
+    [safety unit 33](safety_33_place_set_parameter_declarations.md) later also
+    placed input overlap constraints — `[[may_overlap]]`, `[[disjoint]]`, and
+    `[[^A <= ^B]]` — in `[[...]]`; syntax remains open in
+    [safety unit 41](safety_41_effect_syntax.md).)_
     -   Example: we should use effects to represent when a function performs
         initialization of a `MaybeUnformed(T)` object it is given, updating
         the flow-sensitive "initialized" boolean, since we don't have a good
@@ -101,7 +105,12 @@ flow-sensitive way locally inside a function but using types outside:
     change that happens when calling a function is to fill in the omitted
     arguments, based on the flow-sensitive state at the time of the call. For
     example, see the `|`...`|` syntax from
-    [safety unit \#24](https://docs.google.com/document/u/0/d/1sAMSF7rC9XqX2HtoieswvVygjcyzTcVmc4Bsg4XUtuU/edit).
+    [safety unit \#24](https://docs.google.com/document/u/0/d/1sAMSF7rC9XqX2HtoieswvVygjcyzTcVmc4Bsg4XUtuU/edit)
+    _(later refined into two passes in
+    [safety unit 29](safety_29_flow_sensitivity_and_impl_selection.md): pass 1
+    leaves omitted arguments unknown during `impl` selection, and pass 2 checks
+    flow-sensitive state; unit 24's `|`...`|` syntax was replaced by
+    [safety unit 32](safety_32_place_set_argument_syntax.md))_.
     -   \[chandlerc\] I like the general observation that there are components
         of types that we want to work hard to track in a flow-sensitive way,
         and ideally minimize the ergonomic burden of within a local context,
@@ -183,7 +192,9 @@ safety properties of concern in Carbon:
         later designed in
         [safety unit 52](safety_52_rc_ref-counted_ownership.md))
     -   Invalidation, deallocation, reallocation, and preventing
-        use-after-free
+        use-after-free: [safety unit 39](safety_39_ownership.md) (and
+        `[[destroy]]` in permissive mode in
+        [safety unit 45](safety_45_permissive_mode.md))
 -   Thread safety, atomics, and preventing data races
     -   Direction adopted in [proposal #8118](../README.md#data-race-safety)
         (`guarded` place sets, lock constraints/effects, `shared` attribute on
@@ -192,9 +203,10 @@ safety properties of concern in Carbon:
     -   Safety units
         [27](https://docs.google.com/document/d/1iaZYwiJBjUpoPqSNuUGAsG8SVRdlaLw3BKvDNTD81WE/edit?tab=t.0),
         [37](https://docs.google.com/document/d/1WCpAS5RynIsV0g1Y8QNl0UYiN591gGYontr362mfbcw/edit?tab=t.0),
-        [43](https://docs.google.com/document/d/1WVWcmJdVBlapza_kPj2l3mOO-yw_hNXpb2u-Ren-I5M/edit?tab=t.0)
+        [43](https://docs.google.com/document/d/1WVWcmJdVBlapza_kPj2l3mOO-yw_hNXpb2u-Ren-I5M/edit?tab=t.0),
+        [48](safety_48_structured_threads.md)
 -   Globals
--   Specialization
+-   Specialization: see [safety unit 47](safety_47_separate_compilation.md)
 -   Inheritance:
     [safety unit 36](https://docs.google.com/document/d/1iIdFpb_B9K9_uyB61PBvbYN-0OU9L06hiVGs3ESRTLs/edit?tab=t.0)
 -   Function types / higher-order functions:

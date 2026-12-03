@@ -7,13 +7,15 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 -->
 
 > [!NOTE]
-> **Status (Model 2 — superseded):** `call` effects, `[[unknown]]`, and the
-> `no-free`/`no-move_from`/`no-write` effect-restriction hierarchy were
-> rejected with Model 2 in
+> **Status (Model 2 — superseded):** `call` effects, Model 2's unrestricted
+> `[[unknown]]`, and the `no-free`/`no-move_from`/`no-write` effect-restriction
+> hierarchy were rejected with Model 2 in
 > [proposal #8118](/proposals/p008118-memory-safety-intro.md#safety-effects-model-with-flow-sensitive-checking)
-> (higher-order functions are re-designed in Model 3 in
-> [safety_53](safety_53_higher-order_functions.md)). That removed Model 2
-> material is summarized in
+> (Model 3 retains a narrowed `[[unknown]]` in
+> [safety_39](safety_39_ownership.md), [safety_40](safety_40_catalog.md), and
+> [safety_44](safety_44_calling_cpp.md); higher-order functions are re-designed
+> in Model 3 in [safety_53](safety_53_higher-order_functions.md)). That removed
+> Model 2 material is summarized in
 > [decisions/erasure_and_polymorphism.md](../decisions/erasure_and_polymorphism.md#call-effects-and-effect-restriction-hierarchy);
 > the original text remains in `jj` history and the Google Doc linked in
 > [index.md](index.md). The model-independent `SecretCopy` caveat is retained

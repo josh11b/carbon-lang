@@ -119,6 +119,8 @@ fn Run() {
 
 fn LoopInvalidates() {
   var i: i32 = 1;
+  // Note: on the loop back-edge after `MovesFrom(ref i)`, `while (i < 5)`
+  // already reads maybe-unformed `i` before `i += 1;`.
   while (i < 5) {
     // ❌ Error: maybe not initialized
     i += 1;
@@ -153,10 +155,16 @@ being temporarily violated.
 &nbsp;
 
 Example from
-[12-08-2025 discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.6k7rnspkx3mh#heading=h.4cs329h7qmlx):
+[12-08-2025 discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.6k7rnspkx3mh#heading=h.4cs329h7qmlx)
+_(for brevity, `PairOfPointers` omits the explicit place-set parameter required
+for non-owning pointer fields per
+[safety unit 28](safety_28_type_equality_and_place_sets.md) and
+[safety unit 33](safety_33_place_set_parameter_declarations.md))_:
 
 ```carbon
 class PairOfPointers {
+  // Note: non-owning pointer fields require an explicit place-set parameter
+  // (omitted here for brevity; see safety units 28 and 33).
   // Not a `MaybeUnformed` type
   var a: i32*;
   var b: i32*;

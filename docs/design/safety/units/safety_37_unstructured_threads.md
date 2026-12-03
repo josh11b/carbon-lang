@@ -17,7 +17,9 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 > [decisions/threads.md](../decisions/threads.md)). Retained context includes
 > the three concurrency models, value-acquisition options for `Mutex`/`Atomic`,
 > moving an owned object together with its unowned pointer across threads, and
-> the `Arc(Box(i32))` example.
+> the `Arc(Box(i32))` example (written in the superseded `GetRef()` /
+> unterminated-value-acquisition model; under `safety_43` and `safety_52`,
+> `Arc.Deref` returns a deeply `const` `shared ^A ref T`).
 
 ## **Background and goals**
 

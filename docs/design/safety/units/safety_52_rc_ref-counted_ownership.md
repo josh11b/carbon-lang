@@ -181,7 +181,7 @@ the allocator will be an `unsafe` API.
 ```carbon
 private abstract ^DefaultRcPlaceSet;
 
-class Rc(T: type, abstract unsafe owned disjoint ^Q = ^DefaultRcPlaceSet);
+class Rc(T: type, abstract unsafe disjoint owned ^Q = ^DefaultRcPlaceSet);
 ```
 
 &nbsp;
@@ -365,7 +365,7 @@ pointer field, like:
 
 ```carbon
 class Box(T: type) {
-  owned disjoint ^Q of T;
+  disjoint owned ^Q of T;
   var ptr: ^Q T*;
   ...
 }
@@ -501,7 +501,7 @@ fn F() {
 ```carbon
 private abstract ^DefaultRcPlaceSet;
 
-class Rc(T: type, abstract unsafe owned disjoint ^Q = ^DefaultRcPlaceSet) {
+class Rc(T: type, abstract unsafe disjoint owned ^Q = ^DefaultRcPlaceSet) {
   private class Data {
     var t: T;
     var refs: i32;

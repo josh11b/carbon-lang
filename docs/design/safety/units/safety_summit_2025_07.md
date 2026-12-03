@@ -12,7 +12,19 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 > rejected this document's Ante-inspired 4-mode pointer model (`exclusive` /
 > `shared` / `immutable` / `unsafe`) in favor of the hybrid model (Model 3,
 > Unit 25). Goals, motivating examples, and core `PlaceSet` concepts
-> (covering, overlap, disjoint) carry forward. See
+> (covering, overlap, disjoint) carry forward, though later Model 3 units
+> refined `PlaceSet` to allow empty (`^none`, initially empty `abstract ^A;`),
+> owned/heap, and abstract place sets
+> ([safety_30](safety_30_points-to_and_aliasing.md),
+> [safety_39](safety_39_ownership.md), [safety_40](safety_40_catalog.md),
+> [safety_52](safety_52_rc_ref-counted_ownership.md)), restricted prefix
+> `overlap` to exclude `disjoint owned` place sets (`safety_30`, `safety_39`),
+> replaced the implicit `PlaceSet` parameter on every class with explicit
+> parameters only for external/unowned pointers
+> ([safety_28](safety_28_type_equality_and_place_sets.md),
+> [safety_33](safety_33_place_set_parameter_declarations.md)), and refined
+> default parameter aliasing (`safety_33`,
+> [safety_34](safety_34_place_set_shortcuts.md)). See
 > [decisions/alias_tracking.md](../decisions/alias_tracking.md) and
 > [decisions/capabilities.md](../decisions/capabilities.md).
 

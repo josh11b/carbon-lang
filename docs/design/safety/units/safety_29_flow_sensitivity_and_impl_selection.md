@@ -111,7 +111,10 @@ and
     is too onerous and inflexible. This proposal allows overloading, but with
     some increased friction of more required casts. The friction seems like an
     acceptable cost for avoiding a complex interaction between `impl` selection
-    and flow-sensitive state, which would lead to slower compiles.
+    and flow-sensitive state, which would lead to slower compiles. _(See also
+    [safety unit 47](safety_47_separate_compilation.md) on erasing place-set
+    parameters before lowering and its effect on `impl` selection and
+    specialization.)_
 
 ### **Conversion between two types**
 
@@ -222,7 +225,7 @@ var i: i32 = 1;
 var p: auto = &i;
 ```
 
-We have a choice of what type to give `p`: either the static type `i32* |^i|` or
+We have a choice of what type to give `p`: either the static type `^i i32*` or
 the flow sensitive type `i32*`. With the above proposal, neither is without
 drawbacks:
 
@@ -254,7 +257,7 @@ available before performing the flow-sensitive analysis and checking pass.
 Example:
 
 ```carbon
-var x: C|^A|;
+var x: C(^A);
 // `p` has two flow-sensitive place set arguments.
 var p: C* = &x;
 
@@ -276,7 +279,10 @@ than feeding flow-sensitive state into pass-1 `impl` selection; see
     flow-sensitive, then having `auto` be flow-sensitive might not be much of a
     cost and would allow more flexibility to assign to those variables.
 -   We could make there be two ways to write `auto` that would allow selecting
-    between the two meanings (`auto` and `auto |auto|` for example).
+    between the two meanings (`auto` and `auto |auto|`, for example, where
+    `auto |auto|` is a placeholder with no finalized syntax in
+    [safety unit 32](safety_32_place_set_argument_syntax.md) or
+    [safety unit 33](safety_33_place_set_parameter_declarations.md) yet).
     -   This avoids `auto` meaning two different things depending on what code
         before it happened to do. And we can diagnose `auto |auto|` if there's
         no static place set possible there.

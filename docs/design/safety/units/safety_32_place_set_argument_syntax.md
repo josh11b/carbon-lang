@@ -48,6 +48,8 @@ We propose adopting these rules:
         \[\<pointed-to type expression\>\] `*`
     -   A `ref` extended type is written:
         \[`const`\] \[`^`\<expression\>\] `ref` \<id\>`:` \<type expression\>
+        (or `->` \[`const`\] \[`^`\<expression\>\] `ref` \<type expression\> in
+        returns)
     -   See restrictions in the
         ["place set expression" section](#place-set-expression).
 -   The place set for a `val` return is implicitly `const`, and should not have
@@ -141,9 +143,12 @@ commonly, at least one component must be present, and must follow these rules:
     -   The default place set when declaring locals within a function body is
         the "determined by flow sensitive analysis" value from
         [safety unit 30](https://docs.google.com/document/d/1Hjr98zpZMz5FSku_IJfPLV8qs7RmrzmFjTB5oGScNgM/edit?tab=t.0).
-    -   The default place set in a function signature is `^default` unless the
-        `const` modifier (1st component of the place set expression) is
-        present, in which case it is `^const_default`.
+    -   The default place set in a function signature is `^default` for
+        parameters and `^default.any` for returns _(superseding an earlier
+        separate `^const_default` for `const`; see
+        [safety unit 33](safety_33_place_set_parameter_declarations.md),
+        [safety unit 33b](safety_33b_place_sets_in_returns.md), and
+        [decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#single-default-eliminating-mutable_default))_.
     -   Otherwise, such as declaring the types of fields in a class, there is
         no default.
 -   If the place set expression is expected to have a type, and the second
@@ -168,7 +173,9 @@ So:
 
 In the specific case of before a category keyword in an extended type, such as
 before `ref` in an extended parameter or return type, only the first two
-components are allowed (no type expression), and no components are required.
+components are allowed (no type expression), and no components are required. For
+`val` returns, `const` is omitted per the rule above (see open question in
+[safety unit 33b](safety_33b_place_sets_in_returns.md#value-returns)).
 
 &nbsp;
 
@@ -216,7 +223,11 @@ expression, as in `^A ref x: i32`.
 -   The `(A, B)` is an ordinary tuple expression, whose members are the notional
     `A` and `B` that correspond to places in `^A` and `^B`.
 -   If `^A` and `^B` have the same type, then so does their union.
--   If either is `const`, then so is their union.
+-   If either is `const`, then so is their union (`mutable` union `maybe_const`
+    is `maybe_const`).
+-   Per [safety unit 52](safety_52_rc_ref-counted_ownership.md), `^unsafe`
+    cannot be unioned with any place set except `^unsafe` (see
+    [decisions/ownership.md](../decisions/ownership.md#boxleak-and-converting-unsafe-place-sets)).
 
 ## **Future work**
 
@@ -242,6 +253,7 @@ as an explicit binding syntax for introducing new place sets, but
 
 Note: Addressed in
 [Safety Unit No. 33: place set parameter declarations](https://docs.google.com/document/d/198w8Zr6ZaLT7sTzp2zIb5mB_jRNYbP0Girhwqfnt85Y/edit?tab=t.0)
+and [safety unit 34](safety_34_place_set_shortcuts.md).
 
 &nbsp;
 

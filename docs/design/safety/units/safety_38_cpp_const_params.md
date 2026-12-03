@@ -45,4 +45,7 @@ functions returning a `const ref`.
 \[UPDATE: 2026-04-27\]
 
 **QUESTION:** Perhaps all functions returning `const&` should treat `const&`
-parameters as `const ref`?
+parameters as `const ref`? _(See also
+[safety unit 44](safety_44_calling_cpp.md#returns), which raises the same open
+question for `const&` and `const*` returns, and
+[decisions/cpp_interop_and_permissive_mode.md](../decisions/cpp_interop_and_permissive_mode.md#mapping-c-const-reference-parameters).)_

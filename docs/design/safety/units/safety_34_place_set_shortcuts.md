@@ -31,7 +31,10 @@ a few reasons for that:
     difficulty using context and validating the correctness of annotations.
 -   We want to greatly limit the semantic impact of safety annotations, they
     should largely be about validity. Safety properties are an input into `impl`
-    selection, but the semantic impact should be minimized:
+    selection _(later superseded by erasure before lowering in
+    [safety unit 47](safety_47_separate_compilation.md) and
+    [proposal #8118](../README.md#compile-time-enforcement))_, but the semantic
+    impact should be minimized:
     -   Safety properties are generally flow sensitive, and only static type
         information is used in `impl` selection, so having `impl`s that are
         overloaded on safety properties will generally be avoided since it
@@ -142,7 +145,11 @@ Place sets may be implicitly introduced in `impl` declarations, avoiding the
 need for `forall` unless types also vary. An `impl` declaration that is only
 parameterized by place sets is effectively final. Otherwise if there were
 another with the same type structure, it would have to be together with that
-`impl` in a `match_first`.
+`impl` in a `match_first`. _(See also
+[safety unit 47](safety_47_separate_compilation.md) and
+[proposal #8118](../README.md#compile-time-enforcement): place-set parameters
+are erased before lowering; see
+[decisions/erasure_and_polymorphism.md](../decisions/erasure_and_polymorphism.md#erasing-place-set-parameters-before-lowering-versus-checked-generic-specialization).)_
 
 ### **`^` means disjoint place set in parameters**
 
@@ -176,9 +183,11 @@ fn F(ref x: C, ^ ref y: C, ref z: C);
     parameters. By default, `^y` is included in returns.
 
 Discussed
-[2026-02-23](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.rqzlfn8r9nep#heading=h.oj25mux4jt2e),
-including how `^` parameters are excluded from the return, and what the benefit
-of `^` is over using a new name.
+[2026-02-23](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.rqzlfn8r9nep#heading=h.oj25mux4jt2e)
+(which initially leaned toward excluding `^` parameters from the default return,
+before the update above keeping `^` in `^default` for returns; see
+[decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#place-set-shortcuts-implicit-introduction-disjoint-caret-any-member-shorthand)),
+including what the benefit of `^` is over using a new name.
 
 ### **`^any` means a possibly overlapping place set in parameters**
 
@@ -304,11 +313,11 @@ fn F(t: ^ i32*, u: i32*);
 
 // Const preserving with a non-generic type.
 fn F(i: const i32*) -> i32*;
-fn F[^A of i32](i: ^A*) -> ^A*;
+fn F[^A of i32](i: const ^A*) -> ^A*;
 
 // Const preserving with a generic type
 fn F[T: type](t: const T*, u: const T*) -> T*;
-fn F[^A of T: type](t: ^A*, u: ^A*) -> ^A*;
+fn F[^A of T: type](t: const ^A*, u: const ^A*) -> ^A*;
 
 // A pointer and value can overlap.
 fn F(t: const C*, u: C);
@@ -328,15 +337,19 @@ fn Overlap(a: i32*, b: i32*) -> ^*a i32*;
 fn Overlap(a: ^A i32*, b: ^any i32*) -> ^A i32*;
 
 class HasAccessor {
+  // Public forward-declared place set (per safety unit 46, public methods only
+  // mention public place sets).
+  let ^Field of C;
+
   // Only returns const ref access
-  // Uses `^fieldname` as a shortcut for `^self.fieldname`
-  fn Getter(const ref self) -> const ^fieldname ref C;
+  // Uses `^Field` as a shortcut for `^self.Field`
+  fn Getter(const ref self) -> const ^Field ref C;
 
   // Const preserving
-  // Uses `^fieldname` as a shortcut for `^self.fieldname`
-  fn GetRef(const ref self) -> ^fieldname ref C;
+  // Uses `^Field` as a shortcut for `^self.Field`
+  fn GetRef(const ref self) -> ^Field ref C;
 
-  private var fieldname: C;
+  private ^Field var fieldname: C;
 }
 
 // Const-preserving gets passed into a class type.
@@ -346,6 +359,9 @@ fn F(i: const i32*) -> C();
 //   fn F(i: const ^A i32*) -> C(^A);
 
 // Const-preserving as a class argument.
+// Note: under safety unit 33, non-pointer `C(^A)` is invariant, so `C(const ^A)`
+// does not accept a mutable `C(^x)`; `fn F(c: C(^A)) -> C(^A)` preserves const
+// directly when `^A` is `maybe_const`.
 class C(^A of i32) { var i: ^A*; }
 fn F(c: C(const)) -> C();
 // Equivalent to:
@@ -375,11 +391,16 @@ class C {
   private var a: array(i32, 10);
   private var v: Cpp.std.vector(i32);
 
-  // Uses `^a` as a shortcut for `^self.a`
-  fn GetA(const ref self, index: i32) -> ^a.elts i32* {
+  // Public place-set aliases for private fields' elements (per safety unit 46,
+  // public methods only mention public place sets).
+  alias ^AElts = ^a.elts;
+  alias ^VElts = ^v.elts;
+
+  // Uses `^AElts` as a shortcut for `^self.AElts`
+  fn GetA(const ref self, index: i32) -> ^AElts i32* {
     return &self.a[index];
   }
-  fn InvV(ref self, x: i32) [[invalidate(^v.elts)]] {
+  fn InvV(ref self, x: i32) [[invalidate(^VElts)]] {
     self.v.push_back(x);
   }
 }
@@ -590,11 +611,14 @@ class Scope {
 
 class Context {
   // These Scopes are owned by the Context.
-  // Uses `^scopes` as a shortcut for `^self.scopes`
-
-  fn GetExistingParentScope(ref self) -> ^scopes.Elts ref Scope;
-  fn GetExistingGlobalScope(ref self) -> ^scopes.Elts ref Scope;
   private var scopes: Core.Buf(Scope);
+  // Public place-set alias (per safety unit 46, public functions only mention
+  // public place sets).
+  alias ^Scopes = ^scopes.Elts;
+
+  // Uses `^Scopes` as a shortcut for `^self.Scopes`
+  fn GetExistingParentScope(ref self) -> ^Scopes ref Scope;
+  fn GetExistingGlobalScope(ref self) -> ^Scopes ref Scope;
 
   fn UseParent(self) -> bool;
 
@@ -621,7 +645,7 @@ fn MakeWork(
   }
 }
 
-fn GoodWork(ref context: Context) -> Work(^context, ^context.scopes.Elts) {
+fn GoodWork(ref context: Context) -> Work(^context, ^context.Scopes) {
   let const ref parent: Scope = context.GetExistingParentScope();
   let const ref global: Scope = context.GetExistingGlobalScope();
   let work: Work() = MakeWork(ref context, ref parent, ref global);
@@ -672,7 +696,9 @@ fn ReturnGeneric[T: type](var t: T) -> E(T);
 &nbsp;
 
 **Note:** This is using implicit place set parameters instead of `forall` for
-`impl` declarations.
+`impl` declarations _(per [safety unit 47](safety_47_separate_compilation.md),
+erased before lowering under
+[proposal #8118](../README.md#compile-time-enforcement))_.
 
 ```carbon
 // Need ^F parameter, so `Result` can include references to `f`.
@@ -823,6 +849,9 @@ interface Iterate {
 
 ```carbon
 class Vec {
+  // Declared before `alias ^Elts` so `^buf` is in scope (unless class `alias`
+  // right-hand sides are evaluated at `}`; see safety units 31 and 46).
+  private var buf: Core.Buf(i32);
   // Public place set is an alias for private owning place set.
   alias ^Elts = ^buf.Elts;
 
@@ -847,7 +876,6 @@ class Vec {
     fn Val(self, cursor: i32) -> val i32;
   }
 
-  private var buf: Core.Buf(i32);
   private var len: i32;
   private var capacity: i32;
 }

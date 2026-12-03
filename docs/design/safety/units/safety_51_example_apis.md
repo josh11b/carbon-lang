@@ -41,7 +41,7 @@ private abstract ^DefaultRcPlaceSet;
 // place associated with it, initially an empty place set).
 // Updated per safety_52 (named `^Q` there; see
 // decisions/ownership.md#shared-ownership-with-abstract-and-unsafe-owned-place-set-parameters).
-class Rc(T: type, abstract unsafe owned disjoint ^A = ^DefaultRcPlaceSet) {
+class Rc(T: type, abstract unsafe disjoint owned ^A = ^DefaultRcPlaceSet) {
   private class Data {
     var t: T;
     var refs: i32;

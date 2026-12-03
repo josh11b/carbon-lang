@@ -32,6 +32,13 @@ the context:
     All omitted place sets in a declaration are therefore assumed to overlap.
     -   Exception: value bindings get their own default place sets that are
         disjoint from other place set parameters, including `^default`.
+        _(Updated in
+        [safety unit 33](safety_33_place_set_parameter_declarations.md#val-parameters):
+        value parameters are included in `^default`, disjoint from mutable
+        place-set parameters, and may overlap non-mutable parameters in
+        `^default`, matching the description under [Place sets](#place-sets)
+        below; they are excluded from `ref` returns per
+        [safety unit 33b](safety_33b_place_sets_in_returns.md#type-parameters-and-ref-returns).)_
 -   In the body of a function, the default is a new unique unnamable place set
     with a flow-sensitive value. This is the only way to get a flow-sensitive
     place set. For purposes of this proposal, they will be referred to using
@@ -62,8 +69,10 @@ As a result we have this list of ways to get place sets, which are either
         the value it binds to is unknown, as in a signature or declaration, it
         defaults to a place set that is disjoint from all the mutable place
         set parameters, but may overlap with any other immutable place set
-        parameter. When it binds to a known value, it uses the bound value's
-        place.
+        parameter _(specifically, included in `^default` and allowed to overlap
+        non-mutable parameters in `^default` per
+        [safety unit 33](safety_33_place_set_parameter_declarations.md#val-parameters))_.
+        When it binds to a known value, it uses the bound value's place.
         -   These place sets are fixed but also implicit; no explicit place
             set is allowed for a value binding.
     -   A `ref` binding has a place set indicating the place it is
@@ -74,23 +83,42 @@ As a result we have this list of ways to get place sets, which are either
         -   If no place set is specified, and it is not bound to a known
             place, such as in a function signature `fn F(ref x:` ...`)`, it
             defaults to `^default`.
-        -   If a place set of `^` is specified, it uses a place set with the
-            name of the binding (`^x` for `ref |^| x:`...) that is assumed
-            to be disjoint from other place sets in the declaration.
+        -   If a bare `^` is specified (followed by a required trailing space),
+            it uses a place set with the name of the binding (`^x` for
+            `^ ref x:`...) that is assumed to be disjoint from other place sets
+            in the declaration. _(Per
+            [safety unit 34](safety_34_place_set_shortcuts.md), the trailing
+            space after `^` is required to disambiguate from a named place set,
+            and `^x` stays included in `^default` for return aliasing; see
+            [decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#place-set-shortcuts-implicit-introduction-disjoint-caret-any-member-shorthand).)_
         -   Otherwise if a place set expression is specified, as in
-            `ref |^A + ^B| x:` ..., this defines `^x` as another name for
-            the specified place set expression (`^A + ^B` in the example).
+            `^(A, B) ref x:` ..., this defines `^x` as another name for the
+            specified place set expression (`^(A, B)` in the example).
+            _(Updated in
+            [safety unit 33](safety_33_place_set_parameter_declarations.md#ref-parameters):
+            `^x` is a singleton object place set contained in the written place
+            set, that is `^x <= ^A` rather than an alias for `^A`, and unions
+            of more than one deduced place set are forbidden in parameters; see
+            [decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#pointer-variance-and-forbidding-multi-deduced-unions-in-parameters).)_
 -   Symbolic parameters in declarations. These create new names that are given
-    values as part of the use of the declaration. For now, we are using the
-    `|`...`|` syntax from
-    [Safety Unit No. 24: reducing effects](https://docs.google.com/document/d/1sAMSF7rC9XqX2HtoieswvVygjcyzTcVmc4Bsg4XUtuU/edit?tab=t.0)
-    when declaring or specifying them.
+    values as part of the use of the declaration. Originally written with the
+    pipe syntax from
+    [Safety Unit No. 24: reducing effects](https://docs.google.com/document/d/1sAMSF7rC9XqX2HtoieswvVygjcyzTcVmc4Bsg4XUtuU/edit?tab=t.0),
+    this document has been updated to use the current syntax from
+    [safety unit 32](safety_32_place_set_argument_syntax.md) and
+    [safety unit 33](safety_33_place_set_parameter_declarations.md): deduced
+    parameters in `[...]` (`fn F[^X](...)`), explicit parameters in `(...)`
+    (`class C(^A of D)`), `const` West prefix arguments (`const ^A i32*`,
+    `^A ref x: T`), and trailing `[[...]]` overlap constraints (see
+    [decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#const-west-syntax-and-tuple-unions-versus-pipes-and-plus)).
 -   We may want to give a name to the place that a pointer parameter points to
     upon entering a function, as in `^*p` for `fn F(p: T*)`. This would be
     useful for the `[[init]]` effect from
     [safety unit 26](https://docs.google.com/document/u/0/d/1Aegbp2LwLI8NuWCpfv8G8pOfBqTGWoczBM6Ej5M4WQA/edit).
 -   Place set expressions: a union of named, static place sets (of any of the
-    above kinds) formed using the `+` operator
+    above kinds) formed using tuple syntax `^(A, B)` (superseding the earlier
+    infix union notation; see
+    [decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#const-west-syntax-and-tuple-unions-versus-pipes-and-plus)).
 -   Flow-sensitive place sets from omitting place set parameters in the types of
     local variables. These are unnamable in the source and so can't be in place
     set expressions.
@@ -137,19 +165,19 @@ allowed:
 var a: T;
 var b: T;
 
-var p1: T* |^a| = &a;
-var p2: (T* |^a|)* |^p1| = &p1;
+var p1: ^a T* = &a;
+var p2: ^p1 (^a T*)* = &p1;
 ```
 
--   ✅ `p1 as T* |^a + ^b|` is allowed since `p1` points within `^a` it also
-    points within `^a + ^b`
-    -   ✅ For the same reason `*p1` can bind to a `ref |^a + ^b|` binding of
-        type `T`
--   ❌ `p2 as (T* |^a + ^b|)* |^p1|` is not allowed since this would allow:
-    `*(p2 as (T* |^a + ^b|)* |^p1|) = &b;` which would set `p1` to `&b`, which
-    is outside of its allowed `^a`.
-    -   ❌ For the same reason, we can't safely allow a `T* |^a|` pointer to
-        bind to a `T* |^a + ^b|` `ref` binding \-- `ref` parameters are
+-   ✅ `p1 as ^(a, b) T*` is allowed: since `p1` points within `^a`, it also
+    points within `^(a, b)`.
+    -   ✅ For the same reason, `*p1` can bind to a `^(a, b) ref` binding of
+        type `T`.
+-   ❌ `p2 as ^p1 (^(a, b) T*)*` is not allowed since this would allow:
+    `*(p2 as ^p1 (^(a, b) T*)*) = &b;`, which would set `p1` to `&b`, outside
+    of its allowed `^a`.
+    -   ❌ For the same reason, we can't safely allow a `^a T*` pointer to
+        bind to a `^(a, b) T*` `ref` binding \-- `ref` parameters are
         invariant.
 
 &nbsp;
@@ -264,11 +292,11 @@ Here are some examples showing the different cases:
 var a: i32 = 1;
 var b: i32 = 2;
 // Static place sets
-var p1: i32* |^a| = &a;
-var p2: i32* |^b| = &b;
+var p1: ^a i32* = &a;
+var p2: ^b i32* = &b;
 
 // No invariance
-fn F1|^X|(q1: i32* |^X|, q2: i32* |^X|, q3: i32* |^X|);
+fn F1[^X](q1: ^X i32*, q2: ^X i32*, q3: ^X i32*);
 
 F1(p1, p2, p1);
 // * Start:
@@ -297,13 +325,13 @@ F1(p1, p3, p2);
 // Result: ^X is unknown.
 
 // Second parameter invariant
-fn F2|^X|(q1: i32* |^X|, ref q2: i32* |^X|, q3: i32* |^X|);
+fn F2[^X](q1: ^X i32*, ref q2: ^X i32*, q3: ^X i32*);
 F2(p1, ref p3, p2);
 // Same as `F1(p1, p3, p2)` since the "flow case" takes precedence
 // over "invariant case". Result is `^X` is "unknown."
 
 // First parameter invariant
-fn F3|^X|(ref q1: i32* |^X|, q2: i32* |^X|);
+fn F3[^X](ref q1: ^X i32*, q2: ^X i32*);
 
 F3(ref p1, p2);
 // * Start:
@@ -321,10 +349,12 @@ F3(ref p1, p3);
 // * q2: [flow case] `p3`'s place set is "unknown".
 //     (no change since `^X` "fixed")
 // * No other constraints to check -> ✅ allowed
-// Flow-checking must establish later that `p3 : i32* |^a|` must hold at this point.
+// Flow-checking must establish later that `p3: ^a i32*` holds at this point.
+// (If this runs sequentially after `F2(p1, ref p3, p2)` above, the flow-check
+// pass expands `^flow.*p3` to `{^a, ^b}`, so this call fails in that pass too.)
 
 // Second parameter invariant
-fn F4|^X|(q1: i32* |^X|, ref q2: i32* |^X|);
+fn F4[^X](q1: ^X i32*, ref q2: ^X i32*);
 
 F4(p1, ref p2);
 // * Start:
@@ -342,11 +372,11 @@ F4(p3, ref p2);
 // * q2: [invariant case] place set ^X set to p2's place set `^b`.
 //     ^X = {^b} "fixed"
 // * No other constraints to check -> ✅ allowed
-// Flow-checking must establish later that `p3 : i32* |^b|` must hold at this point,
+// Flow-checking must establish later that `p3: ^b i32*` holds at this point,
 // which will fail.
 
 // Two place set parameters that are required to be disjoint
-fn F5|^X, ^Y disjoint|(q1: i32* |^X|, q2: i32* |^X|, q3: i32* |^Y|);
+fn F5[^X, ^Y](q1: ^X i32*, q2: ^X i32*, q3: ^Y i32*) [[disjoint(^X, ^Y)]];
 
 F5(p1, p1, p2);
 // Result: ^X = {^a}, ^Y = {^b}.
@@ -422,14 +452,14 @@ following changes:
 Example:
 
 ```carbon
-fn Assign|^X|(y: i32* |^X|, ref z: i32* |^X|) {
+fn Assign[^X](y: ^X i32*, ref z: ^X i32*) {
   z = y;
 }
 
 var a: i32 = 1;
 var b: i32 = 2;
 // Static place set
-var p1: i32* |^a| = &a;
+var p1: ^a i32* = &a;
 // Flow-sensitive place set ^flow.*p2 currently equals `^b`.
 var p2: i32* = &b;
 
@@ -458,13 +488,13 @@ Assign(p1, ref p2);
 
 Note the result of this is sound:
 
--   `p1` with type `i32* |^a|` may be cast to `i32* |^a + ^b|` to be used as the
+-   `p1` with type `^a i32*` may be cast to `^(a, b) i32*` to be used as the
     argument value of `y`.
--   `p2` may expand its flow-sensitive place set from `^b` to `^a + ^b` before
+-   `p2` may expand its flow-sensitive place set from `^b` to `^(a, b)` before
     the call to `Assign`. After that expansion, the type of `p2` matches the
     parameter `z`.
 -   The body of `Assign` performs `p2 = p1;`, which is legal once `p2`'s
-    flow-sensitive place set has been expanded to be `^a + ^b`.
+    flow-sensitive place set has been expanded to be `^(a, b)`.
 
 &nbsp;
 
@@ -473,12 +503,12 @@ are deduced to be "fixed" in the typecheck pass if matched to flow-sensitive
 place sets:
 
 ```carbon
-fn TwoRef[^X](ref y: i32* |^X|, ref z: i32* |^X|);
+fn TwoRef[^X](ref y: ^X i32*, ref z: ^X i32*);
 
 var a: i32 = 1;
 var b: i32 = 2;
 // Static place set
-var p1: i32* |^a| = &a;
+var p1: ^a i32* = &a;
 // Flow-sensitive place set ^flow.*p2 currently equals `^b`.
 var p2: i32* = &b;
 
@@ -495,8 +525,9 @@ TwoRef(ref p1, ref p2);
 //   is currently equal to `^b`.
 //     ❌ error: can't expand fixed `^X` to include `^b`.
 
-// Would get the same error if the signature had no `ref` on the second parameter:
-//   fn ...[^X](ref y: i32* |^X|, z: i32* |^X|);
+// Would get the same error if the signature had no `ref` on the second
+// parameter:
+//   fn ...[^X](ref y: ^X i32*, z: ^X i32*);
 ```
 
 Note that indeed, there is no legal way to call `TwoRef` with `ref p1, ref p2`
@@ -508,23 +539,106 @@ parameter).
 Impl selection is done as part of the deduction step of the typecheck pass, as
 is currently implemented in the toolchain. Once selected, the arguments may need
 to perform an implicit place set conversion as part of deducing the place set
-arguments to the selected `impl`. For example (updated from
+arguments to the selected `impl`. Under
+[safety unit 33](safety_33_place_set_parameter_declarations.md#place-set-in-the-types-of-parameters),
+only pointer types are currently variant, so the primary example below uses raw
+pointers (adapted from
 [2025-12-04 discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.6k7rnspkx3mh#heading=h.zee2vsspwf4l)):
+
+```carbon
+fn SwapPtrs[^X, ^Y](p: ^X i32*, q: ^Y i32*) -> (^Y i32*, ^X i32*)
+    [[may_overlap(^X, ^Y)]] {
+  // This is legal, since `q` and returned `.0` both have place
+  // set `^Y`, and `p` and returned `.1` both have place set `^X`.
+  return (q, p);
+}
+
+// Two identical interfaces, except `^X i32*` implements them with
+// different place-set requirements below.
+interface SwapWith(Other: type) {
+  // Types, including place sets, are copied verbatim from input
+  // to output.
+  fn DoIt(self, other: Other) -> (Self, Other);
+}
+interface KeepWith(Other: type) {
+  fn DoIt(self, other: Other) -> (Self, Other);
+}
+
+impl forall [^A] ^A i32* as SwapWith(^A i32*) {
+  fn DoIt(self: ^A i32*, other: ^A i32*) -> (^A i32*, ^A i32*) {
+    // This is legal, since `other` and `self` both have place set `^A`.
+    return (other, self);
+  }
+  // NOTE: this is less precise than the signature of `SwapPtrs`
+  // above with the same body, due to the requirement from
+  // `SwapWith` that each input and output type is the same.
+}
+
+impl forall [^X, ^Y] ^X i32* as KeepWith(^Y i32*) [[may_overlap(^X, ^Y)]] {
+  // Identity function, no need to change place sets.
+  fn DoIt(self: ^X i32*, other: ^Y i32*) -> (^X i32*, ^Y i32*) {
+    return (self, other);
+  }
+}
+
+// `SwapWith` and `KeepWith` promise `DoIt` has the same input and
+// output types, including place sets.
+fn FSwap[U: type, T: SwapWith(U)](p: T, q: U) -> (T, U) {
+  return p.DoIt(q);
+}
+fn FKeep[U: type, T: KeepWith(U)](p: T, q: U) -> (T, U) {
+  return p.DoIt(q);
+}
+
+fn G() {
+  var a: i32 = 1;
+  var b: i32 = 2;
+  var pa: ^a i32* = &a;
+  var pb: ^b i32* = &b;
+
+  var r1: auto = FSwap(pa, pb);
+  // equivalent to:
+  //   var r1: auto = FSwap(pa as ^(a, b) i32*, pb as ^(a, b) i32*);
+  // because `FSwap` requires the types of its arguments to satisfy
+  // `SwapWith`. `^A i32*` implements `SwapWith(^A i32*)` when the
+  // two place set parameters are the same. The minimal way to expand
+  // the pointer place sets so they match is `^(a, b)`. So `FSwap`
+  // deduces `T = U = ^(a, b) i32*`, determining the type of `r1`.
+
+  var rswap: auto = SwapPtrs(pa, pb);
+  // Performs the same operation as `FSwap(pa, pb)`, but results in
+  // the more specific type `(^b i32*, ^a i32*)`.
+
+  var r2: auto = FKeep(pa, pb);
+  // No cast needed, since `^X i32*` implements `KeepWith(^Y i32*)`
+  // whatever its place sets are. So `T = ^a i32*` and `U = ^b i32*`,
+  // preserving the more specific types in `r2`.
+}
+```
+
+&nbsp;
+
+**Future work (user-defined variance on parameterized types):** Under
+[safety unit 33](safety_33_place_set_parameter_declarations.md#place-set-in-the-types-of-parameters),
+non-pointer parameterized types such as `Pair(^A, ^B)` are currently invariant.
+The original `Pair` / `Pair2` example below shows what Carbon could support once
+user-defined variance on parameterized types is added (only the widening cast in
+`F(p1)` relies on covariance; `SwapPtrs(p1)` and `F(p2)` do not widen):
 
 ```carbon
 // Two identical types, except they have different
 // implementations of the `Change` interface below.
-class Pair |may_overlap(^A, ^B)| {
-  var p: i32* |^A|;
-  var q: i32* |^B|;
+class Pair(^A, ^B) [[may_overlap(^A, ^B)]] {
+  var p: ^A i32*;
+  var q: ^B i32*;
 }
-class Pair2 |may_overlap(^A, ^B)| {
-  var p: i32* |^A|;
-  var q: i32* |^B|;
+class Pair2(^A, ^B) [[may_overlap(^A, ^B)]] {
+  var p: ^A i32*;
+  var q: ^B i32*;
 }
 
-fn SwapPtrs|may_overlap(^X, ^Y)|(x: Pair |^X, ^Y|)
-    -> Pair |^Y, ^X| {
+fn SwapPtrs[^X, ^Y](x: Pair(^X, ^Y)) -> Pair(^Y, ^X)
+    [[may_overlap(^X, ^Y)]] {
   // This is legal, since `x.q` and the returned `.p` both
   // have place set `^Y` and `x.p` and the returned `.q`
   // both have place set `^X`.
@@ -537,8 +651,8 @@ interface Change {
   fn DoIt(self) -> Self;
 }
 
-impl forall |^A| Pair |^A, ^A| as Change {
-  fn DoIt(self: Pair |^A, ^A|) -> Pair |^A, ^A| {
+impl forall [^A] Pair(^A, ^A) as Change {
+  fn DoIt(self: Pair(^A, ^A)) -> Pair(^A, ^A) {
     // This is legal, since self.q and the returned .p both
     // have place set `^A` and similarly for self.p and .q.
     return {.p = self.q, .q = self.p};
@@ -549,9 +663,9 @@ impl forall |^A| Pair |^A, ^A| as Change {
   // types are the same.
 }
 
-impl forall |may_overlap(^X, ^Y)| Pair2 |^X, ^Y| as Change {
+impl forall [^X, ^Y] Pair2(^X, ^Y) as Change [[may_overlap(^X, ^Y)]] {
   // Identity function, no need to change place sets.
-  fn DoIt(self: Pair2 |^X, ^Y|) -> Pair2 |^X, ^Y| {
+  fn DoIt(self: Pair2(^X, ^Y)) -> Pair2(^X, ^Y) {
     // This is legal since the returned `.p` and `self.p`
     // both have place set `^X`, and the returned `.q` and
     // `self.q` both have place set `^Y`.
@@ -570,36 +684,37 @@ fn F[T: Change](t: T) -> T {
 fn G() {
   var a: i32 = 1;
   var b: i32 = 2;
-  var p1: Pair |^a, ^b| = {.p = &a, .q = &b};
-  var p2: Pair2 |^a, ^b| = {.p = &a, .q = &b};
+  var p1: Pair(^a, ^b) = {.p = &a, .q = &b};
+  var p2: Pair2(^a, ^b) = {.p = &a, .q = &b};
 
   var r1: auto = F(p1);
   // equivalent to:
-  //   var r1: auto = F(p1 as Pair |^a + ^b, ^a + ^b|);
+  //   var r1: auto = F(p1 as Pair(^(a, b), ^(a, b)));
   // because `F` requires the type of its argument to implement
   // `Change`. `Pair` implements `Change` when the two place set
   // parameters are the same. The minimal way to expand the place
   // sets so they are the same is to change them both to
-  // `^a + ^b`. So, `F` deduces `T = Pair |^a + ^b, ^a + ^b|`,
+  // `^(a, b)`. So, `F` deduces `T = Pair(^(a, b), ^(a, b))`,
   // and that determines its return type, and the type of `r1`.
 
   var rswap: auto = SwapPtrs(p1);
   // Performs the same operation as `F(p1)`, but results in the
-  // more specific type `Pair|^b, ^a|`.
+  // more specific type `Pair(^b, ^a)`.
 
   var r2: auto = F(p2);
   // No cast of `p2` needed, since `Pair2` implements `Change`
   // whatever its place sets are. So `T` is deduced to be
-  // `T = Pair2 |^a, ^b|`, and that determines `F`'s return type
+  // `T = Pair2(^a, ^b)`, and that determines `F`'s return type
   // and the type of `r2`.
 }
 ```
 
 &nbsp;
 
-Note: The `may_overlap` syntax is just a placeholder, chosen for clarity when
-discussing semantics. It is not intended to be a proposal, or to presume whether
-overlapping or disjoint will be the default.
+Note: The `may_overlap` syntax was originally chosen as a placeholder for
+clarity when discussing semantics, without presuming whether overlapping or
+disjoint would be the default _(adopted as `[[may_overlap(^A, ^B)]]` in
+[safety unit 33](safety_33_place_set_parameter_declarations.md#disjoint-or-may-overlap))_.
 
 &nbsp;
 
@@ -623,7 +738,10 @@ NOTE: `^X` may overlap with `^Y` even if they have different types. For example,
 `^Y` might have fields from `^X`. Overlap happens when there are two places, one
 from each place set, one with a prefix of the other and the other follows the
 prefix with field members (not other owned place sets). So `a.b` and `a.b.c`
-overlap as long as `c` is a field.
+overlap as long as `c` is a field. _(Refined in
+[safety unit 39](safety_39_ownership.md): `may_overlap owned` place sets, used
+for inline/small-buffer or sum-type storage, can also overlap `^x` and
+`^x.fields`.)_
 
 &nbsp;
 
@@ -633,7 +751,85 @@ selection. Following
 `impl` selection ignores flow-sensitive place sets, considering them to always
 match whatever criteria are in the `impl` declaration. The members of
 flow-sensitive place sets and whether they satisfy the selected `impl` are
-resolved in the flow-check pass, possibly producing an error. Example:
+resolved in the flow-check pass, possibly producing an error. _(Note:
+[safety unit 47](safety_47_separate_compilation.md) and
+[proposal #8118](/proposals/p008118-memory-safety-intro.md) later adopted
+erasing place-set parameters before lowering rather than specializing `impl`s
+on place-set parameters; see
+[decisions/erasure_and_polymorphism.md](../decisions/erasure_and_polymorphism.md#erasing-place-set-parameters-before-lowering-versus-checked-generic-specialization).)_
+Example using raw pointers (the currently variant type under
+[safety unit 33](safety_33_place_set_parameter_declarations.md#place-set-in-the-types-of-parameters)):
+
+```carbon
+interface I(Other: type) {
+  fn F(self, other: Other) -> (Self, Other);
+}
+
+// Blanket `impl` is the identity.
+impl forall [T: type, U: type] T as I(U) {
+  fn F(self, other: U) -> (Self, U) {
+    return (self, other);
+  }
+}
+
+// Not all pointer pairs use this specialization, just those with
+// matching place set arguments.
+impl forall [^X] ^X i32* as I(^X i32*) {
+  fn F(self, other: ^X i32*) -> (^X i32*, ^X i32*) {
+    // Can swap `self` and `other` since they have the same place set.
+    return (other, self);
+  }
+}
+
+fn NoIConstraint[T: type, U: type](x: T, y: U) -> (T, U) {
+  // Allowed since there is a blanket `impl` for all `T` and `U`:
+  return x.(I(U).F)(y);
+}
+
+fn WithIConstraint[U: type, T: I(U)](x: T, y: U) -> (T, U) {
+  return x.F(y);
+}
+
+fn H() {
+  var a: i32 = 1;
+  var b: i32 = 2;
+  // Omitted place set parameters means flow-sensitive.
+  // Currently: ^flow.*p_flow = ^a,
+  //            ^flow.*q_flow = ^b
+  var p_flow: i32* = &a;
+  var q_flow: i32* = &b;
+
+  // Since there is no constraint on the argument types, their
+  // current types of `^a i32*` and `^b i32*` are used unchanged.
+  // This means it will have to use the blanket `impl` for `I` in
+  // the body of `NoIConstraint`.
+  let r1: auto = NoIConstraint(p_flow, q_flow);
+  p_flow = r1.0;
+  q_flow = r1.1;
+
+  // `p_flow` and `q_flow` could satisfy `I` using either the blanket
+  // `impl` or the specialized one. Since the place sets are
+  // flow-sensitive, they are not known in the typecheck pass where
+  // `impl` selection is performed. Choice is to optimistically assume
+  // that the specialized `impl` `^X i32* as I(^X i32*)` will match.
+  // Then in the flow-check pass, it will do implicit pointer casts to
+  // `^(a, b) i32*` in order to satisfy the constraint on the selected
+  // specialized `impl`.
+  let r2: auto = WithIConstraint(p_flow, q_flow);
+  p_flow = r2.0;
+  q_flow = r2.1;
+  // Result: ^flow.*p_flow = ^(a, b),
+  //         ^flow.*q_flow = ^(a, b)
+}
+```
+
+&nbsp;
+
+**Future work (user-defined variance on parameterized types):** Under
+[safety unit 33](safety_33_place_set_parameter_declarations.md#place-set-in-the-types-of-parameters),
+`Pair(^A, ^B)` is currently invariant; the `Pair` version below shows how the
+same optimistic specialization and implicit cast would apply once user-defined
+variance on parameterized types is added:
 
 ```carbon
 interface I {
@@ -648,14 +844,14 @@ impl forall [T: type] T as I {
 }
 
 // Same `Pair` as before.
-class Pair |may_overlap(^A, ^B)| {
-  var p: i32* |^A|;
-  var q: i32* |^B|;
+class Pair(^A, ^B) [[may_overlap(^A, ^B)]] {
+  var p: ^A i32*;
+  var q: ^B i32*;
 }
 
 // Not all `Pair`s use this specialization, just those with
 // matching place set arguments.
-impl forall |^X| Pair |^X, ^X| as I {
+impl forall [^X] Pair(^X, ^X) as I {
   fn F(self) -> Self {
     // Can swap `p` and `q` since they have the same place set.
     return {.p = self.q, .q = self.p};
@@ -680,7 +876,7 @@ fn H() {
   var pair_flow: Pair = {.p = &a, .q = &b};
 
   // Since there is no constraint on the argument type, its
-  // current type of `Pair |^a, ^b|` is used unchanged. This
+  // current type of `Pair(^a, ^b)` is used unchanged. This
   // means it will have to use the blanket `impl` for `I`
   // in the body of `NoIConstraint`.
   pair_flow = NoIConstraint(pair_flow);
@@ -689,13 +885,13 @@ fn H() {
   // `impl` or the specialized one. Since the place sets are
   // flow-sensitive, they are not known in typecheck pass where
   // `impl` selection is performed. Choice is to optimistically
-  // assume that the specialized impl `Pair |^X, ^X|` will
+  // assume that the specialized `impl` `Pair(^X, ^X)` will
   // match. Then in the flow-check pass, it will do an implicit
-  // cast to `Pair |^a + ^b, ^a + ^b|` in order to satisfy the
+  // cast to `Pair(^(a, b), ^(a, b))` in order to satisfy the
   // constraint on the selected specialized `impl`.
   pair_flow = WithIConstraint(pair_flow);
-  // Result: ^flow.*pair_flow.1 = ^a + ^b,
-  //         ^flow.*pair_flow.2 = ^a + ^b
+  // Result: ^flow.*pair_flow.1 = ^(a, b),
+  //         ^flow.*pair_flow.2 = ^(a, b)
 }
 ```
 
@@ -706,7 +902,9 @@ updated to match the criteria of the selected `impl`, as part of deduce.
 Example:
 
 ```carbon
-// Same `Pair` and `Change` as previous examples
+// Same `Pair` and `Change` as the future-work example above (here `ref p` is
+// invariant, so updating its flow-sensitive place sets does not rely on
+// variance on `Pair`).
 
 fn ChangeInPlace[T: Change](ref x: T) {
   x = x.DoIt();
@@ -720,11 +918,11 @@ fn J() {
   //            ^flow.*p.2 = ^b
   var p: Pair = {.p = &a, .q = &b};
 
-  // Flow-sensitive parameters to Pair updated to
-  // `Pair |^a + ^b, ^a + ^b|` in order to make this
+  // Flow-sensitive parameters to `Pair` updated to
+  // `Pair(^(a, b), ^(a, b))` in order to make this
   // call legal.
-  // Before call updated to: ^flow.*p.1 = ^a + ^b,
-  //                         ^flow.*p.2 = ^a + ^b
+  // Before call updated to: ^flow.*p.1 = ^(a, b),
+  //                         ^flow.*p.2 = ^(a, b)
   ChangeInPlace(ref p);
 }
 ```
@@ -743,7 +941,46 @@ flow-sensitive state.
 When given static place sets, they can be used as input into the `impl`
 selection process. When there is a choice of using a broad `impl` or a
 specialized `impl`, but only if an implicit conversion is performed, it prefers
-the specialized `impl`. Example:
+the specialized `impl`. Example using raw pointers (with `I` and
+`WithIConstraint` from the primary raw-pointer example above):
+
+```carbon
+fn UsesRefWithI[U: type, T: I(U)](ref x: T, ref y: U) {
+  let r: auto = x.F(y);
+  x = r.0;
+  y = r.1;
+}
+
+fn OpenQuestion() {
+  var a: i32 = 1;
+  var b: i32 = 2;
+  // Static place set arguments.
+  var pa_static: ^a i32* = &a;
+  var pb_static: ^b i32* = &b;
+
+  // Does `impl` selection in the typecheck pass, using the static
+  // types `^a i32*` and `^b i32*`. Can't use the specialized `impl`
+  // since no cast is allowed with `ref`, so must use the blanket
+  // `impl` instead.
+  UsesRefWithI(ref pa_static, ref pb_static);
+
+  // Does `impl` selection in the typecheck pass, using the static
+  // types `^a i32*` and `^b i32*`. Finds the specialized `impl`,
+  // casts both pointers to `^(a, b) i32*`, and then gets an error
+  // since the returned values may not be assigned to `pa_static`
+  // and `pb_static`.
+  let r: auto = WithIConstraint(pa_static, pb_static);
+  pa_static = r.0;
+  pb_static = r.1;
+}
+```
+
+&nbsp;
+
+**Future work (user-defined variance on parameterized types):** The `Pair`
+version below shows what Carbon could support once user-defined variance is
+added (see
+[safety unit 33](safety_33_place_set_parameter_declarations.md#place-set-in-the-types-of-parameters)):
 
 ```carbon
 fn UsesRefWithI[T: I](ref x: T) {
@@ -754,17 +991,17 @@ fn OpenQuestion() {
   var a: i32 = 1;
   var b: i32 = 2;
   // Static place set arguments.
-  var pair_static: Pair |^a, ^b| = {.p = &a, .q = &b};
+  var pair_static: Pair(^a, ^b) = {.p = &a, .q = &b};
 
   // Does `impl` selection in the typecheck pass, using the
-  // `Pair |^a, ^b|` static type. Can't use the specialized
+  // `Pair(^a, ^b)` static type. Can't use the specialized
   // `impl` since no cast allowed with `ref`, so must use the
   // blanket `impl` instead.
   UsesRefWithI(ref pair_static);
 
   // Does `impl` selection in the typecheck pass, using the
-  // `Pair |^a, ^b|` static type. Finds the specialized `impl`,
-  // casts to `Pair |^a + ^b, ^a + ^b|`, and then gets an
+  // `Pair(^a, ^b)` static type. Finds the specialized `impl`,
+  // casts to `Pair(^(a, b), ^(a, b))`, and then gets an
   // error since the return value may not be assigned to
   // `pair_static`.
   pair_static = WithIConstraint(pair_static);
@@ -773,9 +1010,10 @@ fn OpenQuestion() {
 
 The rationale here is that we use the same rules for function calls as `impl`
 selection, since function calls are ultimately rewrites to use the `Call`
-interface. Since we expect a `Pair |^a, ^b|` argument to be passable to a
-function taking a `Pair |^X, ^X|` parameter, we want `impl` selection to work
-the same way.
+interface. Since we expect `^a i32*` and `^b i32*` arguments to be passable to
+a function taking two `^X i32*` parameters (and, once user-defined variance is
+added, a `Pair(^a, ^b)` argument to a `Pair(^X, ^X)` parameter), we want
+`impl` selection to work the same way.
 
 ### **Assignment rules**
 
@@ -790,8 +1028,8 @@ pointers.
 var a: i32 = 1;
 var b: i32 = 2;
 // Static place sets.
-var p_static_a: i32* |^a| = &a;
-var p_static_ab: i32* |^a + ^b| = &b;
+var p_static_a: ^a i32* = &a;
+var p_static_ab: ^(a, b) i32* = &b;
 
 // ✅ Allowed: LHS static place set is a superset of RHS. Checked
 // in typecheck pass.
@@ -833,7 +1071,7 @@ p_static_ab = p_flow_1;
 However, the normal place set rules here would get a different result:
 
 ```carbon
-fn Assign|^X|(ref lhs: i32* |^X|, rhs: i32* |^X|) {
+fn Assign[^X](ref lhs: ^X i32*, rhs: ^X i32*) {
   lhs = rhs;
 }
 
@@ -841,9 +1079,9 @@ fn Assign|^X|(ref lhs: i32* |^X|, rhs: i32* |^X|) {
 // `^flow.*p` starts as `^a`.
 var p: i32* = &a;
 
-// `^X` deduced to be `^a + ^b` in `Assign`. `p` is taken by `ref`,
+// `^X` deduced to be `^(a, b)` in `Assign`. `p` is taken by `ref`,
 // and so is invariant.
-// Result: `^flow.*p` updated to `^a + ^b`  before `Assign` call.
+// Result: `^flow.*p` updated to `^(a, b)` before `Assign` call.
 Assign(ref p, &b);
 ```
 
@@ -887,15 +1125,17 @@ disclosure.
 
 ### **Disjoint**
 
-Like `may_overlap`, I'm going to write `|disjoint(^X, ^Y)|` to indicate
-explicitly when two place set parameters are required to be disjoint.
-
-&nbsp;
-
-**Question**: should this instead go in the safety annotations in the `[[`...`]]`
-at the end of the function signature, so we can talk about how place set
-parameters are disjoint from things like `^p` for a `ref p` parameter, which
-haven't yet been introduced in the `|`...`|`?
+Like `[[may_overlap(^X, ^Y)]]`, we write `[[disjoint(^X, ^Y)]]` in the trailing
+safety annotations at the end of a signature to indicate explicitly when two
+place set parameters are required to be disjoint. This resolves the original
+question of moving overlap constraints out of the earlier pipe parameter list
+into `[[...]]` (adopted in
+[safety unit 33](safety_33_place_set_parameter_declarations.md#disjoint-or-may-overlap)),
+so constraints can refer to parameter-named place sets such as `^p` for a
+`ref p` parameter that haven't yet been introduced in `[...]` (see
+[decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#pointer-variance-and-forbidding-multi-deduced-unions-in-parameters)
+and
+[decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#const-west-syntax-and-tuple-unions-versus-pipes-and-plus)).
 
 &nbsp;
 
@@ -906,10 +1146,14 @@ may for example be immutably borrowed by a value acquisition).
 ### **`ref` returns**
 
 A `ref` return will reference another object, typically reachable from an input
-to the function. So the `-> ref` return syntax should support an annotation
-(like `|`...`|`) to indicate the place sets that may be referenced, when the
-developer doesn't use the default (`^default` unless the return type is `const`,
-see
+to the function. So the `-> ref` return syntax supports a `const` West prefix
+place set (`-> [const] [^<expr>] ref <type>`; see
+[decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#const-west-syntax-and-tuple-unions-versus-pipes-and-plus))
+to indicate the place sets that may be referenced when the developer doesn't use
+the default (`^default.any` per
+[safety unit 33b](safety_33b_place_sets_in_returns.md), which is
+const-preserving unless `const` is written or a `const`-declared place set is
+included; originally written with `^default` in
 [safety unit 31](https://docs.google.com/document/d/11uPz2JFcq72v7pA8WnPvs98ntTDdfYO59ezygZbLwrE/edit?tab=t.0#heading=h.58bzdmcfh493)).
 
 &nbsp;
@@ -921,12 +1165,13 @@ class C {
   var d: D;
 }
 
-fn F1(ref x: C, ref y: C, b: bool) -> ref |^x.d + ^y.d| D {
+fn F1(ref x: C, ref y: C, b: bool) -> ^(x.d, y.d) ref D {
   return if b then x.d else y.d;
 }
 
-// Uses `|^default|` when omitted, which means "may overlap
-// any parameter that also uses `^default`."
+// Uses `^default.any` when omitted, which means "may overlap any place
+// reachable from a parameter that uses `^default` (excluding value and `var`
+// places themselves, and const-preserving unless `const` is written)."
 fn F2(ref x: C, ref y: C, b: bool) -> ref D {
   return if b then x.d else y.d;
 }
@@ -991,12 +1236,20 @@ In Carbon, this would be declared with a place set parameter, as in:
 ```carbon
 class D;
 
-class C|^A: D| {
-  var p_: Core.Optional(D* |^A|);
+class C(^A of D) {
+  var p_: Core.Optional(^A D*);
 }
 ```
+
+_(In [safety unit 44](safety_44_calling_cpp.md#translating-c-types-into-carbon),
+the compiler synthesizes at most one combined external place-set parameter on a
+translated C++ class if any of its fields have external place-set parameters,
+and supplies it to all such fields.)_
 
 &nbsp;
 
 Similarly, it isn't clear how to use a Carbon type with a place set parameter
-from C++.
+from C++. _(Addressed by erasing place-set parameters before lowering; see
+[safety unit 47](safety_47_separate_compilation.md),
+[proposal #8118](../README.md#compile-time-enforcement), and
+[decisions/erasure_and_polymorphism.md](../decisions/erasure_and_polymorphism.md#erasing-place-set-parameters-before-lowering-versus-checked-generic-specialization).)_

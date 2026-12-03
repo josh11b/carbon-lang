@@ -124,7 +124,9 @@ let t: i32* = F(s);
 
 Note that for this to work (type checking passes and is sound) we will need to
 require that the associated place set of `I` (namely `^B`) is contained within
-its `^self.any` for all implementations; see
+its `^self.any` (or arguments to the interface itself, per
+[safety unit 35](safety_35_place_set_associated_constants.md)) for all
+implementations; see
 [safety unit 35: place set associated constants](https://docs.google.com/document/d/1MDeYpubGoyJC0UyK4Dtbuop-iaB5JxDBmgpo1frivAc/edit?tab=t.0).
 
 ### **`^default.any` is the default return in Carbon**
@@ -182,7 +184,8 @@ return excludes the place sets of value and `var` parameters:
 -   values don't have addresses, and so they may only be used with
     [value returns](#value-returns)
 -   `var` places are destroyed at the end of the function, and so are not in any
-    place set
+    return place set (though `^x` is included in `^default` for parameters per
+    [safety unit 33](safety_33_place_set_parameter_declarations.md))
 
 &nbsp;
 
@@ -191,7 +194,8 @@ place sets of those arguments, including those that are erased by generics, as
 in the example at
 [the beginning of this section](https://docs.google.com/document/d/1Yflg3Mi59lnrM4YaFexdRI1qAbndOChRr8TTLQdXvis/edit?tab=t.0#heading=h.4s2zugz1e33l).
 For `var` returns, there is also the possibility of transferring ownership from
-the argument to the return, but ownership and its transfer is future work.
+the argument to the return (see [safety unit 39](safety_39_ownership.md) and
+[decisions/safety_effects.md](../decisions/safety_effects.md#ownership-transfer-effects-mix-versus-move)).
 
 #### **Example**
 
@@ -309,16 +313,19 @@ returned value, see
 &nbsp;
 
 Putting `const` on a `val` return is meaningless. **Question:** should it be
-invalid?
+invalid? _(Note: [safety unit 32](safety_32_place_set_argument_syntax.md)
+states `val` returns should not have an explicit `const` modifier; recorded as
+open in
+[decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#erased_external-recursive-any-and-return-mutability-rules).)_
 
 &nbsp;
 
 ```carbon
 base class C;
-// ^default = ^(x, y), ^val = ^z
+// ^default = ^(x, y, z) (`^val` was removed on 2026-03-26)
 // ^y may overlap ^z
 // ^x disjoint from ^z
-// Return immutably borrows ^(x, y, z)
+// Return immutably borrows ^(x, y, z).any
 fn ValReturn(ref x: C, const ref y: C, z: C) -> val C;
 ```
 
@@ -459,8 +466,10 @@ with our goal to get all code to strict Carbon.
 
 &nbsp;
 
-We instead chose a broad default used consistently in C++, permissive & strict
-Carbon.
+We instead chose a broad default used consistently in C++, permissive, and
+strict Carbon _(except C++ non-const reference and pointer returns exclude
+`const` parameters; see above and
+[safety unit 44](safety_44_calling_cpp.md#returns))_.
 
 &nbsp;
 

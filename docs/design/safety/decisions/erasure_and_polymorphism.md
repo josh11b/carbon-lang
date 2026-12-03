@@ -45,6 +45,11 @@ Model 2's effect-based `.derived` capture tracking was rejected with Model 2 in
 proposal #8118. (The `^A.(as T)` subset notation for dynamic casts carried
 forward into [safety_40](../units/safety_40_catalog.md).)
 
+Note also `safety_11`'s compile-time generic-erasure goal: non-generic users of
+types like `Core.Box` and `Core.Buf` should act the same as if the generic code
+were monomorphized with the specific argument type, preserving which specific
+pointers in the contained type can reference which places.
+
 ## `template` effects for generic interfaces
 
 -   **Status:** `proposed (#8118)`
@@ -416,9 +421,9 @@ Not decided in `safety_53`.
 How to obtain greater precision than `unknown` or `invalidate(^any)` when the
 effects of an interface method vary by implementation — illustrated in
 `safety_53` ("Extension: Associated effects") by moving a generic `U: Core.Move
-& I`, where `buf(i32)` returns a pointer into `owned disjoint` `^Self.Elts`
+& I`, where `buf(i32)` returns a pointer into `disjoint owned` `^Self.Elts`
 (need not be invalidated by moving `u`) while `Core.Optional(i32)` returns a
-pointer into `owned may_overlap` `^Self.Elt` (is invalidated by moving `u`).
+pointer into `may_overlap owned` `^Self.Elt` (is invalidated by moving `u`).
 
 ### Options considered
 
@@ -456,3 +461,43 @@ For generic `Core.Move` invalidation specifically (`safety_53`):
 `safety_53` proposes associated `Core.Effect` constants as an opt-in extension
 enabled by effect parameters (interfaces may still use `unknown` or
 `invalidate(^any)`), and leaves the two `Core.Move` constraint approaches open.
+
+## Place-set parameters on base classes and `dyn` interfaces
+
+-   **Status:** `open` _(exploratory `FIXME` sketch in `safety_36`)_
+-   **Units:** [safety_36](../units/safety_36_inheritance.md),
+    [safety_11](../units/safety_11_type_erasure.md)
+-   **Related:**
+    [#tracking-captures-across-type-erasure-basetaska-versus-derived-effects](#tracking-captures-across-type-erasure-basetaska-versus-derived-effects)
+
+### Problem
+
+How inheritance (`extend base: B`) and `dyn <interface>` should preserve the
+invariant (needed by `safety_33b`) that all external/non-owned pointers in an
+object fall within the union of the class's external place-set parameters.
+
+### Options considered
+
+`safety_36` sketches two cases for a derived class `D(^X, ^Y, ^Z)` extending a
+base class `B`:
+
+1.  **Safe base class with encompassing place-set parameter
+    (`base class B(^W) {}`, `extend base: B(^(X, Y, Z));`)**
+    -   Forbids `extend base: B;` when `B` lacks a place-set parameter covering
+        `^X`, `^Y`, `^Z`.
+    -   **Pluses:** Preserves the external place-set invariant required by
+        `safety_33b`.
+    -   **Minuses:** Not separately recorded in `safety_36`.
+2.  **Unsafe escape hatch (`unsafe extend base: B;`)**
+    -   Allows extending an unparameterized base class, making derived-to-base
+        conversion from `D` to `B` unsafe.
+    -   **Pluses:** Noted as particularly useful for extending C++ base classes
+        in Carbon.
+    -   **Minuses:** Conversion from `D` to `B` is unsafe.
+
+For `dyn <interface>`, `safety_36` suggests `dyn` itself taking a place-set
+parameter encompassing the union of external place sets of any converted type.
+
+### Decision and rationale
+
+Tentative / open in `safety_36` (still marked `FIXME: How does it work?`).

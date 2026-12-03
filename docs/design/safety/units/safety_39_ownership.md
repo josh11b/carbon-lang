@@ -66,6 +66,13 @@ and
         [safety unit 52](safety_52_rc_ref-counted_ownership.md) also adds
         `unsafe owned` on class place-set parameters (see
         [decisions/ownership.md](../decisions/ownership.md#shared-ownership-with-abstract-and-unsafe-owned-place-set-parameters)).
+    -   _(Open question in
+        [safety unit 46](safety_46_place_set_members_of_types.md): whether to
+        remove the `disjoint`/`may_overlap` modifier before `owned` in favor of
+        `owned`-only for separate allocations plus place-set inclusion for
+        inline storage; `safety_52` and `safety_53` still use
+        `disjoint`/`may_overlap`. See
+        [decisions/ownership.md](../decisions/ownership.md#modifier-before-owned-place-sets-versus-owned-only-with-inclusion).)_
 
 &nbsp;
 
@@ -78,10 +85,12 @@ We add the following refinements:
     and
     [safety unit 33](https://docs.google.com/document/d/198w8Zr6ZaLT7sTzp2zIb5mB_jRNYbP0Girhwqfnt85Y/edit?tab=t.0#heading=h.qqatpk1z2rvv)):
     -   The standard box and `buf` types own allocated heap memory.
-    -   A mutex has a place set of `guarded` variables whose access requires
-        holding its lock (rather than owning them and invalidating pointers to
-        them on unlock; see
-        [proposal #8118](../README.md#data-race-safety) and
+    -   _(Not an owning type in the `#8118` model)_ A mutex has a place set of
+        `guarded` variables whose access requires holding its lock (rather than
+        owning them); unlocking still invalidates non-`shared` `ref` bindings
+        and pointer-representation value acquisitions to those `guarded`
+        variables (see [safety unit 43](safety_43_unstructured_threads_pt_2.md),
+        [proposal #8118](../README.md#data-race-safety), and
         [decisions/threads.md](../decisions/threads.md#lock-constraints-and-effects-versus-lock-wrappers-and-mutex-invalidation)).
     -   Sum types own their data, and invalidate references to that data when
         switching alternatives.
@@ -96,14 +105,14 @@ We add the following refinements:
     [discussion on 2026-02-24](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.rqzlfn8r9nep#heading=h.rs549xyhshh0)).
     For now, let's call it `UnsafeAlloc`.
     -   This primitive supports realloc, swap, and indexing.
-    -   From this we will make a safe abstraction `SafeAlloc(T)` that also
-        stores the size of the allocation.
-    -   `SafeAlloc(T)` is unfortunately not appropriate for all users, who may
+    -   From this we will make a safe abstraction `HeapArray(T)` (previously
+        `SafeAlloc(T)`) that also stores the size of the allocation.
+    -   `HeapArray(T)` is unfortunately not appropriate for all users, who may
         need to
         [store one size for several allocations](https://en.wikipedia.org/wiki/Parallel_array),
         as would happen with
         [structure of arrays](https://en.wikipedia.org/wiki/AoS_and_SoA#Structure_of_arrays).
-    -   We can build `buf(T)` out of `SafeAlloc(MaybeUnformed(T))` plus the
+    -   We can build `buf(T)` out of `HeapArray(MaybeUnformed(T))` plus the
         size.
 -   `^x` and `^x.fields` are invalidated when `x` is relocated, for example when
     a vector containing `x` is grown.
@@ -414,7 +423,7 @@ allocator when asking for a dynamically sized array of elements.
 
 &nbsp;
 
-Like [`SafeAlloc`](#safealloc) but does not store the size inline. The correct
+Like [`HeapArray`](#heaparray) but does not store the size inline. The correct
 size needs to be passed in to be safe.
 
 &nbsp;
@@ -469,9 +478,12 @@ not invalidated by relocation of `x`, but ultimately we realized it was simpler
 to allow `^x.fields` and `^x.owned` to overlap, and define `^x` as all the parts
 of `x` that are invalidated by relocation of `x`.
 
-### **SafeAlloc**
+### **HeapArray**
 
-\[UPDATE 2026-04-15\] Probably should just be spelled `Alloc` not `SafeAlloc`.
+\[UPDATE 2026-04-15\] Originally named `SafeAlloc`; considered `Alloc` on
+2026-04-15, then switched to `HeapArray` (matching the 2026-07-07 discussion and
+[presentation/09_ownership.md](../presentation/09_ownership.md); see
+[decisions/ownership.md](../decisions/ownership.md#primitive-unsafealloct-beneath-heaparrayt-and-buft)).
 
 &nbsp;
 
@@ -482,7 +494,7 @@ used by an array type that does not support resizing after it is allocated.
 &nbsp;
 
 ```carbon
-class SafeAlloc(T: type) {
+class HeapArray(T: type) {
   private var alloc: UnsafeAlloc(T);
   private var size: i32;
   alias ^Elts = ^alloc.Elts;
@@ -528,7 +540,7 @@ is called:
 
 ```carbon
 class BumpArenaAllocatorTrivialDestroy {
-  private var allocs: buf(SafeAlloc(byte));
+  private var allocs: buf(HeapArray(byte));
 
   // `.(as Core.CppCompat.VoidBase)` removes the type from the place set
   alias ^Elts = ^allocs.Elts.Elts.(as Core.CppCompat.VoidBase);
@@ -581,7 +593,7 @@ class Box(T: type, Dealloc: BoxDeallocate = DefaultBoxDeallocate) {
 }
 
 class BumpArenaAllocator {
-  private var allocs: buf(SafeAlloc(byte));
+  private var allocs: buf(HeapArray(byte));
   alias ^Elts = ^allocs.Elts.Elts.(as Core.CppCompat.VoidBase);
 
   class Deallocator(^A) {
@@ -617,7 +629,7 @@ instead of `alloc.Realloc` to reduce invalidation where it can.
 class Buf(T: HasUnformed & Move & ...) {
   // Invariant: the first `size` elements of `alloc` are formed
   // and the remaining elements are unformed.
-  private var alloc: SafeAlloc(MaybeUnformed(T));
+  private var alloc: HeapArray(MaybeUnformed(T));
   private var size: i32;
 
   alias ^Elts = ^alloc.Elts.(as T);
@@ -625,7 +637,7 @@ class Buf(T: HasUnformed & Move & ...) {
   fn Make() -> Self {
     // Create an empty Buf with capacity 8.
     return {
-      .alloc = SafeAlloc(MaybeUnformed(T)).Make(8, MaybeUnformed(T).MakeUnformed()),
+      .alloc = HeapArray(MaybeUnformed(T)).Make(8, MaybeUnformed(T).MakeUnformed()),
       .size = 0
     };
   }

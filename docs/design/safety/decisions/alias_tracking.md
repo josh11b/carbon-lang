@@ -30,9 +30,12 @@ interop is more straightforward.
 
 ## Default unconstrained parameter aliasing
 
--   **Status:** `open` _(initial direction in `safety_summit_2025_07`; later
-    refined in units 30 and 34)_
--   **Units:** [safety_summit_2025_07](../units/safety_summit_2025_07.md)
+-   **Status:** `decided` _(initial direction in `safety_summit_2025_07`;
+    refined in units 30, 33, and 34; see C++ interop divergence in `safety_44`)_
+-   **Units:** [safety_summit_2025_07](../units/safety_summit_2025_07.md),
+    [safety_30](../units/safety_30_points-to_and_aliasing.md),
+    [safety_33](../units/safety_33_place_set_parameter_declarations.md),
+    [safety_34](../units/safety_34_place_set_shortcuts.md)
 
 ### Problem
 
@@ -59,6 +62,154 @@ constraints (for assignments between parameters or stating one parameter
 overlaps two others that do not overlap). Placeholder syntax
 `require disjoint(x, y)` was superseded by later units.
 
+## Approaches to shared mutation (aliased mutable references)
+
+-   **Status:** `proposed (#8118)`
+-   **Units:** [safety_summit_2025_07](../units/safety_summit_2025_07.md)
+
+### Problem
+
+How to support shared mutation (aliased mutable references) in Carbon's memory
+safety model.
+
+### Options considered
+
+Recorded in `safety_summit_2025_07` ("Background"):
+
+1.  **Interior mutability through shared references** (Rust approach)
+    -   **Pluses / Minuses:** Not separately recorded.
+2.  **Shared-mutable references restricted to single-thread access** (Ante
+    approach)
+    -   **Pluses / Minuses:** Not separately recorded.
+3.  **Relaxing aliasing inside a function without annotations, and annotating
+    aliasing relationships between mutable references in function signatures
+    without introducing aliasing in returned mutable pointers or data
+    structures** ("Dealing with aliasing in C++")
+    -   **Pluses / Minuses:** Not separately recorded.
+
+### Decision and rationale
+
+See [proposal #8118](/proposals/p008118-memory-safety-intro.md) for the
+proposed model (further rationale not separately recorded in
+`safety_summit_2025_07`).
+
+`safety_summit_2025_07` also records explicit non-goals: spatial safety, types
+that cannot leak, pinning, and linear types.
+
+## Single optional place-set parameter on pointers versus two parameters
+
+-   **Status:** `decided`
+-   **Units:** [safety_30](../units/safety_30_points-to_and_aliasing.md)
+-   **Related:**
+    [flow_sensitivity.md#overload-resolution-and-impl-selection-ignore-flow-sensitive-state](flow_sensitivity.md#overload-resolution-and-impl-selection-ignore-flow-sensitive-state)
+    (option 5)
+
+### Problem
+
+Whether pointer types should carry a single optional place-set parameter or two
+separate parameters (flow-sensitive plus optional static bound).
+
+### Options considered
+
+1.  **Single optional place-set parameter** (`safety_30`)
+    -   Defaults to `^default` in signatures, and to a unique unnamable
+        flow-sensitive `^flow.*` place set when omitted locally.
+    -   Two-type hybrid encoding is inapplicable because place-set state is not
+        a single boolean.
+    -   **Pluses / Minuses:** Not separately recorded beyond the contrast with
+        two parameters (see `flow_sensitivity.md`, option 5).
+2.  **Two parameters per pointer** (earlier unit 2: flow-sensitive plus
+    optional static bound)
+    -   **Pluses / Minuses:** See `flow_sensitivity.md`, option 5.
+
+### Decision and rationale
+
+Adopted option 1 (`safety_30`).
+
+## Supporting may_overlap versus all distinct parameters disjoint
+
+-   **Status:** `decided`
+-   **Units:** [safety_30](../units/safety_30_points-to_and_aliasing.md)
+
+### Problem
+
+Whether distinct place-set parameters should always be assumed disjoint or also
+support explicit `may_overlap` relationships.
+
+### Options considered
+
+1.  **Explicit `may_overlap` between distinct place-set parameters**
+    (`safety_30`)
+    -   **Pluses:** Lets types and functions stay generic across overlap versus
+        disjoint (preserving separate place sets instead of widening); avoids
+        duplicating overlap and disjoint versions; avoids cast friction with
+        flow-sensitive `impl` selection.
+    -   **Minuses:** Not separately recorded in `safety_30`.
+2.  **Every distinct place-set parameter assumed disjoint** (`safety_30`)
+    -   **Pluses:** Fewer flow-checking iterations to converge on a fixed
+        point.
+    -   **Minuses:** Forces sharing one parameter (losing precision) or
+        duplicating APIs, causing cast friction.
+
+### Decision and rationale
+
+Adopted option 1 (`safety_30`) for the reasons recorded above.
+
+## Minimal two-pass place-set deduction with iterative re-deduction
+
+-   **Status:** `decided` _(2025-12-17 discussion)_
+-   **Units:** [safety_30](../units/safety_30_points-to_and_aliasing.md)
+
+### Problem
+
+How place-set deduction should work across pass 1 and pass 2 when invariant
+flow-sensitive place sets can grow.
+
+### Options considered
+
+`safety_30` (2025-12-17 discussion) records the two-pass design without
+enumerating competing alternatives:
+
+-   Minimal expansion avoids spurious overlap violating `disjoint`.
+-   Pass 1 accumulates across arguments without iterating to a fixed point.
+-   Pass 2 reruns deduction whenever an invariant flow-sensitive place set
+    grows (skipping that is unsound).
+
+### Decision and rationale
+
+Adopted minimal two-pass deduction with iterative re-deduction in pass 2
+(`safety_30`, 2025-12-17 discussion) for the soundness and `disjoint` reasons
+recorded above.
+
+## Preferring specialized impl by way of widening versus blanket impl
+
+-   **Status:** `decided`
+-   **Units:** [safety_30](../units/safety_30_points-to_and_aliasing.md)
+-   **Related:** [flow_sensitivity.md](flow_sensitivity.md)
+
+### Problem
+
+When both a specialized `impl` (reachable by way of implicit widening) and a
+blanket `impl` could apply, which should `impl` selection prefer?
+
+### Options considered
+
+1.  **Prefer specialized `impl` by way of implicit widening** (`safety_30`)
+    -   **Pluses:** Unifies `impl` selection with function calls, which rewrite
+        to `Call`.
+    -   **Minuses:** Not separately recorded in `safety_30`.
+2.  **Prefer blanket `impl` without implicit conversion** (`safety_30`)
+    -   **Pluses / Minuses:** Not separately listed in `safety_30`.
+
+### Decision and rationale
+
+Adopted option 1 (`safety_30`) to unify `impl` selection with function calls,
+which rewrite to `Call`. Note: non-pointer variance is deferred to future work
+in [safety_33](../units/safety_33_place_set_parameter_declarations.md).
+
 ## Cross-topic references
 
 -   [Copy-depth immutability and immutable borrows](capabilities.md#immutability-depth-for-shared-owners-copy-depth-versus-deep-const)
+-   [Mapping C++ const-reference parameters](cpp_interop_and_permissive_mode.md#mapping-c-const-reference-parameters)
+-   [Heuristic safety classification and aliasing for calling C++](cpp_interop_and_permissive_mode.md#heuristic-safety-classification-and-aliasing-for-calling-c)
+-   [Place-set shortcuts (implicit introduction, disjoint caret, `^any`, member shorthand)](places_and_place_sets.md#place-set-shortcuts-implicit-introduction-disjoint-caret-any-member-shorthand)

@@ -58,7 +58,8 @@ mutexes) opt into `shared` operations, and mutexes use Clang
 ## Preventing data races through unowned pointers
 
 -   **Status:** `proposed (#8118)`
--   **Units:** [safety_37](../units/safety_37_unstructured_threads.md)
+-   **Units:** [safety_37](../units/safety_37_unstructured_threads.md),
+    [safety_43](../units/safety_43_unstructured_threads_pt_2.md)
 -   **Related:**
     [README: Data-race safety](../README.md#data-race-safety),
     [terminology.md](../terminology.md)
@@ -90,7 +91,9 @@ pointer-representation value acquisitions (Rules 1–2 versus Rules 3–4 in
 ### Decision and rationale
 
 Proposal #8118 commits to compile-time data-race freedom (`README.md`,
-"Data-race safety"); `terminology.md` notes that while security evidence does
+"Data-race safety"); `safety_43` earlier noted positive feedback on `safety_37`
+and attempted data-race prevention through unowned pointers "until it’s shown to
+be too problematic." `terminology.md` notes that while security evidence does
 not currently require preventing non-temporal data races, preventing them
 remains highly valuable for correctness, debugging, and fearless concurrency.
 (`safety_37`'s tentative "unterminated mutate effect / value acquisition"
@@ -126,12 +129,14 @@ types?"):
 ### Decision and rationale
 
 Not decided in `safety_37` (which notes `Mutex` and `Atomic` may take different
-paths).
+paths, and asks whether they can be given a copy value representation without
+implementing `Copy`).
 
 ## Flow-sensitive `shared` on local unnamed place sets versus invalidation
 
 -   **Status:** `proposed (#8118)`
--   **Units:** [safety_43](../units/safety_43_unstructured_threads_pt_2.md)
+-   **Units:** [safety_27](../units/safety_27_threads_and_unformed_state.md),
+    [safety_43](../units/safety_43_unstructured_threads_pt_2.md)
 -   **Related:** [README: Data-race safety](../README.md#data-race-safety)
 
 ### Problem
@@ -268,7 +273,219 @@ reference.
 Rejected option 1 because `shared` is not a type; chose to support options 2
 and 3 (`safety_43`).
 
+## Nesting `guarded` modifiers without outer lock
+
+-   **Status:** `decided`
+-   **Units:** [safety_43](../units/safety_43_unstructured_threads_pt_2.md)
+
+### Problem
+
+When a class `A` has `guarded(mu) var b: B` and `B` has `guarded(mu) var c: C`,
+what should happen when code accesses `a.b` through a `shared ref a: A` without
+holding `a.mu`?
+
+### Options considered
+
+1.  **Reject accessing `a.b` through `shared ref a` without holding `a.mu`**
+    (`safety_43`)
+    -   **Pluses:** Ensures nested locks are held in order; prevents two threads
+        from concurrently holding a non-`shared` `ref` to inner `C` (one locking
+        `a.mu` to access `b.c`, another bypassing `a.mu` by way of
+        `shared ref b` and locking `b.mu`).
+    -   **Minuses:** Not separately recorded in `safety_43`.
+2.  **Produce another `shared ref` (`let shared ref b: B = a.b;`)**
+    (`safety_43`)
+    -   **Pluses:** Not recorded in `safety_43`.
+    -   **Minuses:** Allows the data race described under option 1.
+
+### Decision and rationale
+
+Adopted option 1 (`safety_43`) for lock ordering and preventing concurrent
+non-`shared` references to nested guarded data.
+
+## No `PT_GUARDED_BY` equivalent for unowned pointees
+
+-   **Status:** `decided`
+-   **Units:** [safety_43](../units/safety_43_unstructured_threads_pt_2.md)
+-   **Related:**
+    [Clang Thread Safety Analysis](https://clang.llvm.org/docs/ThreadSafetyAnalysis.html)
+
+### Problem
+
+Whether to provide an annotation analogous to Clang's `PT_GUARDED_BY` for
+marking the pointee of a pointer as guarded by a mutex.
+
+### Options considered
+
+1.  **Provide a `PT_GUARDED_BY` equivalent**
+    -   **Pluses:** Not separately recorded beyond Clang precedent.
+    -   **Minuses:** Unsound for unowned pointers because non-local accesses to
+        the same place may not be guarded by the same mutex.
+2.  **Omit `PT_GUARDED_BY`; use `guarded` directly on owning types (such as
+    `Box`) and `unsafe` for raw pointers** (`safety_43`)
+    -   **Pluses:** Covers almost all observed uses (`unique_ptr` maps to
+        `guarded` on `Box`, and raw pointers that are actually owned already
+        require `unsafe` in Carbon).
+    -   **Minuses:** Requires `unsafe` to synchronize unowned pointees.
+
+### Decision and rationale
+
+Adopted option 2 (`safety_43`): no solid safe use case remains for a
+`PT_GUARDED_BY` equivalent in Carbon's model.
+
+## Recursive mutex locks
+
+-   **Status:** `decided` _("for now" in `safety_43`)_
+-   **Units:** [safety_43](../units/safety_43_unstructured_threads_pt_2.md)
+
+### Problem
+
+Whether Carbon's type system should support re-entering / locking a mutex while
+already holding its lock.
+
+### Options considered
+
+1.  **Support recursive mutex locks in the type system** (`safety_43`)
+    -   **Pluses:** Supports re-entrant locking safely.
+    -   **Minuses:** Requires reference-counted invalidation matching each
+        unlock to its lock point, and proper nesting (first lock is last unlock)
+        implying lock guards cannot safely be moved.
+2.  **Do not support recursive mutex locks in the type system** (`safety_43`)
+    -   **Pluses:** Avoids the complexity above; callers needing re-entry can
+        either pass around the lock guard or track a `bool` with an `unsafe`
+        escape hatch to access guarded fields without locking.
+    -   **Minuses:** No safe built-in recursive mutex.
+
+### Decision and rationale
+
+Adopted option 2 for now (`safety_43`), noting recursive mutexes are very rarely
+used (1000:1) and have bad performance implications.
+
+## Moving an allocated owned object (`Box`) across threads
+
+-   **Status:** `decided`
+-   **Units:** [safety_43](../units/safety_43_unstructured_threads_pt_2.md),
+    [safety_52](../units/safety_52_rc_ref-counted_ownership.md)
+
+### Problem
+
+When moving an object with an `owned` place set (such as `Box`) across threads,
+whether overlapping flow-sensitive place sets on the origin thread should become
+`shared` or be invalidated.
+
+### Options considered
+
+1.  **Invalidate all overlapping references to the owned place set**
+    (`safety_43`; including `shared` references by way of `Destroy`-on-send in
+    `safety_52`)
+    -   The owned place itself does not become `shared`, so future references on
+        the receiving thread are not `shared`.
+    -   **Pluses:** Prevents use-after-free and data races (the moved `Box` can
+        be destroyed on the other thread at any time).
+    -   **Minuses:** Not separately recorded in `safety_43`.
+2.  **Make flow-sensitive place sets `shared` instead of invalidating**
+    (`safety_43`)
+    -   **Pluses:** Not recorded in `safety_43`.
+    -   **Minuses:** Does not prevent use-after-free or data races when the
+        receiving thread mutates or destroys the owned object.
+
+### Decision and rationale
+
+Adopted option 1 (`safety_43`, completed by `safety_52`'s `Destroy`-on-send rule
+so existing `shared` references are also invalidated).
+
+## Moving an owned object with an unowned pointer across threads
+
+-   **Status:** `open` _(retained context from `safety_37`; not revisited in
+    `safety_43`)_
+-   **Units:** [safety_37](../units/safety_37_unstructured_threads.md)
+
+### Problem
+
+When moving an allocated owned object (such as `Box(i32)`) across threads,
+whether an unowned pointer to the owned data that is moved _together_ with the
+owner should remain valid on the receiving thread.
+
+### Options considered
+
+1.  **Always invalidate unowned pointers to the owned allocation on cross-thread
+    move** (`safety_37`, `safety_43`)
+    -   **Pluses:** Uniform invalidation rule preventing use-after-free and data
+        races.
+    -   **Minuses:** Rejects moving an owner and its internal pointer together.
+2.  **Expressivity carve-out keeping the pointer valid when moved with `~b`**
+    (`safety_37`, "Unowned pointer with allocated owned object")
+    -   Sub-options: allow arbitrary lambda captures (`fn[~b, ref p]`) versus
+        restricting to an owner and pointer grouped inside a single object
+        (`class C`).
+    -   **Pluses:** Preserves validity when ownership and pointer travel
+        together.
+    -   **Minuses:** `safety_37` notes arbitrary shapes may be too hard.
+
+### Decision and rationale
+
+Not decided in `safety_37` (not revisited in `safety_43`).
+
+## Passing a mutable unowned pointer across threads
+
+-   **Status:** `decided` _(disallowed as mutable; diagnostic versus `const`
+    conversion is `open`)_
+-   **Units:** [safety_43](../units/safety_43_unstructured_threads_pt_2.md)
+
+### Problem
+
+Whether passing a mutable unowned pointer across threads should be permitted,
+and if disallowed as mutable, how it should be handled.
+
+### Options considered
+
+`safety_43` states there are no valid use cases for passing/using a mutable
+unowned pointer between threads without a synchronization point, and Carbon will
+not require a mutable pointer to synchronize through a `ThreadGuard` or atomic.
+For handling an attempted cross-thread pass, two sub-options remain open:
+
+1.  **Diagnose as an error** (`safety_43` assumes this in examples)
+    -   **Pluses / Minuses:** Not separately recorded in `safety_43`.
+2.  **Convert to a `const` place set** (then behaving like a `const` unowned
+    pointer)
+    -   **Pluses / Minuses:** Not separately recorded in `safety_43`.
+
+### Decision and rationale
+
+Disallowed passing mutable unowned pointers as mutable (`safety_43`). Whether to
+diagnose an error or convert to `const` remains `open`.
+
+## Default unnamed place set for `shared` place sets
+
+-   **Status:** `open`
+-   **Units:** [safety_43](../units/safety_43_unstructured_threads_pt_2.md)
+
+### Problem
+
+Which default place set should contain unnamed `shared` place sets in a
+signature?
+
+### Options considered
+
+1.  **Separate `^shared_default` (or `^shared`) place set** (`safety_43`
+    proposal)
+    -   **Pluses / Minuses:** Not separately recorded in `safety_43`.
+2.  **Reuse `^default`**
+    -   **Pluses / Minuses:** Not separately recorded in `safety_43`.
+
+### Decision and rationale
+
+Not decided in `safety_43`. Additional open questions noted in `safety_43`
+(without competing options enumerated): relaxing exclusivity for shallow `const`
+place sets containing neither pointers nor `guarded var` (`FUTURE`); how an
+`unshared` effect for structured threads tracks all places marked `shared` in
+scope; how to denote on `CreateThread()` that it forbids lambdas binding
+non-`shared` place sets; and moving a `var` whose value representation is a copy
+(also in `safety_37`).
+
 ## Related decisions in other topic files
 
 -   Cross-thread sharing of `Rc` versus `Arc`: see
     [ownership.md#cross-thread-sharing-of-rc-versus-arc](ownership.md#cross-thread-sharing-of-rc-versus-arc).
+-   Lock-free synchronization with an unformed object: see
+    [initialization.md#lock-free-synchronization-with-an-unformed-object](initialization.md#lock-free-synchronization-with-an-unformed-object).
