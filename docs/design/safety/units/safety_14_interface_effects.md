@@ -89,7 +89,7 @@ There are a few big concerns:
 
 -   Difficulty of specifying effects on interfaces, since we can't reference
     specifics of the type.
--   Effects for specific implementations can vary widely, won't be accurately
+-   Effects for specific implementations can vary widely and won't be accurately
     captured by effect annotations on the interface.
 -   Effects may come from a different interface than those mentioned in the
     function's constraints due to blanket `impl`s.
@@ -118,7 +118,7 @@ Advantages:
     tricky function contracts.
 -   Precise effects based on the impls used for concrete types.
 
-Disadvantages
+Disadvantages:
 
 -   The usual problems with templates:
     -   They can fail based on new uses.
@@ -131,7 +131,7 @@ Disadvantages
 &nbsp;
 
 To avoid `template` being viral to all callers, it can be contained by an
-assertion that a set of effects are bounded by an explicit effects expression.
+assertion that a set of effects is bounded by an explicit effects expression.
 
 &nbsp;
 

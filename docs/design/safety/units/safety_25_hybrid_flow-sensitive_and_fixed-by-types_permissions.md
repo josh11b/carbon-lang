@@ -15,7 +15,7 @@ with
 [functions annotated with effects that describe how those properties should be updated in a precise way when they are called](https://docs.google.com/document/u/0/d/1VTZYFerXB1gH4e7YARwuHBz-a7qSqyw5omcSw1tTxO0/edit).
 This seemed promising at first, leading to high precision in a number of
 scenarios, so we could be expected to prove a large portion of safe code as safe
-and give specific diagnoses pointing to conflicts that could cause unsafe
+and give specific diagnostics pointing to conflicts that could cause unsafe
 accesses.
 
 &nbsp;
@@ -64,8 +64,8 @@ of flow-sensitive information tracking. So we adopt a hybrid approach:
 -   As a consequence of the previous two points, some function calls may require
     their arguments to go through a type change to reflect the current
     flow-sensitive state.
--   We have a reduced set of effect annotation on functions, primarily used when
-    there is a point-in-time event rather than an enduring invariant. These
+-   We have a reduced set of effect annotations on functions, primarily used
+    when there is a point-in-time event rather than an enduring invariant. These
     events are outputs of the function, generally signaling an update to the
     flow-sensitive state being tracked in the caller. Keeping the flow-sensitive
     state small and simple reduces the complexity of the specification of these
@@ -84,7 +84,7 @@ of flow-sensitive information tracking. So we adopt a hybrid approach:
 We have two different approaches to use for information being tracked in a
 flow-sensitive way locally inside a function but using types outside:
 
--   Flow sensitive state controls whether a type change is needed when
+-   Flow-sensitive state controls whether a type change is needed when
     transitioning a value or object out of the local context. For example, an
     object of type `T` needs to be converted to type `MaybeUnformed(T)` if it is
     not known to be initialized when being passed to a function.
@@ -95,7 +95,7 @@ flow-sensitive way locally inside a function but using types outside:
             checking, flatten the generic type system we are interacting
             with in an effect that has to describe the _transitive_
             behaviors, or re-build a parallel generic type system that
-            mirrors each step of the existing one
+            mirrors each step of the existing one.
 -   Types have an optional component that is omitted in a function-local context
     but specified in the type of fields and in function signatures. The type
     change that happens when calling a function is to fill in the omitted

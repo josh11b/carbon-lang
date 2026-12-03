@@ -18,8 +18,8 @@ There are at least 3 interesting multi-thread models to consider:
     [fork-join](https://en.wikipedia.org/wiki/Fork%E2%80%93join_model)
     parallelism, structured concurrency (like
     [Cilk](https://www.opencilk.org/doc/tutorials/introduction-to-cilk-programming/)).
--   Channels: A thread exists apriori, and channels are used to communicate with
-    the thread to control work and hear about state changes. Enables task
+-   Channels: A thread exists a priori, and channels are used to communicate
+    with the thread to control work and hear about state changes. Enables task
     queues, thread pools, message passing.
 
 &nbsp;

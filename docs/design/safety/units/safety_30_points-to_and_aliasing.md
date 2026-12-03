@@ -113,7 +113,7 @@ or determine that the call should be rejected.
 
 &nbsp;
 
-&nbsp;We have two tools to allow deduced place set argument values to not
+We have two tools to allow deduced place set argument values to not
 exactly match the place sets used by the arguments:
 
 -   For value and `var` parameters, there are some implicit conversions allowed
@@ -154,9 +154,9 @@ var p2: (T* |^a|)* |^p1| = &p1;
 
 &nbsp;
 
-&nbsp;There are two passes for deduction:
+There are two passes for deduction:
 
--   Typecheck pass: types, static place sets, and impl lookup are resolved
+-   Typecheck pass: types, static place sets, and impl lookup are resolved.
 -   Flow-check pass: flow-sensitive place sets are resolved.
 
 &nbsp;
@@ -203,7 +203,7 @@ purposes, though, we use intermediate state of a place set and one of three enum
 values:
 
 -   "at least": The result must include the place set computed so far, but may
-    be a super set.
+    be a superset.
 -   "fixed": The result must be this place set exactly.
 -   "unknown": The result includes the place set computed so far, plus possibly
     some other place sets from a flow-sensitive argument.
@@ -225,7 +225,7 @@ We perform these steps:
         value equal to the corresponding place set from the argument.
         \[invariant case\]
         -   If the place set argument is "fixed", fail deduction with an
-            error if it is not the same as the place set it is being set to
+            error if it is not the same as the place set it is being set to.
         -   If the place set argument is "at least" or "unknown", fail
             deduction with an error if it contains something not in the
             place set it is being set to, otherwise set the place set
@@ -250,8 +250,8 @@ We perform these steps:
 
 &nbsp;
 
-Note: this is changing the model of deduce in that the deduce argument value for
-a place set parameter can be affected by multiple arguments instead of being
+Note: this is changing the model of deduce in that the deduced argument value
+for a place set parameter can be affected by multiple arguments instead of being
 completely determined by the first argument that affects it. However this is
 keeping the basic structure of deduce intact, including no need to iterate until
 reaching a fixed point.
@@ -631,8 +631,8 @@ Only static place sets will be checked against place set restrictions for `impl`
 selection. Following
 [safety unit 29](https://docs.google.com/document/u/0/d/1jUbB1FEvPI80dFqN9SQI6yETnan3wKB0k2zkSjLYB68/edit),
 `impl` selection ignores flow-sensitive place sets, considering them to always
-match whatever criteria is in the `impl` declaration. The members of
-flow-sensitive place sets and whether they satisfy the selected `impl` is
+match whatever criteria are in the `impl` declaration. The members of
+flow-sensitive place sets and whether they satisfy the selected `impl` are
 resolved in the flow-check pass, possibly producing an error. Example:
 
 ```carbon
@@ -798,7 +798,7 @@ var p_static_ab: i32* |^a + ^b| = &b;
 p_static_ab = p_static_a;
 
 // ❌ Error from typecheck pass: RHS static place set includes ^b,
-// LHS static place set doesn't
+// LHS static place set doesn't.
 p_static_a = p_static_ab;
 
 // `p_flow_1` has a flow-sensitive place set;
@@ -906,7 +906,7 @@ may for example be immutably borrowed by a value acquisition).
 ### **`ref` returns**
 
 A `ref` return will reference another object, typically reachable from an input
-to the function. So the `-> ref` return syntaxes should support an annotation
+to the function. So the `-> ref` return syntax should support an annotation
 (like `|`...`|`) to indicate the place sets that may be referenced, when the
 developer doesn't use the default (`^default` unless the return type is `const`,
 see
@@ -954,7 +954,7 @@ fn F2(ref x: C, ref y: C, b: bool) -> ref D {
 
 We don't allow `forall` in the types of parameters, since it is hard to satisfy
 that requirement with specialization. This leaves two choices for how function
-parameters support types with place set parameters
+parameters support types with place set parameters:
 
 -   Simple, but maybe too limited: Place set parameters are treated like other
     type parameters and need to be given a (possibly symbolic) value.

@@ -10,8 +10,8 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 > **Status (Model 2 syntax — partially superseded):** The `[[write(^p.Elt)]]`
 > annotation in `F` uses superseded Model 2 syntax (replaced by `const` in
 > [proposal #8118](/proposals/p008118-memory-safety-intro.md)). The motivating
-> example and copy-depth versus immutability table carry forward; see Unit 52
-> and
+> example and copy-depth versus immutability table carry forward; see
+> [Unit 52](safety_52_rc_ref-counted_ownership.md) and
 > [decisions/capabilities.md](../decisions/capabilities.md#immutability-depth-for-shared-owners-copy-depth-versus-deep-const).
 
 ## **Examples**
@@ -74,7 +74,7 @@ fn Trouble() {
 [Safety Unit No. 17: Box -\> owned](https://docs.google.com/document/d/1V1V-qzCFbgwU5z-7m1ACJPKavKFTKY2N5Rf4KyVhhYQ/edit?tab=t.0):
 
 -   The place set is not owned by the instance, and so doesn't have the
-    disjoint properties
+    disjoint properties.
     -   Maybe it could be owned by the global place set? _(Resolved in
         [safety unit 52](safety_52_rc_ref-counted_ownership.md): `Rc` takes an
         `abstract unsafe owned disjoint` place-set parameter defaulting to
@@ -94,8 +94,8 @@ fn Trouble() {
 &nbsp;
 
 -   Disjoint: associated with an owning place set that is disjoint from all
-    other owning place sets
-    -   \* We may parameterize shared owners like RC with an owning place set,
+    other owning place sets.
+    -   \* We may parameterize shared owners like Rc with an owning place set,
         see the question in the example above.
 -   \*\* We could possibly make an immutable shared owner deep from a C++ const
     reference perspective, where mutation through the shared reference could be

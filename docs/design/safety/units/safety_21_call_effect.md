@@ -24,9 +24,9 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 -   Calling a function multiple times is too hard to rule out. The
     `Interface.Method` declaration could take `var self` in order to consume
     `self` when it was called _if_ we had some way of establishing that a type
-    can't be copied in any way. But it is too possible to hide a way to copy
-    (FIXME example). So the concrete caller will generally have to assume that
-    the passed-in function mentioned in the effect can be called multiple times.
+    can't be copied in any way. But it is too possible to hide a way to copy.
+    So the concrete caller will generally have to assume that the passed-in
+    function mentioned in the effect can be called multiple times.
 
 &nbsp;
 

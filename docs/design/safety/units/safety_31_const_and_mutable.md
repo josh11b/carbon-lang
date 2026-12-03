@@ -29,7 +29,7 @@ We'd definitely like Carbon to be able to:
 -   Interoperate with C++ code that uses `const`.
 -   Interoperate with Rust code that uses immutable borrows.
 -   Permit mutation in other cases (Carbon is not a functional programming
-    language)
+    language).
 
 &nbsp;
 
@@ -95,7 +95,7 @@ fn F() {
     [proposal #8118](../README.md#protecting-immutable-borrows-from-mutation),
     as has been found valuable in the context of Rust; see
     [decisions/capabilities.md](../decisions/capabilities.md#flow-sensitive-tracking-of-immutable-borrows)).
--   Const-generic / Const preserving / const- generic: When a function's output
+-   Const-generic / Const preserving / const-generic: When a function's output
     is const if an input is (or some subset of the inputs are) const. Or when
     the signatures of members of an interface include const if the `Self` type
     or other parameter includes const.
@@ -108,7 +108,7 @@ fn F() {
 
 &nbsp;
 
-```c
+```cpp
 class Container {
  public:
   // Two versions of the function, overloaded on `const`, with the same body.
@@ -495,9 +495,9 @@ information. The strategy is (discussed
 -   If the found impl is maybe\_const, it can be used for queries whose place
     sets' static type is either const or mutable. We don't have to commit to
     whether the query is const until the flow checking phase.
-    -   Eg, if impl takes a maybe\_const `^A` and returns something involving
-        `^A`, then if the actual place set is mutable, the returned thing is
-        also mutable because it's in that same place set.
+    -   For example, if an impl takes a maybe\_const `^A` and returns something
+        involving `^A`, then if the actual place set is mutable, the returned
+        thing is also mutable because it's in that same place set.
     -   The goal is to avoid committing early to using a mutable argument
         based on the static type in case the flow-sensitive information turns
         out to be const.
@@ -803,7 +803,7 @@ fn FunctionReturnsBorrowOfField() {
 
   // Last use of `d`.
   UseD(d);
- // End immutable borrow.
+  // End immutable borrow.
 
   // ✅ Allowed now that borrow has ended.
   ChangeD(ref c.d);
@@ -991,18 +991,18 @@ fn F() {
 
   // Calling `C.M` with `^self == ^v`
   let ref v_result: D = v.M();
-  // `^v_result` is `^v.m`, which is currently mutable.
+  // `^v_result` is `^v.m_`, which is currently mutable.
 
   // Calling `C.M` with `^self == ^c == const ^v`
   let ref c_result: D = c.M();
-  // `^c_result` is `const ^v.m`.
+  // `^c_result` is `const ^v.m_`.
 
   // Immutable borrow of `v.e`.
   let e: E = v.e;
 
   let ref v_result2: D = v.M();
   // `v_result2` is identical to `v_result`. They both
-  // have place set `^v.m` which is currently mutable.
+  // have place set `^v.m_` which is currently mutable.
   // This relies on tracking const per field, which we
   // may only do if we support fine-grained const types.
 
@@ -1131,8 +1131,8 @@ class Matrix8x8 {
   fn Update(ref self, r: i32, c: i32, u: f32) {
     // Update `col_sum` to maintain invariant after change
     // to `m[r][c]`.
-    col_sum.a[c] += u - m[r][c];
-    m[r][c] = u;
+    self.col_sum.a[c] += u - self.m[r][c];
+    self.m[r][c] = u;
   }
 
   // Caller may view `col_sum`, including updates. Caller may
@@ -1163,7 +1163,7 @@ fn UseMatrix() {
 ```
 
 The use of `const` in the extended return type of this example is to maintain
-the class' invariants, not about immutable borrows, and so we don't want the
+the class's invariants, not about immutable borrows, and so we don't want the
 const-generic machinery to allow callers to cast away the `const` when the place
 for `Matrix8x8` is mutable in the caller.
 
@@ -1174,7 +1174,7 @@ for `Matrix8x8` is mutable in the caller.
 A `maybe_const` place set parameter may still be seen as mutable by a callback
 that uses the same place set. Even though the function may not modify that place
 directly, calling the callback function may mutate unless it takes a `const`
-version of the parameter.&nbsp;
+version of the parameter.
 
 &nbsp;
 
@@ -1283,7 +1283,7 @@ fn G() {
   if (false) {
     let d: B = c.x;
     // ❌ Forbidden, `c.x` is not mutable
-    c.F();
+    // ❌ c.F();
     Use(d);
   } else {
     let e: B = c.y;

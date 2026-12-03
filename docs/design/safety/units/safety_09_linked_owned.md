@@ -25,13 +25,13 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
         can change the structure of the forest dynamically. The goal then is
         to have rules that allow ownership transfer while maintaining the
         ownership invariants.
-    -   Example, `x.InsertAfter(y)` from
+    -   For example, `x.InsertAfter(y)` from
         [safety unit \#6](https://docs.google.com/document/d/1wKtNR-x4YFfafpZ-XwObHwYPf1B3-cly8xNBbZ2zTvs/edit?tab=t.0),
         merges two separate trees into one. This requires that `x` is not
         reachable from `y` and `y` is not already owned.
     -   _(Superseded Model 2 linked-place-set assignment rules:)_ This means
         Carbon will need to enforce a requirement that when doing
-        assignment `self.p = x;`, where `p` has a linked place set, that:
+        assignment `self.p = x;`, where `p` has a linked place set:
         -   `^self` is not transitively reachable by way of ownership edges from
             `^*x` (otherwise after the assignment there would be a cycle,
             see
@@ -60,7 +60,7 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 -   It may be sufficient to say ownership is unique, we may not need to forbid
     ownership cycles.
     -   Let's say we have an ownership cycle A \-\> B \-\> C \-\> A, and we have
-        a pointer to A and ask it to free what it owns. Either the code: null
+        a pointer to A and ask it to free what it owns. Either the code nulls
         A's pointer before releasing it, breaking the cycle; or A becomes
         invalid and can't later be freed. As an example of the first case, if
         the destructor is the following, then the code will release B then C
@@ -139,7 +139,7 @@ F(~owns);`).
 
 &nbsp;
 
-Follow up from
+Follow-up from
 [discussion on 2025-10-20](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.0#heading=h.9caypjfk1tak):
 
 &nbsp;

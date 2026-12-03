@@ -137,7 +137,7 @@ class Core.RelBuf(T: type) { ... }
 
 #### **Returning pointers (motivation)**
 
-Desirable to diagnose these errors at compile time
+Desirable to diagnose these errors at compile time.
 
 &nbsp;
 
@@ -164,7 +164,7 @@ fn ReturnSneakierDangling(var b: Core.Box(i32)) -> const i32 * {
 &nbsp;
 
 Returned pointers can be part of a class, in which case the pointer is part of a
-class defn.
+class definition.
 
 ```carbon
 class C {
@@ -185,12 +185,12 @@ fn F() {
   var b: Core.Box(i32) = Core.Box(i32).Make(5);
   var c1: C = ReturnSmuggledOk(b);
   // Okay
-  Carbon.Print(*c1.i);
+  Core.Print(*c1.i);
 
   // Have to move `b`
   var c2: C = ReturnSmuggledDangling(~b);
   // BAD: Use after free
-  Carbon.Print(*c2.i);
+  Core.Print(*c2.i);
 }
 ```
 
@@ -386,8 +386,8 @@ class Context {
 // will live indefinitely.
 fn QueueTask[T: Task](ref context: Context, var task: T) {
   // Keep the `task` around for later. If it has non-owning pointers inside, how will
-  // we know if they are valid when it's later used? How do we know if it has non-owning
-  // pointer inside?
+  // we know if they are valid when it's later used? How do we know if it has
+  // a non-owning pointer inside?
   context.global_tasks.PushBack(Core.Box.Make(~task));
 }
 
@@ -398,7 +398,7 @@ fn BadTask(ref context: Context) {
     impl as Task { ... }
   }
   QueueTask(ref context, {.count = &local_count} as Bad);
-  // BAD! context is now holding a dangling pointer to `count`.
+  // BAD! context is now holding a dangling pointer to `local_count`.
 
   QueueTask(ref context, {.count = &context.count} as Bad);
   // BAD! the pointer to context can outlive the context itself.
@@ -427,7 +427,7 @@ fn StaticTask(ref context: Context) {
     var count: const i32*;
     impl as Task { ... }
   }
-  // Okay this time. There's a pointer but lives forever.
+  // Okay this time. There's a pointer but it lives forever.
   QueueTask(ref context, {.count = &global} as NotBad);
 
   // Also okay. Global variables will outlive context.
@@ -582,12 +582,12 @@ class Vec {
 
   extend impl as Iterate {
     fn Start(self) -> Optional(i32) {
-      return if (self.len > 0) then 0 else None;
+      return if (self.len > 0) then 0 else .None;
     }
 
     fn Next(self, var cursor: i32) -> Optional(i32) {
       ++cursor;
-      return if cursor < self.len then cursor else None;
+      return if cursor < self.len then cursor else .None;
     }
 
     fn Ref(ref self, cursor: i32) -> ref i32 {
@@ -615,7 +615,7 @@ fn Make() -> Vec;
 
 #### **Use after free (motivation)**
 
-Desirable to diagnose this as an error at compile time
+Desirable to diagnose this as an error at compile time.
 
 ```carbon
 fn UseAfterFree() {
@@ -647,7 +647,7 @@ fn UseAfterFree() {
 
 #### **Bubble sort (motivation)**
 
-Desirable to allow this code
+Desirable to allow this code.
 
 ```carbon
 // Helper for `BubbleSort`, next.
@@ -689,7 +689,7 @@ fn BubbleSort[T: Iterate](ref v: T) {
 
 #### **Find (motivation)**
 
-Desirable to allow this code
+Desirable to allow this code.
 
 ```carbon
 fn Find[T: Iterate](v: T, element: i32) -> Optional(i32);
@@ -766,8 +766,8 @@ references:
     considered to invalidate iterators on a container). In particular,
     destruction or relocation requires exclusive access.
 -   `immutable`: like Rust, reference to an immutable object, that may be
-    shared, including across threads (but is shallow immutable)
--   `unsafe`: allowed to do anything
+    shared, including across threads (but is shallow immutable).
+-   `unsafe`: allowed to do anything.
 -   `shared`: allows aliasing, mutation, but is not
     [send/sync](https://doc.rust-lang.org/nomicon/send-and-sync.html) and so
     can't be shared across threads (appropriated from Ante, addition to Carbon
@@ -864,14 +864,14 @@ of the pointer, and is independent of the `PlaceSet` of the containing class.
 
 Assigning a shared pointer to another, you can gain more aliasing in the
 resulting view of the pointee, but you can not reduce aliasing. Stated another
-way: you can assign shared pointers when the aliasing of the right hand side is
+way: you can assign shared pointers when the aliasing of the right-hand side is
 in some sense a subset of the memory of the left side.
 
--   `PlaceSet` `A` _covers_ `PlaceSet B` if for every element of `b` in `B`,
+-   `PlaceSet` `A` _covers_ `PlaceSet B` if for every element `b` in `B`,
     there is an element `a` of `A` that is a prefix of (or equal to) `b`.
 -   The `PlaceSet` of a class covers all of its data members.
 -   This example is allowed if `PlaceSet` `A` covers `PlaceSet B`, due to an
-    implicit conversion defined for `shared` pointers and references:&nbsp;
+    implicit conversion defined for `shared` pointers and references:
 
 ```carbon
 // Early Model 1 `shared(A)` syntax (superseded by later units).
@@ -909,7 +909,7 @@ Functions will need the ability to restrict the relationship between the
 &nbsp;
 
 -   By default, parameters are unconstrained, and so each pair of parameters may
-    have [overlapping](#overlap-disjoint-and-borrowing) `PlaceSet`.
+    have [overlapping](#overlap-disjoint-and-borrowing) `PlaceSet`s.
     -   Expectation is that the compiler can give a diagnostic if constraints
         are needed by the body of the function definition.
 -   To support calling a function that has both value and shared
@@ -917,7 +917,7 @@ Functions will need the ability to restrict the relationship between the
     set of parameters?) is [disjoint](#overlap-disjoint-and-borrowing) from
     another parameter's (or set of parameters') `PlaceSet`.
     -   Placeholder syntax:
-        `fn F(x: .., y: ...) require disjoint(x, y) -> ...`
+        `fn F(x: ..., y: ...) require disjoint(x, y) -> ...`
 -   We may also want to have a way to specify that one parameter's `PlaceSet`
     [covers](#covering-and-implicit-conversions) another's, to support
     assignments between them, or as part of saying one parameter overlaps two
@@ -995,7 +995,7 @@ class Rc(T: type) {
 
   fn Clone(ref self: const Self) -> Self;
   fn Get(ref self: const Self) -> T;
-  // Mutable access common in C++ (std::shared_ptr, scoped_refptr, etc).
+  // Mutable access common in C++ (std::shared_ptr, scoped_refptr, etc.).
   fn GetMut(ref self: const Self) -> ref T;
 
   private var data: {.t: T, .refs: i32}*;

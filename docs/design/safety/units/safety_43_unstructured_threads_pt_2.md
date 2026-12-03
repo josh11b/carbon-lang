@@ -17,8 +17,8 @@ There are at least 3 interesting multi-thread models to consider:
     [fork-join](https://en.wikipedia.org/wiki/Fork%E2%80%93join_model)
     parallelism, structured concurrency (like
     [Cilk](https://www.opencilk.org/doc/tutorials/introduction-to-cilk-programming/)).
--   Channels: A thread exists apriori, and channels are used to communicate with
-    the thread to control work and hear about state changes. Enables task
+-   Channels: A thread exists a priori, and channels are used to communicate
+    with the thread to control work and hear about state changes. Enables task
     queues, thread pools, message passing.
 
 &nbsp;
@@ -52,7 +52,7 @@ place set:
 -   Is mutually exclusive with non-`shared` place sets, but is compatible with
     _value_ place sets.
     -   Creating a `shared` place set invalidates any non-`shared` place set
-        that it overlaps, that is non-`shared` references and pointers.&nbsp;
+        that it overlaps, that is non-`shared` references and pointers.
     -   While a `shared` place set exists, constructing a new reference to it
         will have a `shared` place set.
 
@@ -60,8 +60,8 @@ place set:
 
 Values have an implicit place set which is neither `shared` nor non-`shared`,
 but is a _value_ place set. Both `shared` and non-`shared` place sets can
-convert to _value_ place sets. As such _value_ place sets preclude reading from
-`guarded` places it includes. This is the case even if a lock covering the
+convert to _value_ place sets. As such, _value_ place sets preclude reading from
+`guarded` places they include. This is the case even if a lock covering the
 `guarded` place is acquired, since the _value_ place set will not be invalidated
 when the lock expires.
 
@@ -178,7 +178,7 @@ ensures nested locks are held in order.
 
 The relative path has the following properties:
 
--   It must not include any indirection through pointers of refs.
+-   It must not include any indirection through pointers or refs.
 -   If the binding is part of a class, the path can have an implicit `self.` at
     the start. The path can either refer to a subobject or a global variable.
 -   If the binding is a local variable, the path can refer to a local variable
@@ -234,7 +234,7 @@ fn F(shared ref c: C) {
 
 &nbsp;
 
-Example showing a pointers to a guarded value are invalidated by the guard mutex
+Example showing pointers to a guarded value are invalidated by the guard mutex
 lock ending:
 
 ```carbon
@@ -353,8 +353,8 @@ fn FThread2(shared ref a: A) {
 
 Clang annotations include
 [`PT_GUARDED_BY`](https://clang.llvm.org/docs/ThreadSafetyAnalysis.html) for
-annotating a pointee. Almost all examples that I could find of usage for this is
-on an owning pointer. Annotating an unowned pointer would be unsound anyway,
+annotating a pointee. Almost all examples that I could find of usage for this
+are on an owning pointer. Annotating an unowned pointer would be unsound anyway,
 since that implies some non-local access to the same place which we do not know
 is guarded by the same mutex. The primary use of `PT_GUARDED_BY` is on a
 `unique_ptr`, but we can use `guarded` directly on a `Box` instead. The other
@@ -408,10 +408,10 @@ that guarded objects can be accessed through `shared` bindings but only as
 
 **QUESTION**: Do we need an effect on `Lock`, that “unshares” the `^Guarded`
 place set to indicate you can access shared places that were part of the place
-set? Or should that just be hidden in the typesystem? If yes, how would we write
-it on `TryLock`? It would need to be attached to the `LockType` somehow? Or does
-the `MutexLock` somehow communicate this relationship between its `ThreadGuard`
-place set parameter and exposing its shared `^Guarded` places?
+set? Or should that just be hidden in the type system? If yes, how would we
+write it on `TryLock`? It would need to be attached to the `LockType` somehow?
+Or does the `MutexLock` somehow communicate this relationship between its
+`ThreadGuard` place set parameter and exposing its shared `^Guarded` places?
 
 -   We **have to** use an effect on `Lock`. The `Optional(LockType)` return type
     doesn’t help us, the static analysis can’t tell if `Some` or `None`
@@ -456,7 +456,7 @@ Potential interface definition:
 // These use `unsafe interface` because the implementation must be done correctly to
 // prevent memory safety issues.
 
-// Implementers return a ThreadGuardLock(^self) (or ThreadGuardReadLock(^self)
+// Implementers return a ThreadGuardLock(^self) (or ThreadGuardReadLock(^self))
 // when a lock is acquired, which signals to the type system that objects
 // guarded by ^self can be accessed through `shared` references until a
 // `shared()` effect occurs on them.
@@ -485,7 +485,7 @@ class Mutex;
 
 // The `^M` place set connects the MutexLock to a guard object, allowing the compiler
 // to provide access to objects guarded by ^M until the `shared(^Guarded)` effect occurs.
-class MutexLock(^M: Mutex) {
+class MutexLock(^M of Mutex) {
   // Could make this optional in order to allow
   // unlocking before Destroy.
   private var mu: const ^M Mutex*;
@@ -502,17 +502,17 @@ class Mutex {
 
   private fn ReleaseLock(const ref self);
 
-  // This is ^unsafe because it's going to come from some C api. It is owned and
+  // This is ^unsafe because it's going to come from some C API. It is owned and
   // encapsulated by Mutex. (This is of course platform specific.)
   private var sys: ^unsafe Cpp.pthread_mutex_t*;
 }
 
-unsafe impl MutexLock(^M: Mutex) as ThreadGuardLock(^M) {}
+unsafe impl MutexLock(^M of Mutex) as ThreadGuardLock(^M) {}
 
 // Safety: The ^Guarded place set must be `shared()` when unlock occurs.
-impl MutexLock(^M: Mutex) as Destroy {
-  // shared(^Guarded) satisfies the ThreadGuardLock requirements.
-  fn Op(ref self: partial Self) [[shared(^Guarded)]];
+impl MutexLock(^M of Mutex) as Destroy {
+  // shared(^M.Guarded) satisfies the ThreadGuardLock requirements.
+  fn Op(ref self: partial Self) [[shared(^M.Guarded)]];
 }
 ```
 
@@ -608,7 +608,7 @@ to add additional invalidation. This generalizes to all other `var`.
 &nbsp;
 
 ```carbon
-fn F(var o: Option(i32)) {
+fn F(var o: Optional(i32)) {
   let ref p: i32 = o.GetRef();
 
   // H has its own copy of `o`, and its (possible) i32 payload.
@@ -645,7 +645,7 @@ valid. And we won’t require a mutable pointer to synchronize through a
 
 &nbsp;
 
-**OPEN QUESTION**: Is it diagnosed as an error or it is converted to a const
+**OPEN QUESTION**: Is it diagnosed as an error or is it converted to a const
 place set? Here we just assume it is diagnosed as an error. If it’s converted to
 const, then it acts like the “Const unowned pointer” case below.
 
@@ -681,7 +681,7 @@ to do so until it’s shown to be too problematic.
     -   We decided **not to accept this**. `shared` is not a type, and `as` is
         for type conversion.
 -   Through a `ref` expression, modified as `shared ref`.
-    Given `var c: C`, you can write `shared` `ref c`.
+    Given `var c: C`, you can write `shared ref c`.
     -   We want to support this.
 -   Through a lambda `shared ref` binding.
     Given `var c: C` or `ref c: C`, you can write `fn [shared ref c]() {...}`.
@@ -723,8 +723,8 @@ fn F(ref c: C(^A)) [[shared(^c)]] {
 
 #### **Arc (atomic ref counted)**
 
-to summarize Arc contains an `shared` unowned pointer, and follows the same
-rules as an
+to summarize Arc contains a `shared` unowned pointer, and follows the same
+rules as a
 [Const unowned pointer](#const-unowned-pointer).
 
 &nbsp;

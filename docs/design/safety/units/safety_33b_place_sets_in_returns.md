@@ -15,7 +15,7 @@ which covers parameters.
 
 ## **Problem and goals**
 
-We need to both define ways to specify the place sets in returns, in addition to
+We need to define ways to specify the place sets in returns, in addition to
 defaults. The defaults are particularly important in C++ since we don't
 currently have a way to override those defaults. We also want the defaults to
 generally match between C++ and permissive Carbon.
@@ -42,7 +42,7 @@ example:
 interface I { ... }
 // `F` could return references to its parameters in a number of ways, `^?`
 // is a placeholder for what we select.
-fn F[^A, T: I](ref s: Core.Slice(^A i32), t: T, b: Core.Box(T)) -> ^?? ref i32;
+fn F[^A, T: I](ref s: Core.Slice(^A i32), t: T, b: Core.Box(T)) -> ^? ref i32;
 ```
 
 `^s` is an
@@ -58,7 +58,7 @@ place set of `s`, since that gets its own named place set, in this case `^A`.
 
 However, when a type is symbolic, it might be instantiated with a type that has
 external place sets that have no explicit name in the signature. And methods on
-that type may have returns that reference those external data sets, which might
+that type may have returns that reference those external place sets, which might
 then in turn get returned by `F`. To be able to express those places, we
 introduce _placeholder_ syntax: `^t.erased_external` is the union of the
 external (meaning type parameter) place sets of the places in `t` that can't be
@@ -67,7 +67,7 @@ referenced directly as an input since they are erased by generics.
 places whose root type is symbolic (that is, the name of a symbolic binding
 like `T: I`, not a concrete type or a type with a symbolic parameter like
 `buf(T)`). This includes `^t` in the example, but also `^b.Elt` or `^b.owned`.
-Unlike other external place sets, `erased_external` are included in `^t.any`.
+Unlike other external place sets, `erased_external` is included in `^t.any`.
 
 &nbsp;
 
@@ -165,7 +165,7 @@ the signature where it is used. If this isn't the desired behavior,
 &nbsp;
 
 Discussed
-[2026-03-03](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.vpoawjki3gtb)
+[2026-03-03](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.vpoawjki3gtb),
 [2026-03-06](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.ueff6xpzowqe),
 2026-03-12
 [a](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.zg007dlz4pq1)
@@ -177,7 +177,7 @@ Discussed
 \[UPDATED 2026-03-26\]
 
 The place set of a `ref` return or a place set parameter to a type in the
-return exclude the place sets of value and `var` parameters:
+return excludes the place sets of value and `var` parameters:
 
 -   values don't have addresses, and so they may only be used with
     [value returns](#value-returns)
@@ -206,12 +206,13 @@ fn F[^A](^A ref x: C, const ^A ref y: C,
 -   We first run the
     [deduction rules](https://docs.google.com/document/d/198w8Zr6ZaLT7sTzp2zIb5mB_jRNYbP0Girhwqfnt85Y/edit?tab=t.0#heading=h.e4spnwla3ypw)
     to determine that:
-    -   `^A` \= `^x` ∪ `^y` \= `^(x, y)`&nbsp;
-    -   `^default` \= `^z` ∪ `^w` ∪ `^v` \= `^(z, w, v)`&nbsp;
+    -   `^A` \= `^x` ∪ `^y` \= `^(x, y)`
+    -   `^default` \= `^z` ∪ `^w` ∪ `^v` \= `^(z, w, v)`
 -   The `^A ref` return references `^(x, y)`.
 -   The `const ^A ref` return references `const ^(x, y)`.
--   The `ref` return references `^((z, w).any, ^v.erased_external)`.
--   The `const ref` return references `const ^((z, w).any, ^v.erased_external)`.
+-   The `ref` return references `^((z, w).any, v.erased_external.any)`.
+-   The `const ref` return references
+    `const ^((z, w).any, v.erased_external.any)`.
 
 &nbsp;
 
@@ -403,7 +404,7 @@ and 2026-03-12
 ([a](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.zg007dlz4pq1),
 [b](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.1dvbbrp5a6t3),
 [c](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.tdfoi5f3nylo)),
-[\#safety starting on 2026-03-13](https://discord.com/channels/655572317891461132/708431848715452476/1482182671047065802)
+[\#safety starting on 2026-03-13](https://discord.com/channels/655572317891461132/708431848715452476/1482182671047065802),
 [2026-03-16](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.lh3pl3n8x23f).
 
 ### **Option: narrow defaults**
@@ -443,7 +444,7 @@ The two big benefits of this approach are:
         evolve the implementation.
 -   It gives a clear strategy for incrementally migrating code to safety.
     Modifying a function in permissive Carbon to mark more of the return
-    aliasing, immediately improves the checking of its callers. And once the
+    aliasing immediately improves the checking of its callers. And once the
     function and the functions it calls are updated, the compiler can say that
     it is ready to be moved to strict Carbon to prevent backsliding.
     -   This was not a complete story, though, due to some checking being
@@ -471,7 +472,7 @@ number of
 [examples in safety unit 34](https://docs.google.com/document/d/1J3P_uEKtLFscz2zw1VWsBm4EBiHXd6yGJvjCLSeojJ8/edit?tab=t.0#heading=h.v0m49tz0l8ag),
 particularly
 [the lifetime elision examples from The Rustonomicon](https://docs.google.com/document/d/1J3P_uEKtLFscz2zw1VWsBm4EBiHXd6yGJvjCLSeojJ8/edit?tab=t.0#heading=h.xqymghaafs3c),
-was a compelling deciding factor. Having broader returns than is strictly
+were a compelling deciding factor. Having broader returns than is strictly
 required was also seen as having a benefit, giving some additional freedom to
 evolve the implementation of a function without changing its callers. We
 believed it would also match the intuition many get from C++ that returns are
@@ -526,7 +527,7 @@ like. However, having the defaults for permissive Carbon and C++ be
 significantly different from strict Carbon would most likely lead to confusion
 for code readers. They would have to be aware of the mode context to understand
 the meaning of the code. Furthermore, we were a little concerned that
-`^permissive` was quite unsafe to use, and lead to compromising the safety
+`^permissive` was quite unsafe to use, and would lead to compromising the safety
 checking of strict callers without ever marking something "unsafe."
 
 ### **Option: C++ and permissive Carbon would default to unsafe place sets**

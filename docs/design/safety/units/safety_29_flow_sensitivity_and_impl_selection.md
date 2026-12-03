@@ -28,7 +28,7 @@ Only the static type information, no flow-sensitive state, will be used in
 flow-sensitive analysis and can affect how the flow-sensitive state is updated.
 In this way, information flows
 
-&nbsp;static type \-\> impl selection \-\> flow-sensitive state
+static type \-\> impl selection \-\> flow-sensitive state
 
 &nbsp;
 
@@ -42,7 +42,7 @@ these approaches separately.
 
 ### **Types with an optional component**
 
-For types with an optional component, then `impl` lookup will ignore any
+For types with an optional component, `impl` lookup will ignore any
 constraints on components that are not specified statically, as if the
 flow-sensitive state satisfies all requirements. If there are multiple
 applicable `impl`s where selection depends on constraints on flow-sensitive

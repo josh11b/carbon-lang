@@ -262,7 +262,7 @@ and a destructor with `[[ignores(^A)]]`.
 Unclear if this should be an annotation on the type, or a safety effect.
 \[UPDATE 2026-04-11\] The type annotation option might look like a
 `MaybeInvalid(T)` type that only supports assignment to a valid value, which
-would have an effect like `[[init]]` except for about validity rather than
+would have an effect like `[[init]]` except about validity rather than
 initialization and unformed state. The benefit of the `[[overwrites]]` approach
 is that it better supports a type that has only had one pointer invalidated.
 

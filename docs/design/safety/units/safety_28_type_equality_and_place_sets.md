@@ -95,7 +95,7 @@ fn F|^A|(a: C(i32) |^A|* |^A|, b: i32* |^A|) {}
 fn G() {
   var i: i32 = 0;
   var t: i32 = 1;
-  var c: C(i32) = {.t = &t };
+  var c: C(i32) = {.t = &t};
 
   // The ^A in F becomes |^c + ^t + ^i|.
   // - The ^c comes from the `a` binding pointer.
@@ -135,7 +135,7 @@ fn Run() {
 
 &nbsp;
 
-Right now deduce does not allow the deduced type of an argument to be converted,
+Right now deduce does not allow the deduced type of an argument to be converted
 differently in different positions. `T` is deduced as `i64` so it does not allow
 `i32` to convert to `i64` for the second argument.
 
@@ -179,7 +179,7 @@ sets mostly outside of type equality in practice.
 
 &nbsp;
 
-#### **\[bqe\] Thoughts of Type Equality and constraints/facts**
+#### **\[bqe\] Thoughts on Type Equality and constraints/facts**
 
 \[bqe: just how I think about these things… I state these as if they were some
 mathematical truth, but it is just a contribution towards a proposal, may well
@@ -196,7 +196,7 @@ because the names are different.
 
 &nbsp;
 
-A more "meaningful" type equality relation can be defined as&nbsp;
+A more "meaningful" type equality relation can be defined as
 
 (facts about ^X, ^Y) \|- C \|^X\| \==\_type C \|^Y\| IF there are known
 facts/constraints that provide evidence that X and Y are equivalent.&nbsp;&nbsp;
@@ -217,7 +217,7 @@ There are two sources of facts:
 
 1\. stated explicitly by user as part of declarations (like lifetime bounds in
 Rust), including implicit rules that declarations have (like &'a &'b T in Rust)
-and&nbsp;
+and
 
 2\. inferred from code (say, effects of operations). For some amount of
 checking, the info from declarations is sufficient to detect whether something
@@ -228,13 +228,13 @@ only needs information from the declaration and the contract of G.
 
 &nbsp;
 
-We can and need to add information based on code (for example \`^X\` invalid
+We can and need to add information based on code (for example `^X` invalid
 after move), which leads to facts that are different at different program points
 (for example branches, loops).
 
 &nbsp;
 
-There is then a design choice:&nbsp;&nbsp;
+There is then a design choice:
 
 -   the facts get widened / abstracted (for example union, as suggested), and in
     the end they must match what is declared (like lifetime parameters in Rust)

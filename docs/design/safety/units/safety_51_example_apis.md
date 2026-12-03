@@ -61,7 +61,7 @@ class Rc(T: type, abstract unsafe owned disjoint ^A = ^DefaultRcPlaceSet) {
       // Per safety_52 (see decisions/ownership.md#boxleak-and-converting-unsafe-place-sets),
       // `Leak()` returns `^unsafe Data*` and attaching it to `^A` requires `unsafe as`.
       .data = db.Leak() unsafe as ^A Data*;
-    } as Self;
+    };
   }
 
   impl as Destroy {

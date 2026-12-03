@@ -172,7 +172,7 @@ be an `unsafe` operation because otherwise it would be possible to call the
 a memory safety bug by using the pointer. However we now require the use of
 `unsafe as` to convert the returned place set. And notably destroying the memory
 pointed to by the returned `^unsafe T*` will require an `unsafe` operation, as
-the allocator will be an `unsafe` api.
+the allocator will be an `unsafe` API.
 
 ### **Rc signature**
 
@@ -280,7 +280,7 @@ underlying `T`, that references to the `T` are invalidated.
 impl as Copy {
   fn Op(self) -> Self {
     self.data->refs += 1;
-    return { .data = self.data } as Self;
+    return { .data = self.data };
   }
 }
 ```
@@ -336,7 +336,7 @@ constructor on `T` and forwards them through.
 ```carbon
 // TODO: Correct variadic syntax
 fn Make(... fwd args: ... Args) -> Self {
-  var db: box(Data) = .Make(.Make(...each fwd args));
+  var db: box(Data) = .Make({ .t = .Make(...each fwd args), .refs = 1 });
   return { .data = db.Leak() unsafe as ^Q Data* };
 }
 ```
@@ -475,12 +475,12 @@ from:
 ```carbon
 class C(^R) {
   var p: ^R Optional(Rc(C(^R)))*;
-  var i;
+  var i: i32;
   fn DestroyMe(self) {
     // Destroys `*p` which was an Rc(Self) holding `self`.
     *self.p = .None;
     // UAF.
-    *self.i;
+    self.i;
   }
 }
 
@@ -515,11 +515,10 @@ class Rc(T: type, abstract unsafe owned disjoint ^Q = ^DefaultRcPlaceSet) {
 
   impl as Destroy {
     fn Op(ref self: partial Self) [[invalidate(^Q)]] {
-      if (self.data->refs <= 0) {
+      self.data->refs -= 1;
+      if (self.data->refs == 0) {
         // Placeholder syntax to delete `Data`.
         unsafe Allocator.Delete(self.data);
-      } else {
-        self.data->refs -= 1;
       }
     }
   }

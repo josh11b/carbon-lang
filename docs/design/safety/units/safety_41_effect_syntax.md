@@ -49,8 +49,8 @@ formatting to group effects onto separate lines from the rest of the
 declaration. This improves readability in a few ways:
 
 -   Reduces clutter on the type signature, if that’s all you’re trying to read,
-    which will be the common case
--   Allows scanning to find the return type more quickly
+    which will be the common case.
+-   Allows scanning to find the return type more quickly.
 -   Allows finding the effects, or knowing if a function has effects, more
     quickly. No hunting for or overlooking something at the end of a line.
 
@@ -97,7 +97,7 @@ Option 1: Group overlap notes together with effects.
 
 Option 2: Introduce another keyword for overlap notes.
 
--   Advantage: Clear difference in meaning from effects
+-   Advantage: Clear difference in meaning from effects.
 -   Disadvantage: More syntax.
 
 &nbsp;
@@ -255,6 +255,8 @@ For Option 3, some possible keywords for the place set overlap notes:
 ~~`with`~~, `where`, `for`, `when`, `need`\[`s`\]
 
 An example of each:
+
+##### Option 1
 
 ```carbon
 fn F(ref c: C, ref d: D) -> ref C

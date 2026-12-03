@@ -76,10 +76,11 @@ implements `Core.Default`; otherwise, if `T` implements `Core.UnformedInit`, it
 is initialized by way of `(T as Core.UnformedInit).Op()` and starts "maybe
 unformed" (otherwise the declaration is an error; see
 [issue #6739](../issues/i006739-default-initialization.md)). Once "maybe
-unformed", it becomes "definitely initialized" when initialized with a non-`MaybeUnformed`
-value, or calling a function with an `[[init]]` effect that contains its place.
-It becomes "maybe unformed" when moved from (using some future `~` operator) or
-after calling a function with a `[[move_from]]` effect that overlaps its place.
+unformed", it becomes "definitely initialized" when initialized with a
+non-`MaybeUnformed` value, or when calling a function with an `[[init]]` effect
+that contains its place. It becomes "maybe unformed" when moved from (using some
+future `~` operator) or after calling a function with a `[[move_from]]` effect
+that overlaps its place.
 
 &nbsp;
 
@@ -136,9 +137,9 @@ A field of type `T` (not `MaybeUnformed(T)`) must be formed when accessed unless
 we have local flow-sensitive context that is tracking that it isn't. We can
 temporarily make the field unformed as long as no other code sees it with type
 `T`. Which means it needs to be formed before a call to another function that
-has transitive access to it with type `T` or the function returns. It can be
-moved from as long as it is reinitialized before one of those two things happen.
-Note, this was discussed in
+has transitive access to it with type `T` or before the function returns. It can
+be moved from as long as it is reinitialized before one of those two things
+happens. Note, this was discussed in
 [\#typesystem on 12-02-2025](https://discord.com/channels/655572317891461132/708431657849585705/1445483963152990218).
 
 &nbsp;
@@ -184,7 +185,7 @@ fn Swap(ref p: PairOfPointers) {
 If objects of a type can be observed as having fields in an unformed state
 outside of
 [the narrow exception allowed when they have type `T`](#class-fields-with-type-t),
-they should instead be declared with type `MaybeUnformed(T)`.&nbsp;
+they should instead be declared with type `MaybeUnformed(T)`.
 
 &nbsp;
 
@@ -220,7 +221,7 @@ An object with type `MaybeUnformed(T)` may be passed an object that is
 initialized. In fact, it could have declared type `T`, since there is an
 implicit conversion from `T` to `MaybeUnformed(T)`. That object will need to be
 treated as maybe unformed if it is destructively moved from, so the
-`[[move_from]]` must be marked even for parameters with declared type
+`[[move_from]]` effect must be marked even for parameters with declared type
 `MaybeUnformed(T)`.
 
 &nbsp;

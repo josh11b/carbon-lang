@@ -146,11 +146,11 @@ another with the same type structure, it would have to be together with that
 
 ### **`^` means disjoint place set in parameters**
 
-A `^` followed by a space instead of name or other expression, acts like a new
+A `^` followed by a space instead of a name or other expression acts like a new
 place set that is disjoint, as if it was followed by a new name. This can be
 used as a type parameter or before a binding to cause that object's place set to
 be disjoint, as if the code had a `^`*\<name\>* not used anywhere else
-there.&nbsp;
+there.
 
 -   Needs to have a space after `^`, otherwise things like `p: ^C*` would be
     ambiguous: is that `p: ^(C*)` where `C` is a type, or `p: (^C)*` where `^C`
@@ -210,7 +210,7 @@ fn F(t: ^ (i32*)*) -> ^any i32*;
 
 &nbsp;
 
-The use case for `^any` in parameters, is as an argument to a type with an
+The use case for `^any` in parameters is as an argument to a type with an
 unowned pointer that we are not going to use. When not using the pointer, we
 want to be able to express that we don't want to restrict its value in any way,
 which isn't particularly convenient without `^any`. Without `^any`, the
@@ -352,7 +352,7 @@ fn F(c: C(const)) -> C();
 //   fn F(c: C(const ^A)) -> C(^A);
 
 // Const-preserving as a class argument, destructured.
-fn F(c: C(const)) -> i32*
+fn F(c: C(const)) -> i32*;
 // Equivalent to:
 //   fn F(c: C(const ^A)) -> ^A*;
 
@@ -398,7 +398,7 @@ fn F(ref c: C) {
 Examples from
 [Lifetime Elision \- The Rustonomicon](https://doc.rust-lang.org/nomicon/lifetime-elision.html)
 
-```
+```rust
 // Rust
 fn print(s: &str);                                      // elided
 fn print<'a>(s: &'a str);                               // expanded
@@ -439,7 +439,7 @@ fn SubStr(s: str, until: u64) -> str;
 // or: fn SubStr(s: str(^A), until: u64) -> str(^A);
 // or: fn SubStr(s: str, until: u64) -> str(^any);
 
-// ILLEGAL: `-> str(const ^default.any)` invalid no parameter uses `^default`
+// ILLEGAL: `-> str(const ^default.any)` invalid since no parameter uses `^default`
 // ❌ fn GetStr() -> str;
 
 // ✅ Allowed, unlike Rust

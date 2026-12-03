@@ -22,7 +22,7 @@ This example is modified from the "Generic types with non-owning pointers inside
 [Carbon Language - Temporal memory safety (2025 summit)](https://docs.google.com/document/d/1ta7ttfezNxsYdNmxx_cE7t5oMEfGgAN8jkoA_rZBfsc/edit?tab=t.0#heading=h.484giniadv4).
 This version uses an abstract base class instead of `dyn`, though the issues are
 the same. Otherwise it is stripped down to just the problematic construction,
-and the `Trouble` function is added to demonstrate why this is a problem.&nbsp;
+and the `Trouble` function is added to demonstrate why this is a problem.
 
 &nbsp;
 
@@ -159,8 +159,10 @@ fn Trouble() {
 
 > [!NOTE]
 > **Partially superseded:** Flow-sensitive `.derived` effect tracking below was
-> rejected with Model 2 in `#8118`; `^A.(as T)` dynamic-cast subset notation
-> carried forward into [safety_40](safety_40_catalog.md).
+> rejected with Model 2 in
+> [proposal #8118](/proposals/p008118-memory-safety-intro.md#safety-effects-model-with-flow-sensitive-checking);
+> `^A.(as T)` dynamic-cast subset notation carried forward into
+> [safety_40](safety_40_catalog.md).
 
 The primary issue is that in the process of going from `BadTask` to `BaseTask`,
 we are losing the place set that was tracking the capture of `context.count`. If
@@ -171,7 +173,7 @@ we had that place set:
 -   The place set could have a constraint, allowing us to express type
     capabilities.
 
-In some situations we will want one, and other situations the other.
+In some situations we will want one, and in other situations the other.
 
 &nbsp;
 
@@ -185,11 +187,11 @@ recording that the pointer was captured specifically by the `count_ptr` field of
 
 This makes it clear that the most specific name for that place set is "the place
 set of the `count_ptr` field after doing a base-to-derived conversion to
-`BadTask`" which we might write `^*`...`.(as BadTask).count_ptr`. If that is too
-specific to have a dedicated syntax, or because the developer doesn't want to
-represent the effect with that much detail and precision, we could also have a
-syntax for "in some field of some derived class" (maybe written `^`...`.derived`
-or something), which would be included in `^`...`.any`.
+`BadTask`", which we might write `^*`...`.(as BadTask).count_ptr`. If that is
+too specific to have a dedicated syntax, or because the developer doesn't want
+to represent the effect with that much detail and precision, we could also have
+a syntax for "in some field of some derived class" (maybe written
+`^`...`.derived` or something), which would be included in `^`...`.any`.
 
 &nbsp;
 

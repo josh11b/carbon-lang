@@ -26,7 +26,7 @@ So we would forbid this:
 base class B {}
 
 class D(^X, ^Y, ^Z) {
-  // ❌ Invalid: `B` doesn't include ^X, ^Y, and ^Z
+  // ❌ Invalid: `B` doesn't include `^X`, `^Y`, and `^Z`
   extend base: B;
 }
 ```
@@ -49,7 +49,7 @@ This would be particularly useful for extending C++ base classes in Carbon.
 &nbsp;
 
 Or to change the base class to include a place set parameter that can encompass
-the derived class':
+the derived classes':
 
 ```carbon
 base class B(^W) {}

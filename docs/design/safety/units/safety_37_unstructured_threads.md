@@ -30,8 +30,8 @@ There are at least 3 interesting multi-thread models to consider:
     [fork-join](https://en.wikipedia.org/wiki/Fork%E2%80%93join_model)
     parallelism, structured concurrency (like
     [Cilk](https://www.opencilk.org/doc/tutorials/introduction-to-cilk-programming/)).
--   Channels: A thread exists apriori, and channels are used to communicate with
-    the thread to control work and hear about state changes. Enables task
+-   Channels: A thread exists a priori, and channels are used to communicate
+    with the thread to control work and hear about state changes. Enables task
     queues, thread pools, message passing.
 
 &nbsp;
@@ -128,7 +128,7 @@ the call to `create_thread()`.
     -   Or this might be modelled as a stricter unterminated value acquisition
         on the created thread? That would prevent mutation though, effectively
         making all unowned pointers passed across threads as **deeply**\-const
-        for both threads
+        for both threads.
 5.  The above rules also hold when the pointer is contained in a class object
     which is being copied to another thread.
 6.  `Rc` is prevented from being copied to another thread through a type-based
@@ -263,7 +263,7 @@ a copy, or by some other mechanism. Then this only applies to `var` objects that
 contain some object for which move is not a copy.
 
 ```carbon
-fn F(var o: Option(i32)) {
+fn F(var o: Optional(i32)) {
   let ref p: i32 = o.GetRef();
 
   // H has its own copy of `o`, and its (possible) i32 payload.
@@ -586,7 +586,7 @@ fn F(var r: Arc(Box(i32))) {
 #### **Arc with mutex owned object**
 
 to summarize Mutex uses internal mutability, so it mutates through a `const ref`
-(not a value\! See below). Then Arc(Mutex(T)) doesn’t add anything beyond acting
+(not a value! See below). Then Arc(Mutex(T)) doesn’t add anything beyond acting
 like an unowned pointer.
 
 &nbsp;
@@ -606,7 +606,7 @@ fn F(var r: Arc(Mutex(i32))) {
   // likes. It can mutate T through GetRef(), or perform a value acquisition of
   // T at any time.
   //
-  // Arc is copyable even though Box is not (shared ownership).
+  // Arc is copyable even though Mutex is not (shared ownership).
   create_thread(fn[var rcopy = r] => H(~rcopy));
 
   // Should be an error. H may have a value acquisition of the Mutex, so

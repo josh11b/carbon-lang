@@ -72,7 +72,7 @@ marking in strict mode:
 &nbsp;
 
 Note that we still run the same checking computations as strict mode Carbon, in
-order to be able determine types and flow-sensitive state. However, some code
+order to be able to determine types and flow-sensitive state. However, some code
 paths that would be errors in strict mode would instead be recovered from.
 
 &nbsp;
@@ -102,7 +102,7 @@ these diagnoses:
 -   It could also represent a conditional invalidation, where the invalidation
     doesn't happen in every execution.
 -   It could also represent a conservative approximation, for example calling a
-    C++ function that we don't know it does.
+    C++ function whose behavior we don't know.
 
 ### **`[[destroy(^A)]]` effect**
 
@@ -121,7 +121,7 @@ diagnosing errors in permissive mode:
     conservative, not precise, in permissive mode.
     -   In those cases where we can say "everything in the owned place set was
         definitely destroyed," we can use a separate explicit `[[destroy]]`
-        effect on the owned place set&nbsp;
+        effect on the owned place set.
 -   The `^A` argument to `[[destroy(^A)]]` must be a place owned by something
     writable \-- if it can't be invalidated, it can't be destroyed.
 -   This effect is generated automatically by the compiler for local variables

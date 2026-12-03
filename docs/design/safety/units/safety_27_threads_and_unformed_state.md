@@ -20,7 +20,7 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
 ## **Background**
 
-Initialization and unformed state is discussed in
+Initialization and unformed state are discussed in
 [safety unit 26](https://docs.google.com/document/d/1Aegbp2LwLI8NuWCpfv8G8pOfBqTGWoczBM6Ej5M4WQA/edit?pli=1&tab=t.0#heading=h.4ihwgdhalr71),
 and this expands it to include concerns about multiple threads.
 
@@ -183,7 +183,7 @@ class Lock(T: type) {
 fn Swap(ref guard: Lock({.a: i32, .b: i32})) {
   guard.Use(fn (ref p: {.a: i32, .b: i32}) {
     var c: i32 = ~p.a;
-    // The `Lock` prevents other threads from seeing `p.b` in an unformed state, since
+    // The `Lock` prevents other threads from seeing `p.a` in an unformed state, since
     // it owns the storage.
     p.a = ~p.b;
     p.b = ~c;
@@ -196,7 +196,7 @@ fn Swap(ref guard: Lock({.a: i32, .b: i32})) {
 
 ### **Lock-free synchronization**
 
-This example uses an atomic to track which of two threads have access to some
+This example uses an atomic to track which of two threads has access to some
 other non-atomic data.
 
 &nbsp;
@@ -290,7 +290,7 @@ fn Swap[T: type](ref a: T, ref b: T) {
 
 fn SwapSharedPointers(ref ^{shared} A a: i32, ref ^{shared} A b: i32) {
   // ❌ Error: References have incompatible place sets. Can not convert
-  // `^{shared A}` to `^a`, nor to `^b`.
+  // `^{shared} A` to `^a`, nor to `^b`.
   Swap(ref a, ref b);
 }
 ```

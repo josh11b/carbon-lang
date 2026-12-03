@@ -219,7 +219,7 @@ As a heuristic, we will use the "shared XOR mutable" rule from Rust:
 
 -   `const&` parameters overlapping is fine.
 -   mutable reference parameters must be disjoint from each other and from
-    `const` parameters
+    `const` parameters.
 
 &nbsp;
 
@@ -306,13 +306,13 @@ fn Cpp.F4(const ref a: Cpp.C, ref b: Cpp.C, p: Core.Optional(Cpp.C*))
 &nbsp;
 
 Note that this is a heuristic, but expectation is `mutable` and `const_cast<T>`
-won't be used in public C++ APIs to reference a const parameter in mutable
+won't be used in public C++ APIs to reference a const parameter in a mutable
 return.
 
 &nbsp;
 
 **Observation:** This rule may be at times overly conservative. For example, if
-you lookup using a string key into a C++ `std::unordered_map`, the result
+you look up using a string key into a C++ `std::unordered_map`, the result
 outlives the string passed in. If you pass in a temporary string argument,
 having the return alias all the parameters by default will mean the return is
 prematurely invalidated when the temporary is destroyed. When this is a problem,
@@ -459,7 +459,8 @@ discussed on
 since:
 
 -   references are not nullable
--   are not expected to be freed or otherwise invalidated by the callee
+-   references are not expected to be freed or otherwise invalidated by the
+    callee
 -   references are less likely to be captured into a global.
 
 We treat the `this` pointer of methods like a reference, not just because it is

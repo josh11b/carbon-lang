@@ -195,7 +195,7 @@ class MyObserver;
 class ObserverOwner {
  public:
   ObserverOwner(content::WebContentsImpl* impl);
-  ~ObserverOwner;
+  ~ObserverOwner();
 
   MyObserver* observer() { return observer_.get(); }
   content::WebContentsImpl* impl() { return impl_; }
@@ -231,9 +231,9 @@ ObserverOwner::ObserverOwner(content::WebContentsImpl* impl)
   impl_->AddObserver(observer_.get());
 }
 
-ObserverOwner::~ObserverOwner {
+ObserverOwner::~ObserverOwner() {
   // Just in case load didn't complete.
-  impl->RemoveObserver(owner.observer());
+  impl_->RemoveObserver(observer_.get());
 }
 
 int main() {
@@ -251,7 +251,7 @@ int main() {
 
 ## **Carbon version**
 
--   `CheckedObserverAdapter` and `ObserverList` are parameterized by the same
+-   `CheckedObserverAdaptor` and `ObserverList` are parameterized by the same
     place set, since they have non-owning references to `ObserverType` objects
     -   Place set must encompass all observers that are ever added to the
         `ObserverList`.
@@ -295,7 +295,7 @@ int main() {
     -   `Notify` implementation dynamically ensures it does not invoke methods
         on observers if they have been "removed", whether or not they have
         been erased from `observers_`.
-    -   Relies on the `CheckedObserverAdapter` continuing to exist even if the
+    -   Relies on the `CheckedObserverAdaptor` continuing to exist even if the
         observer is destroyed.
 -   An idea: If AddObserver returns a witnessing object with a place of the
     Observer internally. (A pointer to the observer). And RemoveObserver
@@ -325,7 +325,7 @@ class C {
     `^A <= ^B`.
 -   Safety relies on correct notification to the `WeakPointer` object that the
     pointer can no longer be used. This relies on `factory` being the last
-    field, which also requires that no derived class adding a field afterward.
+    field, which also requires that no derived class adds a field afterward.
 -   Can add an assert that elements of the observer list are either removed or
     the `WeakPointer` is still valid.
     -   Ultimately a dynamic check of a dynamic invariant that we can't

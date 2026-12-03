@@ -18,7 +18,7 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
 ## **Example**
 
-Problem here is that we have loops that iterate through an unbounded set of
+The problem here is that we have loops that iterate through an unbounded set of
 place expressions.
 
 &nbsp;
@@ -108,7 +108,7 @@ class ListNode {
       }
       --i;
     }
-    // `^*p` is `{^self(.A)*}`? `^q` is `{^self.A(.A)*}`?
+    // `^*p` is `{^self(.A)*}`? `^*q` is `{^self.A(.A)*}`?
     p->next = q->next;
     q->next = .None;
     Allocator.Release(q);
@@ -212,8 +212,8 @@ fn Caller() {
  // ^4.*fst.A = ^3.*x
  // So 1 (a singleton place set) now points to 10.
 
- // ^4.*x.?.(ListNode.A) = ^*3.fst.A
- // which has the effect of adding `^*3.fst.A` to all place sets
+ // ^4.*x.?.(ListNode.A) = ^3.*fst.A
+ // which has the effect of adding `^3.*fst.A` to all place sets
  // reachable from `*x`. So `^*snd` is added to `^*x.A` and `^*x2.A`.
  // So 10 and 11 could point to 2. They still could point to what
  // they previously pointed to.
@@ -233,7 +233,7 @@ fn Caller() {
   use(x, x2);
   ~y;
   // frees y.A, x, so ^ is gone and so is ^x2
-  // Is x and x2 invalidated?
+  // Are x and x2 invalidated?
 }
 
  // something that comes which? fst.next.A = snd.A
@@ -257,5 +257,5 @@ set after the effect without removing anything.
 
 **Question:** Do we want to distinguish linked place sets of a single pointer
 (and so can only ever point to a single place at a time) or optional pointer
-(can be empty likely in both cases due to unformed state.) versus a container
+(can be empty likely in both cases due to unformed state) versus a container
 that can have multiple members at once?

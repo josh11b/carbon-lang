@@ -45,7 +45,7 @@ We propose adopting these rules:
 
 -   Pointer types, `ref`, and `val` are all preceded by an optional place set
     -   A pointer is written: \[`const`\] \[`^`\<expression\>\]
-        \[\<pointed-to type expression\>\] `*`&nbsp;
+        \[\<pointed-to type expression\>\] `*`
     -   A `ref` extended type is written:
         \[`const`\] \[`^`\<expression\>\] `ref` \<id\>`:` \<type expression\>
     -   See restrictions in the
@@ -133,7 +133,7 @@ components are:
 
 &nbsp;
 
-The rules for which components may or must be specified depends on context. Most
+The rules for which components may or must be specified depend on context. Most
 commonly, at least one component must be present, and must follow these rules:
 
 -   If not in a context with a default place set, the second component (starting
@@ -155,12 +155,12 @@ commonly, at least one component must be present, and must follow these rules:
 
 So:
 
--   `i32`, and `const i32`, are valid typed place set expressions in context
+-   `i32` and `const i32` are valid typed place set expressions in a context
     with a default place set;
 -   `^A` and `const ^A` are valid typed place set expressions, as long as `^A`
     is associated with a type;
 -   `^A i32` and `const ^A i32` are valid typed place set expressions even if
-    `^A` is untyped or there is no default place set in the current context
+    `^A` is untyped or there is no default place set in the current context;
 -   `const` by itself is a valid untyped place set expression in a context where
     there is a default place set.
 
@@ -236,7 +236,7 @@ as an explicit binding syntax for introducing new place sets, but
     them with a declaration.
 -   We need a way to declare relationships between place sets with names
     introduced explicitly and those created automatically with the names of
-    parameters
+    parameters.
 
 &nbsp;
 

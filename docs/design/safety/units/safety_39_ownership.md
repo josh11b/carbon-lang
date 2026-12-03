@@ -30,14 +30,14 @@ and
 [20](https://docs.google.com/document/d/10mIOM3cOoR9Ewohjw5Qku4Hy6As53MupzF_EUUoktBU/edit?tab=t.0#heading=h.5y9itumh2szo):
 
 -   There are few owning types, ownership operations can be unsafe as long as
-    those types can export a safe api; see
+    those types can export a safe API; see
     [safety unit 17](https://docs.google.com/document/d/1V1V-qzCFbgwU5z-7m1ACJPKavKFTKY2N5Rf4KyVhhYQ/edit?tab=t.0#heading=h.tf1w0uilfaxi).
 -   Generally objects follow a single ownership discipline.
     -   A function's scope is the owner of local `var`s. It generates
         invalidations when the scope is exited.
     -   Even if an unowned pointer is invalidated due to a conservative static
-        approximation, can get that pointer again from the owner, and doing so
-        gives you a valid pointer.
+        approximation, you can get that pointer again from the owner, and doing
+        so gives you a valid pointer.
     -   In safe strict code, every object has an owner or is leaked and won't
         be deallocated.
 -   Shared ownership is modelled as each of the multiple shared owners having a
@@ -51,7 +51,7 @@ and
     necessarily be deep. Since value acquisitions cause copy-depth immutable
     borrows, a value acquisition of a copyable owning type will cause a deep
     immutable borrow.
-    -   Mutex is an example of type that prevents copies, and so may have
+    -   Mutex is an example of a type that prevents copies, and so may have
         shallow immutable borrows.
     -   [Safety unit 20](https://docs.google.com/document/d/10mIOM3cOoR9Ewohjw5Qku4Hy6As53MupzF_EUUoktBU/edit?tab=t.0#heading=h.5y9itumh2szo)
         has a nice table.
@@ -145,9 +145,9 @@ We add the following to the Carbon grammar:
     -   Note that `^A.owned` may overlap `^A` and `^A.fields` for owned things
         that are subobjects, like sum types and things using a small-buffer
         optimization.
-    -   Rejected idea: I considered whether `^A.owned` be restricted to owned
-        place sets that are exposed by the type's API. The idea was that we
-        would restrict returns to only use public owned place sets. However,
+    -   Rejected idea: I considered whether `^A.owned` should be restricted to
+        owned place sets that are exposed by the type's API. The idea was that
+        we would restrict returns to only use public owned place sets. However,
         this left concerns that private usages of owned data still would need
         to be invalidated, for example when referring to another object of the
         same type. Example:
@@ -185,7 +185,7 @@ We add the following to the Carbon grammar:
     -   Since the only result of this is to invalidate some pointers and
         references, this effect is subsumed by any invalidation effect that
         affects a superset of places (at a loss of precision).
-    -   We could support a variadic form `[[mix(^A,`...`^Z)]]` that was
+    -   We could support a variadic form `[[mix(^A,` ... `, ^Z)]]` that was
         equivalent to `[[mix(^(A,` ... `Z))]]`.
 -   \[UPDATED 2026-03-14\] `[[move(^A, ^B)]]`: Move everything in `^A` to `^B`,
     transferring ownership of any members.
@@ -247,7 +247,7 @@ Assert(ba.Ref() == 4);
 Assert(bb.Ref() == 3);
 
 // Swap happened by swapping ownership of the contents,
-// so now the addresses of each box points to the
+// so now the address of each box points to the
 // contents the other used to contain before the swap.
 Assert(pa == &bb.Ref());
 Assert(pb == &ba.Ref());
@@ -283,7 +283,7 @@ function like `Clear()` that destroys elements). Instead, the objects it owns
 the same address. For example:
 
 ```carbon
-var b: Buf(Core.Box(i32)) = MakeABoxOfInts();
+var b: Buf(Core.Box(i32)) = MakeABufOfBoxes();
 var pb: Core.Box(i32)* = &b.Ref(0);
 // `^*pb` is flow-sensitive, and currently equal to `^b.Elts`.
 var pc: i32* = &pb->Ref();
@@ -341,7 +341,7 @@ fn F(var b: Core.Box(i32), t: bool) -> Core.Box(i32)
 
 In this particular case, the `mix` effect is not doing anything helpful, since
 this function would be treated the same with just the implicit
-`[[invalidate(^b.any)]]` effect that comes from the `b` being declared a `var`,
+`[[invalidate(^b.any)]]` effect that comes from `b` being declared a `var`,
 since no pointers to the contents will remain valid. For this reason, we give an
 error if the union place set named in the `[[mix]]` safety effect is invalid at
 the end of the call, for example due to including a `var` that is invalidated.
@@ -385,7 +385,7 @@ Assert(fsb == &ba.Ref());
 &nbsp;
 
 The `move` effect can't be used in situations where the move happens
-conditionally, use the `mix` effect instead, as in:
+conditionally; use the `mix` effect instead, as in:
 
 ```carbon
 fn MaybeSwap(ref b1: Core.Box(i32), ref b2: Core.Box(i32), s: bool)
@@ -497,7 +497,7 @@ class SafeAlloc(T: type) {
 
   fn Realloc(ref self, new_size: i32, init_with: T)
       [[invalidate(^Elts.any)]] {
-    self.alloc.Realloc(self.size, new_size, init_with);
+    unsafe self.alloc.Realloc(self.size, new_size, init_with);
     self.size = new_size;
   }
   fn Grow(ref self, new_size: i32, init_with: T)
@@ -660,7 +660,7 @@ class Buf(T: HasUnformed & Move & ...) {
 
   // Transfers ownership
   fn Swap(ref self, ref other: Self)
-      [[move(^Elts, ^other.Elts), move(^other.Elts, ^Elts)]];
+      [[move(^self, ^other), move(^other, ^self)]];
 
   // Also: iteration
 }

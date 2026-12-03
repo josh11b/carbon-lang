@@ -26,7 +26,7 @@ and
 Migration and interop use cases both motivate defaults that maximize allowed
 aliasing:
 
--   For migration from unsafe (Carbon or C++) code to safe code, will get
+-   For migration from unsafe (Carbon or C++) code to safe code, you will get
     diagnostics from the function's definition specifying what aliasing is not
     safely permitted. By adding just those constraints we end up with the widest
     contract that the definition can accept. We don't want to have an
@@ -269,7 +269,7 @@ class RingQueue(mutable ^Elt of T: type) {
   var end: i32;
 
   // Writes to `self.storage`. Allowed since `^Elt` is mutable.
-  fn Enqueue(self, x: T) -> bool;
+  fn Enqueue(ref self, x: T) -> bool;
 }
 
 // "const" parameter with a specified type:
@@ -451,7 +451,7 @@ The `ref` can be preceded by `const`, an `^` expression, or both, with the
 following meaning:
 
 -   `const` before `ref` makes `^x` maybe\_const. The `const` remains as a
-    modifier on `^x`
+    modifier on `^x`.
 -   `^A` before `ref` makes `^x` ⊆ `^A`. Otherwise `^x` ⊆ `^default`.
     -   If `^A` is before `ref` and `^A` is const, then `^x` is const. This
         takes priority over `^x` being maybe\_const from the previous rule.
@@ -465,11 +465,11 @@ Examples:
 ```carbon
 fn F1(ref x: C);
 // ^x ⊆ ^default, ^x mutable
-// fn F1[^x mutable](^x ref x: C) [[^x <= default]];
+// fn F1[^x mutable](^x ref x: C) [[^x <= ^default]];
 
 fn F2(const ref x: C);
 // ^x ⊆ ^default, ^x maybe_const
-// fn F2[^x](const ^x ref x: C) [[^x <= default]];
+// fn F2[^x](const ^x ref x: C) [[^x <= ^default]];
 
 fn F3(generic ^A, ^A ref x: C);
 // ^x ⊆ ^A, ^x mutable
@@ -529,13 +529,14 @@ the following logic:
 
 From this we derive this policy: \[Updated 03-24-2026\]
 
--   The place set of value parameters (such as `^x`) are included in `^default`.
-    Those members are marked as being associated with values and so are excluded
-    from reference returns and other return place sets that require addresses.
+-   The place sets of value parameters (such as `^x`) are included in
+    `^default`. Those members are marked as being associated with values and so
+    are excluded from reference returns and other return place sets that require
+    addresses.
 -   This supports the principle of assuming maximum aliasing by default. By
-    default, values may\_overlap other non-mutable place set parameters in
+    default, values `may_overlap` other non-mutable place set parameters in
     `^default`.
--   The place set of value parameters are disjoint from mutable place set
+-   The place sets of value parameters are disjoint from mutable place set
     parameters, though external (including erased external) place sets of the
     value parameters need not be.
 
@@ -566,7 +567,7 @@ for a `var x: C` declaration:
 
 -   No explicit place set syntax on `var` parameters, same as value parameters.
 -   The storage associated with a `var` parameter matches the name of the
-    parameters, so `^x` for `var x:`....
+    parameter, so `^x` for `var x:`....
 
 \[Updated 03-25-2026\]
 
