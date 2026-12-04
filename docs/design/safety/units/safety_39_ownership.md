@@ -181,12 +181,14 @@ We add the following to the Carbon grammar:
         we need to invalidate a pointer to `a1.a2` unless it is also allowed
         to point to `b1.b2`, and the other way around.
     -   As a result (after restricting to `^any.mutable.owned`), pointers to
-        places overlapping `^A.X` are invalidated unless they are allowed to
-        point to all of `^A.X`.
+        places overlapping `^A` are invalidated unless they are allowed to point
+        to all of `^A`.
     -   The `mix(^A)` effect will be diagnosed as an error if `^A` is known to
         include a place being invalidated by the call.
-    -   The flow-sensitive place sets of pointers into `^A.X` in the caller
-        are expanded to include all of `^A.X` instead of being invalidated.
+    -   The flow-sensitive place sets of pointers into `^A` in the caller are
+        expanded to include all of `^A` instead of being invalidated.
+    -   **Question:** Should invalidation and flow-sensitive expansion be
+        restricted to compatible-type places in `^A`, or apply to all of `^A`?
     -   Allows transfer of ownership within `^A`. Not everything has to be
         transferred, and the transfers can form a cycle (like `Swap`).
     -   Note: External pointers and references will maintain their type,
