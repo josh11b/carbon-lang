@@ -66,7 +66,12 @@ but is a _value_ place set. Both `shared` and non-`shared` place sets can
 convert to _value_ place sets. As such, _value_ place sets preclude reading from
 `guarded` places they include. This is the case even if a lock covering the
 `guarded` place is acquired, since the _value_ place set will not be invalidated
-when the lock expires.
+when the lock expires. _(Open question: the
+[2026-05-19 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.d2pxlpg7idue)
+considered allowing read-only access to `guarded` fields through a value
+parameter while the guard lock is held, as in `fn F3(x: X) where locked(x.mu)`;
+see
+[decisions/threads.md](../decisions/threads.md#reading-guarded-fields-through-a-value-binding).)_
 
 &nbsp;
 

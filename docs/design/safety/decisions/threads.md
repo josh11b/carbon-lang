@@ -483,6 +483,56 @@ scope; how to denote on `CreateThread()` that it forbids lambdas binding
 non-`shared` place sets; and moving a `var` whose value representation is a copy
 (also in `safety_37`).
 
+## Reading `guarded` fields through a value binding
+
+-   **Status:** `open` _(precluding unguarded value reads matches `safety_43`
+    and `2026-05-19`; reading while holding the guard lock is unresolved)_
+-   **Units:** [safety_43](../units/safety_43_unstructured_threads_pt_2.md)
+-   **Related:**
+    [2026-05-19 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.d2pxlpg7idue)
+
+### Problem
+
+Whether code may read a `guarded` field through a value binding or value
+parameter (whose implicit place set is a _value_ place set, neither `shared` nor
+non-`shared`), and specifically whether read-only access is allowed while the
+guarding lock is held.
+
+### Options considered
+
+1.  **Always preclude reading `guarded` fields through a _value_ place set, even
+    while locked** (`safety_43`)
+    -   **Pluses:** Both `shared` and non-`shared` place sets can convert to
+        _value_ place sets without invalidating _value_ place sets when a place
+        becomes `shared` or when a lock expires (`safety_43`).
+    -   **Minuses:** Rejects reading `guarded` fields through a value parameter
+        even while the guard lock is held (note `safety_43` separately notes
+        that dropping a lock invalidates pointer-representation value
+        acquisitions formed while the lock is held).
+2.  **Preclude unguarded reads through value bindings, but allow read-only
+    access when the guard lock is held (`fn F3(x: X) where locked(x.mu)`)**
+    (`2026-05-19`, `chandlerc` alternative)
+    -   **Pluses:** Allows converting a `shared ref` to a value (`F1(x_sr)`) and
+        forming a `shared ref` while a value binding is live; permits read-only
+        access (`UseValue(x.rw)`) under `where locked(x.mu)` while keeping
+        mutation disallowed.
+    -   **Minuses:** Rejects reading `guarded` fields through a value binding
+        without holding the lock, even when the value came from a non-`shared`
+        reference (`F2(x_r)`).
+3.  **Allow unguarded value bindings of `guarded` fields from non-`shared`
+    references** (`2026-05-19` alternative)
+    -   **Pluses:** Supports forming value bindings and immutable borrows of
+        `guarded` fields from a non-`shared` reference (`F2(x_r)`).
+    -   **Minuses:** Precludes converting a `shared ref` to a value (`F1(x_sr)`)
+        and precludes sharing (`Send(x_r)`) while such a value binding is live
+        unless invalidated (`2026-05-19`).
+
+### Decision and rationale
+
+`safety_43` adopts option 1 (requiring a non-`shared` or locked `shared`
+reference/pointer). Whether to allow read-only locked value access as in option
+2 (`F3`) remains `open` (not revisited in later `2026` open-discussion notes).
+
 ## Related decisions in other topic files
 
 -   Cross-thread sharing of `Rc` versus `Arc`: see
