@@ -32,9 +32,9 @@ for examples of the current syntax.
 ## **Proposal**
 
 Per the
-[2026-04-15 memory safety syntax discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.gkvlt02317b7)
+[2026-04-15 memory safety syntax discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.h6lecvcwu214#heading=h.gkvlt02317b7)
 (reviewed on
-[2026-04-20](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.4t01bksawn2p);
+[2026-04-20](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.h6lecvcwu214#heading=h.4t01bksawn2p);
 assuming acceptance of the proposed resolution on
 [leads issue #7063](https://github.com/carbon-language/carbon-lang/issues/7063)),
 each safety effect gets its own keyword followed by `(<args>)` after the return

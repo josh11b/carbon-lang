@@ -502,7 +502,7 @@ non-`shared` place sets; and moving a `var` whose value representation is a copy
     and `2026-05-19`; reading while holding the guard lock is unresolved)_
 -   **Units:** [safety_43](../units/safety_43_unstructured_threads_pt_2.md)
 -   **Related:**
-    [2026-05-19 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.d2pxlpg7idue)
+    [2026-05-19 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.3ifnhz83n73d#heading=h.d2pxlpg7idue)
 
 ### Problem
 
