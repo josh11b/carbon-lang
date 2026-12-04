@@ -353,7 +353,12 @@ Open (not yet decided).
 -   Generic (place-parameterized) effect parameters versus concrete-place `call`
     constraints: see
     [erasure_and_polymorphism.md#generic-place-parameterized-effect-parameters-versus-concrete-place-call-constraints](erasure_and_polymorphism.md#generic-place-parameterized-effect-parameters-versus-concrete-place-call-constraints).
--   Syntax for generic and restricted effect parameters (`open`): see
+-   Syntax for generic and restricted effect parameters (`decided` for `E(^y)`
+    parameter placement per
+    [2026-11-19](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.uvyw2c4zrz9e#heading=h.lidlepusgssk)
+    and
+    [2026-11-24](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.uvyw2c4zrz9e#heading=h.cackn5dja60k);
+    type, application keyword, and exclusion spellings `open`): see
     [erasure_and_polymorphism.md#syntax-for-generic-and-restricted-effect-parameters](erasure_and_polymorphism.md#syntax-for-generic-and-restricted-effect-parameters).
 -   Associated effects on interfaces and generic move invalidation (`open`):
     see

@@ -277,8 +277,12 @@ Composition
         `MaybeUnformed(T)`.
 
 Effect parameters and associated effects, from
-[safety unit 53](safety_53_higher-order_functions.md) (concrete syntax still
-open; see
+[safety unit 53](safety_53_higher-order_functions.md) (place parameters go in
+the name declaration before `:`, such as `E(^y)`, per
+[2026-11-19](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.uvyw2c4zrz9e#heading=h.lidlepusgssk)
+and
+[2026-11-24](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.uvyw2c4zrz9e#heading=h.cackn5dja60k);
+effect type, application keyword, and exclusion spellings remain open — see
 [decisions/erasure_and_polymorphism.md](../decisions/erasure_and_polymorphism.md#syntax-for-generic-and-restricted-effect-parameters)):
 
 -   `Core.Effect`: type of effect values, used for deduced effect parameters on

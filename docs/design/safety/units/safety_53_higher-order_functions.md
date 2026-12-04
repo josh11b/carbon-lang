@@ -908,17 +908,29 @@ section. `Transform` though has the additional concerns that
 [mapping](#generic-effect-parameters), and has
 [additional invalidation restrictions](#body-checking-transform).
 
-### **Option: parameters in the name declaration**
+### **Parameters in the name declaration**
 
-One possible solution is to:
+Per the
+[2026-11-19](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.uvyw2c4zrz9e#heading=h.lidlepusgssk)
+and
+[2026-11-24](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.uvyw2c4zrz9e#heading=h.cackn5dja60k)
+open discussions, place parameters on a generic effect go in the name
+declaration before `:` (for example, `E(^y): ...`). This generalizes to generic
+associated types (and constants) and parameterized `alias` declarations, and
+matches the "name path" approach to `let`/`var` redeclarations. Other aspects,
+such as deduced or captured parameters in `[...]`, are out of scope of this
+decision. Earlier sections of this unit keep placeholder tokens.
 
 -   Declare `E` as a generic by giving it place parameters as part of its name,
     establishing the inputs to the mapping.
--   Allow subtraction (or some other operator like `/`) of effects from the
-    `Core.Effect` type to represent excluded effects. Note that the usual case
-    for describing effects (such as on a function's return) is to say which ones
-    are included, whereas in this case we want to describe effects that are
-    excluded.
+-   Specify excluded effects on the effect type (whereas effects on a function's
+    return state which effects are included). Subtraction (such as `-`) is shown
+    below; exact spelling remains open alongside other syntax details:
+    -   **Effect type spelling:** `Core.Effect` versus `effect`.
+    -   **Effect-application keyword:** `effect(E)` versus `with_effect(E)`.
+    -   **Exclusion syntax:** `- invalidate(...)` versus `/` versus
+        `no invalidate(...)` (sketched on
+        [2026-11-19](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.uvyw2c4zrz9e#heading=h.lidlepusgssk)).
 
 &nbsp;
 
@@ -953,27 +965,11 @@ fn G() {
 }
 ```
 
-&nbsp;
-
-### **Option: positional parameters to effects**
-
-It would be disruptive and inconsistent to support writing expressions like
-`E(^y)` before a colon (`:`) in the name part of a pattern declaration. We could
-instead make the type include the number of parameters, like `Core.Effect(1)`.
-
-&nbsp;
-
-**Concern:** this means that any exclusions on that effect would have to be
-written in terms of `^$0` and so on.
-
-### **Option: dedicated effect type starts with keyword and includes parameter list**
-
-In this option, we would use the `effect` keyword to describe the type of an
-effect value instead of marking the use of an effect value on functions (we'd
-make that `with_effect` or something). The `effect` keyword would be followed by
-a parameter list, as in `E: effect(^y) - invalidate(^S.Elts)`. Those parameter
-names would be in scope for the rest of the subexpression, for use in describing
-exclusions.
+_For rejected alternatives (`Core.Effect(1)` / `effect(1)` positional
+parameters, `effect(^y)` keyword effect type, `Core.Effect(^s)`,
+`musteval call(...)`, and nested type name scopes) and discussion rationale,
+see
+[decisions/erasure_and_polymorphism.md](../decisions/erasure_and_polymorphism.md#syntax-for-generic-and-restricted-effect-parameters)._
 
 ### **Restricting mutations by callback**
 
