@@ -141,6 +141,8 @@ another copying interface (`SecretCopy`) allowing a generic function to copy
 -   **Related:**
     [README: Compile-time enforcement](../README.md#compile-time-enforcement),
     [proposal #8118](/proposals/p008118-memory-safety-intro.md),
+    [leads issue #6932](https://github.com/carbon-language/carbon-lang/issues/6932),
+    [2026-04-01 discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.h6lecvcwu214#heading=h.xibahqq1ut3),
     [`#safety` on 2026-04-03](https://discord.com/channels/655572317891461132/708431848715452476/1489655171066888284)
 
 ### Problem
@@ -158,7 +160,8 @@ specialization, such as `disjoint` versus `may_overlap` and `const`).
         -   Preserves separate compilation and ABI compatibility (`safety_47`,
             `README.md`, `p008118`).
         -   Supports reverse C++ interop, where C++ has no concrete place-set
-            arguments to supply (`safety_44`, `safety_47`).
+            arguments to supply (`safety_44`, `safety_47`; see
+            [safety unit 44: calling C++](https://docs.google.com/document/d/1sXzXLttz93aQv5Dql_lPAIhk0B9njJKB3SsvRvV3UWk/edit?tab=t.0#heading=h.lczzvgaxqsn8)).
         -   Reduces proliferation of specifics, lowering compile overhead
             (`safety_47`).
         -   Matches Rust, which always erases lifetime parameters
@@ -169,21 +172,50 @@ specialization, such as `disjoint` versus `may_overlap` and `const`).
     -   **Minuses:**
         -   Only static type information is available for `impl` selection:
             cannot select a `disjoint` specialization over `may_overlap` when
-            arguments happen to be disjoint (potential loss of optimization,
-            and not fully coherent if mixed with non-erased parameters, though
-            the `may_overlap` path remains valid; `safety_47`).
+            arguments are in fact disjoint (so another call uses the
+            specialization). Not fully coherent if mixed with non-erased
+            parameters, and a potential loss of optimization, though the
+            `may_overlap` path remains valid even when an alternative exists
+            because `may_overlap` means "maybe overlapping, maybe not" and is
+            used in cases that dynamically do not overlap but were not proven
+            statically by the type system (`safety_47`, 2026-04-02 update).
 2.  **Default explicit `[]` and type place-set parameters to `checked-generic`**
-    (`safety_47`, 2026-04-02 update; not chosen)
+    (`safety_47`, following
+    [leads issue #6932](https://github.com/carbon-language/carbon-lang/issues/6932)
+    and proposal #7254; 2026-04-02 update; not chosen)
+    -   Proposal #7254 resolved generic-versus-runtime syntax using contextual
+        defaults: `checked-generic` for compile-time entities (such as
+        parameterized types) and deduced `[]` function parameters, and
+        `runtime` for explicit `()` function parameters, with redundant
+        keywords disallowed. Thus explicit `[]` deduced place-set parameters
+        defaulted to `checked-generic` (requiring an explicit `runtime`
+        modifier if erased), whereas the
+        [2026-04-01 discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.h6lecvcwu214#heading=h.xibahqq1ut3)
+        liked having
+        [implicitly introduced place sets](https://docs.google.com/document/d/1J3P_uEKtLFscz2zw1VWsBm4EBiHXd6yGJvjCLSeojJ8/edit?tab=t.0#heading=h.u2oc7yjsqyij)
+        in a function signature default to `runtime`.
+    -   Under proposal #7254 (2026-04-02 update), parameters to types defaulted
+        to `checked-generic`, so they would be included in the specific and
+        their argument value would be an input into specialization.
+    -   For the `forall`-in-`impl` question from
+        [safety unit 34](https://docs.google.com/document/d/1J3P_uEKtLFscz2zw1VWsBm4EBiHXd6yGJvjCLSeojJ8/edit?tab=t.0),
+        introducing place parameters (like `^A`) in `forall` would correspond
+        to the `checked-generic` case, while developers would be encouraged to
+        use implicit introduction to make them `runtime` (`safety_47`,
+        2026-04-02 update).
     -   **Pluses:**
         -   Reduced separate-compilation concerns for types, since type
             definitions are typically in the same file as declarations (though
             `.api` forward declarations with `.impl` definitions are allowed;
             `safety_47`).
         -   Expected harder transition from `runtime` to `generic` than from
-            `generic` to `runtime` (`safety_47`).
+            `generic` to `runtime`, so trying `generic` first and changing if
+            it lacked value or added too much overhead seemed sensible
+            (`safety_47`).
         -   Allows specialization on `disjoint` versus `may_overlap` (and
-            `const`), with a possible lint suggesting making a parameter generic
-            when an erased parameter misses a specialization (`safety_47`).
+            `const`), with a possible lint suggesting making a parameter
+            generic when an erased `runtime` parameter misses a `disjoint` or
+            `const` specialization (`safety_47`, 2026-04-02 update).
     -   **Minuses:**
         -   Concern linked in `#safety` on 2026-04-03 (details not copied into
             `safety_47`).
@@ -225,6 +257,7 @@ calls in a loop not invalidating `f` by way of `^f.any` or invalidating a
         function.
     -   **Minuses:** Overly restrictive; rejects any callback that has effects
         (such as calling `Clear()` or `PushBack()`).
+
 2.  **Fixed broad effect on callback (`invalidate(^any)`)** (`safety_53`,
     "Effect propagation with effect parameters" and "Transform effect
     propagation")
@@ -233,8 +266,18 @@ calls in a loop not invalidating `f` by way of `^f.any` or invalidating a
     -   **Minuses:** Overly broad invalidation in callers even when the
         callback has no effects (for example, `TooBroad` still invalidates `p`
         when the callback only calls `Core.Print($0)`).
+
 3.  **`apply_effect(f(^self.Elts))`** (`safety_53`, "Alternative considered:
     Apply effect")
+
+    ```carbon
+    class buf(T: ...) {
+      fn Transform[FT: call(ref x: T)]
+                  (ref self, f: FT)
+                  apply_effect(f(^self.Elts));
+    }
+    ```
+
     -   **Pluses:** Not separately enumerated beyond propagating effects
         matching calling `FT` with an object in `^self.Elts`.
     -   **Minuses:**
@@ -247,6 +290,7 @@ calls in a loop not invalidating `f` by way of `^f.any` or invalidating a
         -   Fails when the places referred to are local variables unnamable in
             the function signature (the problem addressed by generic effect
             parameters).
+
 4.  **Effect parameters deduced from `Core.Call`'s extended return type**
     (`safety_53`, "Effect propagation with effect parameters" and "Body
     checking when callbacks have effects")
@@ -313,15 +357,40 @@ callbacks with `ref` parameters, whose place parameters are free to vary?
     (`call(^S.Elts ref x: T)`) with non-generic effect parameters**
     (`safety_30`, "Function types" — "Simple, but maybe too limited";
     `safety_53`, "Generic effect parameters")
+
+    ```carbon
+    class buf(T: ...) {
+      fn Transform[^S of buf(T), E: ?EFFECT_DECL?,
+                   FT: call(^S.Elts ref x: T) ?WITH_EFFECT?(E)]
+                  (^S ref self, f: FT)
+                  ?APPLY_EFFECT?(E);
+    }
+    ```
+
     -   **Pluses:** Simple (`safety_30`); makes effect values simpler
         (`safety_53`).
+
     -   **Minuses:** May be too limited (`safety_30`); cannot invoke the
         callback on a place that cannot be named in the function signature,
-        such as a local variable (`CallsTransformOnALocal`, `safety_53`).
+        such as a local variable (`CallsTransformOnALocal`, `safety_53`):
+
+        ```carbon
+        fn CallsTransformOnALocal
+            [E: ?EFFECT_DECL?,
+             // no way to name place `^a.Elts` of local `a`
+             FT: call(^❓ ref x: i32) ?WITH_EFFECT?(E)]
+            (f: FT) ?APPLY_EFFECT?(E) {
+          var a: buf(i32) = (1, 20, 300);
+          a.Transform(f);
+        }
+        ```
+
 2.  **Free place parameters on `call` constraints with generic
     (place-parameterized) effect parameters (`E(^x)`, applied to `^none` for
-    locals)** (`safety_30`, "Function types" — "Complex, but expressive";
-    `safety_53`, "Generic effect parameters")
+    locals)** (`safety_30`, "Function types" — "Complex, but expressive",
+    describing semantic and syntactic support for types with free place-set
+    parameters and place-set-parameterized witnesses; `safety_53`, "Generic
+    effect parameters")
     -   **Pluses:** Expressive (`safety_30`); preserves the natural free (often
         implicit) place parameters of `ref` parameters (such as `ClearBuf`);
         handles unnamable locals by way of `E(^none)` while retaining effects on
@@ -343,8 +412,9 @@ _generic_") for two recorded reasons:
     `where` requirements on associated constants that could change with a
     specialization not visible at the call site, which does not apply to place
     parameters because place parameters are planned to be erased (`safety_53`;
-    `safety_30` had earlier suggested forbidding place-set parameters as
-    orphan-rule anchors).
+    `safety_30` had earlier suggested preventing place-set parameters from
+    being used as the anchor for the orphan rule, "so all specializations will
+    be visible at the point of use", and asked "What does Rust do for this?").
 -   Requiring concrete places in `call` constraints fails for unnamable local
     variables (`CallsTransformOnALocal`).
 

@@ -121,13 +121,9 @@ fn G(shared ref i: Atomic(i32)) -> i32 {
 
 &nbsp;
 
-**ANSWERED QUESTION** _(resolved by
-[proposal #8118](../README.md#data-race-safety); see
-[decisions/threads.md](../decisions/threads.md#flow-sensitive-shared-on-local-unnamed-place-sets-versus-invalidation))_:
-Is the `shared` modifier flow sensitive? Is it applied to local unnamed place
-sets by the `shared` effect, rather than having them be invalidated? Yes —
-`shared` is tracked flow-sensitively on local places within a function (Option 2
-below).
+_(`shared` is tracked flow-sensitively on local unnamed place sets rather than
+invalidating them; see
+[decisions/threads.md#flow-sensitive-shared-on-local-unnamed-place-sets-versus-invalidation](../decisions/threads.md#flow-sensitive-shared-on-local-unnamed-place-sets-versus-invalidation).)_
 
 ### **`shared` effect**
 
@@ -368,17 +364,9 @@ fn FThread2(shared ref a: A) {
 
 ##### Note about `PT_GUARDED_BY`
 
-Clang annotations include
-[`PT_GUARDED_BY`](https://clang.llvm.org/docs/ThreadSafetyAnalysis.html) for
-annotating a pointee. Almost all examples that I could find of usage for this
-are on an owning pointer. Annotating an unowned pointer would be unsound anyway,
-since that implies some non-local access to the same place which we do not know
-is guarded by the same mutex. The primary use of `PT_GUARDED_BY` is on a
-`unique_ptr`, but we can use `guarded` directly on a `Box` instead. The other
-use is on a raw pointer that is actually owned. To avoid `Box` and do the same
-in Carbon would require `unsafe`, so we can require `unsafe` for the
-synchronization of an unowned pointee as well. This leaves no solid use case for
-an equivalent annotation to `PT_GUARDED_BY` in the Carbon model.
+Carbon omits a `PT_GUARDED_BY` equivalent (use `guarded` on owning types
+such as `Box`, and `unsafe` for raw pointers); see
+[decisions/threads.md#no-pt_guarded_by-equivalent-for-unowned-pointees](../decisions/threads.md#no-pt_guarded_by-equivalent-for-unowned-pointees).
 
 ### **`Core.ThreadGuard`, `Core.Mutex` and Locks**
 
@@ -423,18 +411,10 @@ that guarded objects can be accessed through `shared` bindings but only as
 
 &nbsp;
 
-**QUESTION**: Do we need an effect on `Lock`, that “unshares” the `^Guarded`
-place set to indicate you can access shared places that were part of the place
-set? Or should that just be hidden in the type system? If yes, how would we
-write it on `TryLock`? It would need to be attached to the `LockType` somehow?
-Or does the `MutexLock` somehow communicate this relationship between its
-`ThreadGuard` place set parameter and exposing its shared `^Guarded` places?
+_(Resolved: `Lock` uses effects rather than lock wrappers, and callers branch
+on the return choice to apply each branch's effect; see
+[decisions/threads.md#lock-constraints-and-effects-versus-lock-wrappers-and-mutex-invalidation](../decisions/threads.md#lock-constraints-and-effects-versus-lock-wrappers-and-mutex-invalidation).)_
 
--   We **have to** use an effect on `Lock`. The `Optional(LockType)` return type
-    doesn’t help us, the static analysis can’t tell if `Some` or `None`
-    happened.
--   The caller will _have_ to branch on the return type choice (with `match`) to
-    have the appropriate effect take place on each execution branch.
 -   **TODO**: Remove `ThreadGuardLock` and `ThreadGuardReadLock`, replace with
     effects.
 -   **TODO:** Add _constraints_ for a `fn` that a given `ThreadGuard` is locked,
@@ -445,20 +425,8 @@ Or does the `MutexLock` somehow communicate this relationship between its
         know we can use the vars guarded by _one_ of them.
     -   Syntax: `fn F(shared ref self) where locked(mu)`.
     -   `locked()` can have a path inside with the same rules as `guarded()`?
--   **TODO**: May also want a constraint that a `ThreadGuard` is _not_ locked
-    (see [`EXCLUDES`](https://clang.llvm.org/docs/ThreadSafetyAnalysis.html)),
-    which is used to prevent deadlock.
-    -   No, we will not do this _(confirmed in
-        [proposal #8118](../README.md#data-race-safety): enforces data-race
-        freedom without attempting to prevent deadlocks; recorded in
-        [decisions/threads.md](../decisions/threads.md#deadlock-prevention--excludes-lock-constraints))_.
-        It would require tracking all locks that are
-        held at all times, across all function calls (or locks that are not
-        held). This would be very verbose, and it doesn’t protect against
-        cross-thread data races and memory safety bugs, it just protects
-        against deadlock. The Clang annotation also notes that it is not well
-        enforced. If this is desired, it can be done through an external
-        linter/annotation scheme.
+-   _(`EXCLUDES` / deadlock prevention is omitted per proposal #8118; see
+    [decisions/threads.md#deadlock-prevention--excludes-lock-constraints](../decisions/threads.md#deadlock-prevention--excludes-lock-constraints).)_
 -   **TODO**: Need an `unsafe` operation to read/write through a `shared` ref
     without access. This is also needed for
     [globals](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.3ifnhz83n73d#heading=h.zo1oeawdwpd).
@@ -535,23 +503,8 @@ impl MutexLock(^M of Mutex) as Destroy {
 
 &nbsp;
 
-**ANSWERED QUESTION**: Do we allow locking inside a lock? Then we need the
-invalidation to contain a sort of reference count. Each unlock would create an
-invalidate effect that would continue up to a different lock point.
-
--   For now, we are okay with not supporting a recursive mutex lock in the type
-    system. It is very rarely used (1000:1) and has bad performance
-    implications. If you want to re-enter you will need to either:
-    -   move around the LockGuard, which requires us to point the lock guard
-        to a particular mutex and allow access to its guarded fields in that
-        scope, or
-    -   track a `bool` about whether to lock or not (whether it’s already
-        locked or not), and then we’ll need an unsafe way to gain access to
-        the guarded fields without going through Lock.
--   If we had a safe recursive Mutex, we would still require proper nesting of
-    the lock/unlock calls so that the first lock is the last unlock. This seems
-    to imply that you _cannot move the lock guards_ for a recursive mutex (at
-    least not safely).
+_(Recursive mutex locks are not supported in the type system for now; see
+[decisions/threads.md#recursive-mutex-locks](../decisions/threads.md#recursive-mutex-locks).)_
 
 ### **`CreateThread` function**
 
@@ -588,13 +541,6 @@ set are invalidated; see
 But the place owned by the `owned` place set itself does not
 become shared (unlike unowned pointers), so future references made from the
 place are not `shared`.
-
-&nbsp;
-
-**QUESTION**: Should it make flow-sensitive place sets `shared` instead of
-invalidating?
-
--   ANSWER: No. We must invalidate to prevent UAF and thread-races.
 
 ```carbon
 fn F(var b: Box(i32)) {
@@ -694,18 +640,17 @@ to do so until it’s shown to be too problematic.
 
 &nbsp;
 
-**ANSWERED QUESTION**: How do you create a shared place set? Proposal:
+Creating a shared place set:
 
--   Through explicit conversion with `as`.
-    Given `ref c: C`, you can write `let shared ref s: C = c as shared`.
-    -   We decided **not to accept this**. `shared` is not a type, and `as` is
-        for type conversion.
 -   Through a `ref` expression, modified as `shared ref`.
     Given `var c: C`, you can write `shared ref c`.
     -   We want to support this.
 -   Through a lambda `shared ref` binding.
     Given `var c: C` or `ref c: C`, you can write `fn [shared ref c]() {...}`.
     -   We want to support this.
+
+_(For the rejected `c as shared` alternative, see
+[decisions/threads.md#syntax-for-creating-a-shared-place-set](../decisions/threads.md#syntax-for-creating-a-shared-place-set).)_
 
 ```carbon
 class C(^A) {

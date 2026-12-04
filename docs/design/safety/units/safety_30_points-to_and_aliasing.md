@@ -1197,20 +1197,9 @@ fn F2(ref x: C, ref y: C, b: bool) -> ref D {
 > to `^none` for locals; see
 > [decisions/erasure_and_polymorphism.md#generic-place-parameterized-effect-parameters-versus-concrete-place-call-constraints](../decisions/erasure_and_polymorphism.md#generic-place-parameterized-effect-parameters-versus-concrete-place-call-constraints)).
 
-We don't allow `forall` in the types of parameters, since it is hard to satisfy
-that requirement with specialization. This leaves two choices for how function
-parameters support types with place set parameters:
-
--   Simple, but maybe too limited: Place set parameters are treated like other
-    type parameters and need to be given a (possibly symbolic) value.
--   Complex, but expressive: Add semantic and syntactic support for types with
-    free place set parameters and place-set-parameterized witnesses. Prevent
-    place set parameters from being used as the anchor for the orphan rule, so
-    all specializations will be visible at the point of use.
-
-&nbsp;
-
-What does Rust do for this?
+_The earlier superseded options for function parameter types with place-set
+parameters have been moved to
+[decisions/erasure_and_polymorphism.md#generic-place-parameterized-effect-parameters-versus-concrete-place-call-constraints](../decisions/erasure_and_polymorphism.md#generic-place-parameterized-effect-parameters-versus-concrete-place-call-constraints)._
 
 ### **C++ interop**
 

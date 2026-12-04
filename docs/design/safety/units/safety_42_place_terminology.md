@@ -70,12 +70,5 @@ gives the place set known to contain the single place.
 
 ## **Alternative**
 
-[\#naming on Discord](https://discord.com/channels/655572317891461132/963846118964350976/1484974247917916350)
-suggested "place group" instead of "place set" in order to avoid the repeated
-"s" sound. This avoids the problem of "place set" sounding like "play set".
-_(Not adopted:
-[proposal #8118](../README.md#compile-time-enforcement) uses "place set";
-recorded in
-[decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#terminology-place-set-versus-place-group).)_
-
-&nbsp;
+_(The rejected "place group" alternative was moved to
+[decisions/places_and_place_sets.md#terminology-place-set-versus-place-group](../decisions/places_and_place_sets.md#terminology-place-set-versus-place-group).)_

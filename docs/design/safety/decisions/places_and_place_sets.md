@@ -179,7 +179,8 @@ type-system decisions; option 2 was not adopted.
     [safety_35](../units/safety_35_place_set_associated_constants.md),
     [safety_31](../units/safety_31_const_and_mutable.md)
 -   **Related:**
-    [2026-03-30 discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.avj550ies5c)
+    [2026-03-30 discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.avj550ies5c),
+    [2026-01-06 to 2026-01-07 discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.1j0j60hx0kfg)
 
 ### Problem
 
@@ -474,7 +475,14 @@ likely forbid until a use case appears), and whether to support `[[^A == ^B]]`
 -   **Units:**
     [safety_33b](../units/safety_33b_place_sets_in_returns.md)
 -   **Related:**
-    [cpp_interop_and_permissive_mode.md](cpp_interop_and_permissive_mode.md#related-decisions-in-other-topic-files)
+    [cpp_interop_and_permissive_mode.md](cpp_interop_and_permissive_mode.md#related-decisions-in-other-topic-files),
+    [2026-03-03 discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.vpoawjki3gtb),
+    [2026-03-06 discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.ueff6xpzowqe),
+    [2026-03-12 discussion (a)](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.zg007dlz4pq1),
+    [2026-03-12 discussion (b)](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.1dvbbrp5a6t3),
+    [2026-03-12 discussion (c)](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.tdfoi5f3nylo),
+    [`#safety` starting on 2026-03-13](https://discord.com/channels/655572317891461132/708431848715452476/1482182671047065802),
+    [2026-03-16 discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.lh3pl3n8x23f)
 
 ### Problem
 
@@ -484,54 +492,125 @@ share the same default.
 
 ### Options considered
 
-Recorded in `safety_33b` (2026-03-03, 2026-03-06, 2026-03-12, 2026-03-16 open
-discussions and 2026-03-13 `#safety` Discord):
+Recorded in `safety_33b` (see linked open discussions and `#safety` thread
+above):
 
 1.  **`^default.any` broad default across C++, permissive, and strict Carbon**
-    _(Note: C++ non-const reference/pointer returns exclude `const` parameters
-    per `safety_44`.)_
-    -   **Pluses:** Mode consistency and low context sensitivity; frequently
-        usable without overrides (ergonomics on `safety_34` / Rustonomicon
-        examples); matches C++ intuition; gives callees freedom to evolve
-        implementations without updating callers.
-    -   **Minuses:** Problems surface as caller failures rather than callee
-        definition diagnostics; causes spurious invalidations on C++ calls (for
-        example, temporaries — mitigated in permissive mode); still does not
-        model globals.
+    _(Note: C++ non-const reference/pointer returns exclude `const` parameters;
+    see [safety_44](../units/safety_44_calling_cpp.md#returns).)_
+    -   **Pluses:**
+        -   Mode consistency and low context sensitivity.
+        -   More likely to be usable without being overridden (either as a good
+            approximation of the actual contract for a subset of functions, or
+            because callers happen not to need the strongest contract in
+            practice). Reduced verbosity on
+            [examples in safety unit 34](https://docs.google.com/document/d/1J3P_uEKtLFscz2zw1VWsBm4EBiHXd6yGJvjCLSeojJ8/edit?tab=t.0#heading=h.v0m49tz0l8ag),
+            particularly
+            [the lifetime elision examples from The Rustonomicon](https://docs.google.com/document/d/1J3P_uEKtLFscz2zw1VWsBm4EBiHXd6yGJvjCLSeojJ8/edit?tab=t.0#heading=h.xqymghaafs3c),
+            was a compelling deciding factor.
+        -   Matches the intuition from C++ that returns are broadly allowed to
+            reference parameters.
+        -   Broader returns than strictly required give callees freedom to
+            evolve implementations without changing callers.
+    -   **Minuses:**
+        -   Problems caused by broad defaults surface as caller failures and
+            are not detected when checking the callee's definition. Accepted as
+            necessary because the goal is not the strictest contract from the
+            definition, but something in between what the callers and callees
+            require, hoping the extra steps from discovering that a broad
+            return does not work for some callers are offset by cases where the
+            broad default does not need to be overridden at all.
+        -   Carbon callers of C++ code assume returns alias parameters, causing
+            spurious invalidations — for example, if a temporary is passed to
+            the function, the return is invalidated once that temporary is
+            destroyed, whether or not the temporary was referenced by the
+            return, rejecting code that works in C++ when moved to Carbon
+            (workaround: allow the code for callers in permissive Carbon mode).
+        -   Still may not model everything a return could reference (for
+            example, globals), so even the broad default could be misleading.
 2.  **`^any` as default** (`safety_33b`)
     -   **Pluses:** Easy to explain; broad.
     -   **Minuses:** Breaks the principle that explicitly named place sets
         should be labeled in all places where they are used (including returns).
 3.  **Narrow defaults (for example, `^eternal` in strict Carbon)**
     (`safety_33b`)
-    -   **Pluses:** Avoids spurious C++ call invalidations; callee diagnostics
-        guide bottom-up strongest contracts; clearer incremental
-        permissive-to-strict path (though incomplete because some checking is
-        disabled in permissive mode regardless).
-    -   **Minuses:** Verbose strict Carbon (conflicts with goal of migrating all
-        code to strict); strongest contract restricts callee implementation
-        evolution.
-4.  **`^permissive` default for C++ and permissive Carbon** (broad in callee,
-    narrow for callers)
-    -   **Pluses:** Supports incremental annotation replacement inside strict
+    -   Returns by default narrowly reference parameters, treating C++ return
+        aliasing as unknown and not modeled at all.
+    -   In permissive mode, would relax checking of return aliasing in _callee
+        definitions_ (carrying over the inability to check C++ definitions),
+        dual to broad defaults where checking of _callers_ is relaxed in
+        permissive mode. Leaves an open choice of whether to mark calls to
+        permissive or C++ functions from strict Carbon as `unsafe` in source
+        code.
+    -   **Pluses:**
+        -   Generally allows sequences of C++ calls that are allowed in C++,
+            without assumed aliasing causing invalidations.
+        -   Errors from checking a function's definition show how its signature
+            needs to be expanded; giving each function its strongest contract
+            starting from the leaves of the call tree is a bottom-up greedy
+            algorithm most likely to reach checked memory safety in the fewest
+            steps.
+        -   Clear incremental migration path: updating a function in permissive
+            Carbon to mark more return aliasing immediately improves checking
+            of its callers, and once the function and the functions it calls
+            are updated, the compiler can report it is ready to be moved to
+            strict Carbon to prevent backsliding (though incomplete because
+            some checking is disabled in permissive mode regardless).
+    -   **Minuses:**
+        -   More function annotation is required in strict Carbon because the
+            default is rarely, if ever, usable; less ergonomic strict code
+            conflicts with the goal of getting all code to strict Carbon.
+        -   Targets the strongest contract rather than a broader contract that
+            allows freedom to evolve the implementation (unlike the broad
+            default, which sometimes needs no override at all).
+4.  **`^permissive` default for C++ and permissive Carbon** (broad aliasing
+    when returning in the callee definition, narrow aliasing for callers,
+    generally disabling checking; discussed
+    [2026-03-12](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.1dvbbrp5a6t3))
+    -   Allows opting into `^permissive` explicitly in strict mode (for
+        example, when first migrating a function from permissive mode), then
+        replacing `^permissive` with the actual enforced contract in strict
         mode.
-    -   **Minuses:** Reliable migration needs no or narrow default in strict
-        mode (verbose); mode-dependent meaning confuses readers; unsafe without
-        `unsafe` markers on strict callers.
-5.  **`^unsafe` default for C++ and permissive Carbon** (`void*` of place sets)
-    -   **Pluses:** Simple; explicitly unmodeled.
-    -   **Minuses:** Excessive `unsafe` boilerplate in strict Carbon,
-        distracting from situations that merit scrutiny. _(Contrast
-        `safety_52`'s later `^unsafe` for `Box.Leak`; see
+    -   **Pluses:** Supports incremental adoption of safety annotations in
+        strict mode instead of permissive mode.
+    -   **Minuses:** Most reliable migration requires no default or a very
+        narrow default in strict mode (verbose contracts); significantly
+        different defaults from strict Carbon confuse readers who must be aware
+        of mode context; compromises safety checking of strict callers without
+        marking anything `unsafe`.
+5.  **`^unsafe` default for C++ and permissive Carbon** (`void*` of place sets;
+    unknown contents, not attempting to model it)
+    -   Any conversion to or from `^unsafe` is unsafe, allowed implicitly
+        without being marked in permissive Carbon and C++, while conversions
+        adding or removing `^unsafe` require `unsafe as` in strict Carbon.
+    -   **Pluses:** Simple; explicitly reflects not modeling the contents.
+    -   **Minuses:** Requires too much `unsafe` boilerplate in strict Carbon
+        when calling C++ or permissive Carbon, distracting from situations that
+        actually merit greater scrutiny. _(Contrast `safety_52`'s later
+        `^unsafe` for `Box.Leak`; see
         [ownership.md#boxleak-and-converting-unsafe-place-sets](ownership.md#boxleak-and-converting-unsafe-place-sets).)_
-6.  **`^volatile` default for C++ and permissive Carbon** (valid only until any
-    operation or C++ call that could invalidate any place set)
+6.  **`^volatile` default for C++ and permissive Carbon** (suggested on
+    [2026-03-06](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.ueff6xpzowqe))
+    -   Attempts to model what can safely be assumed about a C++ return in the
+        absence of bugs in the C++ code: safe to use immediately after a C++
+        function returns until some operation that could possibly invalidate
+        it; dereferencing after any C++ call or any operation that invalidates
+        any place set would be `unsafe` (though possibly allowed in permissive
+        mode).
     -   **Pluses / Minuses:** Further trade-offs not separately enumerated in
         `safety_33b`.
 7.  **`^self_or_solo.any` (Rust-style lifetime elision)**
-    -   **Pluses:** Compromise narrow default keeping transition enforcement;
-        frequently usable (Rust experience); matches Rust.
-    -   **Minuses:** Semantic discontinuity from C++.
+    -   Matches
+        [the rules for Rust](https://doc.rust-lang.org/nomicon/lifetime-elision.html):
+        returns are derived from the lifetime of `self` if present, otherwise
+        the single input lifetime parameter if there is only one, with no
+        default if there are multiple input lifetime parameters and none of
+        them are for `self`.
+    -   **Pluses:** Compromise narrow default for strict Carbon under narrow
+        defaults, retaining most of the benefit of compiler enforcement on the
+        transition; usable not infrequently (based on Rust's experience with
+        real code); matches Rust.
+    -   **Minuses:** Semantic discontinuity from functions in C++.
 
 ### Decision and rationale
 

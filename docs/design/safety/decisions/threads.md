@@ -193,12 +193,20 @@ multiple mutexes).
     -   **Pluses / Minuses:** Not separately recorded in `safety_39`.
 3.  **Returning `Core.ThreadGuardLock` / `Core.ThreadGuardReadLock` token
     objects without a `Lock` effect or lock-held constraints** (`safety_43`)
+    -   `safety_43` asked whether `Lock` needs an effect that "unshares" the
+        `^Guarded` place set to indicate shared places in that set can be
+        accessed, or whether alternatives could avoid it: hiding it in the type
+        system, attaching it to `LockType` (for `TryLock`), or having
+        `MutexLock` communicate the relationship between its `ThreadGuard`
+        place-set parameter and exposing its shared `^Guarded` places.
     -   **Pluses:** Not separately listed in `safety_43`.
     -   **Minuses:** `Optional(LockType)` returned from `TryLock` does not let
         static analysis tell whether `Some` or `None` occurred without an
-        effect on `Lock` and branching with `match`; passing lock objects was
-        replaced by `TODO`s for lock-held constraints to support cases like a
-        `shared ref` to a class containing two mutexes (`safety_43`).
+        effect on `Lock` — the caller must branch on the return type choice
+        (with `match`) so the appropriate effect takes place on each execution
+        branch; passing lock objects was replaced by `TODO`s for lock-held
+        constraints to support cases like a `shared ref` to a class containing
+        two mutexes (`safety_43`).
 4.  **`guarded` place sets with function-signature lock constraints and
     acquire/release safety effects** (`safety_43` `TODO`s; `README.md`)
     -   **Pluses:** Addresses `TryLock` (by way of effects per return branch)
@@ -219,7 +227,8 @@ syntax is deferred to follow-up proposals.
 
 -   **Status:** `proposed (#8118)`
 -   **Units:** [safety_43](../units/safety_43_unstructured_threads_pt_2.md)
--   **Related:** [README: Data-race safety](../README.md#data-race-safety)
+-   **Related:** [README: Data-race safety](../README.md#data-race-safety),
+    [Clang Thread Safety Analysis (`EXCLUDES`)](https://clang.llvm.org/docs/ThreadSafetyAnalysis.html)
 
 ### Problem
 
@@ -260,12 +269,14 @@ reference.
 
 ### Options considered
 
-1.  **Explicit conversion with `as` (`let shared ref s: C = c as shared`)**
+1.  **Explicit conversion with `as`** — given `ref c: C`, write
+    `let shared ref s: C = c as shared`
     -   **Pluses:** Not recorded in `safety_43`.
     -   **Minuses:** `shared` is not a type, and `as` is for type conversion.
-2.  **Modified `ref` expression (`shared ref c`)**
+2.  **Modified `ref` expression** — given `var c: C`, write `shared ref c`
     -   **Pluses / Minuses:** Not separately recorded in `safety_43`.
-3.  **Lambda `shared ref` binding (`fn [shared ref c]() {...}`)**
+3.  **Lambda `shared ref` binding** — given `var c: C` or `ref c: C`, write
+    `fn [shared ref c]() {...}`
     -   **Pluses / Minuses:** Not separately recorded in `safety_43`.
 
 ### Decision and rationale
@@ -352,8 +363,10 @@ already holding its lock.
         implying lock guards cannot safely be moved.
 2.  **Do not support recursive mutex locks in the type system** (`safety_43`)
     -   **Pluses:** Avoids the complexity above; callers needing re-entry can
-        either pass around the lock guard or track a `bool` with an `unsafe`
-        escape hatch to access guarded fields without locking.
+        either move around the `LockGuard` (which requires pointing the lock
+        guard to a particular mutex and allowing access to its guarded fields
+        in that scope) or track a `bool` for whether the mutex is already
+        locked, with an `unsafe` way to access guarded fields without locking.
     -   **Minuses:** No safe built-in recursive mutex.
 
 ### Decision and rationale

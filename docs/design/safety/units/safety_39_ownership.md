@@ -154,13 +154,8 @@ We add the following to the Carbon grammar:
     -   Note that `^A.owned` may overlap `^A` and `^A.fields` for owned things
         that are subobjects, like sum types and things using a small-buffer
         optimization.
-    -   Rejected idea: I considered whether `^A.owned` should be restricted to
-        owned place sets that are exposed by the type's API. The idea was that
-        we would restrict returns to only use public owned place sets. However,
-        this left concerns that private usages of owned data still would need
-        to be invalidated, for example when referring to another object of the
-        same type. Example:
-        [https\://carbon.godbolt.org/z/9qGdfxPrs](https://carbon.godbolt.org/z/9qGdfxPrs)
+    -   _(Rejected: restricting `^A.owned` to public owned place sets; see
+        [decisions/ownership.md#including-private-owned-place-sets-in-aowned](../decisions/ownership.md#including-private-owned-place-sets-in-aowned).)_
     -   This is a refinement of the definition from
         [safety unit 33](https://docs.google.com/document/d/198w8Zr6ZaLT7sTzp2zIb5mB_jRNYbP0Girhwqfnt85Y/edit?tab=t.0#heading=h.qqatpk1z2rvv)
         to include places owned by fields.
@@ -468,17 +463,9 @@ class UnsafeAlloc(T: type) {
 
 #### **Resolved question**
 
-Previously we had `^x.fields` disjoint from `^x.owned`, but that did not
-properly invalidate owned objects backed by storage within `x`, as happens with
-a sum type or the small-size optimization, when calling the `Grow` method in
-this class. We considered having another effect called `move` (before that was
-an ownership transfer effect) that knew what to invalidate, but that didn't
-account for the fact that we also needed to understand this distinction when
-returning a pointer or reference to something owned. We then considered creating
-a new place set to represent the parts of `^x.owned` that either were or were
-not invalidated by relocation of `x`, but ultimately we realized it was simpler
-to allow `^x.fields` and `^x.owned` to overlap, and define `^x` as all the parts
-of `x` that are invalidated by relocation of `x`.
+`^x.fields` and `^x.owned` may overlap, and `^x` denotes the parts of `x`
+invalidated by relocating `x` (see
+[decisions/ownership.md#allowing-xfields-and-xowned-to-overlap-for-relocation-invalidation](../decisions/ownership.md#allowing-xfields-and-xowned-to-overlap-for-relocation-invalidation)).
 
 ### **HeapArray**
 

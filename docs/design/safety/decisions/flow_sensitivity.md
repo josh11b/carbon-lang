@@ -47,13 +47,16 @@ as a second pass after static type checking.
     -   **Minuses:** Safety properties cared about for `impl` selection (like
         disjoint/overlapping and initialized/unformed) are wanted to be
         flow-sensitive at least some of the time.
-3.  **Forbid two `impl`s where choosing between them requires flow-sensitive
-    state** (`safety_29`, "Alternatives considered")
+3.  **Forbid two `impl`s where choosing between them requires knowing whether
+    flow-sensitive state satisfies constraints on one of them** (`safety_29`,
+    "Alternatives considered")
     -   **Pluses:** Not separately recorded in `safety_29`.
-    -   **Minuses:** Undesirable on concrete examples (linked in `#safety`);
-        cannot be enforced at `impl` definition time because conflicting
-        `impl`s may live in independent libraries, so enforcing at lookup time
-        could make independently developed libraries incompatible.
+    -   **Minuses:** Undesirable on concrete examples (see
+        [`#safety`](https://discord.com/channels/655572317891461132/708431848715452476/1448780337936208074));
+        cannot be enforced at `impl` definition time because two conflicting
+        `impl`s could be defined in separate libraries, neither of which
+        depends on the other, so enforcing at lookup time could cause
+        independently developed libraries to be incompatible.
 4.  **Forward-only approximation, asserting later refinements don't change
     overload/`impl` selection** (`safety_29`, "Alternatives considered")
     -   **Pluses:** Not separately recorded in `safety_29`.

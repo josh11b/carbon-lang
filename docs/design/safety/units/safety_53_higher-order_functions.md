@@ -628,34 +628,10 @@ fn G() {
 
 &nbsp;
 
-The alternative would be to require `ref` parameters to have a specific place in
-any `call` constraint:
-
-```carbon
-class buf(T: ...) {
-  fn Transform[^S of buf(T), E: ?EFFECT_DECL?,
-               FT: call(^S.Elts ref x: T) ?WITH_EFFECT?(E)]
-              (^S ref self, f: FT)
-              ?APPLY_EFFECT?(E);
-}
-```
-
-&nbsp;
-
-This makes the effect values simpler, but would cause problems if you were
-trying to invoke this function on a place that can't be named in the function
-signature. Example:
-
-```carbon
-fn CallsTransformOnALocal
-    [E: ?EFFECT_DECL?,
-     // no way to name place `^a.Elts` of local `a`
-     FT: call(^❓ ref x: i32) ?WITH_EFFECT?(E)]
-    (f: FT) ?APPLY_EFFECT?(E) {
-  var a: buf(i32) = (1, 20, 300);
-  a.Transform(f);
-}
-```
+_(The rejected concrete-place `call` constraint alternative, which failed for
+`CallsTransformOnALocal` calling `Transform` on a local `a: buf(i32)` whose
+place cannot be named in the signature, was moved to
+[decisions/erasure_and_polymorphism.md#generic-place-parameterized-effect-parameters-versus-concrete-place-call-constraints](../decisions/erasure_and_polymorphism.md#generic-place-parameterized-effect-parameters-versus-concrete-place-call-constraints).)_
 
 with generic effects, this would be declared something like:
 
@@ -1007,10 +983,8 @@ held during the time the function argument is invoked?
 
 &nbsp;
 
-**Rejected alternative**: One approach would be some extension to the
-restriction specification of effect types in order to exclude mutations. Perhaps
-something like `Core.Effect + const ^A`? The problem with this is that mutations
-are not tracked in the effect system.
+_(For the rejected `Core.Effect + const ^A` alternative, see
+[decisions/safety_effects.md#const-capabilities-instead-of-write-effects](../decisions/safety_effects.md#const-capabilities-instead-of-write-effects).)_
 
 &nbsp;
 
@@ -1144,36 +1118,7 @@ though. Automatic deduction is much friendlier to the user.
 
 ## **Alternative considered: Apply effect**
 
-In addition to the discussion about whether we would allow effect parameters to
-be generic, I also considered another approach to propagating effects. The idea
-is that we would say "`Transform` has effects matching whatever the effects of
-calling a function with type `FT` would have when called with an object with
-place in `^self.Elts`."
-
-&nbsp;
-
-```carbon
-class buf(T: ...) {
-  fn Transform[FT: call(ref x: T)]
-              (ref self, f: FT)
-              apply_effect(f(^self.Elts));
-}
-```
-
-&nbsp;
-
-This has a number of problems:
-
--   Does not give a way to add constraints on the effects to support
-    [body checking](#body-checking-transform).
--   Mixes types with values of those types, and places with objects in those
-    places. To make this work, we would need some way to manufacture a notional
-    value of a type, like C++'s `std::declval<FT>()` (for example if we only had
-    `FT` available in the signature and not `f`), along with something similar
-    for places.
--   It also has the problem that
-    [generic effect parameters](#generic-effect-parameters) solves: namely that
-    the places we want to refer to in this effect may be locals that are
-    unnamable in the function signature.
+_(The rejected `apply_effect` alternative was moved to
+[decisions/erasure_and_polymorphism.md#effect-propagation-for-higher-order-functions-effect-parameters-versus-apply_effect](../decisions/erasure_and_polymorphism.md#effect-propagation-for-higher-order-functions-effect-parameters-versus-apply_effect).)_
 
 &nbsp;

@@ -164,15 +164,10 @@ pointed-to heap memory is freed.
 
 &nbsp;
 
-**Alternative**: We considered having `^unsafe` able to convert to another place
-set without writing `unsafe as`. That required calling the `Leak()` function to
-be an `unsafe` operation because otherwise it would be possible to call the
-`Leak()` method and attach the pointer to a new place set, without writing
-`unsafe` anywhere. And after that point, destroying the heap memory could cause
-a memory safety bug by using the pointer. However we now require the use of
-`unsafe as` to convert the returned place set. And notably destroying the memory
-pointed to by the returned `^unsafe T*` will require an `unsafe` operation, as
-the allocator will be an `unsafe` API.
+`Leak()` itself is safe, and converting the returned `^unsafe T*` to another
+place set requires `unsafe as` (destroying the memory also requires an `unsafe`
+allocator API). _(For the rejected alternative where `Leak()` was `unsafe`, see
+[decisions/ownership.md#boxleak-and-converting-unsafe-place-sets](../decisions/ownership.md#boxleak-and-converting-unsafe-place-sets).)_
 
 ### **Rc signature**
 
@@ -320,11 +315,8 @@ construction does some new things introduced in this safety unit:
 
 &nbsp;
 
-**Alternative**: Intrusive ref-counting is possible where all objects owned by
-`Rc` must subclass some `RcData` class which provides the storage for the
-reference count. However this ties the ability to ref-count across threads into
-the type of the object, instead of just the type of the smart pointer, as the
-reference count must be atomic for cross-thread sharing.
+_(For the rejected intrusive `RcData` ref-counting alternative, see
+[decisions/ownership.md#non-intrusive-versus-intrusive-reference-counting](../decisions/ownership.md#non-intrusive-versus-intrusive-reference-counting).)_
 
 &nbsp;
 

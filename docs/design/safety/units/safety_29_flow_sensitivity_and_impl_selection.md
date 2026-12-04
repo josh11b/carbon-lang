@@ -56,41 +56,9 @@ validity of the cast will be checked in the flow-sensitive second check pass.
 
 #### **Alternatives considered**
 
--   Ignore any state that is ever set in a flow-sensitive way in `impl`
-    selection.
-    -   Concern: We did want safety properties that we care about for `impl`
-        selection like disjoint/overlapping and initialized/unformed to be
-        flow-sensitive at least some of the time.
--   Forbid having two `impl`s where picking between them requires knowing
-    whether flow-sensitive state satisfies constraints on one of them.
-    -   We came up with a number of examples where this was undesirable, for
-        example
-        [https\://discord.com/channels/655572317891461132/708431848715452476/1448780337936208074](https://discord.com/channels/655572317891461132/708431848715452476/1448780337936208074).
-    -   It doesn't seem possible to forbid at `impl` definition time, since
-        two conflicting `impl`s could be defined in separate libraries,
-        neither of which depends on the other. So this restriction would have
-        to be enforced at `impl` lookup time, and could cause libraries
-        developed independently to be incompatible.
--   Do a forward-only analysis to determine an approximation to flow-sensitive
-    state, and then assert that later refinements don't change any overload or
-    impl selection decisions.
-    -   This would require some sort of override (such as an explicit cast) when
-        a later refinement changes the forward approximation.
--   Have separate flow-sensitive and static bound place set parameters to
-    pointers, and only use the static bound in impl selection.
-    -   More to track, more to say.
-    -   Not flow sensitive enough: Rejects impls based upon the (too
-        conservative) bound that we want to be selected based on the
-        flow-sensitive state.
--   Complex analysis capable of handling cyclic dependencies between
-    flow-sensitive state and `impl` selection.
-
-&nbsp;
-
-Some of these were considered in
-[\#safety starting on 2025-12-11](https://discord.com/channels/655572317891461132/708431848715452476/1448710100922531944)
-and
-[a discussion on 2025-12-15](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.6k7rnspkx3mh#heading=h.llulj3kbokk).
+_Rejected alternatives for flow-sensitive `impl` selection (and the `2025-12-11`
+and `2025-12-15` discussion links) have been moved to
+[decisions/flow_sensitivity.md#overload-resolution-and-impl-selection-ignore-flow-sensitive-state](../decisions/flow_sensitivity.md#overload-resolution-and-impl-selection-ignore-flow-sensitive-state)._
 
 #### **Rationale**
 
@@ -199,14 +167,9 @@ interface Process {
 
 &nbsp;
 
-Alternative approaches don't work as well:
-
--   If we erase the difference between the uncertain and restrictive type when
-    matching, then we don't have a way to cast the static type to select an
-    overload.
--   If we don't consider the uncertain `impl` when the static type is
-    restrictive, we need the developer to add casts even though the `impl` is
-    usable.
+_Rejected alternative `impl` lookup rules for the two-type approach have been
+moved to
+[decisions/flow_sensitivity.md#impl-lookup-rules-for-the-two-type-conversion-approach](../decisions/flow_sensitivity.md#impl-lookup-rules-for-the-two-type-conversion-approach)._
 
 When in a context where we have local flow-sensitive state tracking that
 property, explicit casts between the two types are checked in the second

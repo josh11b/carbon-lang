@@ -116,11 +116,17 @@ reference types, and kept immutable borrows for value representations
 -   **Status:** `decided` _(2026-01-05, 2026-01-06 to 2026-01-07, and
     2026-01-12)_
 -   **Units:** [safety_31](../units/safety_31_const_and_mutable.md)
+-   **Related:**
+    [2026-01-05 discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.el6ev16yvd9v),
+    [2026-01-06 to 2026-01-07 discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.1j0j60hx0kfg),
+    [2026-01-12 discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.8n9plkozvre9)
 
 ### Problem
 
 Whether `const` / mutability should attach to place sets or directly to object
-types as in C++.
+types as in C++ (specifically whether `const` overloading is wanted for some or
+all _type_ interfaces, beyond extended-type interfaces such as the call
+operator).
 
 ### Options considered
 
@@ -130,25 +136,75 @@ types as in C++.
         -   Fixes the proposal #5389 issue where extended-type `.type` excludes
             `const`.
         -   Retains `const` overloading for extended-type interfaces (including
-            the call operator) by way of `ref`'s place-set parameter.
-        -   Avoids C++'s non-assignable structs from `const` fields.
+            the call operator; C++ commonly overloads on `const` for
+            `const`-preserving APIs) by way of `ref`'s place-set parameter.
+        -   Avoids C++'s non-assignable containing types from `const` fields
+            (discussed on
+            [2026-01-12](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.8n9plkozvre9)).
         -   Avoids equivalent-but-different `let x: T` versus `let x: const T`.
-        -   Simplifies `impl` lookup for ordinary type interfaces.
-        -   Connects inputs and returns for const-preserving APIs.
-        -   Naturally links an object and its members when immutably borrowed.
-    -   **Minuses:** C++ `const` fields and template parameters require
-        `Core.CppCompat.Const(T)`.
+        -   Simplifies `impl` lookup, particularly for ordinary type
+            interfaces.
+        -   Connects inputs and returns for
+            [const preserving](https://docs.google.com/document/d/11uPz2JFcq72v7pA8WnPvs98ntTDdfYO59ezygZbLwrE/edit?tab=t.0#heading=h.gr5ntuur38o1)
+            APIs.
+        -   Naturally links an object and its data members when made immutable
+            due to borrowing.
+    -   **Minuses:** Leaves cases where C++ allows `const` where Carbon does
+        not (such as C++ `const` fields and template parameters); workaround is
+        the
+        [`Core.CppCompat.Const` type constructor](https://docs.google.com/document/d/11uPz2JFcq72v7pA8WnPvs98ntTDdfYO59ezygZbLwrE/edit?tab=t.0#heading=h.swyew9q5lrne)
+        for interop use cases where it is needed.
 2.  **C++ `const` modifier on object types** (`safety_31`; sub-options: all
     versus some type interfaces sensitive to `const`)
-    -   **Pluses:** Supports `const` overloading on type interfaces
-        (`G[T: I](ref x: T)` deducing `T = const C`).
+    -   **Pluses:** Supports `const` overloading on type interfaces: `G`'s `T`
+        is deduced as `const C`, and `G(ref y)` is allowed if `const C`
+        implements `I` (if `impl` lookup did not consider the qualified type,
+        this call to `G` would need to be rejected, otherwise `x.(I.F)()` could
+        mutate the `const` object `y`):
+
+        ```carbon
+        interface I {
+          fn F(ref self);
+
+          fn Get(self) -> i32;
+        }
+
+        fn G[T: I](ref x: T) {
+          x.(I.F)();
+        }
+
+        class C { ... }
+
+        fn H(ref y: const C) {
+          G(ref y);
+        }
+        ```
+
     -   **Minuses:**
-        -   Every `impl` must consider plain, `const`, or both.
-        -   Implementing both lets `UseGet[T: I](x: T)` select different
-            `impl`s for `C` versus `const C` despite value bindings not
-            distinguishing `const`.
-        -   Splitting `QTypeIface` versus `UTypeIface` causes ambiguous
-            `((const C) as UTypeIface & QTypeIface) as type`.
+        -   Every `impl` must consider whether it should be for the plain type,
+            the `const` type, or both.
+
+        -   Implementing both lets `UseGet` select two different `impl`s of
+            `x.Get()` for `T=C` versus `T=const C` despite value bindings not
+            distinguishing `const` (discussed
+            [2026-01-06 to 2026-01-07](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.1j0j60hx0kfg)):
+
+            ```carbon
+            // No difference between `T=C` and `T=const C` for callers.
+            fn UseGet[T: I](x: T) -> i32 {
+              return x.Get();
+            }
+            ```
+
+        -   Splitting `QTypeIface` (`const`-sensitive) versus `UTypeIface` (not
+            `const`-sensitive) introduces interaction questions (discussed
+            [2026-01-06 to 2026-01-07](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.1j0j60hx0kfg)):
+
+            ```carbon
+            ((const C) as QTypeIface) as type == const C
+            ((const C) as UTypeIface) as type ==? C
+            ((const C) as UTypeIface & QTypeIface) as type == ??
+            ```
 
 ### Decision and rationale
 
@@ -159,7 +215,8 @@ recorded above.
 
 -   **Status:** `decided` _(2026-01-06 to 2026-01-07)_
 -   **Units:** [safety_31](../units/safety_31_const_and_mutable.md)
--   **Related:** [flow_sensitivity.md](flow_sensitivity.md)
+-   **Related:** [flow_sensitivity.md](flow_sensitivity.md),
+    [2026-01-06 to 2026-01-07 discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.1j0j60hx0kfg)
 
 ### Problem
 
@@ -173,14 +230,15 @@ borrow tracking.
     -   `mutable` places are restricted flow-sensitively during live immutable
         borrows.
     -   **Pluses:** Flow-sensitive information never casts away `const`, only
-        restricts statically mutable places during borrows.
+        restricts statically mutable places during immutable borrows so they
+        may only be used `const`.
     -   **Minuses:** Not separately recorded in `safety_31`.
 2.  **Three-type optional approach ("always const", "always mutable since never
     borrowed", "initially mutable, const when borrowed")** (`safety_31`)
     -   **Pluses:** Not separately recorded in `safety_31`.
     -   **Minuses:** Limited value distinguishing the last two; forces changing
-        a declared mutable type when adding a borrow; extra complexity without
-        corresponding benefit.
+        a declared mutable type when code changes to introduce an immutable
+        borrow; extra complexity without corresponding benefit.
 
 ### Decision and rationale
 

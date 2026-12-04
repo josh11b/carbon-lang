@@ -271,115 +271,11 @@ type instead. This proposal avoids that issue.
 
 #### **Alternative considered: mutability part of the type of the object, not place set**
 
-The model used by C++ is that `const` is a modifier on object types. How would
-that look in Carbon? We do expect `impl` lookup to be sensitive to `const` at
-least some of the time; for example, it is common for C++ code to overload on
-`const`, generally to provide a `const`\-preserving API. So we want overloading
-on const at least for the call operator interface. We get this in the current
-proposal with extended type interfaces (which include the call operator
-interface) since a `ref` extended type has a place set parameter.
-
-&nbsp;
-
-The question (see
-[2026-01-05 discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.el6ev16yvd9v))
-is whether we want `const` overloading in more contexts, specifically for some
-or all _type_ (as opposed to extended type) interfaces. Consider an example
-where lookup would find a different `impl` when given a `const`\-qualified
-type:
-
-&nbsp;
-
-```carbon
-interface I {
-  fn F(ref self);
-
-  fn Get(self) -> i32;
-}
-
-fn G[T: I](ref x: T) {
-  x.(I.F)();
-}
-
-class C { ... }
-
-fn H(ref y: const C) {
-  G(ref y);
-}
-```
-
-&nbsp;
-
-Here, the `T` parameter of `G` is deduced to be `const C`, and the call to `G`
-is allowed if `const C` implements `I`.
-
-&nbsp;
-
-Note: If `impl` lookup didn't consider the qualified type, then this call to `G`
-needs to be rejected, otherwise its invocation of `x.(I.F)()` could mutate the
-`const` object `y`.
-
-&nbsp;
-
-This creates some complexity and friction: now every implementation needs to
-consider whether it should be for the plain type, the `const` type, or both.
-Furthermore, implementing both creates new problems. Consider a function that
-just uses the `Get` method of `I` on values (see
-[2026-01-06 to \-07 discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.1j0j60hx0kfg)):
-
-&nbsp;
-
-```carbon
-// No difference between `T=C` and `T=const C` for callers.
-fn UseGet[T: I](x: T) -> i32 {
-  return x.Get();
-}
-```
-
-&nbsp;
-
-There is no difference between `T=C` and `T=const C` for callers, since value
-bindings don't distinguish `const`, so it would be surprising if those two could
-lead to two different implementations of `x.Get()`.
-
-&nbsp;
-
-Only having some interfaces use the `const`\-qualification on types introduces
-additional complexity. For example, if we had two interfaces, `QTypeIface` that
-was sensitive to `const` qualification and `UTypeIface` that wasn't, then we had
-questions about how they would interact (see
-[2026-01-06 to \-07 discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.1j0j60hx0kfg)):
-
-```carbon
-((const C) as QTypeIface) as type == const C
-((const C) as UTypeIface) as type ==? C
-((const C) as UTypeIface & QTypeIface) as type == ??
-```
-
-&nbsp;
-
-The proposed approach of not having `const` as a modifier on object types has
-some advantages:
-
--   It avoids problems with `const` fields causing the containing type to not be
-    assignable, as happens in C++ (discussed on
-    [2026-01-12](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.8n9plkozvre9)).
--   It avoids having to deal with `let x: T` and `let x: const T` being
-    equivalent but different.
--   It simplifies the `impl` lookup story, particularly for ordinary type
-    interfaces.
--   It provides a connection between the input and return that allows
-    [const preserving](https://docs.google.com/document/d/11uPz2JFcq72v7pA8WnPvs98ntTDdfYO59ezygZbLwrE/edit?tab=t.0#heading=h.gr5ntuur38o1).
--   It is more natural in some cases. For example, when something is made
-    immutable due to borrowing, everything at that place becomes immutable,
-    including data members, and what links those together are place sets.
-
-&nbsp;
-
-The proposed approach does leave cases where C++ will allow `const` where Carbon
-doesn't. The workaround for this is a
-[`Core.CppCompat.Const` type constructor](https://docs.google.com/document/d/11uPz2JFcq72v7pA8WnPvs98ntTDdfYO59ezygZbLwrE/edit?tab=t.0#heading=h.swyew9q5lrne)
-that is just for those interop use cases where it is needed.
+_The rejected C++-style `const`-on-object-types alternative and rationale have
+been moved to
+[decisions/capabilities.md#mutability-on-place-sets-versus-object-types](../decisions/capabilities.md#mutability-on-place-sets-versus-object-types).
+C++ interop cases such as `const` fields and template parameters use
+`Core.CppCompat.Const(T)` below._
 
 ### **Two types for const and mutable, no third type for "determined by flow sensitive analysis"**
 
@@ -440,21 +336,10 @@ Use(v);
 
 &nbsp;
 
-The two-type approach has advantages for const specifically. We don't ever have
-flow-sensitive information saying that const may be safely cast away, we only
-have flow-sensitive information that something statically declared as mutable is
-currently being immutably borrowed and so may only be used const. This means
-that if we had three types, they would represent "always const," "always mutable
-since never borrowed," and "initially mutable, but const when borrowed."
-Distinguishing those last two cases provides limited value and has
-disadvantages, such as having to change the type of something declared mutable
-when the code changes to introduce an immutable borrow of it. In general, it
-seems to add complexity without providing corresponding benefits.
-
-&nbsp;
-
-The choice to use the two-type approach was discussed
-[2026-01-06 to \-07](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.1j0j60hx0kfg).
+_Rationale for choosing the two-type approach over the three-type optional
+approach (and the `2026-01-06` to `2026-01-07` discussion link) has been moved
+to
+[decisions/capabilities.md#two-type-versus-three-type-approach-for-const-and-mutable](../decisions/capabilities.md#two-type-versus-three-type-approach-for-const-and-mutable)._
 
 ### **Impl lookup**
 
@@ -1322,13 +1207,9 @@ and [safety unit 46](safety_46_place_set_members_of_types.md)).
 
 &nbsp;
 
-QUESTION: In
-[discussion on 2026-01-06 to \-07](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.1j0j60hx0kfg),
-we considered that we may also want to allow the right-hand-side of `alias
-^fields =` to be evaluated at the `}` of the class, like a method body, so it
-can be defined before the members it references. This makes knowledge of what
-types it can have only known later, so would mean not being able to write
-`^fields.foo` in method signatures.
+_The superseded question about evaluating `alias ^fields =` at the closing `}`
+of the class has been moved to
+[decisions/places_and_place_sets.md#separate-declaration-and-definition-of-place-sets](../decisions/places_and_place_sets.md#separate-declaration-and-definition-of-place-sets)._
 
 ### **Optional: more precise immutable borrowing using types**
 
