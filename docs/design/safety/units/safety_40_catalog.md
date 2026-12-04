@@ -214,8 +214,10 @@ we'll probably get more serious about it once we have a complete set.
 
 &nbsp;
 
-These are modifiers on the return of a function. _(Concrete declaration syntax
-is open; see [safety unit 41](safety_41_effect_syntax.md) and
+These are modifiers on the return of a function. _(The examples below still use
+the earlier `[[...]]` placeholder; [safety unit 41](safety_41_effect_syntax.md)
+adopts `-> <return type> [<effect-keyword>(<args>) ...]` pending resolution of
+`#7063`; see
 [decisions/safety_effects.md](../decisions/safety_effects.md#function-effect-annotation-syntax).)_
 
 &nbsp;

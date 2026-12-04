@@ -122,11 +122,18 @@ types).
 
 ## Function effect annotation syntax
 
--   **Status:** `open`
--   **Units:** [safety_41](../units/safety_41_effect_syntax.md),
+-   **Status:** `decided` _(proposed resolution pending acceptance on
+    [#7063](https://github.com/carbon-language/carbon-lang/issues/7063);
+    overlap-constraint syntax, indentation, terse `=>` functions, and exact
+    keyword spellings remain open)_
+-   **Units:** [safety_41](../units/safety_41_effect_syntax.md)
+    ([original Google Doc](https://docs.google.com/document/d/1rgonUoknwKor3qzHcHROMbdHmUoMg9SDUgQqAcJr1nY/edit?tab=t.0)),
     [safety_40](../units/safety_40_catalog.md)
 -   **Related:**
     [leads issue #7063](https://github.com/carbon-language/carbon-lang/issues/7063),
+    [2026-03-19 open discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.bysljqnl8bol),
+    [2026-04-15 memory safety syntax](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.gkvlt02317b7),
+    [2026-04-20 open discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.4t01bksawn2p),
     [erasure_and_polymorphism.md#syntax-for-generic-and-restricted-effect-parameters](erasure_and_polymorphism.md#syntax-for-generic-and-restricted-effect-parameters)
 
 ### Problem
@@ -136,57 +143,127 @@ declarations.
 
 ### Options considered
 
-**Overall form (`safety_41`):**
+**Overall form:**
 
 1.  **`[[...]]` attribute syntax** (`safety_40` placeholder)
     -   **Pluses:** Not separately recorded in `safety_41`. (`safety_30` notes
         that placing `disjoint` in trailing `[[...]]` lets it reference `^p`
         for `ref p` parameters not yet in scope before `(`.)
-    -   **Minuses:** Easy to confuse with C++ attributes; makes effects appear
-        as if modifiers on the return type; makes line wrapping/formatting
-        harder (lengthens the first line of the signature); puts multiple
-        effects on a long single line.
-2.  **Keyword-introduced footer with comma-separated effect list** (`safety_41`)
-    -   **Pluses:** Belongs at the end because effects reference parameter names
-        and introduce no names; allows formatting to group effects on separate
-        lines; reduces clutter on the type signature; speeds scanning for the
-        return type and for effects; avoids extra wrapper syntax around each
-        effect; isolates diffs to the type signature from diffs to effects;
-        preserves attribute syntax space for C++ attributes; effect keywords
-        need only be reserved inside the effect section.
-    -   **Minuses:** Not separately recorded in `safety_41`.
+    -   **Minuses (`safety_41`):** Easy to confuse with C++ attributes; makes
+        effects appear as if modifiers on the return type; makes line
+        wrapping/formatting harder (lengthens the first line of the signature);
+        puts multiple effects on a long single line.
+2.  **Keyword-introduced footer with comma-separated effect list** (`safety_41`
+    original proposal; moved from `safety_41`)
+    -   Form: `fn F(ref c: C) -> ref C <keyword> <effect>, <effect> { ... }`
+    -   **Pluses (`safety_41`):** Belongs at the end because effects reference
+        parameter names and introduce no names; allows formatting to group
+        effects on separate lines; reduces clutter on the type signature; speeds
+        scanning for the return type and for effects; avoids extra wrapper
+        syntax around each effect; isolates diffs to the type signature from
+        diffs to effects; preserves attribute syntax space for C++ attributes;
+        effect keywords need only be reserved inside the effect section.
+    -   **Minuses:** Requires an extra introducer keyword; `2026-03-19` also
+        raised concern about people confusing `effect` with `affect`, and
+        `safety_53` noted `effect` could collide with `effect(E)` / `effect(^y)`
+        for generic effect parameters.
+    -   **Introducer keyword candidates considered (`safety_41`,
+        `2026-03-19`):**
+        -   Retained candidates before dropping the introducer: `effect`,
+            `effects`, `results`, `which` (`2026-03-19` preferred `which`,
+            `effect`, or `effects` over post-call wording; imperative or passive
+            verbs such as `which invalidates` or `then invalidate` fit different
+            introducers).
+        -   Rejected / struck through in `safety_41`: ~~`after`~~ and ~~`then`~~
+            (rejected on `2026-03-19` because effects happen _during_ the call,
+            not after), ~~`post`~~ (reserved for postconditions, `2026-03-19`),
+            ~~`with`~~ (rejected on `2026-03-19` because Python's `with`
+            suggests a scoping construct for RAII / scoped implicit parameters),
+            and ~~`where`~~ (rationale not recorded).
+    -   **Variant (`#7063` comment, 2026-04-15):** Folding `pre(...)` and
+        `post(...)` side-effect-free contract assertions into the same `effects`
+        block (for example, `effects invalidate(^*a), pre(Core.Assert(b > 10)),
+        post(Core.Assert(b < 10));` — see
+        [#7063 comment](https://github.com/carbon-language/carbon-lang/issues/7063#issuecomment-4254580005)).
+        Not adopted because `pre` is not specific to a return and should appear
+        before `post` (`2026-04-15`, `2026-04-20`; `2026-03-19` also noted
+        temporal ordering `pre`, `effects`, `post`). `2026-04-20` also noted
+        Kotlin placing contracts inside the function body rather than the
+        signature (avoiding caller-semantics and ABI impact).
+3.  **Per-effect keywords after the return type with no introducer or
+    delimiters** (`2026-04-15`, reviewed `2026-04-20`)
+    -   Form: `-> <return type> [<effect-keyword>(<args>) ...]` (for example,
+        `fn MyFunction(...) -> ReturnType invalidates(^XYZ) { ... }`).
+    -   **Pluses:** Retains the trailing-footer formatting, scanning,
+        diff-isolation, and C++-attribute-space benefits of option 2 without
+        requiring a separate introducer keyword; placed after `-> <return type>`
+        so ownership-transfer-to-return effects know the return type.
+    -   **Minuses:** Not separately recorded on `2026-04-15` (each effect uses
+        its own keyword).
 
-**Placement of place-set overlap notes versus safety effects (`safety_41`):**
+**Placement of place-set overlap notes versus safety effects (`safety_41`,
+`2026-03-19`, `2026-04-15`, `2026-04-20`):**
 
-1.  **Option 1: Group overlap notes together with effects in one footer**
-    -   **Pluses:** Less syntax.
-    -   **Minuses:** Muddies meaning (requires a vaguer keyword or labels
-        overlap notes as if they were effects).
-2.  **Option 2: Separate footer keyword for overlap notes after `-> <return>`**
-    -   **Pluses:** Clear difference in meaning from effects.
-    -   **Minuses:** More syntax.
-3.  **Option 3: Place overlap notes after parameters, before `-> <return>`**
-    (see also `where ^A <= ^B` sketch in `safety_40`)
-    -   **Pluses:** Overlap notes apply only to parameters (not the return,
-        extended return, or post-return effects); no parsing disambiguation from
-        the return (`)` without `->` next signals an overlap note).
-    -   **Minuses:** Longer type-signature line to wrap; more syntax.
+1.  **Option 1 (rejected): Group overlap notes together with effects in one
+    footer** (for example, `fn F(ref c: C) -> ref C <keyword> <effect>,
+    <overlap note>`)
+    -   **Pluses (`safety_41`):** Less syntax.
+    -   **Minuses (`safety_41`, `2026-03-19`):** Muddies meaning (requires a
+        vaguer keyword or labels overlap notes as if they were effects);
+        `2026-03-19` noted keeping overlap notes separate reads better (at least
+        with `which` and `effect(s)`), analogizing overlap notes versus effects
+        to `pre` versus `post`.
+2.  **Option 2 (open): Separate footer keyword for overlap notes after
+    `-> <return>`** (for example, `fn F(ref c: C) -> ref C <keyword>
+    <overlap note> ...`)
+    -   Keyword candidates recorded in `safety_41`: `for`, `when`,
+        `need`/`needs` (struck through: ~~`with`~~, ~~`where`~~; note
+        `safety_41`'s original code sketches still showed `with` and `after`
+        with distinct `C`/`D` types).
+    -   **Pluses (`safety_41`):** Clear difference in meaning from effects.
+    -   **Minuses (`safety_41`):** More syntax.
+3.  **Option 3 (open): Place overlap notes after parameters, before
+    `-> <return>`** (for example, `fn F(ref c: C) <keyword> <overlap note> ->
+    ref C ...`; see also `where ^A <= ^B` sketch in `safety_40`)
+    -   Keyword candidates recorded in `safety_41`: `where`, `for`, `when`,
+        `need`/`needs` (struck through: ~~`with`~~).
+    -   **Pluses (`safety_41`, `2026-03-19`):** Overlap notes apply only to
+        parameters (not the return, extended return, or post-return effects); no
+        parsing disambiguation from the return (`)` without `->` next signals an
+        overlap note); `2026-03-19` noted this position could also hold generic
+        constraints not attached to a single type (avoiding evaluating the
+        return if unsatisfied, though unlike overlap notes those could affect
+        overload selection).
+    -   **Minuses (`safety_41`):** Longer type-signature line to wrap; more
+        syntax.
 
-**Sub-options recorded in `safety_41`:**
+**Additional sub-options (open):**
 
--   **Indentation:** Keyword at column 0 (matching Rust `where`, maximizing line
-    width) versus 4-space indent (matching `clang-format` after `(`).
--   **Effect keyword candidates:** `effect`, `effects`, `results`, `which`
-    (struck through without recorded rationale in `safety_41`: ~~`where`~~,
-    ~~`after`~~, ~~`then`~~, ~~`post`~~, ~~`with`~~). `safety_53` notes a
-    potential collision with `effect(E)` / `effect(^y)` for effect parameters.
--   **Overlap-note keyword candidates:** Option 2: `for`, `when`, `need`/`needs`
-    (struck through: ~~`with`~~, ~~`where`~~); Option 3: `where`, `for`, `when`,
-    `need`/`needs` (struck through: ~~`with`~~).
+-   **Indentation (`safety_41`):** Keyword at column 0 (matching
+    [`where` in Rust](https://doc.rust-lang.org/std/keyword.where.html),
+    maximizing space before wrapping) versus 4-space indent (matching
+    `clang-format` after `(`):
+    -   `safety_41` also sketched hanging-indent variants with `<keyword>`
+        indented by 4 and `<effect>` at column 0 or indented by 6, as well as
+        single-line forms.
+-   **Terse function syntax `=>` (`2026-03-19`):** Put effects before `=>`,
+    disallow effects with `=>`, or infer effects automatically from the
+    expression (noted as preferable on `2026-03-19`).
+-   **Effect keyword spellings:** `2026-04-15` wrote `invalidates(^XYZ)`, while
+    `safety_40` and presentation slides (`15_invalidation.md`) write
+    `invalidate(^Elts)`.
 
 ### Decision and rationale
 
-Open (tracked in leads issue #7063).
+Adopted option 3 for effects (`-> <return type> [<effect-keyword>(<args>) ...]`,
+with no introducer keyword and no delimiters) and rejected grouping overlap
+notes with effects (`2026-04-15 memory safety syntax`, reviewed on `2026-04-20`,
+pending formal acceptance on `#7063`). `fn` consumes as far as it can (so
+effects on nested `fn`s attach to the inner function), effects appear on every
+declaration (`2026-03-19`), and `pre` stays separate from trailing effects.
+Whether overlap constraints get their own keyword or live in function-level
+`where` clauses (`2026-04-20`), indentation style, terse `=>` handling, and
+exact effect keyword spellings remain `open`.
 
 ## Ownership transfer effects (`mix` versus `move`)
 
