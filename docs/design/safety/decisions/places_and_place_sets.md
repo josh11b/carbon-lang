@@ -301,8 +301,13 @@ placeholder `|`...`|` pipe and `^A + ^B` notation introduced in `safety_24` and
 
 Adopted option 2 (`safety_32`). Open sub-questions in `safety_32`: omitting the
 space before `^` (`const^A`), allowing place sets on value bindings (assumed not
-in `safety_32`; disallowed in `safety_33`), and the replacement symbol for
-bit-flip / bit-xor.
+in `safety_32`; disallowed in `safety_33`), and replacing `^` for bit-flip /
+bit-xor (pending
+[proposal #8133](https://github.com/carbon-language/carbon-lang/pull/8133); see
+[2026-11-12](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.uvyw2c4zrz9e#heading=h.8iwpeulxc8hd)
+and
+[2026-12-01](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.6un82re27krq#heading=h.t2n1oeayebcy)
+discussions).
 
 ## Single `^default` eliminating `^mutable_default`
 

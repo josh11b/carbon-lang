@@ -235,6 +235,13 @@ expression, as in `^A ref x: i32`.
 
 If `^` is being used for place set expressions, it can't also be used for binary
 negation. We likely will want to use some other symbol for that and bit xor.
+_(Pending
+[proposal #8133: Tripled bitwise operators](https://github.com/carbon-language/carbon-lang/pull/8133);
+see
+[2026-11-12](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.uvyw2c4zrz9e#heading=h.8iwpeulxc8hd)
+and
+[2026-12-01](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.6un82re27krq#heading=h.t2n1oeayebcy)
+open discussions.)_
 
 ### **Implicit and explicit place set declarations**
 
