@@ -43,7 +43,11 @@ places, tracked flow-sensitively within a function and written explicitly on
 `shared` reference and pointer parameters)_. A `shared`
 place set:
 
--   Includes anything _reachable_ from its places.
+-   Includes anything _reachable_ from its places _(open question for
+    `ThreadLocal(T).Elt`: see
+    [Propagating sharing effects and `ThreadLocal`](#propagating-sharing-effects-and-threadlocal)
+    and
+    [2026-07-21](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.k8f9m2vciixb#heading=h.b0ymzbechk5j))_.
 -   Precludes writing to any place it includes, except through interior
     mutability: it is deeply `const`.
 -   Precludes reading or writing to `guarded` places it includes (that is they
@@ -687,6 +691,29 @@ fn F(ref c: C(^A)) [[shared(^c)]] {
   Use(*p);
 }
 ```
+
+#### **Propagating sharing effects and `ThreadLocal`**
+
+Unstructured sharing (such as leaking a thread) is tracked by way of a
+propagated safety effect (`[[shared(^c)]]` above; sketched as `shares(c)` on
+[2026-07-21](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.k8f9m2vciixb#heading=h.b0ymzbechk5j)),
+which propagates out even when unstructured sharing occurs inside structured
+concurrency (see
+[safety unit 48](safety_48_structured_threads.md#scoped-sharing-and-unstructured-sharing-effects)
+and
+[2026-12-04](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.6un82re27krq#heading=h.u4ps3cecezvt)).
+Carbon does **not** add an "unshareable" place-type property.
+
+**Open question (`ThreadLocal(T)`):** On
+[2026-07-21](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.k8f9m2vciixb#heading=h.b0ymzbechk5j),
+`ThreadLocal(T)` raised a case where a global `global_thread_local` is `shared`,
+yet `global_thread_local.Get()` returns an unshared pointer to
+`^global_thread_local.Elt` (which must not be shared because later calls to
+`Get()` on the same thread return unshared pointers). Checking against a
+propagated sharing effect can diagnose passing `*global_thread_local.Get()` to a
+function that shares its argument without introducing unshareable place types;
+the exact `ThreadLocal(T)` design remains open (see
+[decisions/threads.md](../decisions/threads.md#scoped-sharing-and-unstructured-sharing-effects)).
 
 ### **Ref-counted ownership**
 

@@ -598,6 +598,96 @@ because C++ global initializers can already start threads (such as a watchdog
 thread). How to support effect-restricted dynamic initialization (option 3)
 remains `open`.
 
+## Scoped sharing and unstructured sharing effects
+
+-   **Status:** `decided` _(no unshareable places; unstructured sharing inside
+    structured concurrency is propagated by way of a safety effect rather than
+    prevented; exact scoped-thread type-system design and `ThreadLocal(T)`
+    remain `open`)_
+-   **Units:** [safety_43](../units/safety_43_unstructured_threads_pt_2.md),
+    [safety_48](../units/safety_48_structured_threads.md)
+-   **Related:**
+    [2026-07-21 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.k8f9m2vciixb#heading=h.b0ymzbechk5j),
+    [2026-09-24 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.8973cke7ijhm#heading=h.r29egi92kq6u),
+    [2026-11-19 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.uvyw2c4zrz9e#heading=h.gcf7yqjm4b14),
+    [2026-12-04 Ending safety effects](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.6un82re27krq#heading=h.u4ps3cecezvt)
+
+### Problem
+
+How structured concurrency (`safety_48`) should end temporary sharing when a
+scoped thread joins — while accounting for unstructured sharing (such as leaking
+a thread) occurring inside the structured scope, idempotent joins (explicit
+`join` plus destructor `join`), and thread-local storage (`ThreadLocal(T)`,
+`2026-07-21`).
+
+### Options considered
+
+1.  **Unshareable place type property** (`2026-07-21`, rejected)
+    -   Mark places as unshareable as part of the place's type and propagate
+        that property through signatures.
+    -   **Pluses:** Not separately recorded.
+    -   **Minuses:** Unnecessary when sharing is already tracked by way of
+        propagated sharing effects (`2026-07-21`).
+2.  **Forbid unstructured sharing inside structured concurrency using excluded
+    sharing effects** (`2026-07-21`, not adopted)
+    -   Exclude sharing effects from functions called on child threads (giving
+        places either exclusively or non-exclusively with `const`) and report an
+        error at the end of the structured block if a sharing effect occurred
+        (like a bad invalidation).
+    -   **Pluses:** Avoided propagating an unshareable place type while catching
+        sharing at call sites and block exit (`2026-07-21`).
+    -   **Minuses:** Prevents unstructured sharing of places shared within
+        structured concurrency rather than propagating the permanent sharing
+        state to the enclosing scope.
+3.  **Reference-counted sharing / unsharing effects** (`2026-09-24`,
+    `2026-11-19`, `2026-12-04`, rejected)
+    -   Increment a shared count on structured or unstructured sharing and
+        decrement on structured join (with unstructured sharing never
+        decrementing).
+    -   **Pluses:** Simple conceptual model for nested sharing (`2026-11-19`).
+    -   **Minuses:** Joining a thread or thread pool must be idempotent (an
+        explicit `join` followed by another `join` or a destructor `join` must
+        not decrement more than once and undo additional resharing;
+        `2026-09-24`, `2026-11-19`, `2026-12-04`); also cannot tell which
+        surviving thread still holds a shared reference when `thread 1` shares
+        `B` to `thread 2` and `thread 1` is joined (`2026-12-04`).
+4.  **Type-system tracking for scoped sharing plus propagated safety effects for
+    unstructured sharing** (`2026-12-04`, `danakj`, `josh11b`, `chandlerc`,
+    `zygoloid`)
+    -   Track lifetime-scoped sharing in the type system (conservatively
+        tracking which thread objects hold shared references, including across
+        transfers between containers such as `Optional(Box(Buf(Thread)))`), and
+        use safety effects to mark permanent unstructured sharing (such as
+        leaking a thread), propagating that safety effect out through structured
+        sharing.
+    -   **Pluses:** Handles idempotent joins, distinguishes surviving shared
+        threads (`A` unshared while `B` remains shared when `thread 1` joins),
+        allows recognizing unstructured sharing even inside structured sharing
+        without adding unshareable places or forbidding unstructured sharing,
+        and aligns with using types for lifetime-scoped capabilities and effects
+        for permanent or point-in-time events (`2026-12-04`).
+    -   **Minuses:** Type-system representations are conservative approximations
+        (less precise than full effect tracking, though requiring less detail;
+        `2026-12-04`).
+
+### Decision and rationale
+
+Carbon will **not** support unshareable places (rejecting option 1) and will
+**not** prevent unstructured sharing of places shared with structured
+concurrency (not adopting option 2). Instead, lifetime-scoped sharing is tracked
+in the type system (avoiding option 3's join-idempotency and surviving-thread
+problems), and unstructured sharing is recognized by way of a safety effect that
+propagates out through structured sharing (option 4;
+[2026-12-04](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.6un82re27krq#heading=h.u4ps3cecezvt)).
+
+Remaining `open` questions:
+
+-   Exact type-system design for scoped thread objects (`2026-12-04`).
+-   `ThreadLocal(T)` (`2026-07-21`): how global `^global_thread_local` is
+    `shared` while `^global_thread_local.Elt` remains unshared and protected
+    against sharing conflicts with later `Get()` calls without introducing
+    unshareable places.
+
 ## Related decisions in other topic files
 
 -   Cross-thread sharing of `Rc` versus `Arc`: see
