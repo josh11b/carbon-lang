@@ -369,4 +369,14 @@ would have an effect like `[[init]]` except about validity rather than
 initialization and unformed state. The benefit of the `[[overwrites]]` approach
 is that it better supports a type that has only had one pointer invalidated.
 
+_(Per the
+[2026-10-22 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.agbavytkv95s#heading=h.9eptfv44ad5),
+an object whose type has a place argument overlapping an invalidation is
+invalidated by default and allows no method calls on invalidated `self` — only
+unowned references get invalidated, so owners can always destroy. Reusing
+`unused` to allow calls on invalidated `self` was rejected because `unused`
+silences warnings. Whether to support explicit signature-checked overrides such
+as `[[ignores(^A)]]` and `[[overwrites(^self, ^A)]]` remains open; see
+[decisions/safety_effects.md](../decisions/safety_effects.md#assignment-overwrite-contracts-and-operations-on-invalidated-pointers).)_
+
 &nbsp;

@@ -308,19 +308,31 @@ update) to cover both conditional/partial transfers and precise singleton moves.
 
 ## Assignment overwrite contracts and operations on invalidated pointers
 
--   **Status:** `open`
+-   **Status:** `open` _(reusing `unused` on `self` rejected on 2026-10-22;
+    default is no method calls on invalidated `self`, while override mechanisms
+    remain `open`)_
 -   **Units:** [safety_30](../units/safety_30_points-to_and_aliasing.md),
     [safety_40](../units/safety_40_catalog.md)
+-   **Related:**
+    [2026-10-22 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.agbavytkv95s#heading=h.9eptfv44ad5),
+    [ownership.md#shared-ownership-with-abstract-and-unsafe-owned-place-set-parameters](ownership.md#shared-ownership-with-abstract-and-unsafe-owned-place-set-parameters)
 
 ### Problem
 
 Normal `ref` invariance widens `^flow.*p` to `^(a, b)` on `Assign(ref p, &b)`
 (required for soundness if `Assign` is a no-op). Stronger contracts are needed
-to avoid widening or to allow overwriting an invalidated pointer.
+to avoid widening or to allow overwriting an invalidated pointer. More broadly,
+an object whose type has a place argument overlapping an invalidation is
+invalidated by default (`2026-10-22`), raising the question of whether and how
+individual methods (such as destructors or assignment) may opt into being called
+on an invalidated `self`.
 
 ### Options considered
 
-Candidate contracts from `safety_30` (progressive disclosure) and `safety_40`:
+Candidate contracts from `safety_30` (progressive disclosure), `safety_40`, and
+the
+[2026-10-22 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.agbavytkv95s#heading=h.9eptfv44ad5)
+(attendees: `josh11b`, `danakj`):
 
 1.  **Overwrite `lhs` on all control paths _after reading old `lhs`_**
     (`safety_30`)
@@ -329,8 +341,11 @@ Candidate contracts from `safety_30` (progressive disclosure) and `safety_40`:
         owning types.
 2.  **Overwrite `lhs` _without reading `lhs` at all_
     (`[[overwrites(^self, ^A)]]` paired with `[[ignores(^A)]]`)**
-    (`safety_30`, `safety_40`)
-    -   Enables overwriting after invalidation.
+    (`safety_30`, `safety_40`; aligned with `2026-10-22`'s note on checked
+    signature contracts distinguishing methods that dereference fields using an
+    invalidated place parameter from those that do not)
+    -   Enables overwriting and calling non-dereferencing methods (such as
+        destructors) after invalidation.
     -   **Pluses:** Better supports a type where only one pointer was
         invalidated (`safety_40`).
     -   **Minuses:** Not separately recorded.
@@ -340,10 +355,34 @@ Candidate contracts from `safety_30` (progressive disclosure) and `safety_40`:
     -   **Pluses:** Not separately recorded.
     -   **Minuses:** `[[overwrites]]` better supports a type where only one
         pointer was invalidated (`safety_40`).
+5.  **Allow calling methods on invalidated `self` when `self` is marked
+    `unused`** (`2026-10-22`, rejected)
+    -   **Pluses:** Not separately recorded.
+    -   **Minuses:** Rejected because `unused` is used to silence warnings
+        (`2026-10-22`).
+6.  **Disallow method calls on invalidated `self` (default)** (`2026-10-22`)
+    -   By default, an object with a place argument overlapping an invalidation
+        is invalidated (and cannot run a non-trivial destructor unless leaked or
+        the destructor accepts invalid `self`; shared ownership such as `Rc`
+        opts out of default invalidation with an `abstract` owning parameter).
+    -   **Pluses:** Only unowned references get invalidated, so owners can
+        always destroy (`2026-10-22`).
+    -   **Minuses:** Without an opt-in override (such as option 2), prevents
+        calling methods on an object that do not dereference the invalidated
+        field (including destructors of non-trivial wrappers holding an unowned
+        pointer).
 
 ### Decision and rationale
 
-Open (not yet decided).
+On
+[2026-10-22](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.agbavytkv95s#heading=h.9eptfv44ad5),
+reusing `unused` on `self` (option 5) was rejected because `unused` is used to
+silence warnings, leaving **no method calls on invalidated `self`** as the
+default (noting that only unowned references get invalidated, so owners can
+always destroy). Whether to add an explicit override contract such as
+`[[ignores(^A)]]` and `[[overwrites(^self, ^A)]]` (`safety_30`, `safety_40`), an
+`out` parameter, or `MaybeInvalid(T)` — or keep disallowing method calls on
+invalidated `self` entirely — remains `open`.
 
 ## Related decisions in other topic files
 
