@@ -142,8 +142,10 @@ another copying interface (`SecretCopy`) allowing a generic function to copy
     [README: Compile-time enforcement](../README.md#compile-time-enforcement),
     [proposal #8118](/proposals/p008118-memory-safety-intro.md),
     [leads issue #6932](https://github.com/carbon-language/carbon-lang/issues/6932),
+    [leads issue #6068](https://github.com/carbon-language/carbon-lang/issues/6068),
     [2026-04-01 discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.h6lecvcwu214#heading=h.xibahqq1ut3),
-    [`#safety` on 2026-04-03](https://discord.com/channels/655572317891461132/708431848715452476/1489655171066888284)
+    [`#safety` on 2026-04-03](https://discord.com/channels/655572317891461132/708431848715452476/1489655171066888284),
+    [2026-09-24 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.8973cke7ijhm#heading=h.r29egi92kq6u)
 
 ### Problem
 
@@ -226,6 +228,16 @@ specialization, such as `disjoint` versus `may_overlap` and `const`).
 
 Proposal #8118 adopted erasure of compile-time safety annotations before
 lowering (`README.md`, `p008118`).
+
+In addition, the
+[2026-09-24 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.8973cke7ijhm#heading=h.r29egi92kq6u)
+(`josh11b`, `danakj`, `chandlerc`, answering a question from the NDC talk about
+overloading on `shared`) recorded that Carbon will **initially not support
+overloading on place-set properties**, citing concerns about lacking that
+information due to flow sensitivity or when called from C++ (contrast
+`safety_29`'s earlier allowance of static-type overloading with explicit casts;
+see related open
+[leads issue #6068](https://github.com/carbon-language/carbon-lang/issues/6068)).
 
 **Open sub-question:** Whether to support specializing a function solely on
 whether a particular place set is `const` (`safety_47`; note `safety_44`

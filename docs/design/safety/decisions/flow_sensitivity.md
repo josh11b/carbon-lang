@@ -88,7 +88,14 @@ into pass-1 `impl` selection.
 Note also `safety_09`'s parenthetical "(and ideally also ignoring place sets)":
 Model 3 (`safety_28`–`safety_31`) uses _static_ place sets in `impl` selection
 while ignoring flow-sensitive state, and erases place-set parameters before
-lowering per [safety_47](../units/safety_47_separate_compilation.md).
+lowering per [safety_47](../units/safety_47_separate_compilation.md). On
+[2026-09-24](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.8973cke7ijhm#heading=h.r29egi92kq6u),
+in response to a question about overloading on `shared`, the recorded plan is to
+**initially not overload on place-set properties**, due to lacking that
+information under flow sensitivity or when called from C++ (see
+[erasure_and_polymorphism.md#erasing-place-set-parameters-before-lowering-versus-checked-generic-specialization](erasure_and_polymorphism.md#erasing-place-set-parameters-before-lowering-versus-checked-generic-specialization)
+and related
+[leads issue #6068](https://github.com/carbon-language/carbon-lang/issues/6068)).
 
 ## Impl lookup rules for the two-type conversion approach
 

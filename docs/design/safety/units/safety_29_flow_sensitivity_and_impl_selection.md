@@ -81,8 +81,12 @@ and `2025-12-15` discussion links) have been moved to
     acceptable cost for avoiding a complex interaction between `impl` selection
     and flow-sensitive state, which would lead to slower compiles. _(See also
     [safety unit 47](safety_47_separate_compilation.md) on erasing place-set
-    parameters before lowering and its effect on `impl` selection and
-    specialization.)_
+    parameters before lowering, and the
+    [2026-09-24 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.8973cke7ijhm#heading=h.r29egi92kq6u),
+    which recorded **initially not overloading on place-set properties** —
+    including `shared` — due to missing information from flow sensitivity or
+    calls from C++; see
+    [decisions/erasure_and_polymorphism.md](../decisions/erasure_and_polymorphism.md#erasing-place-set-parameters-before-lowering-versus-checked-generic-specialization).)_
 
 ### **Conversion between two types**
 

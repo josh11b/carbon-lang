@@ -77,7 +77,11 @@ see
 
 The intuition here is that non-`guarded` variables reached through a `shared`
 place set are read-only and don't require synchronization, whereas the `guarded`
-variables are read-write but require synchronization.
+variables are read-write but require synchronization. _(Per the
+[2026-09-24 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.8973cke7ijhm#heading=h.r29egi92kq6u),
+Carbon will initially not allow overloading on place-set properties including
+`shared`; see
+[decisions/erasure_and_polymorphism.md](../decisions/erasure_and_polymorphism.md#erasing-place-set-parameters-before-lowering-versus-checked-generic-specialization).)_
 
 &nbsp;
 

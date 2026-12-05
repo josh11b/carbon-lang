@@ -29,9 +29,12 @@ unknown at lowering time.
 &nbsp;
 
 The value of a runtime place set parameter is erased, so only its static type
-information would be used in `impl` selection. _(The superseded discussion of
-non-erased `disjoint` specialization, coherence, lints, and `forall`-in-`impl`
-defaults was moved to
+information would be used in `impl` selection. Per the
+[2026-09-24 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.8973cke7ijhm#heading=h.r29egi92kq6u),
+Carbon will **initially not allow overloading on place-set properties** (such as
+`shared`), because that information may be unavailable due to flow sensitivity
+or when called from C++. _(The superseded discussion of non-erased `disjoint`
+specialization, coherence, lints, and `forall`-in-`impl` defaults was moved to
 [decisions/erasure_and_polymorphism.md#erasing-place-set-parameters-before-lowering-versus-checked-generic-specialization](../decisions/erasure_and_polymorphism.md#erasing-place-set-parameters-before-lowering-versus-checked-generic-specialization).)_
 
 &nbsp;
