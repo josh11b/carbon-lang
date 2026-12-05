@@ -53,3 +53,4 @@ live in `../decisions/`.
 | https://docs.google.com/document/d/1hei7srfGmDU9Em0-MZjgwvMPGfFOa41Cx-BdmCNPAJA/edit?tab=t.0 | [Safety Unit No. 52: Rc (ref-counted ownership)](safety_52_rc_ref-counted_ownership.md) | Model 3 |
 | https://docs.google.com/document/d/1SseNkqulL7pk1D7B-JAKXNaRQ9u5o9cj4R5vwEo3fQU/edit?tab=t.0 | [Safety Unit No. 53: higher-order functions](safety_53_higher-order_functions.md) | Model 3 |
 | — | [Safety Unit No. 54: Rust interop](safety_54_rust_interop.md) | Model 3 (draft) |
+| — | [Safety Unit No. 55: globals](safety_55_globals.md) | Model 3 (draft) |

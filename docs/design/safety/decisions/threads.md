@@ -546,6 +546,58 @@ guarding lock is held.
 reference/pointer). Whether to allow read-only locked value access as in option
 2 (`F3`) remains `open` (not revisited in later `2026` open-discussion notes).
 
+## Dynamic initialization of globals before the first thread starts
+
+-   **Status:** `open` _(deferring to `Run()` rejected on 2026-09-01; dynamic
+    initializer design and effect restrictions remain `open`)_
+-   **Units:** [safety_55](../units/safety_55_globals.md) _(related:
+    [safety_43](../units/safety_43_unstructured_threads_pt_2.md),
+    [safety_26](../units/safety_26_initialized_and_unformed_state.md))_
+-   **Related:**
+    [2026-09-01 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.8973cke7ijhm#heading=h.ira4y1vfyges),
+    [initialization.md](initialization.md#related-decisions-in-other-topic-files)
+
+### Problem
+
+How to initialize Carbon globals before the first thread is spawned when C++
+code may also run global initializers, while supporting cases that are not fully
+constant (for example, taking the address difference between two globals, or
+allocating memory).
+
+### Options considered
+
+Recorded in the
+[2026-09-01 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.8973cke7ijhm#heading=h.ira4y1vfyges)
+(attendees: `danakj`, `josh11b`, `chandlerc`):
+
+1.  **Initialize globals at the beginning of `Run()`** (rejected)
+    -   **Pluses:** Not separately recorded.
+    -   **Minuses:** `Run()` is too late because C++ global initializers can
+        start threads before `Run()` begins (for example, a thread library
+        starting a watchdog thread to detect unresponsive threads).
+2.  **Fully constant initializers only**
+    -   **Pluses:** Not separately recorded.
+    -   **Minuses:** Some support for dynamic initialization would be valuable
+        because globals are rarely fully constant (for example, the address
+        difference between two globals, and ideally memory allocation).
+3.  **Effect-restricted dynamic Carbon initializers**
+    -   Limit the effects permitted in Carbon global initializers so they can be
+        dynamic without starting threads, allowing `constexpr` functions (and
+        ideally distinguishing memory allocation from thread creation using
+        effects).
+    -   **Pluses:** Supports dynamic initialization (and potentially memory
+        allocation) while preventing thread spawning inside Carbon initializers.
+    -   **Minuses:** Cannot call arbitrary C++ functions.
+
+### Decision and rationale
+
+Deferring global dynamic initialization to the beginning of `Run()` (option 1)
+was rejected on
+[2026-09-01](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.8973cke7ijhm#heading=h.ira4y1vfyges)
+because C++ global initializers can already start threads (such as a watchdog
+thread). How to support effect-restricted dynamic initialization (option 3)
+remains `open`.
+
 ## Related decisions in other topic files
 
 -   Cross-thread sharing of `Rc` versus `Arc`: see

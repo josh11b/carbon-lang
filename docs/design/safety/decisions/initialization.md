@@ -131,3 +131,11 @@ can pass initialized `T` by way of implicit adapter conversion
 is temporarily unformed is an error only when `G` has a parameter that can
 transitively reference the containing object, or for any call if global
 reachability is possible without `unsafe`.
+
+## Related decisions in other topic files
+
+-   Dynamic initialization of globals before the first thread starts (`open`;
+    deferring to `Run()` rejected on
+    [2026-09-01](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.8973cke7ijhm#heading=h.ira4y1vfyges)):
+    see
+    [threads.md#dynamic-initialization-of-globals-before-the-first-thread-starts](threads.md#dynamic-initialization-of-globals-before-the-first-thread-starts).

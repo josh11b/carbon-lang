@@ -205,7 +205,7 @@ safety properties of concern in Carbon:
         [37](https://docs.google.com/document/d/1WCpAS5RynIsV0g1Y8QNl0UYiN591gGYontr362mfbcw/edit?tab=t.0),
         [43](https://docs.google.com/document/d/1WVWcmJdVBlapza_kPj2l3mOO-yw_hNXpb2u-Ren-I5M/edit?tab=t.0),
         [48](safety_48_structured_threads.md)
--   Globals
+-   Globals: [safety unit 55](safety_55_globals.md)
 -   Specialization: see [safety unit 47](safety_47_separate_compilation.md)
 -   Inheritance:
     [safety unit 36](https://docs.google.com/document/d/1iIdFpb_B9K9_uyB61PBvbYN-0OU9L06hiVGs3ESRTLs/edit?tab=t.0)
