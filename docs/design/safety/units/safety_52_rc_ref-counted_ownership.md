@@ -429,6 +429,21 @@ Then, when an `Arc` is shared across threads, there is a `shared` effect on the
 `Arc`. This invalidates any raw pointers outside of `Arc` that overlap with
 `^Q`, but has no side effects on other `Arc` objects.
 
+### **Arena-backed Rc**
+
+When an `Rc` points into an arena (see
+[safety unit 39](safety_39_ownership.md#arena)), resetting the arena invalidates
+the arena's place set, after which the `Rc` must not be destroyed — despite `Rc`
+owning its own place set (`^Q`). Per the
+[2026-10-08 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.agbavytkv95s#heading=h.9ut8edmi2g6h),
+an arena-backed `Rc` is expected to take a type parameter for the arena carrying
+a non-owning place set (declared `owned` in the arena's definition) and use both
+`Rc`'s owning place set and that non-owning place set together on its `data`
+pointer field, so invalidating the arena invalidates the arena-associated `Rc`
+objects. _(Concrete syntax for combining both place sets is not yet specified;
+see
+[decisions/ownership.md](../decisions/ownership.md#arena-backed-rc-combining-owning-and-non-owning-place-sets).)_
+
 ## **Smart pointer destruction cycles**
 
 It is not possible to create a cycle where an `Rc` is destroyed while invoking a

@@ -614,6 +614,14 @@ class BumpArenaAllocator {
 
 This approach was discussed
 [2026-03-12](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.tdfoi5f3nylo).
+For arena-backed reference-counted pointers (`Rc`), the
+[2026-10-08 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.agbavytkv95s#heading=h.9ut8edmi2g6h)
+expects `Rc` to take a type parameter for the arena containing the arena's place
+set as a non-owning place set and combine it with `Rc`'s own `owned` place set
+on the `data` pointer, so `Reset` invalidates arena-associated `Rc` objects and
+prevents destroying them after reset (see
+[safety unit 52](safety_52_rc_ref-counted_ownership.md#arena-backed-rc) and
+[decisions/ownership.md](../decisions/ownership.md#arena-backed-rc-combining-owning-and-non-owning-place-sets)).
 
 ### **Buf**
 

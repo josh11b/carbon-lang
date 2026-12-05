@@ -211,6 +211,49 @@ form a cycle that destroys itself during `r->Foo()`, because writing a class's
 place-set parameter to refer to the place owning the `Rc` requires naming a
 place that does not yet exist at its declaration.)
 
+## Arena-backed `Rc` combining owning and non-owning place sets
+
+-   **Status:** `open` _(expected direction from 2026-10-08 memory safety
+    discussion; concrete syntax not yet specified)_
+-   **Units:** [safety_39](../units/safety_39_ownership.md),
+    [safety_52](../units/safety_52_rc_ref-counted_ownership.md)
+-   **Related:**
+    [2026-10-08 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.agbavytkv95s#heading=h.9ut8edmi2g6h),
+    [#shared-ownership-with-abstract-and-unsafe-owned-place-set-parameters](#shared-ownership-with-abstract-and-unsafe-owned-place-set-parameters)
+
+### Problem
+
+For arena-allocated objects with non-trivial destructors (`safety_39`, "Arena"),
+resetting the arena must invalidate a place-set parameter on the returned smart
+pointer so live smart pointers cannot be destroyed after the arena resets. An
+`Rc` pointing into an arena owns its own shared place set (`^Q`, so destroying
+one `Rc` does not invalidate `self.data` in sibling `Rc` objects), yet still
+must be invalidated when the arena resets.
+
+### Options considered
+
+The
+[2026-10-08 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.agbavytkv95s#heading=h.9ut8edmi2g6h)
+(attendees: `josh11b`, `danakj`) did not enumerate competing alternatives; it
+sketched:
+
+1.  **Combine `Rc`'s owning place set with a non-owning arena place set on
+    `data`**
+    -   Give the arena-backed `Rc` a type parameter for the arena containing a
+        non-owning place set (declared `owned` in the arena's definition).
+    -   Use both `Rc`'s owning place set and the non-owning arena place set
+        together in the type of the `data` pointer field.
+    -   **Pluses:** Invalidating the arena invalidates the arena-associated `Rc`
+        objects so they cannot be destroyed after reset, even though `Rc` still
+        owns its own place set.
+    -   **Minuses:** Not separately recorded (concrete syntax for combining the
+        two place sets was not specified).
+
+### Decision and rationale
+
+Expected direction (`2026-10-08`, no literal `Decision:` heading); concrete
+syntax and type signature remain `open`.
+
 ## `Box.Leak` and converting `^unsafe` place sets
 
 -   **Status:** `decided`
