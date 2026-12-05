@@ -433,8 +433,10 @@ un-sized primitive (`UnsafeAlloc(T)`) underneath it.
 2.  **Un-sized `UnsafeAlloc(T)` primitive beneath `HeapArray(T)` and `buf(T)`**
     (`safety_39`, 2026-02-24 discussion)
     -   **Pluses:** Supports parallel arrays / structure of arrays while letting
-        `HeapArray(T)` wrap it safely and `buf(T)` build on
-        `HeapArray(MaybeUnformed(T))` plus size.
+        `HeapArray(T)` wrap it safely (`safety_39` also originally sketched
+        `buf(T)` on top of `HeapArray(MaybeUnformed(T))` plus size; see
+        [#raw-storage-versus-heaparray-of-maybeunformed-for-buf](#raw-storage-versus-heaparray-of-maybeunformed-for-buf)
+        for the subsequent move to raw uninitialized storage on growth).
     -   **Minuses:** Operations on `UnsafeAlloc(T)` require callers to pass the
         correct size and are `unsafe`.
 
@@ -447,6 +449,63 @@ suggested `Alloc`; the 2026-07-07 memory safety discussion noted reserving
 `alloc` for the function and naming the type `AllocArray` or `HeapArray` (noting
 a C++ heapify algorithm name conflict with "heap array"). Standardized on
 `HeapArray` (matching `presentation/09_ownership.md`).
+
+## Raw storage versus HeapArray of MaybeUnformed for buf
+
+-   **Status:** `decided` _(2026-10-22; `MaybeUnformed(T)` validity options are
+    left to open
+    [PR #7640](https://github.com/carbon-language/carbon-lang/pull/7640))_
+-   **Units:** [safety_39](../units/safety_39_ownership.md)
+-   **Related:**
+    [2026-10-22 open discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.agbavytkv95s#heading=h.239h5dr936m),
+    [PR #7640: Reworking unformed state, again](https://github.com/carbon-language/carbon-lang/pull/7640),
+    [#primitive-unsafealloct-beneath-heaparrayt-and-buft](#primitive-unsafealloct-beneath-heaparrayt-and-buft)
+
+### Problem
+
+Whether `buf(T)` (and similar containers) should store elements between `size`
+and `capacity` in a `HeapArray(MaybeUnformed(T))` initialized to an unformed
+state on allocation and growth, or allocate raw uninitialized storage.
+
+### Options considered
+
+Recorded in the
+[2026-10-22 open discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.agbavytkv95s#heading=h.239h5dr936m)
+(attendees: `geoffromer`, `lnihlen`, `chandlerc`, `dwblaikie`, `josh11b`,
+`danakj`):
+
+1.  **`HeapArray(MaybeUnformed(T))` initialized to unformed on allocation and
+    growth** (`safety_39` original `Buf` sketch)
+    -   `safety_39` originally declared `class Buf(T: HasUnformed & Move & ...)`
+        with `private var alloc: HeapArray(MaybeUnformed(T));`, initializing
+        spare capacity with `MaybeUnformed(T).MakeUnformed()`.
+    -   **Pluses:** Would provide hardening for elements between `size` and
+        `capacity` directly through `MaybeUnformed(T)` (`2026-10-22`).
+    -   **Minuses:** For types without an unformed state, `buf(T)` wants
+        uninitialized storage (`safety_39`'s original sketch required
+        `HasUnformed`). Even for types _with_ an unformed state, initializing
+        tail capacity with `UnformedInit` or `HardenedInit` during growth
+        increases total resident memory, whereas code is expected to depend on
+        the tail of allocations remaining virtual address space only
+        (`2026-10-22`).
+2.  **Raw uninitialized storage on growth, with conditional unformed or
+    hardening initialization only when shrinking** (`2026-10-22`)
+    -   **Pluses:** Leaves unused tail capacity uninitialized on growth (keeps
+        it virtual address space only); supports both types with and without an
+        unformed state; still performs hardening or unformed initialization when
+        shrinking (such as `PopBack`) by way of a conditional helper using
+        specialization.
+    -   **Minuses:** Requires `buf(T)` (and likely other containers) to use raw
+        storage directly rather than `HeapArray(MaybeUnformed(T))`.
+
+### Decision and rationale
+
+Adopted option 2 (`2026-10-22`): `buf(T)` (and likely other containers) will use
+raw storage for allocation, leaving growth uninitialized to avoid increasing
+resident memory, and calling a conditional specialized helper for unformed or
+hardening initialization only on shrink. Separate questions about which types
+`MaybeUnformed(T)` is valid for are deferred to open
+[PR #7640](https://github.com/carbon-language/carbon-lang/pull/7640).
 
 ## Including private owned place sets in `^A.owned`
 

@@ -112,8 +112,13 @@ We add the following refinements:
         [store one size for several allocations](https://en.wikipedia.org/wiki/Parallel_array),
         as would happen with
         [structure of arrays](https://en.wikipedia.org/wiki/AoS_and_SoA#Structure_of_arrays).
-    -   We can build `buf(T)` out of `HeapArray(MaybeUnformed(T))` plus the
-        size.
+    -   `HeapArray(T)` and `HeapArray(MaybeUnformed(T))` can back safe
+        containers whose allocation is initialized upfront (see
+        [`Matrix`](#matrix) and [`RingBuffer`](#ringbuffer)); per the
+        [2026-10-22 open discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.agbavytkv95s#heading=h.239h5dr936m),
+        `buf(T)` instead uses raw uninitialized storage on growth (see
+        [`Buf`](#buf) and
+        [decisions/ownership.md](../decisions/ownership.md#raw-storage-versus-heaparray-of-maybeunformed-for-buf)).
 -   `^x` and `^x.fields` are invalidated when `x` is relocated, for example when
     a vector containing `x` is grown.
 -   \[UPDATED 2026-03-26\] Declaring an owning place set in the scope of a
@@ -477,8 +482,13 @@ invalidated by relocating `x` (see
 &nbsp;
 
 A safe abstraction built on `UnsafeAlloc` that stores the size in order to make
-sure it stays in sync with the allocation. Used by `Core.Buf(T)` and might be
-used by an array type that does not support resizing after it is allocated.
+sure it stays in sync with the allocation. Used by containers whose allocation
+is initialized upfront (see [`Matrix`](#matrix) and
+[`RingBuffer`](#ringbuffer)), and might be used by an array type that does not
+support resizing after it is allocated. _(See [`Buf`](#buf) below: per the
+[2026-10-22 open discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.agbavytkv95s#heading=h.239h5dr936m),
+`Buf(T)` uses raw uninitialized storage on growth rather than
+`HeapArray(MaybeUnformed(T))`.)_
 
 &nbsp;
 
@@ -607,46 +617,57 @@ This approach was discussed
 
 ### **Buf**
 
-Carbon's analog of C++'s `std::vector`. Here written without the small-size
-optimization. With the small size optimization, `^Elts` would be a union with
-the inline buffer, and so would no longer be disjoint. It uses `alloc.Grow`
-instead of `alloc.Realloc` to reduce invalidation where it can.
+Carbon's analog of C++'s `std::vector` (backing the `buf` keyword). Here written
+without the small-size optimization. With the small size optimization, `^Elts`
+would be a union with the inline buffer, and so would no longer be disjoint.
+Growing moves elements without destroying them, so it only invalidates `^Elts`
+rather than `^Elts.any`.
+
+Per the
+[2026-10-22 open discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.agbavytkv95s#heading=h.239h5dr936m)
+(see also pending
+[PR #7640](https://github.com/carbon-language/carbon-lang/pull/7640)), `Buf(T)`
+(and likely other containers) allocates **raw uninitialized storage** on growth
+even when `T` has an unformed state — keeping unused tail capacity in virtual
+address space rather than increasing resident memory — and applies hardening or
+unformed initialization conditionally (using specialization) only when
+shrinking. _(The earlier `HeapArray(MaybeUnformed(T))` sketch and rationale were
+moved to
+[decisions/ownership.md](../decisions/ownership.md#raw-storage-versus-heaparray-of-maybeunformed-for-buf).)_
 
 &nbsp;
 
 ```carbon
-class Buf(T: HasUnformed & Move & ...) {
-  // Invariant: the first `size` elements of `alloc` are formed
-  // and the remaining elements are unformed.
-  private var alloc: HeapArray(MaybeUnformed(T));
+class Buf(T: Move & ...) {
+  disjoint owned ^Elts of T;
+
+  // Invariant: the first `size` elements are formed; elements between `size`
+  // and `capacity` are raw uninitialized storage on growth, with conditional
+  // unformed or hardening initialization (using specialization) applied when
+  // shrinking. Exact raw-storage representation is not shown.
   private var size: i32;
+  private var capacity: i32;
 
-  alias ^Elts = ^alloc.Elts.(as T);
-
-  fn Make() -> Self {
-    // Create an empty Buf with capacity 8.
-    return {
-      .alloc = HeapArray(MaybeUnformed(T)).Make(8, MaybeUnformed(T).MakeUnformed()),
-      .size = 0
-    };
-  }
+  // Creates an empty Buf (for example, with uninitialized capacity 8).
+  fn Make() -> Self;
 
   fn Size(self) -> i32 { return self.size; }
-  fn Capacity(self) -> i32 { return self.alloc.Size(); }
+  fn Capacity(self) -> i32 { return self.capacity; }
 
-  // Reallocates when `size` grows beyond `Capacity()`.
-  // Uses `alloc.Grow()` to avoid invalidating `^Elts.any`.
+  // Reallocates raw storage when `size` grows beyond `Capacity()`, leaving new
+  // tail capacity uninitialized and avoiding invalidating `^Elts.any`.
   fn PushBack(ref self, x: T) [[invalidate(^Elts)]];
 
-  // Increases `Capacity()` to be at least `capacity`.
-  // Uses `alloc.Grow()` to avoid invalidating `^Elts.any`.
+  // Increases `Capacity()` to be at least `capacity`, leaving new tail
+  // capacity uninitialized and avoiding invalidating `^Elts.any`.
   fn Reserve(ref self, capacity: i32) [[invalidate(^Elts)]];
 
   // Can avoid invalidation if you know you have enough capacity already.
   // Crashes if self.Size() == self.Capacity().
   fn PushBackWithinCapacity(ref self, x: T);
 
-  // Changes the last element to unformed by moving from it to the return.
+  // Moves the last element to the return and conditionally applies unformed or
+  // hardening initialization (using specialization) when shrinking.
   fn PopBack(ref self) -> T
       [[invalidate(^Elts), mix(^Elts.owned, ^return.owned)]];
 
@@ -654,7 +675,7 @@ class Buf(T: HasUnformed & Move & ...) {
   fn Clear(ref self) [[invalidate(^Elts.any)]];
 
   // Does bounds checking against `self.size` (== Size())
-  // not `alloc.Size()` (== Capacity()).
+  // not `self.capacity` (== Capacity()).
   fn Get(self, i: i32) -> T;
   fn Val(self, i: i32) -> ^Elts val T;
   fn Ref(ref self, i: i32) -> ^Elts ref T;
@@ -664,6 +685,117 @@ class Buf(T: HasUnformed & Move & ...) {
       [[move(^self, ^other), move(^other, ^self)]];
 
   // Also: iteration
+}
+```
+
+### **Matrix**
+
+A 2D row-major container built safely on top of `HeapArray(T)` where every cell
+is always initialized (`alloc.Size() == rows * cols`, so there is no spare
+uninitialized capacity). This demonstrates delegating ownership to a private
+`HeapArray` field by way of `alias ^Elts = ^alloc.Elts;` without declaring a new
+`owned` place set, and calling `HeapArray.Grow` (`[[invalidate(^Elts)]]`) when
+adding rows so pointers to nested owned data (`^Elts.any`) survive relocation,
+in contrast with `HeapArray.Realloc` (`[[invalidate(^Elts.any)]]`).
+
+```carbon
+class Matrix(T: type) {
+  // Invariant: `alloc.Size() == rows * cols`; every element is initialized.
+  private var alloc: HeapArray(T);
+  private var rows: i32;
+  private var cols: i32;
+
+  alias ^Elts = ^alloc.Elts;
+
+  fn Make(rows: i32, cols: i32, init_with: T) -> Self {
+    return {
+      .alloc = HeapArray(T).Make(rows * cols, init_with),
+      .rows = rows,
+      .cols = cols
+    };
+  }
+
+  fn Rows(self) -> i32 { return self.rows; }
+  fn Cols(self) -> i32 { return self.cols; }
+
+  // Adds rows without destroying existing elements; uses `alloc.Grow()` so only
+  // `^Elts` (not `^Elts.any`) is invalidated. Crashes if `new_rows < rows`.
+  fn GrowRows(ref self, new_rows: i32, init_with: T) [[invalidate(^Elts)]] {
+    self.alloc.Grow(new_rows * self.cols, init_with);
+    self.rows = new_rows;
+  }
+
+  // May shrink and destroy existing elements, so invalidates `^Elts.any`.
+  fn ResizeRows(ref self, new_rows: i32, init_with: T)
+      [[invalidate(^Elts.any)]] {
+    self.alloc.Realloc(new_rows * self.cols, init_with);
+    self.rows = new_rows;
+  }
+
+  // Bounds checked against `self.rows` and `self.cols`.
+  fn Get(self, row: i32, col: i32) -> T;
+  fn Val(self, row: i32, col: i32) -> ^Elts val T;
+  fn Ref(ref self, row: i32, col: i32) -> ^Elts ref T;
+
+  // Transfers ownership.
+  fn Swap(ref self, ref other: Self)
+      [[move(^self, ^other), move(^other, ^self)]];
+}
+```
+
+### **RingBuffer**
+
+A fixed-capacity circular buffer built safely on top of
+`HeapArray(MaybeUnformed(T))` that does not resize after creation (appropriate
+when capacity is bounded and upfront initialization to unformed is acceptable,
+contrasting with `Buf`'s uninitialized growth tail). This demonstrates mixing
+formed and unformed elements in `HeapArray(MaybeUnformed(T))`, delegating
+ownership without declaring `owned`, and narrowing the adapter-typed place set
+using `.(as T)`.
+
+```carbon
+class RingBuffer(T: HasUnformed & Move & ...) {
+  // Invariant: capacity is fixed at `alloc.Size()`; the `size` elements
+  // starting at `head` (modulo `alloc.Size()`) are formed, and the remaining
+  // elements are unformed.
+  private var alloc: HeapArray(MaybeUnformed(T));
+  private var head: i32;
+  private var size: i32;
+
+  alias ^Elts = ^alloc.Elts.(as T);
+
+  fn Make(capacity: i32) -> Self {
+    return {
+      .alloc = HeapArray(MaybeUnformed(T)).Make(
+          capacity, MaybeUnformed(T).MakeUnformed()),
+      .head = 0,
+      .size = 0
+    };
+  }
+
+  fn Size(self) -> i32 { return self.size; }
+  fn Capacity(self) -> i32 { return self.alloc.Size(); }
+
+  // Never reallocates, so existing pointers to formed elements remain valid.
+  // Crashes if `self.Size() == self.Capacity()`.
+  fn PushBack(ref self, x: T);
+
+  // Moves the front element to the return, leaving that slot unformed.
+  fn PopFront(ref self) -> T
+      [[invalidate(^Elts), mix(^Elts.owned, ^return.owned)]];
+
+  // Destroys all formed elements and resets slots to unformed.
+  fn Clear(ref self) [[invalidate(^Elts.any)]];
+
+  // Indexed relative to `head`, bounds checked against `self.size` (== Size()),
+  // not `alloc.Size()` (== Capacity()).
+  fn Get(self, i: i32) -> T;
+  fn Val(self, i: i32) -> ^Elts val T;
+  fn Ref(ref self, i: i32) -> ^Elts ref T;
+
+  // Transfers ownership.
+  fn Swap(ref self, ref other: Self)
+      [[move(^self, ^other), move(^other, ^self)]];
 }
 ```
 
