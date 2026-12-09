@@ -474,6 +474,60 @@ discussion also noted interaction with errors and alternative returns as an open
 safety-syntax question, observing that LLVM does not support using flag
 registers across function boundaries.)
 
+## Runtime semantics of invalidated pointers (poison and comparison)
+
+-   **Status:** `decided` _(clear consensus on 2026-03-31: invalidated pointers
+    become LLVM `poison`; comparison with an invalid pointer is not UB, while
+    control flow on the resulting boolean is UB)_
+-   **Units:** [safety_39](../units/safety_39_ownership.md),
+    [safety_40](../units/safety_40_catalog.md)
+-   **Related:**
+    [2026-03-31 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.jsl7woy9s50g),
+    [#assignment-overwrite-contracts-and-operations-on-invalidated-pointers](#assignment-overwrite-contracts-and-operations-on-invalidated-pointers)
+
+### Problem
+
+What are the runtime semantics and undefined behavior (UB) boundaries for
+holding or comparing an invalidated pointer, and how does this interact with
+compiler optimizations and quarantine allocators?
+
+### Options considered
+
+Recorded in the
+[2026-03-31 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.jsl7woy9s50g)
+(attendees: `chandlerc`, `josh11b`, `danakj`):
+
+1.  **Make pointer comparison with an invalid pointer immediate UB** (rejected)
+    -   **Pluses:** Not separately recorded.
+    -   **Minuses:** Prevents moving pointer comparisons across function calls
+        such as `abort()` (`2026-03-31`).
+2.  **Make neither pointer comparison nor control flow on the resulting boolean
+    UB** (rejected)
+    -   **Pluses:** Not separately recorded.
+    -   **Minuses:** Prevents important replacement optimizations
+        (`2026-03-31`).
+3.  **LLVM `poison` model: invalidated pointers become `poison`; comparison is
+    not UB, while control flow on the resulting boolean is UB** (adopted)
+    -   Pointers themselves are not unsafe; only an unsafe operation that
+        invalidates a pointer (such as freeing its allocation) can cause UB if
+        the pointer is used later — `poison` itself is not UB, and without
+        freeing there is no UB (`2026-03-31`).
+    -   **Pluses:** Allows moving pointer comparisons across function calls
+        (such as `abort()`) while still enabling important replacement
+        optimizations (`2026-03-31`).
+    -   **Minuses / lowering note:** A quarantine allocator in Carbon prevents
+        UB through use of pointers derived from that allocator, which requires
+        avoiding turning freed pointers from a quarantine allocator into LLVM
+        `poison` (`2026-03-31`).
+
+### Decision and rationale
+
+Adopted option 3 (`2026-03-31`) for the optimization trade-offs recorded above:
+invalidated pointers become LLVM `poison` (not immediate UB), comparing an
+invalid pointer is not UB, and control flow on the resulting boolean is UB. When
+lowering code backed by a quarantine allocator, freed pointers must avoid
+becoming LLVM `poison` so using them cannot trigger UB.
+
 ## Related decisions in other topic files
 
 -   Effect propagation for higher-order functions (effect parameters versus

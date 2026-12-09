@@ -185,6 +185,17 @@ We add the following to the Carbon grammar:
         [2026-04-21](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.h6lecvcwu214#heading=h.vaovg883ycdl),
         [safety unit 47](safety_47_separate_compilation.md), and
         [decisions/safety_effects.md](../decisions/safety_effects.md#assignment-overwrite-contracts-and-operations-on-invalidated-pointers)).
+    -   At runtime, pointers themselves are not unsafe; only an unsafe operation
+        that invalidates a pointer (such as freeing its allocation) can cause
+        undefined behavior (UB) on later use. In LLVM terms, invalidated
+        pointers become `poison` (`poison` itself is not UB): comparing an
+        invalid pointer is not UB, while control flow on the resulting boolean
+        is UB. A quarantine allocator prevents UB on pointers derived from it,
+        requiring lowering not to turn freed pointers from that allocator into
+        LLVM `poison` (see
+        [2026-03-31](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.jsl7woy9s50g)
+        and
+        [decisions/safety_effects.md](../decisions/safety_effects.md#runtime-semantics-of-invalidated-pointers-poison-and-comparison)).
 -   \[UPDATED 2026-03-14\] `[[mix(^A)]]`: Ownership transfer between places in
     `^A`.
     -   Effect: For all pairs of places `a1.a2` and `b1.b2` in `^A` with

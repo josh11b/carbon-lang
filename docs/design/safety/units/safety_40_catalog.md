@@ -242,7 +242,12 @@ Invalidation related, from
     overlapping `^A` (including private fields under separate compilation) — at
     that moment in time without persisting or poisoning the type (see
     [2026-04-21](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.h6lecvcwu214#heading=h.vaovg883ycdl)
-    and [safety unit 39](safety_39_ownership.md)).
+    and [safety unit 39](safety_39_ownership.md)). At runtime, invalidated
+    pointers become LLVM `poison` (comparison is not UB, while control flow on
+    the resulting boolean is UB; see
+    [2026-03-31](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.jsl7woy9s50g)
+    and
+    [decisions/safety_effects.md](../decisions/safety_effects.md#runtime-semantics-of-invalidated-pointers-poison-and-comparison)).
 -   `[[destroy(^A)]]` (placeholder name): Marks a place in `^A` as _definitely_
     destroyed (rather than conservatively invalidated) to enable definite-UB
     diagnostics in permissive mode; invalidates but does not `[[destroy]]` owned
