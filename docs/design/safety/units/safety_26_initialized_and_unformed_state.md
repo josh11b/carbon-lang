@@ -260,4 +260,27 @@ fn Run() {
 }
 ```
 
+### **Raw-storage initialization and double-initialization**
+
+Per the
+[2026-07-07 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.k8f9m2vciixb#heading=h.z71f5qkaw0jv):
+
+-   **Double-initialization:** Initializing memory twice without first
+    destroying it is **erroneous behavior** (not undefined behavior).
+-   **Raw-storage initialization construct:** Initializing raw storage
+    (including inline storage and container backing storage such as `Buf` in
+    [safety unit 39](safety_39_ownership.md#buf)) uses a dedicated **statement /
+    pattern operator** (placeholder
+    `init(ref storage) = <initializing expression>;`, producing a `ref T`
+    binding with implicit `ref` bindings like a `var` pattern, where the
+    initializing expression can be a function or lambda call) rather than a
+    function. Destroying raw storage calls the `Destroy` interface, and
+    converting `ref Storage(T)` to `ref T` requires `unsafe as`.
+-   **Open sub-questions:** Choosing a name other than `init` (to avoid two
+    meanings of "initializing expression"), and whether to support the pattern
+    operator in function parameters or return positions.
+
+_(For rejected alternatives and rationale, see
+[decisions/initialization.md](../decisions/initialization.md#raw-storage-initialization-and-double-initialization).)_
+
 &nbsp;

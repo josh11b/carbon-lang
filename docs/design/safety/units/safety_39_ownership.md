@@ -641,7 +641,11 @@ address space rather than increasing resident memory — and applies hardening o
 unformed initialization conditionally (using specialization) only when
 shrinking. _(The earlier `HeapArray(MaybeUnformed(T))` sketch and rationale were
 moved to
-[decisions/ownership.md](../decisions/ownership.md#raw-storage-versus-heaparray-of-maybeunformed-for-buf).)_
+[decisions/ownership.md](../decisions/ownership.md#raw-storage-versus-heaparray-of-maybeunformed-for-buf);
+for raw-storage initialization and double-initialization rules from
+[2026-07-07](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.k8f9m2vciixb#heading=h.z71f5qkaw0jv),
+see
+[safety unit 26](safety_26_initialized_and_unformed_state.md#raw-storage-initialization-and-double-initialization).)_
 
 &nbsp;
 

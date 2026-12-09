@@ -132,6 +132,78 @@ is temporarily unformed is an error only when `G` has a parameter that can
 transitively reference the containing object, or for any call if global
 reachability is possible without `unsafe`.
 
+## Raw-storage initialization and double-initialization
+
+-   **Status:** `decided` _(2026-07-07: double-initialization is erroneous
+    behavior rather than UB, and raw-storage initialization is a statement /
+    pattern operator rather than a function; final keyword name and
+    parameter/return-position support remain `open`)_
+-   **Units:**
+    [safety_26](../units/safety_26_initialized_and_unformed_state.md),
+    [safety_39](../units/safety_39_ownership.md)
+-   **Related:**
+    [2026-07-07 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.k8f9m2vciixb#heading=h.z71f5qkaw0jv)
+
+### Problem
+
+1.  What happens when memory is initialized a second time without first
+    destroying the previous object?
+2.  How should code initialize raw storage (including inline storage and
+    container backing storage) directly from an initializing expression?
+
+### Options considered
+
+Recorded in the
+[2026-07-07 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.k8f9m2vciixb#heading=h.z71f5qkaw0jv)
+(attendees: `chandlerc`, `danakj`, `ragh`, `josh11b`):
+
+**Double-initialization semantics:**
+
+1.  **Undefined behavior (UB)** (rejected)
+    -   **Pluses / Minuses:** Not separately enumerated beyond choosing
+        erroneous behavior instead of UB.
+2.  **Erroneous behavior (not UB)** (adopted)
+    -   **Pluses / Minuses:** Not separately enumerated beyond avoiding UB.
+
+**Raw-storage initialization construct:**
+
+1.  **Builtin function** (rejected)
+    -   **Pluses:** Not separately recorded.
+    -   **Minuses:** A builtin function would require a `var` parameter to
+        accept an initializing expression, preventing eliding initialization of
+        that `var` argument so storage is initialized directly without moving
+        out of a temporary; its parameter semantics would also differ from all
+        other functions (`2026-07-07`).
+2.  **Dedicated statement / pattern operator** (placeholder
+    `init(ref storage) = <initializing expression>;`, adopted)
+    -   Takes a dynamic input for the storage location and initializes it
+        directly from an initializing expression (such as a function or lambda
+        call, relying on lambdas being efficient enough), producing a `ref T`
+        binding with implicit `ref` bindings like a `var` pattern. Destroying
+        raw storage uses the `Destroy` interface, and converting
+        `ref Storage(T)` to `ref T` requires `unsafe as`.
+    -   **Pluses:** Initializes raw storage directly without an intermediate
+        `var` move; aligns with assignment being a statement (`2026-07-07`).
+    -   **Minuses:** Pattern operator taking a dynamic storage input is unusual
+        and trickier in function parameters (would need an earlier storage
+        reference parameter to refer to); using the name `init` collides with
+        "initializing expressions" returning a `var` (`2026-07-07`).
+
+### Decision and rationale
+
+Adopted erroneous behavior (not UB) for double-initialization without
+destruction, and a statement / pattern operator rather than a function for
+initializing raw storage (`2026-07-07`), for the direct-initialization and
+parameter-semantics reasons recorded above.
+
+Remaining `open` sub-questions (`2026-07-07`):
+
+-   Choosing a name other than `init` so Carbon does not have two different
+    meanings of "initializing expression".
+-   Whether to support the pattern operator in function parameters (referencing
+    an earlier storage parameter) and/or in return position (initializing
+    provided storage and producing `ref T`).
+
 ## Related decisions in other topic files
 
 -   Dynamic initialization of globals before the first thread starts (`open`;
