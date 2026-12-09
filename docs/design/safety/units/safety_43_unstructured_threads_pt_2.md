@@ -134,6 +134,15 @@ fn G(shared ref i: Atomic(i32)) -> i32 {
 
 &nbsp;
 
+_(Per the
+[2026-03-09 open discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.iv7rcemcvjm0),
+thread safety regulates value acquisition rather than individual reads because
+optimizations may allow speculative reads after value acquisition; attendees
+leaned toward reading atomics without forming a value binding, giving atomics a
+copy value representation, and having atomic reads return an initializing
+expression rather than a value — see
+[decisions/threads.md](../decisions/threads.md#value-acquisition-of-internally-mutable-types-mutex-atomic).)_
+
 _(`shared` is tracked flow-sensitively on local unnamed place sets rather than
 invalidating them; see
 [decisions/threads.md#flow-sensitive-shared-on-local-unnamed-place-sets-versus-invalidation](../decisions/threads.md#flow-sensitive-shared-on-local-unnamed-place-sets-versus-invalidation).)_

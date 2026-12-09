@@ -101,18 +101,33 @@ modeling was replaced by the `shared` place attribute.)
 
 ## Value acquisition of internally mutable types (`Mutex`, `Atomic`)
 
--   **Status:** `open`
--   **Units:** [safety_37](../units/safety_37_unstructured_threads.md)
+-   **Status:** `open` _(2026-03-09 leaned toward regulating value acquisition
+    for thread safety, reading atomics without forming a value binding, giving
+    atomics a copy value representation, and returning an initializing
+    expression from atomic reads; final `Mutex` and `Atomic` value-acquisition
+    rules remain `open`)_
+-   **Units:** [safety_37](../units/safety_37_unstructured_threads.md),
+    [safety_43](../units/safety_43_unstructured_threads_pt_2.md)
+-   **Related:**
+    [2026-03-09 open discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.iv7rcemcvjm0)
 
 ### Problem
 
 When a `Mutex` or `Atomic` is shared across threads by pointer, whether value
-acquisition is allowed and what value representation it should have.
+acquisition is allowed and what value representation it should have. More
+broadly, preventing cross-thread data races regulates **value acquisition**
+rather than individual reads because nothing goes from a reference to an
+initializing expression without going through a value and optimizations may
+allow speculative reads after a value acquisition (with read-and-write
+operations treated as writes; `2026-03-09`).
 
 ### Options considered
 
 Recorded in `safety_37` ("Do we allow value acquisition of internally mutable
-types?"):
+types?") and revisited in the
+[2026-03-09 open discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.iv7rcemcvjm0)
+(attendees: `geoffromer`, `dwblaikie`, `danakj`, `josh11b`, `chandlerc`,
+`cjdb`):
 
 1.  **Value acquisitions see changes made on other threads**
     -   **Note:** Representation must not be a copy.
@@ -125,12 +140,27 @@ types?"):
     -   **Pluses:** Noted that API-wise these types would work entirely with a
         `shared const ref` and "don't do anything useful as a value".
     -   **Minuses:** Not recorded in `safety_37`.
+4.  **Read atomics without forming a value binding, with a copy value
+    representation and initializing-expression atomic reads** (`2026-03-09`)
+    -   Atomics can be accessed through `shared ref` and read without forming a
+        value binding; atomics have a copy value representation; an atomic read
+        returns an initializing expression, whereas an ordinary read returns a
+        value (`2026-03-09`).
+    -   **Pluses / Minuses:** Fits regulating value acquisition (to allow
+        speculative reads after ordinary value acquisition) while still
+        allowing atomic reads (`2026-03-09`); further trade-offs and `Mutex`
+        handling not separately recorded.
 
 ### Decision and rationale
 
-Not decided in `safety_37` (which notes `Mutex` and `Atomic` may take different
-paths, and asks whether they can be given a copy value representation without
-implementing `Copy`).
+Remains `open`. `safety_37` noted `Mutex` and `Atomic` may take different paths
+and asked whether they can have a copy value representation without implementing
+`Copy`. On
+[2026-03-09](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.iv7rcemcvjm0),
+attendees leaned toward regulating value acquisition for thread safety and
+handling atomics with option 4 (reading without forming a value binding, a copy
+value representation, and atomic reads returning an initializing expression;
+matches `safety_43`'s `shared ref` `Atomic(i32)` API).
 
 ## Flow-sensitive `shared` on local unnamed place sets versus invalidation
 
