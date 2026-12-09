@@ -189,6 +189,9 @@ parameters, and giving C++ calls the `[[unknown]]` safety effect):
     -   Mutable `T&` and `T*` returns exclude `const` parameters (assuming
         public C++ APIs do not use `mutable` or `const_cast<T>` to return a
         mutable reference to a `const` parameter).
+    -   Mutable reference returns are also heuristically assumed not to be
+        `shared` across threads (`2026-03-24` part 2, attendees: `josh11b`,
+        `zygoloid`, `chandlerc`).
     -   **Alternative recorded as an open question (`safety_44`):** Assume no
         overlap on C++ returns so calls valid in C++ are not rejected (avoiding
         overly conservative invalidation such as temporary string keys in

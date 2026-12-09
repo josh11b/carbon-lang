@@ -319,7 +319,11 @@ fn Cpp.F4(a: Cpp.C, ref b: Cpp.C, p: Core.Optional(Cpp.C*))
 
 Note that this is a heuristic, but expectation is `mutable` and `const_cast<T>`
 won't be used in public C++ APIs to reference a const parameter in a mutable
-return.
+return. Per the
+[2026-03-24 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.djllo472glru),
+C++ mutable reference returns are also heuristically assumed not to be `shared`
+across threads (producing a non-`shared` `ref` return; see
+[decisions/cpp_interop_and_permissive_mode.md](../decisions/cpp_interop_and_permissive_mode.md#heuristic-safety-classification-and-aliasing-for-calling-c)).
 
 &nbsp;
 
