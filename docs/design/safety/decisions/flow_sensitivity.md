@@ -202,3 +202,65 @@ in the hybrid model, and how to represent local flow-sensitive state.
 
 Adopted in the hybrid model (`safety_25`, proposal #8118) for the reasons
 recorded above.
+
+## Effects versus types for lifetime-scoped safety properties
+
+-   **Status:** `decided` _(2026-12-04 principle; exact type-system
+    representation for scoped threads and first-class immutable borrows remains
+    `open`)_
+-   **Units:**
+    [safety_25](../units/safety_25_hybrid_flow-sensitive_and_fixed-by-types_permissions.md)
+    _(related: [safety_48](../units/safety_48_structured_threads.md))_
+-   **Related:**
+    [2026-12-04 Ending safety effects](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.6un82re27krq#heading=h.u4ps3cecezvt),
+    [threads.md#scoped-sharing-and-unstructured-sharing-effects](threads.md#scoped-sharing-and-unstructured-sharing-effects),
+    [safety_effects.md#invalidate-effect-versus-lifetime-type-capabilities](safety_effects.md#invalidate-effect-versus-lifetime-type-capabilities),
+    [leads issue #8149](https://github.com/carbon-language/carbon-lang/issues/8149)
+
+### Problem
+
+When a temporary safety property has a definite end point — such as temporary
+immutability (from value acquisition or Rust shared borrows) or temporary
+sharing to a scoped thread in structured concurrency — should it be tracked with
+paired safety effects or tied to an object's lifetime in the type system?
+
+### Options considered
+
+Recorded in the
+[2026-12-04 Ending safety effects discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.6un82re27krq#heading=h.u4ps3cecezvt)
+(attendees: `danakj`, `josh11b`, `chandlerc`, `zygoloid`):
+
+1.  **Track lifetime-scoped temporary properties solely with safety effects**
+    -   **Pluses:** More precise in principle (`josh11b`); effects already work
+        well for point-in-time events (`invalidate`), non-reentrant state
+        toggles (locks), and permanent transitions (leaking a thread).
+    -   **Minuses:** Becomes complicated when objects are transferred across
+        containers (for example, moving scoped threads between two
+        `Optional(Box(Buf(Thread)))` objects and destroying the first) or joined
+        idempotently; Carbon has repeatedly moved away from effects whenever
+        they became complicated (`josh11b`).
+2.  **Track lifetime-scoped properties in the type system, reserving effects for
+    events, non-reentrant toggles, and permanent transitions**
+    -   Use non-erasable place parameters on types (representing a capability
+        inside the type and a restriction outside; callers convert a place's
+        type to satisfy the parameter constraint when constructing the object —
+        equivalently, attaching lifetime-scoped safety effects to the API of a
+        type with that lifetime).
+    -   **Pluses:** Ties the safety property directly to the object's lifetime;
+        provides conservatively correct approximations (`zygoloid`) requiring
+        less detail than complex effect tracking (`josh11b`); connects inputs to
+        returns without separate effects whenever the place parameter appears in
+        the return type; keeps temporary immutability and scoped sharing unified
+        unless a difference is motivated.
+    -   **Minuses:** Less precise than full effect tracking (`josh11b`); how
+        scoped threads fit into the type system without special syntactic sugar
+        for places remains to be worked out.
+
+### Decision and rationale
+
+Adopted option 2 (`2026-12-04`): reserve safety effects for point-in-time events
+(`invalidate`), non-reentrant state toggles (locks), and permanent unstructured
+transitions (such as leaking a thread, propagated to callers whenever it affects
+parameters or returns), and track capabilities and lifetime-scoped temporary
+properties in the type system. Exact type-system mechanics for scoped threads
+and first-class immutable borrows (`#8149`) remain `open`.

@@ -166,6 +166,31 @@ _([Proposal #8118](../README.md#temporal-safety) chose an `invalidate` effect
 gated by write access to an owner; see
 [decisions/safety_effects.md](../decisions/safety_effects.md#invalidate-effect-versus-lifetime-type-capabilities).)_
 
+### **Effects versus types for lifetime-scoped properties**
+
+Per the
+[2026-12-04 Ending safety effects discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.6un82re27krq#heading=h.u4ps3cecezvt),
+the division between safety effects and types follows how the property is
+scoped:
+
+-   **Effects** fit point-in-time events (such as `invalidate`), non-reentrant
+    state toggles (such as locks), and permanent transitions no longer tied to a
+    tracked object's lifetime (such as leaking a thread in unstructured
+    concurrency).
+-   **Types** fit capabilities and **lifetime-scoped** temporary properties ("as
+    long as this object lives, it is assumed to be exercising its capabilities"
+    — for example, temporary immutability from value acquisitions or Rust shared
+    borrows, and scoped threads in structured concurrency). These are modeled
+    with non-erasable place parameters (a capability inside the type and a
+    restriction outside), accepting conservatively correct type-system
+    approximations over complex effect tracking.
+
+_(For rationale and alternatives considered — including how scoped threads fit
+into the type system as an open follow-up — see
+[decisions/flow_sensitivity.md](../decisions/flow_sensitivity.md#effects-versus-types-for-lifetime-scoped-safety-properties)
+and
+[safety unit 48](safety_48_structured_threads.md#scoped-sharing-and-unstructured-sharing-effects).)_
+
 ## **Future work**
 
 Future safety units will dive into applying this approach to the different

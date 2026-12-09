@@ -405,3 +405,8 @@ invalidated `self` entirely — remains `open`.
 -   Definite destruction effect (`destroy` versus `invalidate`) in permissive
     mode: see
     [cpp_interop_and_permissive_mode.md#definite-destruction-effect-destroy-versus-invalidate-in-permissive-mode](cpp_interop_and_permissive_mode.md#definite-destruction-effect-destroy-versus-invalidate-in-permissive-mode).
+-   Effects versus types for lifetime-scoped safety properties (`decided`
+    principle per
+    [2026-12-04](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.6un82re27krq#heading=h.u4ps3cecezvt)):
+    see
+    [flow_sensitivity.md#effects-versus-types-for-lifetime-scoped-safety-properties](flow_sensitivity.md#effects-versus-types-for-lifetime-scoped-safety-properties).
