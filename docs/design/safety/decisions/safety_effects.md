@@ -396,6 +396,84 @@ place parameter that has been invalidated, while what that looks like (such as
 `[[ignores(^A)]]` and `[[overwrites(^self, ^A)]]` from `safety_30` and
 `safety_40`, an `out` parameter, or `MaybeInvalid(T)`) remains `open`.
 
+## Alternative return paths, error returns, and per-branch effects
+
+-   **Status:** `open` _(2026-04-15 noted benefits to distinguishing alternative
+    returns by name/designator instead of type and considered special
+    error-return syntax distinct from Swift's `throws`; 2026-04-21 confirmed
+    functions need multiple return paths with different effects)_
+-   **Units:** [safety_41](../units/safety_41_effect_syntax.md),
+    [safety_43](../units/safety_43_unstructured_threads_pt_2.md),
+    [safety_26](../units/safety_26_initialized_and_unformed_state.md),
+    [safety_40](../units/safety_40_catalog.md)
+-   **Related:**
+    [2026-04-15 memory safety syntax](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.h6lecvcwu214#heading=h.gkvlt02317b7),
+    [2026-04-21 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.h6lecvcwu214#heading=h.vaovg883ycdl),
+    [2026-05-12 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.3ifnhz83n73d#heading=h.145y92gfgusv),
+    [threads.md#lock-constraints-and-effects-versus-lock-wrappers-and-mutex-invalidation](threads.md#lock-constraints-and-effects-versus-lock-wrappers-and-mutex-invalidation)
+
+### Problem
+
+Safety effects attach to function returns, and some operations require different
+effects on different return paths — for example, `[[init(^A)]]` gated on a
+success return (`safety_26`, `safety_40`) and `TryAcquireLock` needing multiple
+return paths with different lock effects so callers branch to know which effect
+occurred (`safety_43`, `2026-04-21`). How Carbon distinguishes alternative
+return paths and error returns in function signatures and bodies (`2026-04-15`),
+and how per-branch effects attach to them, remains open.
+
+### Options considered
+
+Recorded in the
+[2026-04-15 memory safety syntax](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.h6lecvcwu214#heading=h.gkvlt02317b7)
+discussion (attendees: `chandlerc`, `josh11b`, `zygoloid`, discussing
+`safety_41`):
+
+**Distinguishing alternative return paths:**
+
+1.  **Distinguish alternative returns with a name (such as a designator)**
+    -   **Pluses:** Less ambiguous than distinguishing by type (`2026-04-15`).
+    -   **Minuses:** Not separately recorded.
+2.  **Distinguish alternative returns by type**
+    -   **Pluses:** Not separately recorded.
+    -   **Minuses:** More ambiguous (`2026-04-15`); nested wrappers such as
+        `Optional(Optional(T))` also cause trouble given Carbon's implicit
+        `T -> Optional(T)` conversions (and potentially the inverse when
+        destructuring a return) — converting `nullopt` to
+        `Optional(Optional(T))` is ambiguous, whereas converting `nullptr` to
+        `Optional(Optional(T*))` is not (`2026-04-15`).
+
+**Error-return syntax:**
+
+1.  **Special syntax for saying a function returns an error (distinct from
+    Swift's `throws`)**
+    -   **Pluses:** Supports distinguishing success returns and error returns in
+        the body of a function (`2026-04-15`).
+    -   **Minuses:** Swift's `throws` has a lot of baggage (`2026-04-15`); exact
+        Carbon syntax is not yet designed.
+2.  **General alternative returns without special error-return syntax**
+    -   **Pluses / Minuses:** Not separately enumerated beyond the motivation
+        above (`2026-04-15`).
+
+### Decision and rationale
+
+Remains `open`. On
+[2026-04-21](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.h6lecvcwu214#heading=h.vaovg883ycdl)
+(attendees: `josh11b`, `danakj`), `TryAcquireLock` confirmed that functions need
+multiple return paths with different effects so callers can branch to know which
+effect took place (`safety_43`; see also conditional `[[init(^A)]]` on success
+returns in `safety_26`). On
+[2026-04-15](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.h6lecvcwu214#heading=h.gkvlt02317b7),
+attendees noted benefits to distinguishing alternative return paths with a name
+(such as a designator) instead of by type for reduced ambiguity, liked
+distinguishing success returns from error returns in function bodies, and noted
+Carbon may want special error-return syntax while avoiding the baggage of
+Swift's `throws`. (The
+[2026-05-12](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.3ifnhz83n73d#heading=h.145y92gfgusv)
+discussion also noted interaction with errors and alternative returns as an open
+safety-syntax question, observing that LLVM does not support using flag
+registers across function boundaries.)
+
 ## Related decisions in other topic files
 
 -   Effect propagation for higher-order functions (effect parameters versus

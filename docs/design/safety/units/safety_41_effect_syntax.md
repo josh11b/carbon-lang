@@ -103,3 +103,14 @@ _(The earlier introducer-keyword footer proposal, overlap-note placement options
 -   **Generic effect parameters:** See
     [safety unit 53](safety_53_higher-order_functions.md#syntax-proposals) and
     [decisions/erasure_and_polymorphism.md](../decisions/erasure_and_polymorphism.md#syntax-for-generic-and-restricted-effect-parameters).
+-   **Alternative return paths and error returns:** Functions such as
+    `TryAcquireLock` ([safety unit 43](safety_43_unstructured_threads_pt_2.md),
+    [2026-04-21](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.h6lecvcwu214#heading=h.vaovg883ycdl))
+    and conditional `[[init(^A)]]`
+    ([safety unit 26](safety_26_initialized_and_unformed_state.md)) need
+    multiple return paths with different effects; the
+    [2026-04-15 discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.h6lecvcwu214#heading=h.gkvlt02317b7)
+    noted benefits to distinguishing alternative returns by name/designator
+    rather than type and considered special error-return syntax distinct from
+    Swift's `throws`. See
+    [decisions/safety_effects.md](../decisions/safety_effects.md#alternative-return-paths-error-returns-and-per-branch-effects).

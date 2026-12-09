@@ -214,7 +214,10 @@ multiple mutexes).
         `where locked(mu)`); builds on Clang's `-Wthread-safety` annotations to
         ease transitioning annotated C++ code (`README.md`).
     -   **Minuses:** Not separately recorded beyond `TryAcquireLock` needing
-        two return paths/types with different effects (`safety_43`).
+        two return paths/types with different effects (`safety_43`,
+        [2026-04-21](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.h6lecvcwu214#heading=h.vaovg883ycdl);
+        see
+        [safety_effects.md#alternative-return-paths-error-returns-and-per-branch-effects](safety_effects.md#alternative-return-paths-error-returns-and-per-branch-effects)).
 
 ### Decision and rationale
 
@@ -749,3 +752,10 @@ Remaining `open` questions:
     [ownership.md#cross-thread-sharing-of-rc-versus-arc](ownership.md#cross-thread-sharing-of-rc-versus-arc).
 -   Lock-free synchronization with an unformed object: see
     [initialization.md#lock-free-synchronization-with-an-unformed-object](initialization.md#lock-free-synchronization-with-an-unformed-object).
+-   Alternative return paths, error returns, and per-branch effects (motivating
+    `TryAcquireLock`; `open` per
+    [2026-04-15](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.h6lecvcwu214#heading=h.gkvlt02317b7)
+    and
+    [2026-04-21](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.h6lecvcwu214#heading=h.vaovg883ycdl)):
+    see
+    [safety_effects.md#alternative-return-paths-error-returns-and-per-branch-effects](safety_effects.md#alternative-return-paths-error-returns-and-per-branch-effects).

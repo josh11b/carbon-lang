@@ -55,7 +55,8 @@ we define:
             reflected on the interface's declaration.
         -   The initialization could be gated by a condition such as
             "success return", if so indicated in the function's effect
-            specification.
+            specification (see open alternative-return and error-return notes in
+            [decisions/safety_effects.md](../decisions/safety_effects.md#alternative-return-paths-error-returns-and-per-branch-effects)).
     -   `[[move_from(^A)]]`: the function may move from a place in `^A`.
         -   Note that the possibility of moving from any place in `^A` is
             sufficient to say the place set has places that may be unformed.
