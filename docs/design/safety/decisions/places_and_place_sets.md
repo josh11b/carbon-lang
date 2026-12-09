@@ -177,9 +177,11 @@ type-system decisions; option 2 was not adopted.
 -   **Status:** `decided`
 -   **Units:** [safety_46](../units/safety_46_place_set_members_of_types.md),
     [safety_35](../units/safety_35_place_set_associated_constants.md),
-    [safety_31](../units/safety_31_const_and_mutable.md)
+    [safety_31](../units/safety_31_const_and_mutable.md),
+    [safety_55](../units/safety_55_globals.md)
 -   **Related:**
     [2026-03-30 discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.avj550ies5c),
+    [2026-05-26 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.3ifnhz83n73d#heading=h.zo1oeawdwpd),
     [2026-01-06 to 2026-01-07 discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.1j0j60hx0kfg)
 
 ### Problem
@@ -222,6 +224,17 @@ a loop).
 Adopted option 2 (`safety_46`), together with requiring that public functions
 only mention public place sets, for the API-ordering, layout/cyclic-dependency,
 and local-declaration reasons recorded above.
+
+**Destruction-order soundness (`2026-05-26`):** The
+[2026-05-26 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.3ifnhz83n73d#heading=h.zo1oeawdwpd)
+(`josh11b`, `danakj`) examined whether forward-declared place sets could break
+reverse-order destruction (for example, an earlier field of type `C(^B)` whose
+destructor uses `^B` followed by a field in `^B`, or a global pointer naming a
+forward-declared place defined later) and confirmed they remain sound:
+destroying the later field or global invalidates `^B`, so safety checking
+rejects any subsequent destructor or use touching `^B` (unless the destructor
+states that it does not touch `^B`). Whether globals are destroyed at all
+remains `open`.
 
 ## Interface associated place-set constants and containment
 

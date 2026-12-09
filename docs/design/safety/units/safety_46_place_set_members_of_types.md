@@ -84,6 +84,16 @@ dependency issue.
 
 This was discussed
 [2026-03-30](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.avj550ies5c).
+As confirmed in the
+[2026-05-26 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.3ifnhz83n73d#heading=h.zo1oeawdwpd),
+forward-declared place sets remain sound under reverse-order destruction: if an
+earlier field of type `C(^B)` has a destructor that uses `^B` and a later field
+belongs to `^B`, destroying the later field invalidates `^B`, so safety checking
+rejects the containing class's generated destructor (unless `C(^B)`'s destructor
+does not touch `^B`). The same rule applies to globals (see
+[safety unit 55](safety_55_globals.md#forward-declared-place-sets-and-destruction-order)
+and
+[decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#separate-declaration-and-definition-of-place-sets)).
 
 ### **Class member declaration ordering style**
 

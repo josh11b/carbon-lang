@@ -31,3 +31,29 @@ see also
 [Safety Unit No. 43: unstructured threads pt 2](safety_43_unstructured_threads_pt_2.md)
 and
 [Safety Unit No. 26: initialized and unformed state](safety_26_initialized_and_unformed_state.md).)_
+
+## Forward-declared place sets and destruction order
+
+Per the
+[2026-05-26 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.3ifnhz83n73d#heading=h.zo1oeawdwpd),
+forward-declared place sets (from
+[Safety Unit No. 46](safety_46_place_set_members_of_types.md)) are sound with
+globals under reverse-order destruction: if a global pointer references a
+forward-declared place defined later, destroying the later global invalidates
+its place set, making any subsequent use of the pointer (in a destructor or
+otherwise) a compile-time error:
+
+```carbon
+var a: C;
+// Placeholder forward declaration from 2026-05-26 notes.
+forward-declare ^b: C;
+
+var p: ^(a, b) C* = &a;
+
+// When `b` is destroyed, `^b` is invalidated; any later use of `p` is an error.
+var b: C;
+```
+
+**Open question (`2026-05-26`):** Whether globals are destroyed at all (which
+affects global pointers and their invalidation). See
+[decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#separate-declaration-and-definition-of-place-sets).
