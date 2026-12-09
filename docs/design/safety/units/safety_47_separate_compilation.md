@@ -49,6 +49,17 @@ This approach has some additional benefits:
 
 &nbsp;
 
+Because external place-set parameters remain part of a class's static type (for
+example, `class D(^A of C)` holding `private var t: ^A C*;`), invalidation
+checking still works under separate compilation without seeing private fields or
+`.impl` bodies: invalidating `^c.Elt` invalidates existing objects of type
+`D(^c.Elt)` at that moment in time without persisting or poisoning the type
+([2026-04-21 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.h6lecvcwu214#heading=h.vaovg883ycdl);
+see
+[decisions/safety_effects.md](../decisions/safety_effects.md#assignment-overwrite-contracts-and-operations-on-invalidated-pointers)).
+
+&nbsp;
+
 **Open question**: do we want to support a way to say a function is only
 specialized on whether a particular place set is `const`? _(Left open after
 [proposal #8118](../README.md#compile-time-enforcement); see

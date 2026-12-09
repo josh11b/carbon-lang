@@ -172,6 +172,19 @@ We add the following to the Carbon grammar:
     -   Invalidation applies to unowned pointers to `^A`, not owning pointers.
     -   Invalidation does not apply to the returns of the function performing
         the invalidation.
+    -   Per the
+        [2026-04-21 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.h6lecvcwu214#heading=h.vaovg883ycdl),
+        invalidation affects existing objects at a moment in time and does not
+        persist or poison types containing `^A` as an argument: two objects of
+        the same type (for example, `p1` created before `b.PushBack(4)` and `p2`
+        created afterward, both `^b.Elts i32*`) have different validity.
+    -   Under separate compilation, invalidating `^A` invalidates any existing
+        object whose type has an external place-set argument overlapping `^A`
+        (even when the pointer field using `^A` is `private` and its methods are
+        defined in a separate `.impl` file; see
+        [2026-04-21](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.h6lecvcwu214#heading=h.vaovg883ycdl),
+        [safety unit 47](safety_47_separate_compilation.md), and
+        [decisions/safety_effects.md](../decisions/safety_effects.md#assignment-overwrite-contracts-and-operations-on-invalidated-pointers)).
 -   \[UPDATED 2026-03-14\] `[[mix(^A)]]`: Ownership transfer between places in
     `^A`.
     -   Effect: For all pairs of places `a1.a2` and `b1.b2` in `^A` with

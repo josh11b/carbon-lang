@@ -308,12 +308,16 @@ update) to cover both conditional/partial transfers and precise singleton moves.
 
 ## Assignment overwrite contracts and operations on invalidated pointers
 
--   **Status:** `open` _(reusing `unused` on `self` rejected on 2026-10-22;
-    default is no method calls on invalidated `self`, while override mechanisms
-    remain `open`)_
+-   **Status:** `open` _(default is no method calls on a parameter with an
+    invalidated place parameter; reusing `unused` on `self` was rejected on
+    2026-10-22; individual methods will definitely have a way to opt in, while
+    what that mechanism looks like remains `open`)_
 -   **Units:** [safety_30](../units/safety_30_points-to_and_aliasing.md),
-    [safety_40](../units/safety_40_catalog.md)
+    [safety_39](../units/safety_39_ownership.md),
+    [safety_40](../units/safety_40_catalog.md),
+    [safety_47](../units/safety_47_separate_compilation.md)
 -   **Related:**
+    [2026-04-21 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.h6lecvcwu214#heading=h.vaovg883ycdl),
     [2026-10-22 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.agbavytkv95s#heading=h.9eptfv44ad5),
     [ownership.md#shared-ownership-with-abstract-and-unsafe-owned-place-set-parameters](ownership.md#shared-ownership-with-abstract-and-unsafe-owned-place-set-parameters)
 
@@ -322,10 +326,17 @@ update) to cover both conditional/partial transfers and precise singleton moves.
 Normal `ref` invariance widens `^flow.*p` to `^(a, b)` on `Assign(ref p, &b)`
 (required for soundness if `Assign` is a no-op). Stronger contracts are needed
 to avoid widening or to allow overwriting an invalidated pointer. More broadly,
-an object whose type has a place argument overlapping an invalidation is
-invalidated by default (`2026-10-22`), raising the question of whether and how
-individual methods (such as destructors or assignment) may opt into being called
-on an invalidated `self`.
+invalidation applies per-object at a moment in time without poisoning the type
+(so two objects of the same type `^b.Elts i32*` created before and after
+`b.PushBack(4)` have different validity) and invalidates any existing object
+whose type has an external place-set argument overlapping the invalidation —
+including objects with private pointer fields under separate compilation
+(`2026-04-21`, `2026-10-22`). There will definitely be a way for individual
+methods (such as destructors or assignment) to opt into being called on a
+parameter that has a place parameter that has been invalidated, while what that
+looks like remains open (`2026-04-21` noted allowing only functions that ignore
+or overwrite `^A`, before `2026-10-22` revisited method calls on invalidated
+`self`).
 
 ### Options considered
 
@@ -379,10 +390,11 @@ On
 reusing `unused` on `self` (option 5) was rejected because `unused` is used to
 silence warnings, leaving **no method calls on invalidated `self`** as the
 default (noting that only unowned references get invalidated, so owners can
-always destroy). Whether to add an explicit override contract such as
-`[[ignores(^A)]]` and `[[overwrites(^self, ^A)]]` (`safety_30`, `safety_40`), an
-`out` parameter, or `MaybeInvalid(T)` — or keep disallowing method calls on
-invalidated `self` entirely — remains `open`.
+always destroy). There will definitely be a way for individual methods (such as
+destructors or assignment) to opt into being called on a parameter that has a
+place parameter that has been invalidated, while what that looks like (such as
+`[[ignores(^A)]]` and `[[overwrites(^self, ^A)]]` from `safety_30` and
+`safety_40`, an `out` parameter, or `MaybeInvalid(T)`) remains `open`.
 
 ## Related decisions in other topic files
 

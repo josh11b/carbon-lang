@@ -237,7 +237,12 @@ Initialization related, from
 Invalidation related, from
 [safety unit 39](https://docs.google.com/document/d/144k9aoV7ABxcbJChjsuIwt7iRA5Jt-NIwpeW57de2xc/edit?tab=t.0):
 
--   `[[invalidate(^A)]]`: Invalidates pointers to places in `^A`.
+-   `[[invalidate(^A)]]`: Invalidates pointers to places in `^A` — and any
+    existing object whose type carries an external place-set argument
+    overlapping `^A` (including private fields under separate compilation) — at
+    that moment in time without persisting or poisoning the type (see
+    [2026-04-21](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.h6lecvcwu214#heading=h.vaovg883ycdl)
+    and [safety unit 39](safety_39_ownership.md)).
 -   `[[destroy(^A)]]` (placeholder name): Marks a place in `^A` as _definitely_
     destroyed (rather than conservatively invalidated) to enable definite-UB
     diagnostics in permissive mode; invalidates but does not `[[destroy]]` owned
@@ -375,8 +380,11 @@ an object whose type has a place argument overlapping an invalidation is
 invalidated by default and allows no method calls on invalidated `self` — only
 unowned references get invalidated, so owners can always destroy. Reusing
 `unused` to allow calls on invalidated `self` was rejected because `unused`
-silences warnings. Whether to support explicit signature-checked overrides such
-as `[[ignores(^A)]]` and `[[overwrites(^self, ^A)]]` remains open; see
+silences warnings. There will definitely be a way for individual methods (such
+as destructors or assignment) to opt into being called on a parameter that has a
+place parameter that has been invalidated, while what that looks like (such as
+`[[ignores(^A)]]` and `[[overwrites(^self, ^A)]]`, an `out` parameter, or
+`MaybeInvalid(T)`) remains open; see
 [decisions/safety_effects.md](../decisions/safety_effects.md#assignment-overwrite-contracts-and-operations-on-invalidated-pointers).)_
 
 &nbsp;
