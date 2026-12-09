@@ -642,6 +642,8 @@ ergonomic benefits on the `safety_34` / Rustonomicon examples.
 -   **Units:**
     [safety_33b](../units/safety_33b_place_sets_in_returns.md),
     [safety_32](../units/safety_32_place_set_argument_syntax.md)
+-   **Related:**
+    [2026-02-23 memory safety syntax discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.rqzlfn8r9nep#heading=h.oj25mux4jt2e)
 
 ### Problem
 
@@ -658,10 +660,23 @@ returns, and how returns determine `const` versus const-preserving mutability.
     `^x.erased_external.any` (where `erased_external` applies to places whose
     root type is symbolic), enabling sound generic checking paired with
     `safety_35`'s associated-constant containment rule.
--   **Return exclusion rules:** `ref` and type-parameter returns exclude `val`
-    (no addresses) and `var` (destroyed at end of function) place sets while
-    retaining their `erased_external`; `val` returns retain `val` place sets
-    (immutably borrowing them) and exclude only `var`.
+-   **Return exclusion rules:** `ref` and type-parameter returns — including
+    `-> ^any ref` (`2026-02-23`, attendees: `josh11b`, `zygoloid`, `chandlerc`)
+    — exclude `val` (no addresses) and `var` (destroyed at end of function)
+    place sets while retaining their external and `erased_external` place sets;
+    `val` returns retain `val` place sets (immutably borrowing them) and exclude
+    only `var`.
+    -   **`-> ^any ref` rationale (`2026-02-23`):** Callers passing a value
+        disjoint from `ref` parameters should be able to assume it is not
+        referenced by a `ref` return without having to add `^` labels to `val`
+        parameters (while `^any` may still overlap a `val` parameter `^x` if
+        another `ref` parameter overlaps `^x`, and still includes places
+        referenced _by_ `x` such as `^x.erased_external.any`). C++ or unsafe
+        escape hatches should not dictate `^any`'s assumption for safe Carbon
+        code; unsafe code that actually returns a reference to a `val` parameter
+        must write an explicit place set such as `^(any, x)` or placeholder
+        `^unsafe_any` (requiring distinguishing "value places" from "reference
+        places").
 -   **Always-`const` versus const-preserving returns:** `const` on the return or
     a `const`-declared place set yields always-`const`; otherwise mutability
     matches the caller's place sets (const-preserving).

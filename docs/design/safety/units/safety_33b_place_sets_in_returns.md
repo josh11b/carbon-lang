@@ -378,7 +378,18 @@ have been a plausible default for strict Carbon in the
 
 An `^any` in a return position would include places derived from any of the
 input place sets. If the input place sets are `^x`, `^y`, `^z`, then `^any`
-should include the union `^(x, y,` ...`).any`. We could potentially include some
+should include the union `^(x, y,` ...`).any` — following the same
+[return exclusion rules](#type-parameters-and-ref-returns) for `ref` returns:
+per the
+[2026-02-23 memory safety syntax discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.rqzlfn8r9nep#heading=h.oj25mux4jt2e),
+`-> ^any ref` excludes the value place `^x` of a `val` parameter `x` (while
+still including places referenced by `x` such as `^x.erased_external.any`, and
+allowing `^any` to overlap `^x` when another `ref` parameter overlaps `^x`;
+`val` returns still include `^x`, and unsafe code that returns a reference to a
+`val` parameter must write something explicit such as `^(any, x)` or
+`^unsafe_any` — see
+[decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#erased_external-recursive-any-and-return-mutability-rules)).
+We could potentially include some
 globals to really lean into the name "any;" for example it would be fine to
 include `^eternal` in `const ^any`. `^any` was an alternative default
 considered, a particularly broad choice for

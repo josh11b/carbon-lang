@@ -143,8 +143,10 @@ In returns \[updated 03-26-2026 removing ^var, ^val, ^permissive, updating
         no addresses, so are skipped when used for non-`val` returns, but
         their `erased_external` members will not have the same restrictions.
 -   `^any`: means the union of `^X.any` for all the place sets `^X` from the
-    parameters; see
-    [safety unit 33b](https://docs.google.com/document/d/1Yflg3Mi59lnrM4YaFexdRI1qAbndOChRr8TTLQdXvis/edit?tab=t.0#heading=h.r0ncm2z1m97a).
+    parameters (for `ref` returns, excludes `val` parameter places themselves
+    while retaining their external/erased place sets; see
+    [safety unit 33b](safety_33b_place_sets_in_returns.md#any) and
+    [2026-02-23](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.rqzlfn8r9nep#heading=h.oj25mux4jt2e)).
 
 &nbsp;
 
