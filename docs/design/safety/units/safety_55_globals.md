@@ -55,5 +55,70 @@ var b: C;
 ```
 
 **Open question (`2026-05-26`):** Whether globals are destroyed at all (which
-affects global pointers and their invalidation). See
+affects global pointers and their invalidation), and if so how destruction
+interacts with globals being `shared` (since ordinary `Destroy` takes a
+non-`shared` `ref self`). See
 [decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#separate-declaration-and-definition-of-place-sets).
+
+## Shared globals, global pointers, and unsafe writes
+
+Per the
+[2026-05-26 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.3ifnhz83n73d#heading=h.zo1oeawdwpd)
+(and reiterated on
+[2026-07-21](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.k8f9m2vciixb#heading=h.b0ymzbechk5j)
+and
+[2026-11-19](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.uvyw2c4zrz9e#heading=h.gcf7yqjm4b14)):
+
+-   **Globals are automatically `shared` after initialization (decided):** Once
+    initialized, global variables have `shared` place sets (see
+    [Safety Unit No. 43](safety_43_unstructured_threads_pt_2.md) and
+    [Safety Unit No. 54](safety_54_rust_interop.md#exclusive-mutable-references)).
+    Restricting Carbon access to C++ globals unless permissive mode or `unsafe`
+    is used is acceptable. Handling of `ThreadLocal(T)` (see
+    [Safety Unit No. 43](safety_43_unstructured_threads_pt_2.md#propagating-sharing-effects-and-threadlocal))
+    and global destruction remain open.
+-   **Global pointers use a never-invalidated (`^unsafe`) place set:** Storing a
+    pointer in a global uses an `^unsafe` (never-invalidated) place set,
+    converting to the global pointer's place set with `unsafe as` (see
+    [Safety Unit No. 52](safety_52_rc_ref-counted_ownership.md#unsafe-place-sets)).
+    Pointing a global pointer at an object also produces a sharing effect and
+    requires the object to already be leaked and unsafely cast to the global
+    pointer's place set
+    ([2026-11-19](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.uvyw2c4zrz9e#heading=h.gcf7yqjm4b14)).
+-   **Unsafe writes to a `shared` place (placeholder `unsafe=` syntax):** To
+    support fields guarded by an atomic rather than a mutex, an unsafe
+    assignment operation writes through a `shared` place (rough sketch from
+    `2026-05-26`; exact syntax open):
+
+```carbon
+class OnceCell(T) {
+  fn Make(init: Callback(fn() -> T)) -> Self {
+    return {
+      .atomic = State.Unset,
+      .init = init,
+    };
+  }
+
+  fn Get(shared ref self: Self) -> T {
+    let a = self.atomic.read_atomic();
+    if (a == Unset) {
+      self.value unsafe= self.init();  // Placeholder syntax
+    }
+    self.atomic.write_atomic(Set);
+    return self.value;
+  }
+
+  private choice State {
+    Unset,
+    Set
+  }
+  private var atomic: Atomic(State);
+  private var init: Callback(fn() -> T);  // Placeholder syntax
+  private var value: MaybeUnformed(T);
+}
+
+var global: OnceCell(i32) = .Make(...);
+```
+
+_(See
+[decisions/threads.md](../decisions/threads.md#shared-globals-global-pointers-and-unsafe-writes-to-shared-places).)_

@@ -598,6 +598,61 @@ because C++ global initializers can already start threads (such as a watchdog
 thread). How to support effect-restricted dynamic initialization (option 3)
 remains `open`.
 
+## Shared globals, global pointers, and unsafe writes to shared places
+
+-   **Status:** `decided` _(globals are automatically `shared` after
+    initialization; global destruction, `ThreadLocal(T)`, `^unsafe` global
+    pointer details, and syntax for unsafe writes to `shared` places remain
+    `open`)_
+-   **Units:** [safety_55](../units/safety_55_globals.md),
+    [safety_43](../units/safety_43_unstructured_threads_pt_2.md) _(related:
+    [safety_52](../units/safety_52_rc_ref-counted_ownership.md),
+    [safety_54](../units/safety_54_rust_interop.md))_
+-   **Related:**
+    [2026-05-26 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.3ifnhz83n73d#heading=h.zo1oeawdwpd),
+    [2026-07-21 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.k8f9m2vciixb#heading=h.b0ymzbechk5j),
+    [2026-11-19 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.uvyw2c4zrz9e#heading=h.gcf7yqjm4b14),
+    [#dynamic-initialization-of-globals-before-the-first-thread-starts](#dynamic-initialization-of-globals-before-the-first-thread-starts)
+
+### Problem
+
+How global variables interact with Carbon's `shared` place-set model after
+initialization, how global pointers represent targets that are never
+invalidated, and how atomic-guarded interior-mutability types (such as
+`OnceCell(T)`) write to a `shared` field without a mutex.
+
+### Options considered
+
+The
+[2026-05-26 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.3ifnhz83n73d#heading=h.zo1oeawdwpd)
+(attendees: `josh11b`, `danakj`) did not enumerate competing alternatives; it
+listed three ingredients needed for globals:
+
+1.  **Globals automatically become `shared` after initialization**
+    (`2026-05-26`; reiterated on `2026-07-21` and relied on for Rust `&mut T`
+    interop on `2026-11-19`).
+2.  **An `^unsafe` (never-invalidated) place set for global pointers**, using
+    `unsafe as` to convert a pointer to the global pointer's place set
+    (`2026-05-26`; `2026-11-19` also notes pointing a global pointer at an
+    object produces a sharing effect and requires leaking and unsafely casting
+    the pointer).
+3.  **An unsafe assignment operation (`unsafe=`, placeholder syntax) to write
+    to a `shared` place**, enabling an atomic to guard a field (such as
+    `OnceCell(T)`) instead of a mutex (`2026-05-26`).
+
+### Decision and rationale
+
+**Decided:** Globals automatically become `shared` after initialization
+(`2026-05-26`, reiterated `2026-07-21` and `2026-11-19`); restricting Carbon
+access to C++ globals unless permissive mode or `unsafe` is used is acceptable,
+and dynamic Carbon initializers must finish before threads can observe them
+([#dynamic-initialization-of-globals-before-the-first-thread-starts](#dynamic-initialization-of-globals-before-the-first-thread-starts)).
+
+Remaining `open` questions: how global destruction interacts with `shared` (or
+whether globals are destroyed at all), handling of `ThreadLocal(T)`, `^unsafe`
+global pointer details, and concrete syntax for unsafe writes to `shared`
+places (`unsafe=`).
+
 ## Scoped sharing and unstructured sharing effects
 
 -   **Status:** `decided` _(no unshareable places; unstructured sharing inside

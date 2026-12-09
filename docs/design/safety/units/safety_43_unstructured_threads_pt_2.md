@@ -85,7 +85,12 @@ variables are read-write but require synchronization. _(Per the
 [2026-09-24 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.8973cke7ijhm#heading=h.r29egi92kq6u),
 Carbon will initially not allow overloading on place-set properties including
 `shared`; see
-[decisions/erasure_and_polymorphism.md](../decisions/erasure_and_polymorphism.md#erasing-place-set-parameters-before-lowering-versus-checked-generic-specialization).)_
+[decisions/erasure_and_polymorphism.md](../decisions/erasure_and_polymorphism.md#erasing-place-set-parameters-before-lowering-versus-checked-generic-specialization).
+For globals automatically becoming `shared` after initialization and placeholder
+`unsafe=` writes to `shared` places, see
+[safety unit 55](safety_55_globals.md#shared-globals-global-pointers-and-unsafe-writes)
+and
+[2026-05-26](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.3ifnhz83n73d#heading=h.zo1oeawdwpd).)_
 
 &nbsp;
 
