@@ -81,7 +81,14 @@ unformed", it becomes "definitely initialized" when initialized with a
 non-`MaybeUnformed` value, or when calling a function with an `[[init]]` effect
 that contains its place. It becomes "maybe unformed" when moved from (using some
 future `~` operator) or after calling a function with a `[[move_from]]` effect
-that overlaps its place.
+that overlaps its place. _(Per the
+[2026-03-10 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.uohs4zpoythf),
+Carbon will need non-destructive move in addition to destructive move for the
+long tail of C++ types until migrated to Carbon; move operations putting
+non-destructively moved-from objects into unformed state are deferred to
+follow-up proposals after
+[PR #7640](https://github.com/carbon-language/carbon-lang/pull/7640) — see
+[decisions/initialization.md](../decisions/initialization.md#non-destructive-move-alongside-destructive-move-for-c-interop).)_
 
 &nbsp;
 

@@ -207,7 +207,9 @@ Adopted the heuristics above in `safety_44`, while leaving the following open
 questions and future work:
 
 -   Translation of rvalue reference (`&&`) parameters (`var` versus `ref` with a
-    `[[move_from]]` effect) and `&&` returns.
+    `[[move_from]]` effect) and `&&` returns (related to supporting
+    non-destructive move for the long tail of C++ types; see
+    [initialization.md#non-destructive-move-alongside-destructive-move-for-c-interop](initialization.md#non-destructive-move-alongside-destructive-move-for-c-interop)).
 -   Whether C++ returns should conservatively use `^default`/`^any` or assume no
     overlap.
 -   Representing C++ globals (`^Cpp.any`) and capture-to-global effects
@@ -222,3 +224,8 @@ questions and future work:
 -   Default return place set (`^default.any`) versus narrow, `^permissive`,
     `^unsafe`, `^volatile`, and Rust-style defaults: see
     [places_and_place_sets.md#default-return-place-set-defaultany-versus-narrow-and-mode-specific-defaults](places_and_place_sets.md#default-return-place-set-defaultany-versus-narrow-and-mode-specific-defaults).
+-   Non-destructive move alongside destructive move for C++ interop (`decided`
+    on
+    [2026-03-10](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.uohs4zpoythf)):
+    see
+    [initialization.md#non-destructive-move-alongside-destructive-move-for-c-interop](initialization.md#non-destructive-move-alongside-destructive-move-for-c-interop).

@@ -204,6 +204,59 @@ Remaining `open` sub-questions (`2026-07-07`):
     an earlier storage parameter) and/or in return position (initializing
     provided storage and producing `ref T`).
 
+## Non-destructive move alongside destructive move for C++ interop
+
+-   **Status:** `decided` _(2026-03-10: Carbon will need non-destructive move in
+    addition to destructive move for C++ interop; move-operation design and C++
+    `&&` parameter/return mapping remain `open`, deferred past PR #7640)_
+-   **Units:**
+    [safety_26](../units/safety_26_initialized_and_unformed_state.md),
+    [safety_44](../units/safety_44_calling_cpp.md)
+-   **Related:**
+    [2026-03-10 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.uohs4zpoythf),
+    [PR #7640](https://github.com/carbon-language/carbon-lang/pull/7640),
+    [cpp_interop_and_permissive_mode.md#heuristic-safety-classification-and-aliasing-for-calling-c](cpp_interop_and_permissive_mode.md#heuristic-safety-classification-and-aliasing-for-calling-c)
+
+### Problem
+
+Whether Carbon can rely solely on destructive moves, or also needs
+non-destructive move semantics to interoperate with C++ types.
+
+### Options considered
+
+Recorded in the
+[2026-03-10 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.uohs4zpoythf)
+(attendees: `josh11b`, `burakemir`, `danakj`, `chandlerc`):
+
+1.  **Destructive move only** (rejected)
+    -   **Pluses:** Not separately enumerated (noting Carbon's use of
+        place/alias sets instead of exclusivity already makes destructive moves
+        less critical to safety, and fields can be temporarily moved from as
+        long as the object is never observed in an invalid state).
+    -   **Minuses:** While well-known C++ types such as `std::unique_ptr` can be
+        given Carbon semantics, the long tail of C++ types will retain C++
+        non-destructive move semantics until migrated to Carbon (`2026-03-10`).
+2.  **Support non-destructive move in addition to destructive move** (adopted)
+    -   **Pluses:** Supports the long tail of C++ types prior to migration while
+        still allowing well-known types such as `std::unique_ptr` to use Carbon
+        semantics (`2026-03-10`); pairs with `safety_26`'s flow-sensitive
+        unformed state and `[[move_from]]` effect (noted as future work in
+        [PR #7640](https://github.com/carbon-language/carbon-lang/pull/7640),
+        and aligned with `safety_44`'s `2026-03-29` note considering mapping C++
+        `&&` parameters to `ref` with `[[move_from]]` instead of `var`).
+    -   **Minuses:** Not separately enumerated beyond needing both move models
+        (exact move syntax and C++ `&&` translation remain open).
+
+### Decision and rationale
+
+Carbon will need non-destructive move in addition to destructive move for C++
+code (`2026-03-10`), because while well-known types such as `std::unique_ptr`
+can be given Carbon semantics, the long tail of C++ types will have C++
+non-destructive semantics until migrated to Carbon. Detailed move operations,
+how non-destructively moved-from objects enter unformed state (deferred to
+follow-up proposals after PR `#7640`), and C++ rvalue-reference (`&&`)
+parameter/return translation (`safety_44`) remain `open`.
+
 ## Related decisions in other topic files
 
 -   Dynamic initialization of globals before the first thread starts (`open`;

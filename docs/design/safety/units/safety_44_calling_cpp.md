@@ -135,7 +135,13 @@ parameters?
 
 **QUESTION:** What about rvalue reference (`&&`) parameters? \[UPDATE
 2026-03-29\] ~~Do those become `var` parameters?~~ Do they become reference
-(`ref`) parameters with a `[[move_from]]` effect?
+(`ref`) parameters with a `[[move_from]]` effect? _(Per the
+[2026-03-10 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.uohs4zpoythf),
+Carbon will need non-destructive move in addition to destructive move for C++
+interop: well-known types such as `std::unique_ptr` can be given Carbon
+semantics, while the long tail of C++ types retains C++ non-destructive move
+semantics until migrated to Carbon; see
+[decisions/initialization.md](../decisions/initialization.md#non-destructive-move-alongside-destructive-move-for-c-interop).)_
 
 #### **Future work: developer-defined translations of C++ types**
 
