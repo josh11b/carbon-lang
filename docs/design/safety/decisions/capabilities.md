@@ -311,25 +311,43 @@ derived from or contain an input value.
 -   **Status:** `decided`
 -   **Units:** [safety_summit_2025_07](../units/safety_summit_2025_07.md),
     [safety_31](../units/safety_31_const_and_mutable.md)
+-   **Related:**
+    [2026-11-19 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.uvyw2c4zrz9e#heading=h.gcf7yqjm4b14),
+    [2026-12-04 Ending safety effects](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.6un82re27krq#heading=h.u4ps3cecezvt)
 
 ### Problem
 
-Whether `const` and `immutable` should be merged into a single concept or kept
-separate.
+Whether const and immutability should be merged into a single concept or kept
+distinct as terminology and concepts.
 
 ### Options considered
 
-1.  **Merge `const` and `immutable`** (`safety_summit_2025_07`, noted as a
+1.  **Merge const and immutable** (`safety_summit_2025_07`, noted as a
     possibility for later)
     -   **Pluses / Minuses:** Not recorded.
-2.  **Separate `const` and `immutable` concepts while using `const` syntax plus
-    flow-sensitive immutable borrows for value acquisitions** (`safety_31`)
-    -   **Pluses / Minuses:** Not separately recorded.
+2.  **Separate const and immutable concepts while using `const` syntax plus
+    flow-sensitive immutable borrows for value acquisitions** (`safety_31`,
+    `2026-11-19`, `2026-12-04`)
+    -   **Pluses:** Clarifies two distinct properties — const is about correct
+        API use and the capabilities of a handle (place sets are const: "will
+        not change through this path"), whereas immutability is about absence of
+        mutation on the object itself (places are immutable: "will not change by
+        any means in safe code"); consistent with C++ terminology
+        (`2026-12-04`).
+    -   **Minuses:** Differs from Rust's usage of "const" (for example, `const`
+        global-scope items and const generics; `2026-12-04`).
 
 ### Decision and rationale
 
-`safety_31` separates the concepts while using `const` syntax plus
-flow-sensitive immutable borrows for value acquisitions.
+`safety_31` keeps const and immutability distinct as terminology (while using
+`const` syntax plus flow-sensitive immutable borrows for value acquisitions),
+reaffirmed in the
+[2026-11-19](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.uvyw2c4zrz9e#heading=h.gcf7yqjm4b14)
+("places are immutable and place sets are const") and
+[2026-12-04](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.6un82re27krq#heading=h.u4ps3cecezvt)
+discussions for the handle-capability versus object-immutability distinction and
+C++ consistency above. (`2026-12-04` also noted proposing a Carbon principle to
+declare these meanings formally.)
 
 ## Open const and borrow refinements
 

@@ -50,6 +50,14 @@ It is desirable that Carbon also:
     points into `^a`, so `*p` is a const view of an `i32`. However, if it
     happens to actually point to `^b` and not `^a`, then we might observe `*p`
     changing value due to a mutation of `^b` by some other means.
+    -   _(Supported by the
+        [2026-11-19](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.uvyw2c4zrz9e#heading=h.gcf7yqjm4b14)
+        and
+        [2026-12-04](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.6un82re27krq#heading=h.u4ps3cecezvt)
+        open discussions: const describes handle capabilities / correct API use
+        on place sets, while immutability describes absence of mutation on
+        places/objects themselves, consistent with C++; see
+        [decisions/capabilities.md](../decisions/capabilities.md#separating-const-and-immutable-concepts).)_
 -   Non-copying value representation: Classes that use `const ref` or custom
     type copy representation, see
     [Value representation and customization](https://docs.carbon-lang.dev/docs/design/values.html#value-representation-and-customization).
