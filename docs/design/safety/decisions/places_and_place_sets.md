@@ -716,6 +716,7 @@ and undecided `^eternal` (and whether `const ^any` includes `^eternal`).
     [2026-02-03 memory safety syntax discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.rqzlfn8r9nep#heading=h.adg134w8kduj),
     [2026-02-04 memory safety syntax discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.rqzlfn8r9nep#heading=h.gly3hpj8zb4o),
     [2026-02-23 open discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.rqzlfn8r9nep#heading=h.oj25mux4jt2e),
+    [2026-11-19 generic effect syntax discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.uvyw2c4zrz9e#heading=h.lidlepusgssk),
     [presentation/21_aliasing_again.md](../presentation/21_aliasing_again.md)
 
 ### Problem
@@ -749,6 +750,24 @@ file, `safety_34`).
         have a single consistent type across the signature (rejecting both
         `^X ref a: C, ^X.y ref e: E, ^X ref b: D` and
         `^X ref a: C, ^X ref b: D, ^X.y ref e: E`).
+    -   **Scope within type expressions (`open`, `2026-11-19`, attendees:
+        `chandlerc`, `josh11b`):** Whether an implicitly introduced place set in
+        a type expression is scoped to the whole function signature (as in
+        `safety_34` examples such as
+        `fn F(t: C(^A)*, u: (^A i32*)*) -> ^A i32*;`) or restricted to a nested
+        name scope for that type expression.
+        -   _Pluses of reduced scope:_ Avoids matching up two place parameters
+            with the same name mentioned only within two different parameter
+            types, which `2026-11-19` option 6 noted might be too magical in
+            general.
+        -   _Minuses of reduced scope:_ Requires an explicit introduction of a
+            place parameter when it is used multiple times inside type
+            expressions; reusing the same name in different type expressions
+            would be an error unless it also appears outside a type expression
+            (either on something like a `ref` parameter or in an explicit `[^A]`
+            introduction).
+        -   See also
+            [erasure_and_polymorphism.md#syntax-for-generic-and-restricted-effect-parameters](erasure_and_polymorphism.md#syntax-for-generic-and-restricted-effect-parameters).
 2.  **Bare `^` (trailing space required) for anonymous disjoint parameters**
     versus inventing an unused name `^X`:
     -   **Pluses of `^`:** No invented name; avoids two names for the same
@@ -771,6 +790,8 @@ file, `safety_34`).
 
 Adopted all four shortcuts (`safety_34`). **Open sub-questions:** restricting
 implicitly introduced names to start with uppercase or `_` (to catch typos);
+scoping implicitly introduced place sets inside type expressions to a nested
+name scope for that type expression rather than the whole function signature;
 interface place-set parameters (`Factory(^F of T: type)`) versus generic
 associated types (`Result(^F)`, scoping `^F` to only methods that need it at the
 cost of adding GATs); omitting `^F` in `impl` to use `^default`; and omitting

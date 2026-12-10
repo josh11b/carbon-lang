@@ -525,11 +525,16 @@ The `2026-11-19` discussion also sketched `no invalidate(...)` for exclusions.
         compiler deduces through it (like `class buf(T: ...)`, where `T` is
         deducible).
 6.  **Nested name scope in types for `^s` / `^y`** (`2026-11-19` option 6)
-    -   **Pluses:** Not separately recorded.
-    -   **Minuses:** Changing scoping rules so types introduce a nested name
-        scope for `^s` / `^y` might be too magical in general if it matches up
-        two place parameters with the same name mentioned only within two
-        different parameter types.
+    -   **Pluses:** Avoids matching up two place parameters with the same name
+        when they are mentioned only within two different parameter types, which
+        `2026-11-19` noted might be too magical in general. (Tracked as an open
+        scoping question for implicit introduction in
+        [places_and_place_sets.md](places_and_place_sets.md#place-set-shortcuts-implicit-introduction-disjoint-caret-any-member-shorthand).)
+    -   **Minuses:** Requires an explicit introduction of a place parameter when
+        it is used multiple times inside type expressions (reusing the same name
+        in different type expressions would be an error unless it also appears
+        outside a type expression, such as on a `ref` parameter or in an
+        explicit `[^A]` introduction).
 
 ### Decision and rationale
 

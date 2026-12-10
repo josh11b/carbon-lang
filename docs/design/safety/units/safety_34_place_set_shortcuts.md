@@ -138,6 +138,18 @@ introducing a new name due to misspelling?
 
 &nbsp;
 
+**Question:** Should the scope of an implicitly introduced place set inside a
+type expression be restricted to a nested name scope for that type expression
+rather than the whole function signature — making it an error to reuse the name
+in different type expressions unless it also appears outside a type expression
+(for example, on a `ref` parameter or an explicit `[^A]` introduction)? (Raised
+in the
+[2026-11-19](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.uvyw2c4zrz9e#heading=h.lidlepusgssk)
+discussion; see
+[decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#place-set-shortcuts-implicit-introduction-disjoint-caret-any-member-shorthand).)
+
+&nbsp;
+
 Note that there are situations where place sets will need to be declared
 explicitly, such as when it is an explicit rather than deduced parameter, as
 happens commonly with types:
