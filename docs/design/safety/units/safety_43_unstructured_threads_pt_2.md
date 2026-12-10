@@ -435,9 +435,18 @@ that guarded objects can be accessed through `shared` bindings but only as
 
 &nbsp;
 
-_(Resolved: `Lock` uses effects rather than lock wrappers, and callers branch
-on the return choice to apply each branch's effect; see
-[decisions/threads.md#lock-constraints-and-effects-versus-lock-wrappers-and-mutex-invalidation](../decisions/threads.md#lock-constraints-and-effects-versus-lock-wrappers-and-mutex-invalidation).)_
+_(Resolved: non-reentrant locks use lock acquire/release safety effects and
+lock-held constraints — allowing safe `Lock()` and `Unlock()` assuming relocking
+a held mutex has defined behavior rather than UB, with callers branching on the
+return choice of `TryLock` to apply each branch's effect; see
+[2026-05-19](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.3ifnhz83n73d#heading=h.d2pxlpg7idue)
+and
+[2026-12-04](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.6un82re27krq#heading=h.u4ps3cecezvt).
+Reentrant locks require an object representing the locked state rather than
+toggle effects; see
+[decisions/threads.md#lock-constraints-and-effects-versus-lock-wrappers-and-mutex-invalidation](../decisions/threads.md#lock-constraints-and-effects-versus-lock-wrappers-and-mutex-invalidation)
+and
+[decisions/flow_sensitivity.md#effects-versus-types-for-lifetime-scoped-safety-properties](../decisions/flow_sensitivity.md#effects-versus-types-for-lifetime-scoped-safety-properties).)_
 
 -   **TODO**: Remove `ThreadGuardLock` and `ThreadGuardReadLock`, replace with
     effects.
@@ -531,7 +540,11 @@ impl MutexLock(^M of Mutex) as Destroy {
 
 &nbsp;
 
-_(Recursive mutex locks are not supported in the type system for now; see
+_(Recursive mutex locks are not supported in the type system for now, and
+reentrant locks require an object representing the locked state rather than
+toggle safety effects per
+[2026-12-04](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.6un82re27krq#heading=h.u4ps3cecezvt);
+see
 [decisions/threads.md#recursive-mutex-locks](../decisions/threads.md#recursive-mutex-locks).)_
 
 ### **`CreateThread` function**

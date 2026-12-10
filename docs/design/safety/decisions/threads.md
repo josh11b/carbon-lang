@@ -202,7 +202,11 @@ rationale for Option 2 over Option 1 was not recorded in `safety_43`.
     [safety_37](../units/safety_37_unstructured_threads.md),
     [safety_39](../units/safety_39_ownership.md),
     [safety_43](../units/safety_43_unstructured_threads_pt_2.md)
--   **Related:** [README: Data-race safety](../README.md#data-race-safety)
+-   **Related:** [README: Data-race safety](../README.md#data-race-safety),
+    [2026-04-20 discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.h6lecvcwu214#heading=h.4t01bksawn2p),
+    [2026-05-19 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.3ifnhz83n73d#heading=h.d2pxlpg7idue),
+    [2026-12-04 Ending safety effects](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.6un82re27krq#heading=h.u4ps3cecezvt),
+    [flow_sensitivity.md#effects-versus-types-for-lifetime-scoped-safety-properties](flow_sensitivity.md#effects-versus-types-for-lifetime-scoped-safety-properties)
 
 ### Problem
 
@@ -248,13 +252,36 @@ multiple mutexes).
         [2026-04-21](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.h6lecvcwu214#heading=h.vaovg883ycdl);
         see
         [safety_effects.md#alternative-return-paths-error-returns-and-per-branch-effects](safety_effects.md#alternative-return-paths-error-returns-and-per-branch-effects)).
+    -   **Raw `Lock()` / `Unlock()` versus lock-guard objects:**
+        -   [2026-04-20](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.h6lecvcwu214#heading=h.4t01bksawn2p)
+            (before lock acquire/release effects were adopted) noted raw `Lock`
+            and `Unlock` functions as `unsafe`, with safe usage only through a
+            lock-guard object.
+        -   Under `#8118`'s acquire/release effects and lock-held constraints
+            (as sketched in `F4` on
+            [2026-05-19](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.3ifnhz83n73d#heading=h.d2pxlpg7idue)),
+            non-reentrant locks can expose safe raw `Lock()` and `Unlock()`
+            (`Unlock()` checked by `where locked(self)`, assuming relocking an
+            already-held non-reentrant mutex has defined behavior such as
+            deadlocking or trapping rather than UB, since `EXCLUDES` is
+            omitted).
+        -   Following
+            [2026-12-04 Ending safety effects](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.6un82re27krq#heading=h.u4ps3cecezvt),
+            toggle effects are suitable only for non-reentrant locks; reentrant
+            locks require an object representing the locked state (see
+            [#recursive-mutex-locks](#recursive-mutex-locks) and
+            [flow_sensitivity.md#effects-versus-types-for-lifetime-scoped-safety-properties](flow_sensitivity.md#effects-versus-types-for-lifetime-scoped-safety-properties)).
 
 ### Decision and rationale
 
 Proposal #8118 (`README.md`, "Data-race safety") adopted option 4 (`guarded`
 place sets per mutex, function-signature constraints requiring a guarding lock
-to be held, and safety effects updating acquired/released locks). Concrete
-syntax is deferred to follow-up proposals.
+to be held, and safety effects updating acquired/released locks). Non-reentrant
+locks can safely provide raw `Lock()` and `Unlock()` using those acquire/release
+effects and lock-held constraints (superseding `2026-04-20`'s earlier
+lock-guard-only stance for non-reentrant locks), whereas reentrant locks require
+an object representing the locked state per `2026-12-04` _Ending safety
+effects_. Concrete syntax is deferred to follow-up proposals.
 
 ## Deadlock prevention / `EXCLUDES` lock constraints
 
@@ -381,6 +408,10 @@ Adopted option 2 (`safety_43`): no solid safe use case remains for a
 
 -   **Status:** `decided` _("for now" in `safety_43`)_
 -   **Units:** [safety_43](../units/safety_43_unstructured_threads_pt_2.md)
+-   **Related:**
+    [2026-04-20 discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.h6lecvcwu214#heading=h.4t01bksawn2p),
+    [2026-12-04 Ending safety effects](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.6un82re27krq#heading=h.u4ps3cecezvt),
+    [flow_sensitivity.md#effects-versus-types-for-lifetime-scoped-safety-properties](flow_sensitivity.md#effects-versus-types-for-lifetime-scoped-safety-properties)
 
 ### Problem
 
@@ -405,7 +436,11 @@ already holding its lock.
 ### Decision and rationale
 
 Adopted option 2 for now (`safety_43`), noting recursive mutexes are very rarely
-used (1000:1) and have bad performance implications.
+used (1000:1) and have bad performance implications. Following
+[2026-12-04 Ending safety effects](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.6un82re27krq#heading=h.u4ps3cecezvt),
+unlike non-reentrant locks (which can use toggle safety effects on `Lock()` /
+`Unlock()`), reentrant locks require an object representing the locked state to
+track the lifetime-scoped capability in the type system.
 
 ## Moving an allocated owned object (`Box`) across threads
 
