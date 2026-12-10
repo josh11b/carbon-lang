@@ -269,3 +269,10 @@ parameter/return translation (`safety_44`) remain `open`.
     [2026-04-15](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.h6lecvcwu214#heading=h.gkvlt02317b7)):
     see
     [safety_effects.md#alternative-return-paths-error-returns-and-per-branch-effects](safety_effects.md#alternative-return-paths-error-returns-and-per-branch-effects).
+-   `impl`-lookup fallback for `MaybeUnformed(T)` and `const` (open leads issue
+    [#6068](https://github.com/carbon-language/carbon-lang/issues/6068);
+    [2025-11-20](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.1ji9ixn9bbnn#heading=h.krdp35i2de3k)
+    expected interface-opt-in conversions per
+    [PR #5389](https://github.com/carbon-language/carbon-lang/pull/5389) rather
+    than automatic fallback): see
+    [capabilities.md#mutability-on-place-sets-versus-object-types](capabilities.md#mutability-on-place-sets-versus-object-types).

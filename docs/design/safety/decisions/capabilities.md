@@ -117,9 +117,12 @@ reference types, and kept immutable borrows for value representations
     2026-01-12)_
 -   **Units:** [safety_31](../units/safety_31_const_and_mutable.md)
 -   **Related:**
+    [2025-11-20 open discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.1ji9ixn9bbnn#heading=h.krdp35i2de3k),
     [2026-01-05 discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.el6ev16yvd9v),
     [2026-01-06 to 2026-01-07 discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.1j0j60hx0kfg),
-    [2026-01-12 discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.8n9plkozvre9)
+    [2026-01-12 discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.8n9plkozvre9),
+    open leads issue
+    [#6068](https://github.com/carbon-language/carbon-lang/issues/6068)
 
 ### Problem
 
@@ -210,6 +213,21 @@ operator).
 
 Adopted option 1 (`safety_31`, 2026-01-05 / 06–07 / 12) for the reasons
 recorded above.
+
+_(Historical note on open leads issue
+[#6068](https://github.com/carbon-language/carbon-lang/issues/6068): prior to
+moving `const` onto place sets, the
+[2025-11-20 open discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.1ji9ixn9bbnn#heading=h.krdp35i2de3k)
+— attendees: `danakj`, `dwblaikie`, `geoffromer`, `jonmeow`, `chandlerc`,
+`zygoloid`, `josh11b` — expected `#6068` to follow
+[PR #5389](https://github.com/carbon-language/carbon-lang/pull/5389)
+(interface-opt-in conversions overridable by `impl`s, with one implicit
+conversion) while adding `const` by way of a blanket `impl` so it would not
+count as a separate conversion. Moving `const` onto place sets removes `const T`
+from ordinary type-interface `impl` lookup — and
+[2026-09-24](erasure_and_polymorphism.md#erasing-place-set-parameters-before-lowering-versus-checked-generic-specialization)
+additionally recorded initially not overloading on place-set properties — while
+`#6068` remains open for `MaybeUnformed(T)` and `partial T`.)_
 
 ## Two-type versus three-type approach for const and mutable
 

@@ -19,7 +19,9 @@ There are at least 3 interesting multi-thread models to consider:
     [Cilk](https://www.opencilk.org/doc/tutorials/introduction-to-cilk-programming/)).
 -   Channels: A thread exists a priori, and channels are used to communicate
     with the thread to control work and hear about state changes. Enables task
-    queues, thread pools, message passing.
+    queues, thread pools, message passing. _(Working assumption from
+    [2025-11-10](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.1ji9ixn9bbnn#heading=h.xk6qju981al6):
+    locks, signals, and atomics are primitives, while channels are a library.)_
 
 &nbsp;
 
