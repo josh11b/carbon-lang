@@ -207,6 +207,62 @@ Adopted option 1 (`safety_30`) to unify `impl` selection with function calls,
 which rewrite to `Call`. Note: non-pointer variance is deferred to future work
 in [safety_33](../units/safety_33_place_set_parameter_declarations.md).
 
+## `ImplicitAs` target type input and extended return type output for place-set inference
+
+-   **Status:** `decided`
+-   **Units:** [safety_30](../units/safety_30_points-to_and_aliasing.md),
+    [safety_33](../units/safety_33_place_set_parameter_declarations.md)
+-   **Related:**
+    [2026-02-05 open discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.rqzlfn8r9nep#heading=h.y2sjogske4tx),
+    [erasure_and_polymorphism.md#erasing-place-set-parameters-before-lowering-versus-checked-generic-specialization](erasure_and_polymorphism.md#erasing-place-set-parameters-before-lowering-versus-checked-generic-specialization)
+
+### Problem
+
+When a conversion `impl` produces a reference with a specific place-set constant
+(for example, converting a local class `C` to `^(n, m) ref i32`), how should
+`ImplicitAs` be parameterized so `impl` lookup succeeds both when the target
+place set is written explicitly (`let ^(n, m) ref r: i32 = {} as C;`) and when
+the target uses flow-sensitive place-set inference
+(`let ref s: i32 = {} as C;`)?
+
+### Options considered
+
+Recorded in the
+[2026-02-05 open discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.rqzlfn8r9nep#heading=h.y2sjogske4tx)
+(attendees: `geoffromer`, `dwblaikie`, `cjdb`, `chandlerc`, `zygoloid`,
+`jonmeow`, `josh11b`; originally written using the earlier "form" /
+`.ResultForm` terminology for extended types):
+
+1.  **Take the full target extended type (including place set) as an input
+    parameter** (`impl C as PrimitiveImplicitAs(...)` parameterized on the
+    `^(n, m) ref i32` extended type; rejected)
+    -   **Pluses:** Not separately recorded.
+    -   **Minuses:** Unclear how `let ref s: i32 = {} as C;` finds the `impl`
+        and infers that `s` refers to `n` or `m` unless `impl` lookup ignores
+        place sets and afterward checks whether the input can be used with
+        given place-set arguments based on variance (`2026-02-05`).
+2.  **Take the target type as input and produce the result extended type as an
+    associated output** (`impl C as ImplicitAs(i32)` outputting the
+    `^(n, m) ref i32` extended type; adopted)
+    -   **Pluses:** Supports both explicit `let ^(n, m) ref r: i32 = {} as C;`
+        and flow-sensitive place-set inference for `let ref s: i32 = {} as C;`
+        (inferring `s` refers to `n` or `m`) (`2026-02-05`); consistent with the
+        generic extended type proposals and with the place of a reference being
+        part of its extended type rather than its type.
+    -   **Minuses:** Not separately recorded.
+
+### Decision and rationale
+
+Adopted option 2 (`2026-02-05`): `ImplicitAs` takes the target type as input and
+produces the result extended type (including its place set) as an associated
+output, allowing flow-sensitive place-set inference on conversions without
+requiring place sets in the `ImplicitAs` lookup key. This is consistent with the
+generic extended type proposals and with the place of a reference being part of
+its extended type rather than its type. (The same discussion also noted the
+broader possibility of having `impl` lookup ignore place sets and validate
+place-set arguments afterward based on variance, which aligns with later erasure
+of place-set parameters in `safety_47` and proposal #8118.)
+
 ## Cross-topic references
 
 -   [Copy-depth immutability and immutable borrows](capabilities.md#immutability-depth-for-shared-owners-copy-depth-versus-deep-const)

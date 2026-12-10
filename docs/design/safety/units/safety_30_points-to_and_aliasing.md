@@ -756,7 +756,16 @@ resolved in the flow-check pass, possibly producing an error. _(Note:
 [proposal #8118](/proposals/p008118-memory-safety-intro.md) later adopted
 erasing place-set parameters before lowering rather than specializing `impl`s
 on place-set parameters; see
-[decisions/erasure_and_polymorphism.md](../decisions/erasure_and_polymorphism.md#erasing-place-set-parameters-before-lowering-versus-checked-generic-specialization).)_
+[decisions/erasure_and_polymorphism.md](../decisions/erasure_and_polymorphism.md#erasing-place-set-parameters-before-lowering-versus-checked-generic-specialization).
+For implicit conversions whose result carries a place set (the place of a
+reference being part of its extended type rather than its type), `ImplicitAs`
+takes the target type as input and produces the result extended type (including
+the place set) as an associated output — consistent with the generic extended
+type proposals — so flow-sensitive place-set inference works for bindings like
+`let ref s: i32 = {} as C;` (see
+[2026-02-05](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.rqzlfn8r9nep#heading=h.y2sjogske4tx)
+and
+[decisions/alias_tracking.md](../decisions/alias_tracking.md#implicitas-target-type-input-and-extended-return-type-output-for-place-set-inference)).)_
 Example using raw pointers (the currently variant type under
 [safety unit 33](safety_33_place_set_parameter_declarations.md#place-set-in-the-types-of-parameters)):
 
