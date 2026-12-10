@@ -275,7 +275,12 @@ Concurrency related, from
 
 Composition
 
--   `[[X, Y]]`: the effects of both `[[X]]` and `[[Y]]`.
+-   `[[X, Y]]`: the effects of both `[[X]]` and `[[Y]]`. Per the
+    [2025-11-04 memory safety discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.1ji9ixn9bbnn#heading=h.wr74efd6jnq4),
+    user-supplied effects written on a function declaration are unordered and
+    all occur before implied effects upon function return (such as destroying
+    `var` parameters; see
+    [decisions/safety_effects.md](../decisions/safety_effects.md#ordering-of-user-supplied-effects-and-implied-return-effects)).
 -   `[[unknown]]`: Broad effects for marking interface methods that shouldn't
     restrict their implementations, and applied by default to C++ calls.
     Mentioned in safety units

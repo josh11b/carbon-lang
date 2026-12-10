@@ -386,7 +386,12 @@ the end of the call, for example due to including a `var` that is invalidated.
 This needs the more restricted version of the ownership transfer effect
 `[[move(^A, ^B)]]` in order to be able to have a pointer to that object like `p`
 survive. The `move` effect requires that all the places in `^A` are moved, and
-so generally would be used with singleton place sets.
+so generally would be used with singleton place sets. _(Per
+[2025-11-04](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.1ji9ixn9bbnn#heading=h.wr74efd6jnq4),
+user-supplied effects on a function declaration are unordered and all happen
+before implied return effects such as `var` parameter destruction, so
+`[[move(^b, ^return)]]` transfers owned places before `b` is destroyed; see
+[decisions/safety_effects.md](../decisions/safety_effects.md#ordering-of-user-supplied-effects-and-implied-return-effects).)_
 
 &nbsp;
 

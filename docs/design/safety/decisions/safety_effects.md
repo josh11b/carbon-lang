@@ -528,6 +528,53 @@ invalid pointer is not UB, and control flow on the resulting boolean is UB. When
 lowering code backed by a quarantine allocator, freed pointers must avoid
 becoming LLVM `poison` so using them cannot trigger UB.
 
+## Ordering of user-supplied effects and implied return effects
+
+-   **Status:** `decided` _(Resolution on 2025-11-04)_
+-   **Units:** [safety_40](../units/safety_40_catalog.md),
+    [safety_39](../units/safety_39_ownership.md)
+-   **Related:**
+    [2025-11-04 memory safety discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.1ji9ixn9bbnn#heading=h.wr74efd6jnq4),
+    [#ownership-transfer-effects-mix-versus-move](#ownership-transfer-effects-mix-versus-move)
+
+### Problem
+
+Composing safety effects can be order-dependent: a function taking a `var x: T`
+parameter (such as `Box(U)`) has an implied destruction effect on `x` when the
+function returns, whereas returning `~x` transfers ownership of `^x.owned` to
+the return so owned memory survives. How should user-supplied effects on a
+function signature compose with each other and with implied return effects?
+
+### Options considered
+
+Recorded in the
+[2025-11-04 memory safety discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.1ji9ixn9bbnn#heading=h.wr74efd6jnq4)
+(attendees: `josh11b`, `zygoloid`):
+
+1.  **Treat default implied effects as those of an empty body, modified by
+    non-empty bodies** (not adopted)
+    -   **Pluses:** Not separately recorded.
+    -   **Minuses:** Makes it hard to specify how those implied effects are
+        modified when the body is non-empty (`2025-11-04`).
+2.  **Ordered list of user-supplied effects** (not adopted)
+    -   **Pluses:** Not separately recorded.
+    -   **Minuses:** Goes against the desire to keep the list of effects written
+        on a function signature unordered (`2025-11-04`).
+3.  **Unordered user-supplied effects all running before implied return
+    effects** (adopted)
+    -   **Pluses:** Keeps written signature effects unordered while letting
+        ownership-transfer / move effects update what remains before `var`
+        parameters are destroyed at return, making the effects of consuming,
+        moving, and cloning functions more uniform (`2025-11-04`; aligns with
+        `safety_39`'s `[[move(^A, ^B)]]`).
+    -   **Minuses:** Not separately recorded.
+
+### Decision and rationale
+
+Resolution (`2025-11-04`): adopted option 3 — user-supplied effects written in a
+function declaration are unordered and all happen before the implied effects
+that occur upon function return (such as destroying `var` parameters).
+
 ## Related decisions in other topic files
 
 -   Effect propagation for higher-order functions (effect parameters versus
