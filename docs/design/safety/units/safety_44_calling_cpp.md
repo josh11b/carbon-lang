@@ -344,7 +344,10 @@ safety contract, or use permissive Carbon when calling those APIs.
 &nbsp;
 
 **Future work**: returns might also reference C++ globals. If we want to
-represent that, we can add `^Cpp.any` into the place sets of the return.
+represent that, we can add `^Cpp.any` into the place sets of the return (the
+[2026-02-19 open discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.rqzlfn8r9nep#heading=h.squfca8sksm0)
+noted invalidating an unknown global can simply invalidate all globals, without
+needing finer precision or separate roots for unowned objects).
 
 &nbsp;
 

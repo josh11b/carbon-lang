@@ -213,7 +213,10 @@ questions and future work:
 -   Whether C++ returns should conservatively use `^default`/`^any` or assume no
     overlap.
 -   Representing C++ globals (`^Cpp.any`) and capture-to-global effects
-    (`[[captures(^A, ^Cpp.my_global)]]`).
+    (`[[captures(^A, ^Cpp.my_global)]]`; the
+    [2026-02-19 open discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.rqzlfn8r9nep#heading=h.squfca8sksm0)
+    noted invalidating an unknown global can simply invalidate all globals,
+    without needing finer precision or roots for unowned objects).
 -   Whether C functions (unlike C++ functions) should invalidate pointer
     parameters.
 -   How to coherently associate developer-defined `unsafe adapt` wrapper types
