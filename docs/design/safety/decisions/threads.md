@@ -269,7 +269,7 @@ multiple mutexes).
             [2026-12-04 Ending safety effects](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.6un82re27krq#heading=h.u4ps3cecezvt),
             toggle effects are suitable only for non-reentrant locks; reentrant
             locks require an object representing the locked state (see
-            [#recursive-mutex-locks](#recursive-mutex-locks) and
+            [#reentrant-mutex-locks](#reentrant-mutex-locks) and
             [flow_sensitivity.md#effects-versus-types-for-lifetime-scoped-safety-properties](flow_sensitivity.md#effects-versus-types-for-lifetime-scoped-safety-properties)).
 
 ### Decision and rationale
@@ -457,13 +457,14 @@ contradictory `guarded(mu) shared ref` parameter example in `safety_43` was
 replaced with a separate global `var mu` and `guarded(mu) var i` in the same
 shared context.
 
-## Recursive mutex locks
+## Reentrant mutex locks
 
 -   **Status:** `decided` _("for now" in `safety_43`)_
 -   **Units:** [safety_43](../units/safety_43_unstructured_threads_pt_2.md)
 -   **Related:**
     [2026-04-20 discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.h6lecvcwu214#heading=h.4t01bksawn2p),
     [2026-12-04 Ending safety effects](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.6un82re27krq#heading=h.u4ps3cecezvt),
+    [Discord terminology decision (2026-12-10)](https://discord.com/channels/655572317891461132/963846118964350976/1580467409544941609),
     [flow_sensitivity.md#effects-versus-types-for-lifetime-scoped-safety-properties](flow_sensitivity.md#effects-versus-types-for-lifetime-scoped-safety-properties)
 
 ### Problem
@@ -473,23 +474,26 @@ already holding its lock.
 
 ### Options considered
 
-1.  **Support recursive mutex locks in the type system** (`safety_43`)
-    -   **Pluses:** Supports re-entrant locking safely.
+1.  **Support reentrant mutex locks in the type system** (`safety_43`)
+    -   **Pluses:** Supports reentrant locking safely.
     -   **Minuses:** Requires reference-counted invalidation matching each
         unlock to its lock point, and proper nesting (first lock is last unlock)
         implying lock guards cannot safely be moved.
-2.  **Do not support recursive mutex locks in the type system** (`safety_43`)
+2.  **Do not support reentrant mutex locks in the type system** (`safety_43`)
     -   **Pluses:** Avoids the complexity above; callers needing re-entry can
         either move around the `LockGuard` (which requires pointing the lock
         guard to a particular mutex and allowing access to its guarded fields
         in that scope) or track a `bool` for whether the mutex is already
         locked, with an `unsafe` way to access guarded fields without locking.
-    -   **Minuses:** No safe built-in recursive mutex.
+    -   **Minuses:** No safe built-in reentrant mutex.
 
 ### Decision and rationale
 
-Adopted option 2 for now (`safety_43`), noting recursive mutexes are very rarely
-used (1000:1) and have bad performance implications. Following
+Adopted option 2 for now (`safety_43`), noting reentrant mutexes are very rarely
+used (1000:1) and have bad performance implications (Carbon uses "reentrant"
+rather than "recursive" terminology for these locks per the
+[2026-12-10 Discord discussion](https://discord.com/channels/655572317891461132/963846118964350976/1580467409544941609)).
+Following
 [2026-12-04 Ending safety effects](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.6un82re27krq#heading=h.u4ps3cecezvt),
 unlike non-reentrant locks (which can use toggle safety effects on `Lock()` /
 `Unlock()`), reentrant locks require an object representing the locked state to

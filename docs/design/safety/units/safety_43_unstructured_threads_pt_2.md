@@ -550,12 +550,12 @@ impl MutexLock(^M of Mutex) as Destroy {
 
 &nbsp;
 
-_(Recursive mutex locks are not supported in the type system for now, and
-reentrant locks require an object representing the locked state rather than
-toggle safety effects per
+_(Reentrant mutex locks are not supported in the type system for now, and
+require an object representing the locked state rather than toggle safety
+effects per
 [2026-12-04](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.6un82re27krq#heading=h.u4ps3cecezvt);
 see
-[decisions/threads.md#recursive-mutex-locks](../decisions/threads.md#recursive-mutex-locks).)_
+[decisions/threads.md#reentrant-mutex-locks](../decisions/threads.md#reentrant-mutex-locks).)_
 
 ### **`CreateThread` function**
 
