@@ -581,22 +581,44 @@ above):
         -   Targets the strongest contract rather than a broader contract that
             allows freedom to evolve the implementation (unlike the broad
             default, which sometimes needs no override at all).
-4.  **`^permissive` default for C++ and permissive Carbon** (broad aliasing
-    when returning in the callee definition, narrow aliasing for callers,
-    generally disabling checking; discussed
-    [2026-03-12](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.1dvbbrp5a6t3))
-    -   Allows opting into `^permissive` explicitly in strict mode (for
-        example, when first migrating a function from permissive mode), then
-        replacing `^permissive` with the actual enforced contract in strict
-        mode.
-    -   **Pluses:** Supports incremental adoption of safety annotations in
-        strict mode instead of permissive mode.
-    -   **Minuses:** Most reliable migration requires no default or a very
-        narrow default in strict mode (verbose contracts); significantly
-        different defaults from strict Carbon confuse readers who must be aware
-        of mode context; compromises safety checking of strict callers without
-        marking anything `unsafe`.
-5.  **`^unsafe` default for C++ and permissive Carbon** (`void*` of place sets;
+4.  **Mixed broad-callee / narrow-caller default for C++ and permissive
+    Carbon** (proposed by `zygoloid` on
+    [2026-03-12 (b)](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.1dvbbrp5a6t3);
+    combined with `^permissive` in `safety_33b`)
+    -   When using the default, callee definitions treat the return as broad
+        (can return anything) while callers treat it as narrow (no aliasing),
+        generally disabling checking; writing an explicit return place set makes
+        it the contract for both caller and callee.
+    -   **Pluses:** Once defaults are replaced in permissive mode, transitioning
+        to strict mode needs no further changes; replacing a default does not
+        have to propagate through additional permissive layers still using
+        defaults.
+    -   **Minuses:** Requires no default (or a very narrow default) in strict
+        mode, yielding verbose strict contracts (`2026-03-12` (b) and (c),
+        `safety_33b`); mode-dependent defaults confuse readers; compromises
+        safety checking of strict callers without marking anything `unsafe`
+        (`safety_33b`).
+5.  **`^permissive` "very broad" default for C++ and permissive Carbon**
+    (proposed on
+    [2026-03-12 (c)](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.tdfoi5f3nylo),
+    attendees: `josh11b`, `chandlerc`, `zygoloid`; `safety_33b`)
+    -   Permissive Carbon and C++ default to `^permissive` while strict Carbon
+        keeps a usable default (`^default`, initially `^unnamed`), allowing code
+        migrating from permissive mode to opt into `^permissive` explicitly in
+        strict mode and incrementally replace it with enforced contracts there.
+    -   In `2026-03-12` (c), `^permissive` is "very broad": strict callers can
+        use it without `unsafe` when no narrowing is needed (for example,
+        immediately dereferencing the pointer and copying the value out), while
+        marking uses with `unsafe` narrows it to something that does not alias
+        (so calls originating from strict mode are either memory safe or hit a
+        bug in permissive code past an `unsafe` operation). _(Note: `safety_33b`
+        later described `^permissive` using the broad-callee / narrow-caller
+        semantics of option 4 above.)_
+    -   **Pluses:** Supports incremental adoption of enforced safety annotations
+        in strict mode while retaining a usable default in strict mode.
+    -   **Minuses:** Significantly different defaults from strict Carbon confuse
+        readers who must be aware of mode context (`safety_33b`).
+6.  **`^unsafe` default for C++ and permissive Carbon** (`void*` of place sets;
     unknown contents, not attempting to model it)
     -   Any conversion to or from `^unsafe` is unsafe, allowed implicitly
         without being marked in permissive Carbon and C++, while conversions
@@ -607,17 +629,21 @@ above):
         actually merit greater scrutiny. _(Contrast `safety_52`'s later
         `^unsafe` for `Box.Leak`; see
         [ownership.md#boxleak-and-converting-unsafe-place-sets](ownership.md#boxleak-and-converting-unsafe-place-sets).)_
-6.  **`^volatile` default for C++ and permissive Carbon** (suggested on
-    [2026-03-06](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.ueff6xpzowqe))
+7.  **`^volatile` default for C++ and permissive Carbon** (idea raised by
+    `chandlerc` on
+    [2026-03-06](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.ueff6xpzowqe);
+    named `^volatile` on
+    [2026-03-12 (b)](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.1dvbbrp5a6t3))
     -   Attempts to model what can safely be assumed about a C++ return in the
-        absence of bugs in the C++ code: safe to use immediately after a C++
-        function returns until some operation that could possibly invalidate
-        it; dereferencing after any C++ call or any operation that invalidates
-        any place set would be `unsafe` (though possibly allowed in permissive
-        mode).
+        absence of bugs in the C++ code without making an inaccurate aliasing
+        claim ("not a lie"): returning a pointer to fundamentally unknown data
+        that is safe to dereference and copy values out of immediately after the
+        C++ call, until any C++ call or any operation that invalidates any place
+        set (after which dereferencing would be `unsafe`, though possibly
+        allowed in permissive mode).
     -   **Pluses / Minuses:** Further trade-offs not separately enumerated in
         `safety_33b`.
-7.  **`^self_or_solo.any` (Rust-style lifetime elision)**
+8.  **`^self_or_solo.any` (Rust-style lifetime elision)**
     -   Matches
         [the rules for Rust](https://doc.rust-lang.org/nomicon/lifetime-elision.html):
         returns are derived from the lifetime of `self` if present, otherwise
