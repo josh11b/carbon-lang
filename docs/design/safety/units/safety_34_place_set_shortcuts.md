@@ -84,8 +84,11 @@ say these place sets are "implicitly introduced." This naming was
 
 &nbsp;
 
-If `^A` is implicitly introduced, it is as if it was declared `[^A]`. This
-benefits from efforts in
+If `^A` is implicitly introduced, it is as if it was declared `[^A]`, with its
+effective mutability and type determined consistently across all uses in the
+signature (see
+[decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#place-set-shortcuts-implicit-introduction-disjoint-caret-any-member-shorthand)).
+This benefits from efforts in
 [safety unit 33](https://docs.google.com/document/u/0/d/198w8Zr6ZaLT7sTzp2zIb5mB_jRNYbP0Girhwqfnt85Y/edit)
 to make that default have meaning that is derived from how it is used:
 
@@ -94,8 +97,16 @@ to make that default have meaning that is derived from how it is used:
     -   same as const if always used with `const` in parameters and returns
     -   preserve const if `const` for some or all parameters, non-`const` for
         returns
--   typed if used with a consistent type
-    -   member access allowed if typed
+-   typed if used with a single consistent type across the signature; becomes
+    untyped if used with different types (for example,
+    `^X ref a: C, ^X ref b: D`)
+    -   simple member access (`^X.y`) requires `^X` to have been introduced
+        earlier and to have a single consistent type across the signature:
+        -   ✅ `^X ref a: C, ^X.y ref e: E` (when `C` has member `y` of type
+            `E`)
+        -   ❌ `^X ref a: C, ^X.y ref e: E, ^X ref b: D` and
+            `^X ref a: C, ^X ref b: D, ^X.y ref e: E` (`^X` cannot both be
+            untyped and support member access `^X.y`)
 
 &nbsp;
 

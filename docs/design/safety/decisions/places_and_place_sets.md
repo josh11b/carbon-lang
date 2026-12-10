@@ -713,6 +713,8 @@ and undecided `^eternal` (and whether `const ^any` includes `^eternal`).
     [safety_34](../units/safety_34_place_set_shortcuts.md)
 -   **Related:**
     [2026-01-20 open discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.t0arjrn0n81z),
+    [2026-02-03 memory safety syntax discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.rqzlfn8r9nep#heading=h.adg134w8kduj),
+    [2026-02-04 memory safety syntax discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.rqzlfn8r9nep#heading=h.gly3hpj8zb4o),
     [2026-02-23 open discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.rqzlfn8r9nep#heading=h.oj25mux4jt2e),
     [presentation/21_aliasing_again.md](../presentation/21_aliasing_again.md)
 
@@ -728,6 +730,25 @@ file, `safety_34`).
     implicitly introduces `[^A]`; explicit declarations remain required for
     explicit parameters (for example, `class C(^A of i32)`) and interface/type
     members.
+    -   **Whole-signature consistency versus fixing on first encounter
+        (`2026-02-03`, attendees: `josh11b`, `chandlerc`; refined
+        `2026-02-04`):** Rejected fixing an implicitly introduced `^A`'s
+        properties from its lexically first encounter (which would reject
+        `fn F(const ^A ref x: ..., ^A ref y: ...)` because `^A`'s first use is
+        `const` / `maybe_const`). Chose instead to determine `^A` consistently
+        across all uses in the signature — supporting the `2026-02-03` principle
+        that adding `^A` across parameters and returns should not change
+        meaning, and refined on `2026-02-04` so implicitly introduced `^A` is
+        always equivalent to `[^A]` with per-binding `^x <= ^A` mutability
+        constraints.
+    -   **Type inference and member access (`2026-01-20`, attendees:
+        `chandlerc`, `josh11b`, `zygoloid`):** An implicitly introduced `^X`
+        acquires the type of its first binding (`^X ref a: C`), becomes untyped
+        if also used with a different type (`^X ref a: C, ^X ref b: D`), and
+        for simple member access (`^X.y`) must have been introduced earlier and
+        have a single consistent type across the signature (rejecting both
+        `^X ref a: C, ^X.y ref e: E, ^X ref b: D` and
+        `^X ref a: C, ^X ref b: D, ^X.y ref e: E`).
 2.  **Bare `^` (trailing space required) for anonymous disjoint parameters**
     versus inventing an unused name `^X`:
     -   **Pluses of `^`:** No invented name; avoids two names for the same
