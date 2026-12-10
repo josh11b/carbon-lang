@@ -256,11 +256,15 @@ syntax and type signature remain `open`.
 
 ## `Box.Leak` and converting `^unsafe` place sets
 
--   **Status:** `decided`
+-   **Status:** `decided` _(safe `Leak()` with `unsafe as` conversion; whether
+    directly dereferencing `^unsafe T*` is safe and how owned subobjects of
+    leaked data are invalidated remains `open`)_
 -   **Units:** [safety_52](../units/safety_52_rc_ref-counted_ownership.md),
     [safety_51](../units/safety_51_example_apis.md),
     [safety_33b](../units/safety_33b_place_sets_in_returns.md)
 -   **Related:**
+    [2026-02-19 open discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.rqzlfn8r9nep#heading=h.squfca8sksm0),
+    [safety_55](../units/safety_55_globals.md#shared-globals-global-pointers-and-unsafe-writes),
     [places_and_place_sets.md](places_and_place_sets.md#related-decisions-in-other-topic-files)
 
 ### Problem
@@ -296,6 +300,30 @@ Adopted option 2 (`safety_52`). `safety_52` ("Unsafe place sets") also restricts
 `^unsafe` so it cannot be unioned with any place set except `^unsafe`, because
 otherwise the resulting place set might be partially unable to be invalidated,
 increasing type-system complexity.
+
+**Open sub-question — dereferencing `^unsafe T*` and invalidating leaked owned
+subobjects:** The
+[2026-02-19 open discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.rqzlfn8r9nep#heading=h.squfca8sksm0)
+(attendees: `geoffromer`, `josh11b`, `chandlerc`, `wolffg`, `cjdb`) observed
+that leaked memory can still be invalidated through non-owning pointers to
+leaked owned data (for example, mutating a `^unsafe buf(i32)*` by way of
+`PushBack` reallocates its inner owned buffer without calling an `unsafe`
+allocator API). Three options remain open:
+
+-   **Safe dereference with invalidatable owned subobjects (leaning, if viable
+    and sound):** Limit "never invalidated" to `^unsafe` itself (the outer
+    leaked allocation), while owned subobjects reachable through `^unsafe` (such
+    as `^(*p).Elts` / `^unsafe.owned`) remain tracked and invalidated across
+    aliases of `^unsafe`. Soundness requires ensuring `^unsafe` aliases overlap
+    for owned-subobject invalidation, checking how `safety_52`'s no-union rule
+    interacts with calling multi-parameter functions on `*p`, and keeping
+    mutable non-`shared` `^unsafe` pointers sound alongside `shared` global
+    `^unsafe` pointers in `safety_55`.
+-   **Require `unsafe` to dereference `^unsafe T*` directly:** Treat
+    `^unsafe T*` as opaque in safe code until attached to another place set with
+    `unsafe as` (or accessed inside `unsafe`).
+-   **Make `Box.Leak()` `unsafe`** (or restrict safe `Leak()` to deeply
+    immutable data).
 
 ## Non-intrusive versus intrusive reference counting
 

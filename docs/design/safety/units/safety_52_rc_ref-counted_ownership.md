@@ -169,6 +169,20 @@ place set requires `unsafe as` (destroying the memory also requires an `unsafe`
 allocator API). _(For the rejected alternative where `Leak()` was `unsafe`, see
 [decisions/ownership.md#boxleak-and-converting-unsafe-place-sets](../decisions/ownership.md#boxleak-and-converting-unsafe-place-sets).)_
 
+&nbsp;
+
+**Open question:** Directly dereferencing a mutable `^unsafe T*` (such as
+`^unsafe buf(i32)*`) can mutate and invalidate owned subobjects (like
+`(*p).Elts`) without calling an `unsafe` allocator API (see
+[2026-02-19](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.rqzlfn8r9nep#heading=h.squfca8sksm0)).
+Whether safe dereferencing of `^unsafe T*` is allowed — leaning toward limiting
+"never invalidated" to `^unsafe` itself while still tracking and invalidating
+owned subobjects across `^unsafe` aliases, if viable and sound with `shared`
+global `^unsafe` pointers in
+[safety unit 55](safety_55_globals.md#shared-globals-global-pointers-and-unsafe-writes)
+— remains open; see
+[decisions/ownership.md#boxleak-and-converting-unsafe-place-sets](../decisions/ownership.md#boxleak-and-converting-unsafe-place-sets).
+
 ### **Rc signature**
 
 &nbsp;
