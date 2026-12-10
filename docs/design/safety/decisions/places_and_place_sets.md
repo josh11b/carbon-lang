@@ -643,6 +643,7 @@ ergonomic benefits on the `safety_34` / Rustonomicon examples.
     [safety_33b](../units/safety_33b_place_sets_in_returns.md),
     [safety_32](../units/safety_32_place_set_argument_syntax.md)
 -   **Related:**
+    [2026-02-04 memory safety syntax discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.rqzlfn8r9nep#heading=h.gly3hpj8zb4o),
     [2026-02-23 memory safety syntax discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.rqzlfn8r9nep#heading=h.oj25mux4jt2e)
 
 ### Problem
@@ -677,9 +678,23 @@ returns, and how returns determine `const` versus const-preserving mutability.
         must write an explicit place set such as `^(any, x)` or placeholder
         `^unsafe_any` (requiring distinguishing "value places" from "reference
         places").
--   **Always-`const` versus const-preserving returns:** `const` on the return or
-    a `const`-declared place set yields always-`const`; otherwise mutability
-    matches the caller's place sets (const-preserving).
+-   **Always-`const` versus const-preserving returns (and no `mutable` modifier
+    on returns):** `const` on the return or a `const`-declared place set yields
+    always-`const`; otherwise mutability matches the caller's place sets
+    (const-preserving).
+    -   **No `mutable` modifier on returns (`2026-02-04`, attendees: `josh11b`,
+        `zygoloid`, `chandlerc`):** Rejected adding a `mutable` modifier on
+        return types to restrict a mixed-mutability signature (such as
+        `fn Tricky[ref self](const ref rhs: Self) -> ref i32` or `F8` in
+        `safety_33b`) to mutable inputs. Although unannotated `-> ref` being
+        const-preserving over `^(self, rhs)` can be slightly surprising, it is
+        the desired behavior for const-preserving functions; callers wanting an
+        always-mutable return from `self` write its place set directly
+        (`-> ^self ref i32` or `-> ^y ref i32` — noting that naming an explicit
+        `^A` on `ref self` additionally makes `self` and `rhs` disjoint). C++
+        interop uses a separate translation excluding `const` parameters from
+        mutable returns because C++ does not use the const-preserving
+        interpretation (see `safety_44`).
 
 ### Decision and rationale
 

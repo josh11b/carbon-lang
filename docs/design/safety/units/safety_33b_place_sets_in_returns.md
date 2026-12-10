@@ -235,6 +235,10 @@ place set in the signature is always mutable in the caller as well, but a
 maybe\_const place set in the signature can have different mutability in the
 caller. Always const and preserving const behavior is discussed in
 [safety unit 31](https://docs.google.com/document/d/11uPz2JFcq72v7pA8WnPvs98ntTDdfYO59ezygZbLwrE/edit?tab=t.0#heading=h.gr5ntuur38o1).
+To always return a mutable reference from a mutable parameter in a
+mixed-mutability signature, name that parameter's place set directly in the
+return (as in `F9` below, or `-> ^self.any ref ...`; see
+[decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#erased_external-recursive-any-and-return-mutability-rules)).
 
 &nbsp;
 
@@ -291,6 +295,12 @@ let ref r8: i32 = F8(ref i, ref i);
 // ✅ const x -> const return
 let const ref r9: i32 = F8(ref c, ref i);
 // ❌ let ref invalid9: i32 = F8(ref c, ref i);
+
+// To always return a mutable reference from `y` instead of const-preserving
+// over `^(x, y)`, name `^y` in the return:
+fn F9(const ref x: i32, ref y: i32) -> ^y ref i32;
+// ✅ mutable return even with const `x`
+let ref r10: i32 = F9(ref c, ref i);
 ```
 
 &nbsp;
