@@ -323,10 +323,15 @@ fn F(shared ref c: C) {
 
 &nbsp;
 
-Example showing a separate `guarded var` and guard object.
+Example showing a separate `guarded var` and guard object (not class members;
+globals are `shared` after initialization per
+[safety unit 55](safety_55_globals.md#shared-globals-global-pointers-and-unsafe-writes)):
 
 ```carbon
-fn F(shared ref mu: Core.Mutex, guarded(mu) shared ref i: i32) {
+var mu: Core.Mutex;
+guarded(mu) var i: i32 = 0;
+
+fn F() {
   // Error, can not form ref binding or perform value acquisition of `i` outside
   // a lock on the guard mutex `mu`.
   i + 1;
@@ -342,6 +347,11 @@ fn F(shared ref mu: Core.Mutex, guarded(mu) shared ref i: i32) {
   i + 1;
 }
 ```
+
+_(`guarded(...)` applies only to `var` bindings, so a `guarded var` must name a
+mutex in its enclosing class or lexical/global scope and be accessed from a
+shared context where both exist; see
+[decisions/threads.md#guarded-on-var-bindings-versus-guarded-place-sets-and-ref-bindings](../decisions/threads.md#guarded-on-var-bindings-versus-guarded-place-sets-and-ref-bindings).)_
 
 &nbsp;
 

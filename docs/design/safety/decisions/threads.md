@@ -404,6 +404,59 @@ marking the pointee of a pointer as guarded by a mutex.
 Adopted option 2 (`safety_43`): no solid safe use case remains for a
 `PT_GUARDED_BY` equivalent in Carbon's model.
 
+## `guarded` on `var` bindings versus `guarded` place sets and `ref` bindings
+
+-   **Status:** `decided` _(currently `var`-only; confirmed by `danakj` on
+    2026-12-10)_
+-   **Units:** [safety_43](../units/safety_43_unstructured_threads_pt_2.md)
+-   **Related:**
+    [Safety Unit No. 43 comment thread (2026-12-10)](https://docs.google.com/document/d/1WVWcmJdVBlapza_kPj2l3mOO-yw_hNXpb2u-Ren-I5M/edit?tab=t.0&disco=doco.jla8COiZKEwwshHP2E-59w),
+    [2026-03-10 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.uohs4zpoythf)
+    (`2026-03-17` comment linking
+    [`#safety` Discord](https://discord.com/channels/655572317891461132/708431848715452476/1483517989167824988)),
+    [2026-05-19 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.3ifnhz83n73d#heading=h.d2pxlpg7idue)
+
+### Problem
+
+Whether `guarded(mu)` applies only to `var` declarations or also modifies places
+/ place sets so code can form `guarded(mu) ref` bindings before locking (for
+example, receiving a guard and a guarded reference as independent parameters or
+binding a local reference to a guarded field/global before acquiring the lock).
+
+### Options considered
+
+1.  **`guarded(...)` only on `var` bindings** (`safety_43`; confirmed by
+    `danakj` on `2026-12-10`)
+    -   A `guarded var` can be bound to a value or `ref` only through a
+        non-`shared` binding or a `shared` binding while the guard object is
+        locked; neither produces a `guarded ref`.
+    -   **Pluses:** Avoids adding `guarded` tracking to places / place sets;
+        `alias` still works locally to name a guarded field or global before
+        locking (`2026-05-19`).
+    -   **Minuses:** Cannot receive a guard object and a guarded reference as
+        independent function parameters; the `guarded var` must point to a mutex
+        local to it (class member, local scope, or global scope) and callers
+        must obtain the shared local context where both exist (`danakj`,
+        `2026-12-10`).
+2.  **`guarded(...)` as a place / place-set modifier (`guarded(mu) ref`
+    bindings)** (`2026-03-17` doc comment; `2026-05-19` `F4` sketch
+    `let guarded(x.mu) ref r1 = x.rw;`; superseded `safety_43` sketch
+    `fn F(shared ref mu: Core.Mutex, guarded(mu) shared ref i: i32)`)
+    -   **Pluses:** Allows receiving a guard and a guarded reference
+        independently (`2026-12-10`), creating bindings to guarded fields or
+        globals before locking (`2026-05-19`), and tracking guardedness on
+        derived place sets (`2026-03-17`).
+    -   **Minuses:** Requires tracking `guarded` in places / place sets and
+        contradicts `safety_43`'s binding rules (`2026-12-10`).
+
+### Decision and rationale
+
+Adopted option 1 (`safety_43`, confirmed by `danakj` on `2026-12-10`):
+`guarded(...)` applies only to `var` bindings, not `ref` bindings. The
+contradictory `guarded(mu) shared ref` parameter example in `safety_43` was
+replaced with a separate global `var mu` and `guarded(mu) var i` in the same
+shared context.
+
 ## Recursive mutex locks
 
 -   **Status:** `decided` _("for now" in `safety_43`)_
