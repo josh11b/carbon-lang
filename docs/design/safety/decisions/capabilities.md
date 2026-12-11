@@ -8,7 +8,7 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
 ## Immutability depth for shared owners (copy-depth versus deep-const)
 
--   **Status:** `proposed (#8118)`
+-   **Status:** proposed (#8118)
 -   **Units:** [safety_20](../units/safety_20_examples_from_summit.md),
     [safety_31](../units/safety_31_const_and_mutable.md),
     [safety_51](../units/safety_51_example_apis.md),
@@ -59,7 +59,7 @@ borrowed deeply.
 
 ## Flow-sensitive tracking of immutable borrows
 
--   **Status:** `proposed (#8118)`
+-   **Status:** proposed (#8118)
 -   **Units:** [safety_31](../units/safety_31_const_and_mutable.md)
 -   **Related:**
     [README: Protecting immutable borrows from mutation](../README.md#protecting-immutable-borrows-from-mutation)
@@ -82,7 +82,7 @@ adopted flow-sensitive tracking of immutable borrows; the rationale recorded in
 
 ## Supporting shared immutable pointers and limiting pointer types
 
--   **Status:** `proposed (#8118)`
+-   **Status:** proposed (#8118)
 -   **Units:** [safety_summit_2025_07](../units/safety_summit_2025_07.md)
 -   **Related:**
     [proposal #8118](/proposals/p008118-memory-safety-intro.md#ante-inspired-rust-like-model-with-non-exclusive-mutable-borrows)
@@ -114,7 +114,7 @@ reference types, and kept immutable borrows for value representations
 
 ## Mutability on place sets versus object types
 
--   **Status:** `decided` _(2026-01-05, 2026-01-06 to 2026-01-07, and
+-   **Status:** decided _(2026-01-05, 2026-01-06 to 2026-01-07, and
     2026-01-12)_
 -   **Units:** [safety_31](../units/safety_31_const_and_mutable.md)
 -   **Related:**
@@ -232,7 +232,7 @@ additionally recorded initially not overloading on place-set properties — whil
 
 ## Two-type versus three-type approach for const and mutable
 
--   **Status:** `decided` _(2026-01-06 to 2026-01-07)_
+-   **Status:** decided _(2026-01-06 to 2026-01-07)_
 -   **Units:** [safety_31](../units/safety_31_const_and_mutable.md)
 -   **Related:** [flow_sensitivity.md](flow_sensitivity.md),
     [2026-01-06 to 2026-01-07 discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.1j0j60hx0kfg)
@@ -267,7 +267,7 @@ statically mutable places during borrows.
 
 ## Const-preserving generics versus const overloading
 
--   **Status:** `decided` _(open specialization sub-question noted below)_
+-   **Status:** decided _(open specialization sub-question noted below)_
 -   **Units:** [safety_31](../units/safety_31_const_and_mutable.md)
 -   **Related:**
     [flow_sensitivity.md#overload-resolution-and-impl-selection-ignore-flow-sensitive-state](flow_sensitivity.md#overload-resolution-and-impl-selection-ignore-flow-sensitive-state),
@@ -300,12 +300,12 @@ overloads or allowing callers to bypass class invariants.
 ### Decision and rationale
 
 Adopted option 1 (`safety_31`). Note: specializing on `const` under place-set
-erasure remains `open` per
+erasure remains open per
 [safety_47](../units/safety_47_separate_compilation.md).
 
 ## Not extending value acquisitions into non-value returns
 
--   **Status:** `decided`
+-   **Status:** decided
 -   **Units:** [safety_31](../units/safety_31_const_and_mutable.md)
 
 ### Problem
@@ -327,7 +327,7 @@ derived from or contain an input value.
 
 ## Separating const and immutable concepts
 
--   **Status:** `decided`
+-   **Status:** decided
 -   **Units:** [safety_summit_2025_07](../units/safety_summit_2025_07.md),
     [safety_31](../units/safety_31_const_and_mutable.md)
 -   **Related:**
@@ -370,7 +370,7 @@ declare these meanings formally.)
 
 ## Terminology: permissions versus capabilities
 
--   **Status:** `decided`
+-   **Status:** decided
 -   **Units:** [safety_42](../units/safety_42_place_terminology.md),
     [safety_25](../units/safety_25_hybrid_flow-sensitive_and_fixed-by-types_permissions.md)
 -   **Related:**
@@ -473,7 +473,7 @@ remain open.
 
 ## Open const and borrow refinements
 
--   **Status:** `open`
+-   **Status:** open
 -   **Units:** [safety_31](../units/safety_31_const_and_mutable.md),
     [safety_summit_2025_07](../units/safety_summit_2025_07.md)
 -   **Related:** open leads issue

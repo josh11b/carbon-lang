@@ -53,7 +53,7 @@ decisions to whichever topic file fits best. Add, split, or merge topic files
 -   **Back-links from units:** When updating a unit to reflect a decision, add
     a short relative link at the changed spot (for example,
     `(see [decisions/threads.md#<anchor>](../decisions/threads.md#<anchor>))`).
--   **Track proposal coverage:** Update `Status` to `proposed (#NNNN)` once a
+-   **Track proposal coverage:** Update **Status** to "proposed (#NNNN)" once a
     decision has been folded into a proposal PR.
 
 ## Decision packet template
@@ -64,7 +64,7 @@ section per decision:
 ```markdown
 ## <Short decision title>
 
--   **Status:** `open` | `decided` | `proposed (#NNNN)` | `superseded by <link>`
+-   **Status:** open | decided | proposed (#NNNN) | superseded by <link>
 -   **Units:** [safety_NN](../units/safety_NN_slug.md)
 -   **Related:** [issue #NNNN](../issues/i00NNNN-slug.md) _(optional: leads
     issues, Discord/Google Doc links, cross-topic decision links)_

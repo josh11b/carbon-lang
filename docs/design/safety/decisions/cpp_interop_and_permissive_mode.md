@@ -8,7 +8,7 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
 ## Definite destruction effect (`destroy` versus `invalidate`) in permissive mode
 
--   **Status:** `decided` _(placeholder effect name; open permissive-mode
+-   **Status:** decided _(placeholder effect name; open permissive-mode
     sub-questions noted below)_
 -   **Units:** [safety_45](../units/safety_45_permissive_mode.md)
 -   **Related:**
@@ -79,7 +79,7 @@ restrictions, and calling Carbon functions with unsafe signatures.
 
 ## Safe signatures and `unsafe` returns in permissive mode
 
--   **Status:** `decided`
+-   **Status:** decided
 -   **Units:** [safety_45](../units/safety_45_permissive_mode.md)
 
 ### Problem
@@ -108,7 +108,7 @@ Support all three categories (`safety_45`).
 
 ## Mapping C++ const-reference parameters
 
--   **Status:** `decided` _(open sub-question for functions returning `const&`
+-   **Status:** decided _(open sub-question for functions returning `const&`
     or `const*`)_
 -   **Units:** [safety_38](../units/safety_38_cpp_const_params.md),
     [safety_44](../units/safety_44_calling_cpp.md)
@@ -147,14 +147,14 @@ exposed to Carbon callers as a value parameter or as `const ref`?
 ### Decision and rationale
 
 Option 1 was concluded in `#safety` Discord (`safety_38`) and reaffirmed in the
-`2026-03-12` open discussion. Option 2 remains `open` for C++ functions
+`2026-03-12` open discussion. Option 2 remains open for C++ functions
 returning `const&` or `const*` (both `safety_38` and `safety_44` raise it as an
 open question; non-`const&`-returning examples in `safety_44` map unannotated
 `const&` to value parameters).
 
 ## Heuristic safety classification and aliasing for calling C++
 
--   **Status:** `decided` _(heuristics; open sub-questions noted below)_
+-   **Status:** decided _(heuristics; open sub-questions noted below)_
 -   **Units:** [safety_44](../units/safety_44_calling_cpp.md)
 -   **Related:**
     [2026-02-02](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.rqzlfn8r9nep#heading=h.mfbayrpy9oib),
@@ -253,7 +253,7 @@ questions and future work:
 -   Default return place set (`^default.any`) versus narrow, `^permissive`,
     `^unsafe`, `^volatile`, and Rust-style defaults: see
     [places_and_place_sets.md#default-return-place-set-defaultany-versus-narrow-and-mode-specific-defaults](places_and_place_sets.md#default-return-place-set-defaultany-versus-narrow-and-mode-specific-defaults).
--   Non-destructive move alongside destructive move for C++ interop (`decided`
+-   Non-destructive move alongside destructive move for C++ interop (decided
     on
     [2026-03-10](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.uohs4zpoythf)):
     see

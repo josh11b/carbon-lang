@@ -8,7 +8,7 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
 ## Representing infinite recursive place sets
 
--   **Status:** `open`
+-   **Status:** open
 -   **Units:**
     [safety_06](../units/safety_06_singly_linked_list_and_infinite_regular_place_sets.md)
 
@@ -39,7 +39,7 @@ Not decided in `safety_06`.
 
 ## Non-singleton place-set assignment appends rather than overwrites
 
--   **Status:** `decided` _(recorded as an insight in `safety_06`; open
+-   **Status:** decided _(recorded as an insight in `safety_06`; open
     follow-up noted below)_
 -   **Units:**
     [safety_06](../units/safety_06_singly_linked_list_and_infinite_regular_place_sets.md)
@@ -83,7 +83,7 @@ at a time) from a container that can hold multiple members at once.
 
 ## Terminology: "place set" versus "place group"
 
--   **Status:** `proposed (#8118)`
+-   **Status:** proposed (#8118)
 -   **Units:** [safety_42](../units/safety_42_place_terminology.md),
     [safety_33](../units/safety_33_place_set_parameter_declarations.md),
     [safety_33b](../units/safety_33b_place_sets_in_returns.md),
@@ -135,7 +135,7 @@ sets, the place part, and the mutability aspect (`safety_33`).
 
 ## Place-set parameters as part of types versus layered annotations
 
--   **Status:** `decided` _(2025-12-04)_
+-   **Status:** decided _(2025-12-04)_
 -   **Units:**
     [safety_28](../units/safety_28_type_equality_and_place_sets.md)
 
@@ -167,7 +167,7 @@ types is needed to replace the `call` effect in generics.
 
 ## Implicit class `PlaceSet` parameter versus explicit class place-set parameters
 
--   **Status:** `proposed (#8118)`
+-   **Status:** proposed (#8118)
 -   **Units:**
     [safety_summit_2025_07](../units/safety_summit_2025_07.md),
     [safety_28](../units/safety_28_type_equality_and_place_sets.md),
@@ -208,7 +208,7 @@ Adopted option 2 with Model 3 (`safety_28`, `safety_33`, proposal #8118).
 
 ## Widening/union versus flow-sensitive type identity
 
--   **Status:** `proposed (#8118)`
+-   **Status:** proposed (#8118)
 -   **Units:**
     [safety_28](../units/safety_28_type_equality_and_place_sets.md)
 -   **Related:**
@@ -239,7 +239,7 @@ type-system decisions; option 2 was not adopted.
 
 ## Separate declaration and definition of place sets
 
--   **Status:** `decided`
+-   **Status:** decided
 -   **Units:** [safety_46](../units/safety_46_place_set_members_of_types.md),
     [safety_35](../units/safety_35_place_set_associated_constants.md),
     [safety_31](../units/safety_31_const_and_mutable.md),
@@ -301,11 +301,11 @@ forward-declared place defined later) and confirmed they remain sound:
 destroying the later field or global invalidates `^B`, so safety checking
 rejects any subsequent destructor or use touching `^B` (unless the destructor
 states that it does not touch `^B`). Whether globals are destroyed at all
-remains `open`.
+remains open.
 
 ## Acyclicity of forward-declared place sets
 
--   **Status:** `decided`
+-   **Status:** decided
 -   **Units:** [safety_46](../units/safety_46_place_set_members_of_types.md),
     [safety_52](../units/safety_52_rc_ref-counted_ownership.md)
 -   **Related:**
@@ -377,7 +377,7 @@ as future relaxations if experience deems them necessary.
 
 ## Interface associated place-set constants and containment
 
--   **Status:** `open` _(draft `FIXME` in `safety_35`)_
+-   **Status:** open _(draft `FIXME` in `safety_35`)_
 -   **Units:**
     [safety_35](../units/safety_35_place_set_associated_constants.md),
     [safety_33b](../units/safety_33b_place_sets_in_returns.md)
@@ -408,7 +408,7 @@ Draft design in `safety_35` (containment in `^self.any` is required by
 
 ## Const-West syntax and tuple unions versus pipes and plus
 
--   **Status:** `decided` _(open sub-questions noted below)_
+-   **Status:** decided _(open sub-questions noted below)_
 -   **Units:**
     [safety_32](../units/safety_32_place_set_argument_syntax.md),
     [safety_31](../units/safety_31_const_and_mutable.md),
@@ -469,7 +469,7 @@ discussions).
 
 ## Single `^default` eliminating `^mutable_default`
 
--   **Status:** `decided`
+-   **Status:** decided
 -   **Units:**
     [safety_33](../units/safety_33_place_set_parameter_declarations.md),
     [safety_33b](../units/safety_33b_place_sets_in_returns.md),
@@ -540,7 +540,7 @@ together.
 
 ## Packaging type with place-set parameters and pointer parameter mutability
 
--   **Status:** `decided` _(open syntax sub-questions noted below)_
+-   **Status:** decided _(open syntax sub-questions noted below)_
 -   **Units:**
     [safety_33](../units/safety_33_place_set_parameter_declarations.md),
     [safety_34](../units/safety_34_place_set_shortcuts.md)
@@ -618,7 +618,7 @@ versus `^{A ...}`).
 
 ## Untyped place sets as `VoidBase` in pointer types
 
--   **Status:** `decided`
+-   **Status:** decided
 -   **Units:**
     [safety_33](../units/safety_33_place_set_parameter_declarations.md),
     [safety_32](../units/safety_32_place_set_argument_syntax.md)
@@ -665,7 +665,7 @@ while still diagnosing accidental mistakes when dereferenced.
 
 ## Pointer variance and forbidding multi-deduced unions in parameters
 
--   **Status:** `decided` _(open sub-questions noted below)_
+-   **Status:** decided _(open sub-questions noted below)_
 -   **Units:**
     [safety_33](../units/safety_33_place_set_parameter_declarations.md),
     [safety_30](../units/safety_30_points-to_and_aliasing.md)
@@ -704,7 +704,7 @@ likely forbid until a use case appears), and whether to support `[[^A == ^B]]`
 
 ## Default return place set (`^default.any`) versus narrow and mode-specific defaults
 
--   **Status:** `decided`
+-   **Status:** decided
 -   **Units:**
     [safety_33b](../units/safety_33b_place_sets_in_returns.md),
     [safety_44](../units/safety_44_calling_cpp.md),
@@ -884,7 +884,7 @@ open question in `safety_44` on whether C++ returns should assume no overlap in
 
 ## `erased_external`, recursive `.any`, and return mutability rules
 
--   **Status:** `decided` _(open sub-questions noted below)_
+-   **Status:** decided _(open sub-questions noted below)_
 -   **Units:**
     [safety_33b](../units/safety_33b_place_sets_in_returns.md),
     [safety_32](../units/safety_32_place_set_argument_syntax.md)
@@ -954,9 +954,9 @@ and undecided `^eternal` (and whether `const ^any` includes `^eternal`).
 
 ## Existential return place sets for disjoint subsets
 
--   **Status:** `decided` _(Carbon will support existential return place sets
+-   **Status:** decided _(Carbon will support existential return place sets
     for `split_at_mut`-style disjoint subsets; concrete syntax and
-    private-global return handling remain `open`)_
+    private-global return handling remain open)_
 -   **Units:** [safety_33b](../units/safety_33b_place_sets_in_returns.md)
     _(related: [safety_34](../units/safety_34_place_set_shortcuts.md))_
 -   **Related:**
@@ -996,8 +996,8 @@ return (`fn F() -> ^A i32*`).
 
 **Decided:** Carbon will support existential return place sets for
 `split_at_mut`-style disjoint subsets (option 1), with concrete syntax left
-`open`. Implicitly inventing an unconstrained place set only in a return
-(`fn F() -> ^A i32*`) remains illegal (`safety_34`). Also `open` from
+open. Implicitly inventing an unconstrained place set only in a return
+(`fn F() -> ^A i32*`) remains illegal (`safety_34`). Also open from
 `2025-11-21`: whether existential return place sets are needed for returning
 pointers to private globals from an `impl` file (beyond `const ^eternal` in
 `safety_33b` and public place-set aliases / `abstract` place sets in
@@ -1005,7 +1005,7 @@ pointers to private globals from an `impl` file (beyond `const ^eternal` in
 
 ## Place-set shortcuts (implicit introduction, disjoint caret, any, member shorthand)
 
--   **Status:** `decided` _(open sub-questions noted below)_
+-   **Status:** decided _(open sub-questions noted below)_
 -   **Units:**
     [safety_34](../units/safety_34_place_set_shortcuts.md),
     [safety_33](../units/safety_33_place_set_parameter_declarations.md),
@@ -1049,7 +1049,7 @@ file, `safety_34`).
         have a single consistent type across the signature (rejecting both
         `^X ref a: C, ^X.y ref e: E, ^X ref b: D` and
         `^X ref a: C, ^X ref b: D, ^X.y ref e: E`).
-    -   **Scope within type expressions (`open`, `2026-11-19`, attendees:
+    -   **Scope within type expressions (open, `2026-11-19`, attendees:
         `chandlerc`, `josh11b`):** Whether an implicitly introduced place set in
         a type expression is scoped to the whole function signature (as in
         `safety_34` examples such as

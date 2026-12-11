@@ -8,7 +8,7 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
 ## Type-based ownership versus place-set-based ownership
 
--   **Status:** `proposed (#8118)`
+-   **Status:** proposed (#8118)
 -   **Units:** [safety_09](../units/safety_09_linked_owned.md)
 -   **Related:**
     [2025-10-20 open discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.0#heading=h.9caypjfk1tak),
@@ -49,7 +49,7 @@ into Model 3 in proposal #8118), for the two reasons recorded above. Also see
 
 ## "Freshly allocated place set" versus `Box(T)` for ownership transfer
 
--   **Status:** `superseded by`
+-   **Status:** superseded by
     [#type-based-ownership-versus-place-set-based-ownership](#type-based-ownership-versus-place-set-based-ownership)
 -   **Units:** [safety_09](../units/safety_09_linked_owned.md)
 
@@ -79,7 +79,7 @@ Followed on 2025-10-20 by the decision to track ownership by way of types
 
 ## Forbidding ownership cycles versus unique ownership allowing cycles
 
--   **Status:** `open`
+-   **Status:** open
 -   **Units:**
     [safety_06](../units/safety_06_singly_linked_list_and_infinite_regular_place_sets.md),
     [safety_09](../units/safety_09_linked_owned.md)
@@ -135,7 +135,7 @@ forbidden; see
 
 ## Library ownership-transfer helpers versus assignment
 
--   **Status:** `open`
+-   **Status:** open
 -   **Units:** [safety_09](../units/safety_09_linked_owned.md)
 
 ### Problem
@@ -157,7 +157,7 @@ Not decided in `safety_09`.
 
 ## Shared ownership with `abstract` and `unsafe owned` place-set parameters
 
--   **Status:** `decided`
+-   **Status:** decided
 -   **Units:** [safety_52](../units/safety_52_rc_ref-counted_ownership.md),
     [safety_51](../units/safety_51_example_apis.md),
     [safety_43](../units/safety_43_unstructured_threads_pt_2.md),
@@ -239,7 +239,7 @@ together with non-overlap checking.)
 
 ## Arena-backed `Rc` combining owning and non-owning place sets
 
--   **Status:** `open` _(expected direction from 2026-10-08 memory safety
+-   **Status:** open _(expected direction from 2026-10-08 memory safety
     discussion; concrete syntax not yet specified)_
 -   **Units:** [safety_39](../units/safety_39_ownership.md),
     [safety_52](../units/safety_52_rc_ref-counted_ownership.md)
@@ -279,13 +279,13 @@ sketched:
 ### Decision and rationale
 
 Expected direction (`2026-10-08`, no literal `Decision:` heading); concrete
-syntax and type signature remain `open`.
+syntax and type signature remain open.
 
 ## `Box.Leak` and converting `^unsafe` place sets
 
--   **Status:** `decided` _(safe `Leak()` with `unsafe as` conversion; whether
+-   **Status:** decided _(safe `Leak()` with `unsafe as` conversion; whether
     directly dereferencing `^unsafe T*` is safe and how owned subobjects of
-    leaked data are invalidated remains `open`)_
+    leaked data are invalidated remains open)_
 -   **Units:** [safety_52](../units/safety_52_rc_ref-counted_ownership.md),
     [safety_51](../units/safety_51_example_apis.md),
     [safety_33b](../units/safety_33b_place_sets_in_returns.md)
@@ -354,7 +354,7 @@ allocator API). Three options remain open:
 
 ## Non-intrusive versus intrusive reference counting
 
--   **Status:** `decided`
+-   **Status:** decided
 -   **Units:** [safety_52](../units/safety_52_rc_ref-counted_ownership.md)
 
 ### Problem
@@ -388,7 +388,7 @@ marked with a variadic syntax `TODO`).
 
 ## Cross-thread sharing of `Rc` versus `Arc`
 
--   **Status:** `decided`
+-   **Status:** decided
 -   **Units:** [safety_52](../units/safety_52_rc_ref-counted_ownership.md),
     [safety_51](../units/safety_51_example_apis.md),
     [safety_43](../units/safety_43_unstructured_threads_pt_2.md),
@@ -455,7 +455,7 @@ subsequent use or destruction of invalidated `Rc` handles an error).
 
 ## Modifier before owned place sets versus owned-only with inclusion
 
--   **Status:** `decided` _(`disjoint owned` / `may_overlap owned` retained for
+-   **Status:** decided _(`disjoint owned` / `may_overlap owned` retained for
     forward-declaring public owning place sets; definition syntax and
     foundational `owned` declarations remain open)_
 -   **Units:** [safety_46](../units/safety_46_place_set_members_of_types.md),
@@ -519,7 +519,7 @@ later if desired.
 
 ## Safe `owned` member declarations (`of` versus colon)
 
--   **Status:** `decided` _(`of` syntax and safe declaration/forward-declaration
+-   **Status:** decided _(`of` syntax and safe declaration/forward-declaration
     of public owning place sets backed by fields' owning place sets; where
     `unsafe` appears and how foundational `owned` place sets are declared remain
     open)_
@@ -588,7 +588,7 @@ should be placed — distinguishing:
 
 ## Primitive `UnsafeAlloc(T)` beneath `HeapArray(T)` and `buf(T)`
 
--   **Status:** `decided` _(naming updated from `SafeAlloc` to `HeapArray`)_
+-   **Status:** decided _(naming updated from `SafeAlloc` to `HeapArray`)_
 -   **Units:** [safety_39](../units/safety_39_ownership.md)
 -   **Related:**
     [presentation/09_ownership.md](../presentation/09_ownership.md)
@@ -626,7 +626,7 @@ a C++ heapify algorithm name conflict with "heap array"). Standardized on
 
 ## Raw storage versus HeapArray of MaybeUnformed for buf
 
--   **Status:** `decided` _(2026-10-22; `MaybeUnformed(T)` validity options are
+-   **Status:** decided _(2026-10-22; `MaybeUnformed(T)` validity options are
     left to open
     [PR #7640](https://github.com/carbon-language/carbon-lang/pull/7640))_
 -   **Units:** [safety_39](../units/safety_39_ownership.md)
@@ -683,7 +683,7 @@ hardening initialization only on shrink. Separate questions about which types
 
 ## Including private owned place sets in `^A.owned`
 
--   **Status:** `decided`
+-   **Status:** decided
 -   **Units:** [safety_39](../units/safety_39_ownership.md),
     [safety_33](../units/safety_33_place_set_parameter_declarations.md)
 
@@ -714,7 +714,7 @@ require invalidation.
 
 ## Allowing `^x.fields` and `^x.owned` to overlap for relocation invalidation
 
--   **Status:** `decided`
+-   **Status:** decided
 -   **Units:** [safety_39](../units/safety_39_ownership.md)
 
 ### Problem
