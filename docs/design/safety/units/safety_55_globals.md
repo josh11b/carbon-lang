@@ -16,12 +16,12 @@ Per the
 dynamic initialization of Carbon globals **must happen before the first thread
 is spawned**.
 
--   **Open direction:** Support some dynamic initialization (since globals are
-    rarely fully constant — for example, computing the address difference
-    between two globals, and ideally allocating memory) by restricting the
-    effects permitted in Carbon global initializers so they cannot start threads
-    or call arbitrary C++ code, while allowing `constexpr` functions and using
-    effects to distinguish memory allocation from thread creation.
+-   Carbon will **not** limit the effects of global initializers, because C++
+    global initializers have no such restrictions.
+-   **Open question:** How to support dynamic global initialization (since
+    globals are rarely fully constant — for example, computing the address
+    difference between two globals, or allocating memory) alongside unrestricted
+    C++ global initializers.
 
 _(See
 [decisions/threads.md](../decisions/threads.md#dynamic-initialization-of-globals-before-the-first-thread-starts),

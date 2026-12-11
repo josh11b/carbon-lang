@@ -766,8 +766,9 @@ reference/pointer). Whether to allow read-only locked value access as in option
 
 ## Dynamic initialization of globals before the first thread starts
 
--   **Status:** `open` _(deferring to `Run()` rejected on 2026-09-01; dynamic
-    initializer design and effect restrictions remain `open`)_
+-   **Status:** open _(deferring to `Run()` rejected on 2026-09-01; limiting
+    global-initializer effects rejected because C++ global initializers have no
+    restrictions; dynamic global initializer design remains open)_
 -   **Units:** [safety_55](../units/safety_55_globals.md) _(related:
     [safety_43](../units/safety_43_unstructured_threads_pt_2.md),
     [safety_26](../units/safety_26_initialized_and_unformed_state.md))_
@@ -798,14 +799,16 @@ Recorded in the
     -   **Minuses:** Some support for dynamic initialization would be valuable
         because globals are rarely fully constant (for example, the address
         difference between two globals, and ideally memory allocation).
-3.  **Effect-restricted dynamic Carbon initializers**
+3.  **Effect-restricted dynamic Carbon initializers** (rejected)
     -   Limit the effects permitted in Carbon global initializers so they can be
         dynamic without starting threads, allowing `constexpr` functions (and
         ideally distinguishing memory allocation from thread creation using
         effects).
     -   **Pluses:** Supports dynamic initialization (and potentially memory
         allocation) while preventing thread spawning inside Carbon initializers.
-    -   **Minuses:** Cannot call arbitrary C++ functions.
+    -   **Minuses:** C++ global initializers will not have any such
+        restrictions, and Carbon initializers under this restriction cannot call
+        arbitrary C++ functions.
 
 ### Decision and rationale
 
@@ -813,8 +816,9 @@ Deferring global dynamic initialization to the beginning of `Run()` (option 1)
 was rejected on
 [2026-09-01](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.8973cke7ijhm#heading=h.ira4y1vfyges)
 because C++ global initializers can already start threads (such as a watchdog
-thread). How to support effect-restricted dynamic initialization (option 3)
-remains `open`.
+thread). Limiting the effects of Carbon global initializers (option 3) is also
+rejected because C++ global initializers will not have any such restrictions.
+The broader design for supporting dynamic global initialization remains open.
 
 ## Shared globals, global pointers, and unsafe writes to shared places
 
