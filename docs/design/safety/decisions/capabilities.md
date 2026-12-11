@@ -367,6 +367,68 @@ discussions for the handle-capability versus object-immutability distinction and
 C++ consistency above. (`2026-12-04` also noted proposing a Carbon principle to
 declare these meanings formally.)
 
+## Terminology: permissions versus capabilities
+
+-   **Status:** `decided`
+-   **Units:** [safety_42](../units/safety_42_place_terminology.md),
+    [safety_25](../units/safety_25_hybrid_flow-sensitive_and_fixed-by-types_permissions.md)
+-   **Related:**
+    [README: Compile-time enforcement](../README.md#compile-time-enforcement),
+    [2026-02-10 memory safety discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.rqzlfn8r9nep#heading=h.b1zq5ir8exkn),
+    [2026-12-04 Ending safety effects](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.6un82re27krq#heading=h.u4ps3cecezvt),
+    [#separating-const-and-immutable-concepts](#separating-const-and-immutable-concepts)
+
+### Problem
+
+Whether Carbon's safety terminology should use "permissions", "capabilities", or
+distinguish the two terms — noting `2026-02-10` argued for "permissions" on
+places and place sets, whereas proposal #8118 (`README.md`) used "type
+capabilities and place capabilities" and `2026-12-04` used "capabilities" for
+handles and types.
+
+### Options considered
+
+1.  **Use "permission" uniformly instead of "capability"** (`2026-02-10`,
+    attendees: `josh11b`, `burakemir`, `danakj`, `chandlerc`)
+    -   **Pluses:** Avoids implying a capability model for `^A` (since `^A` is
+        not itself used to perform accesses) and fits flow-sensitive addition
+        and removal of read/write access (such as losing write permission or
+        losing both read and write permissions on invalidation; `2026-02-10`).
+    -   **Minuses:** Does not distinguish static type- and handle-level
+        guarantees (such as const on handles or lifetime-scoped object types in
+        `2026-12-04`).
+2.  **Use "capability" uniformly** (as in proposal #8118's "type capabilities
+    and place capabilities")
+    -   **Pluses:** Single umbrella term matching `README.md`.
+    -   **Minuses:** Blurs flow-sensitive access state on places (where
+        permissions change without the handle changing) with static type- and
+        handle-level capabilities (`2026-02-10`).
+3.  **Distinguish both terms: permissions for flow-sensitive access state on
+    places, capabilities for type- and handle-level guarantees**
+    -   **Permissions** refer to the read, write, and invalidation access state
+        tracked on places and place sets (including flow-sensitive state that
+        can be added or removed, such as losing write permission during an
+        immutable borrow or losing read and write permissions on invalidation;
+        `2026-02-10`, `safety_25`).
+    -   **Capabilities** refer to what a type or handle allows or guarantees
+        while it exists (such as const as the capabilities of a handle, place
+        parameters on types representing a capability to reference reachable
+        places, and lifetime-scoped object capabilities; `2026-12-04`).
+    -   **Pluses:** Preserves `2026-02-10`'s framing for flow-sensitive access
+        state on places alongside `2026-12-04`'s framing for type- and
+        handle-level guarantees.
+    -   **Minuses:** Uses two related terms that require keeping the boundary
+        clear (note `README.md` from proposal #8118 currently writes "type
+        capabilities and place capabilities").
+
+### Decision and rationale
+
+Adopted option 3: distinguish **permissions** (flow-sensitive read, write, and
+invalidation access state on places and place sets, per
+[2026-02-10](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.rqzlfn8r9nep#heading=h.b1zq5ir8exkn))
+from **capabilities** (type- and handle-level guarantees, per
+[2026-12-04](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.6un82re27krq#heading=h.u4ps3cecezvt)).
+
 ## Open const and borrow refinements
 
 -   **Status:** `open`
