@@ -401,7 +401,9 @@ fn F(c: C(const)) -> i32*;
 // Equivalent to:
 //   fn F(c: C(const ^A)) -> ^A*;
 
-// Inventing a place set in the return (must be illegal)
+// Implicitly inventing an unconstrained place set in the return (must be
+// illegal; explicit existential disjoint subsets in returns are separate, see
+// safety unit 33b).
 // ❌ fn F() -> ^A i32*
 
 // Using `ref self` and a non-self ^default.

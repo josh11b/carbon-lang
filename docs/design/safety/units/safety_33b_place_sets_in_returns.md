@@ -364,6 +364,26 @@ is constructed in. It might be useful to allow them to participate in deduction
 using the `<=` overlap note from
 [safety unit 33](https://docs.google.com/document/d/198w8Zr6ZaLT7sTzp2zIb5mB_jRNYbP0Girhwqfnt85Y/edit?tab=t.0#heading=h.xlnfnf2qo5z5).
 
+### **Existential return place sets**
+
+Carbon will support existential return place sets so functions such as a
+`split_at_mut` equivalent can return multiple views or pointers whose place sets
+are mutually disjoint while each is contained in an input place set — allowing
+callers to treat the returned halves as non-overlapping while still invalidating
+both when the parent place set is invalidated, without seeing the callee
+definition (see
+[2025-11-21](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.1ji9ixn9bbnn#heading=h.gpnogridy9gd),
+placeholder sketch
+`fn Split(in: Buf(T)) -> (Span(T, ^in.Elts?1), Span(T, ^in.Elts?2))`). This is
+distinct from implicitly inventing an unconstrained place set only in a return
+(`fn F() -> ^A i32*`), which remains illegal per
+[safety unit 34](safety_34_place_set_shortcuts.md).
+
+**Open questions:** Concrete syntax for existential return place sets, and
+whether they are also needed for returning pointers to private globals from an
+`impl` file beyond `^eternal` and public place-set aliases (see
+[decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#existential-return-place-sets-for-disjoint-subsets)).
+
 ### **C++ returns**
 
 This has been moved to

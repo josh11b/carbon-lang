@@ -732,6 +732,57 @@ invalid (`safety_32` states it should not be written); naming return place sets
 for effects (`^return` from `safety_39` versus return-only deduced place sets);
 and undecided `^eternal` (and whether `const ^any` includes `^eternal`).
 
+## Existential return place sets for disjoint subsets
+
+-   **Status:** `decided` _(Carbon will support existential return place sets
+    for `split_at_mut`-style disjoint subsets; concrete syntax and
+    private-global return handling remain `open`)_
+-   **Units:** [safety_33b](../units/safety_33b_place_sets_in_returns.md)
+    _(related: [safety_34](../units/safety_34_place_set_shortcuts.md))_
+-   **Related:**
+    [2025-11-21 memory safety discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.1ji9ixn9bbnn#heading=h.gpnogridy9gd)
+
+### Problem
+
+How a function (such as a `split_at_mut` equivalent on a slice or `Buf`) can
+return multiple views or pointers whose place sets are mutually disjoint while
+each overlaps (is contained in) an input place set — communicating non-overlap
+to callers without seeing the function definition — and how that interacts with
+`safety_34` forbidding implicitly introducing an unconstrained `^A` only in a
+return (`fn F() -> ^A i32*`).
+
+### Options considered
+
+1.  **Support existential return place sets for disjoint subsets**
+    (`2025-11-21`, attendees: `burakemir`, `josh11b`, `danakj`; placeholder
+    sketch `fn Split(in: Buf(T)) -> (Span(T, ^in.Elts?1), Span(T, ^in.Elts?2))`)
+    -   Returns introduce fresh existential place sets that are mutually
+        disjoint and contained in an input place set (distinct from implicitly
+        introducing an unconstrained `^A` in `fn F() -> ^A i32*`, which remains
+        illegal per `safety_34`).
+    -   **Pluses:** Lets callers pass split halves to APIs requiring disjoint
+        parameters or parallel scoped tasks while tying invalidation of both
+        halves to the parent place set (`2025-11-21`).
+    -   **Minuses:** Concrete syntax and type-checking rules are not yet
+        specified.
+2.  **Omit existential return place sets** (rely on `unsafe` for disjoint slice
+    splits)
+    -   **Pluses:** Avoids adding existential place-set syntax and rules.
+    -   **Minuses:** Cannot express `split_at_mut`-style safe disjoint
+        sub-ranges in signatures without losing non-overlap information at the
+        caller (`2025-11-21`).
+
+### Decision and rationale
+
+**Decided:** Carbon will support existential return place sets for
+`split_at_mut`-style disjoint subsets (option 1), with concrete syntax left
+`open`. Implicitly inventing an unconstrained place set only in a return
+(`fn F() -> ^A i32*`) remains illegal (`safety_34`). Also `open` from
+`2025-11-21`: whether existential return place sets are needed for returning
+pointers to private globals from an `impl` file (beyond `const ^eternal` in
+`safety_33b` and public place-set aliases / `abstract` place sets in
+`safety_46`, `safety_52`, and `safety_55`).
+
 ## Place-set shortcuts (implicit introduction, disjoint caret, any, member shorthand)
 
 -   **Status:** `decided` _(open sub-questions noted below)_
