@@ -6,27 +6,13 @@ Exceptions. See /LICENSE for license information.
 SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 -->
 
-Note: Gemini helped summarize the discussion notes to author this document.
-
 ## **Background**
 
-We have had a number of discussions about how we will heuristically determine
-the safety annotations for a C++ function called from Carbon, and when we think
-the result is sufficiently conservative to allow calling from strict Carbon
-without an unsafe marking:
-
--   [2026-03-03](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.vpoawjki3gtb)
--   [2026-03-06](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.ueff6xpzowqe)
--   2026-03-12
-    [a](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.1dvbbrp5a6t3)
-    [b](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.tdfoi5f3nylo)
--   [\#safety Discord discussion starting on 2026-03-13](https://discord.com/channels/655572317891461132/708431848715452476/1482182671047065802)
--   [2026-03-16](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.lh3pl3n8x23f)
--   [2026-03-18](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.qfh4u2nj12x6)
--   [2026-03-23](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.2h2cnpxizeba)
--   2026-03-24
-    [a](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.oi9xrxykij96)
-    [b](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.djllo472glru)
+This unit specifies how Carbon heuristically determines safety annotations for
+unannotated C++ functions called from Carbon, and when the result is
+sufficiently conservative to allow calling from strict Carbon without an
+`unsafe` marking (see
+[decisions/cpp_interop_and_permissive_mode.md](../decisions/cpp_interop_and_permissive_mode.md#heuristic-safety-classification-and-aliasing-for-calling-c)).
 
 ## **Proposal**
 
@@ -134,8 +120,8 @@ parameters?
 &nbsp;
 
 **QUESTION:** What about rvalue reference (`&&`) parameters? \[UPDATE
-2026-03-29\] ~~Do those become `var` parameters?~~ Do they become reference
-(`ref`) parameters with a `[[move_from]]` effect? _(Per the
+2026-03-29\] Do they become reference (`ref`) parameters with a `[[move_from]]`
+effect? _(Per the
 [2026-03-10 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.uohs4zpoythf),
 Carbon will need non-destructive move in addition to destructive move for C++
 interop: well-known types such as `std::unique_ptr` can be given Carbon
@@ -174,14 +160,6 @@ maps directly to `Core.Str` as an ABI-level alias.)
 Once the Carbon adapter type is defined, we will also need some mechanism to
 mark it as how to translate the adapted C++ type. The main concern here is how
 to do this coherently.
-
-&nbsp;
-
-This was discussed on
-[2026-02-02](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.rqzlfn8r9nep#heading=h.mfbayrpy9oib),
-[2026-03-23](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.2h2cnpxizeba),
-and
-[2026-03-24](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.oi9xrxykij96).
 
 &nbsp;
 
@@ -363,6 +341,9 @@ needing finer precision or separate roots for unowned objects).
 assume no overlap with anything. In particular, C++ returns could reference C++
 globals and are otherwise unconstrained. We might want to say that the most
 important thing is to not reject uses of an API that would be allowed from C++.
+_(Contrast uniform `^default.any` in
+[safety unit 33b](safety_33b_place_sets_in_returns.md) and
+[decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#default-return-place-set-defaultany-versus-narrow-and-mode-specific-defaults).)_
 
 ### **Safety effects**
 
@@ -478,9 +459,7 @@ present in the C++ version when we require a Carbon wrapper.
 Note that we do allow reference parameters, even though they do introduce a
 place set parameter, because we think the
 [parameter aliasing heuristics](#parameter-aliasing) are sufficiently
-conservative. We consider pointer parameters to be less safe than references (as
-discussed on
-[2026-03-24](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.djllo472glru))
+conservative. We consider pointer parameters to be less safe than references
 since:
 
 -   references are not nullable
@@ -531,9 +510,9 @@ effects would trigger an `[[invalidate(^A.any)]]`.
 
 ### **C functions invalidate pointer parameters**
 
-[2026-03-24](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.djllo472glru)
-suggested the idea that C functions invalidate pointer parameters, and C++
-functions don't. For this to be allowed by
-[Carbon's ownership model from safety unit 39](https://docs.google.com/document/d/144k9aoV7ABxcbJChjsuIwt7iRA5Jt-NIwpeW57de2xc/edit?tab=t.0),
-callers will have to call with an owning type that is giving up ownership as
-part of that call.
+An open question is whether C functions (unlike C++ functions) should invalidate
+pointer parameters (see
+[decisions/cpp_interop_and_permissive_mode.md](../decisions/cpp_interop_and_permissive_mode.md#heuristic-safety-classification-and-aliasing-for-calling-c)).
+For this to be allowed by Carbon's ownership model
+([safety unit 39](safety_39_ownership.md)), callers would have to pass an owning
+type that gives up ownership as part of that call.

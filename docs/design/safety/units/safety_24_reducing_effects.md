@@ -7,28 +7,24 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 -->
 
 > [!NOTE]
-> **Status (Transitional, Model 2 → Model 3):** The place-set-on-types rule
-> (`C |^A|`) and removal of `<-`/`smoosh` assignment effects carry forward into
-> Model 3 (see
-> [decisions/safety_effects.md](../decisions/safety_effects.md#dropping---and-smoosh-pointer-assignment-effects)).
-> Inline comments mentioning `free(...)` and `write(...)` reflect Model 2
-> terminology superseded by `invalidate(...)` and `const` in
-> [proposal #8118](/proposals/p008118-memory-safety-intro.md). The `|`...`|`
-> pipe, post-type `^`, and `^A + ^B` union syntax in the example below were
-> superseded by `const` West and `^(A, B)` in
-> [safety_32](safety_32_place_set_argument_syntax.md) (see
-> [decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#const-west-syntax-and-tuple-unions-versus-pipes-and-plus)).
+> **Status (pointer-assignment rule):** Full place-set assignment, deduction,
+> and argument syntax are specified in
+> [safety unit 30](safety_30_points-to_and_aliasing.md),
+> [safety unit 32](safety_32_place_set_argument_syntax.md), and
+> [safety unit 33](safety_33_place_set_parameter_declarations.md). Recorded
+> alternatives live in
+> [decisions/safety_effects.md](../decisions/safety_effects.md#dropping---and-smoosh-pointer-assignment-effects)
+> and
+> [decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#const-west-syntax-and-tuple-unions-versus-pipes-and-plus).
 
-## **`<-`: Assigning pointers through pointers** {#<-:-assigning-pointers-through-pointers}
+## **Assigning pointers through pointers**
 
-To get rid of `<-` and `smoosh` assignment effects, require that assigning a
-pointer `dst = src` satisfies that `^*dst.any` already overlaps `^*src.any`
-_(later refined in [safety_30](safety_30_points-to_and_aliasing.md): the
-left-hand side's static place set must be a superset of the right-hand side's,
-not merely overlapping)_. If we require the function signature to already
-require this, it allows them to alias as inputs too. This removes some
-expressivity: the ability to say `dst` and `src` _must_ not alias before, but
-they can alias after.
+Pointer assignment does not require assignment safety effects: assigning
+`dst = src` requires the left-hand side's static place set to be a superset of
+the right-hand side's (see
+[safety unit 30](safety_30_points-to_and_aliasing.md#assignment-rules)). Because
+the function signature must already permit them to overlap, this trades away
+expressing "`dst` and `src` must not alias before, but may alias after."
 
 &nbsp;
 
@@ -39,66 +35,61 @@ that the lifetime of `src` is not shorter than the lifetime of `dst`.
 
 Carbon:
 
-&nbsp;
-
 ```carbon
-class C |^A| {
-  var p: const i32 ^A *;
+class C(^A) {
+  var p: const ^A i32*;
 }
 
-fn F(ref c: C |^|, a: const i32 ^ *) {
-  // error: assignment of pointer from a non-overlapping place set
-  // note: `^*c` does not overlap `^*a`
+fn F(ref c: C(^ ), a: const ^ i32*) {
+  // error: assignment of pointer from a place set not contained in destination
   c.p = a;
 }
 
-fn G|^A|(ref c: C |^A|, a: const i32 ^A *) {
+fn G[^A](ref c: C(^A), a: const ^A i32*) {
   c.p = a;
 }
 
 fn H() {
   var f: i32 = 0;
-  // C has implied place set ^f which is applied to its field p.
+  // `c` has a flow-sensitive place-set argument (initially `^f`) for field `p`.
   var c: C = { .p = &f };
   var f2: i32 = 1;
 
-  // Ok. Place set ^f overlaps C|^f|.
+  // Ok. Place set `^f` is contained in `C(^f)`.
   G(ref c, &f);
-  // G requires the place sets of its parameters to overlap.
-  // C has an implied place set, so we can add to it. It becomes |^f + ^f2|.
-  // Ok. Place set ^f2 overlaps C|^f + ^f2|.
+  // `G` requires the place set of `a` to be contained in `c`'s place set.
+  // `c` has a flow-sensitive place set, which widens to `^(f, f2)`.
   //
   // Stops being Ok if `C` is not trivially destructible (see bottom of scope).
   G(ref c, &f2);
 
   {
     let f3: i32 = 1;
-    // G requires the place sets of its parameters to overlap.
-    // C has an implied place set, so we can add to it. It becomes |^f + ^f2 + ^f3|.
-    // Ok. Place set ^f3 overlaps C|^f + ^f2 + ^f3|.
+    // `c`'s flow-sensitive place set widens to `^(f, f2, f3)`.
     G(ref c, &f3);
-    // `free(^f3 + ^f3.owned)` effect invalidates c.p with place set `^f + ^f2 + ^f3`.
+    // Exiting scope invalidates `^f3` (and `^f3.owned`), invalidating `c` and `c.p`.
   }
 
-  // error: free(^f3 + ^f3.owned) invalidated the place set of `c.p`.
+  // error: `^f3` was invalidated, invalidating `c.p`.
   c.p;
 
-  // If C defines a custom `Core.Destroy` impl (not `Core.TrivialDestroy`):
-  // error: free(^f2 + ^f2.owned) invalidated the place set of `^c.any` which is written
-  // to by c's `Core.Destroy.Op`.
-  // (Note: in Model 3, `^c.any` excludes named external place-set parameters
-  // `^A`; destructor access is governed by `[[ignores(^A)]]`; see safety_33b.)
+  // If `C` defines a custom `Core.Destroy` impl (not `Core.TrivialDestroy`):
+  // error: exiting `f2`'s scope invalidates `^f2`, invalidating `c` before
+  // `c`'s destructor runs (unless `Destroy.Op` opts into being called with an
+  // invalidated `^A`; exact opt-in syntax is open per safety unit 40).
 }
 
-impl C as Core.Destroy {
-  // Self is C |^A|. As a ref, by default it has a `write(^self.any)` effect.
+impl forall [^A] C(^A) as Core.Destroy {
   fn Op(ref self: partial Self);
 }
 ```
 
-_(In Model 3, per [safety_33b](safety_33b_place_sets_in_returns.md), `^c.any`
-excludes named external place-set parameters (`^A`); destructor access is
-governed by `[[ignores(^A)]]`.)_
+_(Per [safety unit 40](safety_40_catalog.md) and
+[decisions/safety_effects.md](../decisions/safety_effects.md#assignment-overwrite-contracts-and-operations-on-invalidated-pointers),
+an object whose type carries an invalidated external place-set argument is
+invalidated by default; individual methods such as destructors or assignment
+will have a way to opt into being called with an invalidated place parameter,
+with exact syntax open.)_
 
 &nbsp;
 

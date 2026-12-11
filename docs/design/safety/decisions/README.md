@@ -23,15 +23,15 @@ safety categories in
 
 | File | Primary safety units |
 | :--- | :--- |
-| `places_and_place_sets.md` | 06, 28, 32, 33, 33b, 34, 35, 42, 46 |
+| `places_and_place_sets.md` | 06, 28, 32, 33, 33b, 34, 35, 42, 46, 55 |
 | `alias_tracking.md` | 30, 38 |
 | `safety_effects.md` | 14, 21, 24, 41 |
 | `ownership.md` | 09, 39, 52 |
-| `capabilities.md` | 25, 31 |
+| `capabilities.md` | 25, 31, 54 |
 | `flow_sensitivity.md` | 25, 29 |
 | `erasure_and_polymorphism.md` | 11, 36, 47, 53 |
 | `initialization.md` | 26, 27 |
-| `threads.md` | 27, 37, 43, 48 |
+| `threads.md` | 27, 37, 43, 48, 54, 55 |
 | `cpp_interop_and_permissive_mode.md` | 38, 44, 45, 49 |
 
 Cross-cutting or example units (`safety_summit_2025_07`, 20, 40, 51) route

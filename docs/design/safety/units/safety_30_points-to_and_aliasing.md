@@ -8,48 +8,32 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
 ## **Background**
 
-[Safety Unit \#2: Flow-sensitive Place Sets](https://docs.google.com/document/d/1nbzqSqy2VRh1t3mHyOktrOqdFqTKEWzQ3fhOXy2lMks/edit?tab=t.0)
-introduced flow-sensitive place set values, and pointers having two place set
-parameters: one with results of the compiler's flow-sensitive analysis with
-different values on different lines of the program, and an optional static one
-that is part of the type that acts as a restriction on the values that pointer
-can be assigned.
-
-&nbsp;
-
 [Safety unit \#25](safety_25_hybrid_flow-sensitive_and_fixed-by-types_permissions.md)
 introduces the hybrid approach to memory safety adopted in
 [proposal \#8118](/proposals/p008118-memory-safety-intro.md).
 
 ## **Proposal**
 
-Pointers are changed to have a single place set parameter instead of two. That
-parameter may be omitted in the source, in which case it gets a default based on
-the context:
+Pointers have a single optional place-set parameter (see
+[decisions/alias_tracking.md](../decisions/alias_tracking.md#single-optional-place-set-parameter-on-pointers-versus-two-parameters)).
+When omitted in source, it gets a default based on context:
 
--   In the signature of a declaration, the default is `^default`, as in
-    [Carbon Language \- Memory safety effects](https://docs.google.com/document/d/1VTZYFerXB1gH4e7YARwuHBz-a7qSqyw5omcSw1tTxO0/edit?tab=t.0#heading=h.xb6elrwocdcz).
-    All omitted place sets in a declaration are therefore assumed to overlap.
-    -   Exception: value bindings get their own default place sets that are
-        disjoint from other place set parameters, including `^default`.
-        _(Updated in
-        [safety unit 33](safety_33_place_set_parameter_declarations.md#val-parameters):
-        value parameters are included in `^default`, disjoint from mutable
-        place-set parameters, and may overlap non-mutable parameters in
-        `^default`, matching the description under [Place sets](#place-sets)
-        below; they are excluded from `ref` returns per
-        [safety unit 33b](safety_33b_place_sets_in_returns.md#type-parameters-and-ref-returns).)_
+-   In the signature of a declaration, the default is `^default`, so omitted
+    place sets in a declaration are assumed to overlap. Value parameters are
+    also included in `^default`, disjoint from mutable place-set parameters and
+    allowed to overlap non-mutable parameters in `^default` (excluded from `ref`
+    returns; see
+    [safety unit 33](safety_33_place_set_parameter_declarations.md#val-parameters),
+    [safety unit 33b](safety_33b_place_sets_in_returns.md#type-parameters-and-ref-returns),
+    and
+    [decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#single-default-eliminating-mutable_default)).
 -   In the body of a function, the default is a new unique unnamable place set
     with a flow-sensitive value. This is the only way to get a flow-sensitive
     place set. For purposes of this proposal, they will be referred to using
-    names starting with `^flow.`. This is adopting the "types have an optional
-    component that is omitted in a function-local context but specified in the
-    type of fields and in function signatures" approach from safety units
-    [25](https://docs.google.com/document/d/1snTRAXs8AYGw0TCmKeiZQMR8suhLbpuhWJFbEohOf9Y/edit?tab=t.0)
-    and
-    [29](https://docs.google.com/document/d/1jUbB1FEvPI80dFqN9SQI6yETnan3wKB0k2zkSjLYB68/edit?tab=t.0).
-    The other approach of "two types" is not applicable for place set parameters
-    since this safety state is not a single boolean.
+    names starting with `^flow.`. This adopts the optional-component pattern
+    from
+    [safety unit 25](safety_25_hybrid_flow-sensitive_and_fixed-by-types_permissions.md)
+    and [safety unit 29](safety_29_flow_sensitivity_and_impl_selection.md).
 
 ### **Place sets**
 
@@ -73,8 +57,10 @@ As a result we have this list of ways to get place sets, which are either
         non-mutable parameters in `^default` per
         [safety unit 33](safety_33_place_set_parameter_declarations.md#val-parameters))_.
         When it binds to a known value, it uses the bound value's place.
-        -   These place sets are fixed but also implicit; no explicit place
-            set is allowed for a value binding.
+        -   These place sets are fixed and cannot carry a named place set,
+            though a `val` parameter may use bare `^` for deep non-overlap
+            (see [safety unit 32](safety_32_place_set_argument_syntax.md) and
+            [safety unit 33](safety_33_place_set_parameter_declarations.md#val-parameters)).
     -   A `ref` binding has a place set indicating the place it is
         referencing, like a pointer.
         -   `let ref x:`... `= reference_expression`, the place set `^x` becomes
@@ -91,33 +77,28 @@ As a result we have this list of ways to get place sets, which are either
             space after `^` is required to disambiguate from a named place set,
             and `^x` stays included in `^default` for return aliasing; see
             [decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#place-set-shortcuts-implicit-introduction-disjoint-caret-any-member-shorthand).)_
-        -   Otherwise if a place set expression is specified, as in
-            `^(A, B) ref x:` ..., this defines `^x` as another name for the
-            specified place set expression (`^(A, B)` in the example).
-            _(Updated in
-            [safety unit 33](safety_33_place_set_parameter_declarations.md#ref-parameters):
-            `^x` is a singleton object place set contained in the written place
-            set, that is `^x <= ^A` rather than an alias for `^A`, and unions
-            of more than one deduced place set are forbidden in parameters; see
-            [decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#pointer-variance-and-forbidding-multi-deduced-unions-in-parameters).)_
--   Symbolic parameters in declarations. These create new names that are given
-    values as part of the use of the declaration. Originally written with the
-    pipe syntax from
-    [Safety Unit No. 24: reducing effects](https://docs.google.com/document/d/1sAMSF7rC9XqX2HtoieswvVygjcyzTcVmc4Bsg4XUtuU/edit?tab=t.0),
-    this document has been updated to use the current syntax from
-    [safety unit 32](safety_32_place_set_argument_syntax.md) and
-    [safety unit 33](safety_33_place_set_parameter_declarations.md): deduced
-    parameters in `[...]` (`fn F[^X](...)`), explicit parameters in `(...)`
-    (`class C(^A of D)`), `const` West prefix arguments (`const ^A i32*`,
-    `^A ref x: T`), and trailing `[[...]]` overlap constraints (see
+        -   Otherwise, if a place-set expression is specified (for example,
+            `^A ref x:` ...), `^x` is a singleton place contained in the
+            written place set (`^x <= ^A`), and unions of more than one deduced
+            place set are forbidden in parameters (see
+            [safety unit 33](safety_33_place_set_parameter_declarations.md#ref-parameters)
+            and
+            [decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#pointer-variance-and-forbidding-multi-deduced-unions-in-parameters)).
+-   Symbolic parameters in declarations create new names that are given values
+    as part of using the declaration: deduced parameters in `[...]`
+    (`fn F[^X](...)`), explicit parameters in `(...)` (`class C(^A of D)`),
+    `const` West prefix arguments (`const ^A i32*`, `^A ref x: T`), and
+    trailing `[[...]]` overlap constraints (see
+    [safety unit 32](safety_32_place_set_argument_syntax.md),
+    [safety unit 33](safety_33_place_set_parameter_declarations.md), and
     [decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#const-west-syntax-and-tuple-unions-versus-pipes-and-plus)).
--   We may want to give a name to the place that a pointer parameter points to
-    upon entering a function, as in `^*p` for `fn F(p: T*)`. This would be
-    useful for the `[[init]]` effect from
-    [safety unit 26](https://docs.google.com/document/u/0/d/1Aegbp2LwLI8NuWCpfv8G8pOfBqTGWoczBM6Ej5M4WQA/edit).
--   Place set expressions: a union of named, static place sets (of any of the
-    above kinds) formed using tuple syntax `^(A, B)` (superseding the earlier
-    infix union notation; see
+-   The place that a pointer parameter points to upon entering a function is
+    named `^*p` (for example, in `fn F(p: T*)`), usable in effects such as
+    `[[init(^*p)]]` (see
+    [safety unit 26](safety_26_initialized_and_unformed_state.md) and
+    [safety unit 33](safety_33_place_set_parameter_declarations.md)).
+-   Place-set expressions: a union of named, static place sets (of any of the
+    above kinds) formed using tuple syntax `^(A, B)` (see
     [decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#const-west-syntax-and-tuple-unions-versus-pipes-and-plus)).
 -   Flow-sensitive place sets from omitting place set parameters in the types of
     local variables. These are unnamable in the source and so can't be in place
@@ -125,10 +106,9 @@ As a result we have this list of ways to get place sets, which are either
 
 &nbsp;
 
-We have been saying that distinct place set parameters default to being
-disjoint, but we likely need some way to override that default and say either
-that they may overlap, or that one is contained within the other. Until then, we
-use the same place set parameter for anything that may overlap.
+Distinct place-set parameters default to being disjoint; explicit
+`[[may_overlap]]` and `[[^A <= ^B]]` constraints override this default (see
+[safety unit 33](safety_33_place_set_parameter_declarations.md#disjoint-or-may-overlap)).
 
 &nbsp;
 
@@ -144,8 +124,9 @@ or determine that the call should be rejected.
 We have two tools to allow deduced place set argument values to not
 exactly match the place sets used by the arguments:
 
--   For value and `var` parameters, there are some implicit conversions allowed
-    that expand place sets.
+-   In variant parameter positions (currently pointer types; see
+    [safety unit 33](safety_33_place_set_parameter_declarations.md#place-set-in-the-types-of-parameters)),
+    implicit conversions can expand place sets.
 -   For flow-sensitive place set arguments, the place set in the caller can be
     expanded (only considered in the flow-check pass).
 
@@ -193,14 +174,17 @@ In the typecheck pass we compute deduced argument values for place set
 parameters that can be determined completely, and a minimum value for those that
 will finish being determined in the flow-check pass.
 
--   Reference parameters have invariant place sets, so will be set directly to
-    any static place set argument, assuming that doesn't lead to a
-    contradiction. If they are only matched to flow-sensitive place set
-    arguments, their deduced values will be unknown.
--   Deduced place set parameters used in value and `var` parameters have their
-    deduced argument values set to the union of any static place set arguments.
-    If there are also flow-sensitive place set arguments, the result will be
-    unknown, but at least include that union.
+-   Invariant parameter positions (`ref` parameters, pointer-to-pointer types,
+    and non-pointer parameterized types such as `C(^A)`) require equality, so
+    deduced place-set parameters in invariant positions are set directly to any
+    static place-set argument (assuming no contradiction). If they are only
+    matched to flow-sensitive place-set arguments, their deduced values are
+    unknown.
+-   Variant parameter positions (currently pointer types; see
+    [safety unit 33](safety_33_place_set_parameter_declarations.md#place-set-in-the-types-of-parameters))
+    set deduced place-set parameters to the union of any static place-set
+    arguments. If there are also flow-sensitive place-set arguments, the result
+    is unknown, but at least includes that union.
 
 In the flow-check pass, we perform an iterative computation to update the
 flow-check place set arguments, and the unknown deduced argument values they
@@ -542,8 +526,7 @@ to perform an implicit place set conversion as part of deducing the place set
 arguments to the selected `impl`. Under
 [safety unit 33](safety_33_place_set_parameter_declarations.md#place-set-in-the-types-of-parameters),
 only pointer types are currently variant, so the primary example below uses raw
-pointers (adapted from
-[2025-12-04 discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.6k7rnspkx3mh#heading=h.zee2vsspwf4l)):
+pointers:
 
 ```carbon
 fn SwapPtrs[^X, ^Y](p: ^X i32*, q: ^Y i32*) -> (^Y i32*, ^X i32*)
@@ -621,7 +604,7 @@ fn G() {
 **Future work (user-defined variance on parameterized types):** Under
 [safety unit 33](safety_33_place_set_parameter_declarations.md#place-set-in-the-types-of-parameters),
 non-pointer parameterized types such as `Pair(^A, ^B)` are currently invariant.
-The original `Pair` / `Pair2` example below shows what Carbon could support once
+The `Pair` / `Pair2` example below shows what Carbon could support once
 user-defined variance on parameterized types is added (only the widening cast in
 `F(p1)` relies on covariance; `SwapPtrs(p1)` and `F(p2)` do not widen):
 
@@ -711,52 +694,33 @@ fn G() {
 
 &nbsp;
 
-Note: The `may_overlap` syntax was originally chosen as a placeholder for
-clarity when discussing semantics, without presuming whether overlapping or
-disjoint would be the default _(adopted as `[[may_overlap(^A, ^B)]]` in
-[safety unit 33](safety_33_place_set_parameter_declarations.md#disjoint-or-may-overlap))_.
-
-&nbsp;
-
-The above example shows the benefit of allowing two place set parameters to
-overlap compared to saying every place set parameter will be assumed to be
-disjoint. Without allowing overlap either:
-
--   anything that can overlap is given the same place set, losing the
-    distinction between sets that callers may know are disjoint (so `r2` ends up
-    with the less specific type of `r1`); or
--   multiple versions are written for the overlap and disjoint cases.
-
-On the other hand, if each place set parameter is required to be disjoint, then
-flow checking will require fewer iterations to converge on a fixed point (I
-haven't yet come up with an example that requires more than one pass with all
-place set parameters disjoint).
+Explicit `[[may_overlap(^A, ^B)]]` lets types and functions stay generic across
+overlap versus non-overlap while preserving separate place sets (see
+[safety unit 33](safety_33_place_set_parameter_declarations.md#disjoint-or-may-overlap)
+and
+[decisions/alias_tracking.md](../decisions/alias_tracking.md#supporting-may_overlap-versus-all-distinct-parameters-disjoint)).
 
 &nbsp;
 
 NOTE: `^X` may overlap with `^Y` even if they have different types. For example,
 `^Y` might have fields from `^X`. Overlap happens when there are two places, one
-from each place set, one with a prefix of the other and the other follows the
-prefix with field members (not other owned place sets). So `a.b` and `a.b.c`
-overlap as long as `c` is a field. _(Refined in
-[safety unit 39](safety_39_ownership.md): `may_overlap owned` place sets, used
-for inline/small-buffer or sum-type storage, can also overlap `^x` and
-`^x.fields`.)_
+from each place set, where one is a prefix of the other and the other follows
+the prefix with field members or `may_overlap owned` place sets (not `disjoint
+owned` place sets; see [safety unit 39](safety_39_ownership.md)). So `a.b` and
+`a.b.c` overlap when `c` is a field or a `may_overlap owned` place set.
 
 &nbsp;
 
-Only static place sets will be checked against place set restrictions for `impl`
-selection. Following
-[safety unit 29](https://docs.google.com/document/u/0/d/1jUbB1FEvPI80dFqN9SQI6yETnan3wKB0k2zkSjLYB68/edit),
-`impl` selection ignores flow-sensitive place sets, considering them to always
-match whatever criteria are in the `impl` declaration. The members of
-flow-sensitive place sets and whether they satisfy the selected `impl` are
-resolved in the flow-check pass, possibly producing an error. _(Note:
+Following
+[safety unit 29](safety_29_flow_sensitivity_and_impl_selection.md), `impl`
+selection ignores flow-sensitive place sets and resolves them in the flow-check
+pass. Place-set parameters are erased before lowering per
 [safety unit 47](safety_47_separate_compilation.md) and
-[proposal #8118](/proposals/p008118-memory-safety-intro.md) later adopted
-erasing place-set parameters before lowering rather than specializing `impl`s
-on place-set parameters; see
-[decisions/erasure_and_polymorphism.md](../decisions/erasure_and_polymorphism.md#erasing-place-set-parameters-before-lowering-versus-checked-generic-specialization).
+[proposal #8118](/proposals/p008118-memory-safety-intro.md), and Carbon
+initially does not specialize `impl`s on place-set parameters (see
+[decisions/erasure_and_polymorphism.md](../decisions/erasure_and_polymorphism.md#erasing-place-set-parameters-before-lowering-versus-checked-generic-specialization)
+and
+[decisions/alias_tracking.md](../decisions/alias_tracking.md#preferring-specialized-impl-by-way-of-widening-versus-blanket-impl)).
 For implicit conversions whose result carries a place set (the place of a
 reference being part of its extended type rather than its type), `ImplicitAs`
 takes the target type as input and produces the result extended type (including
@@ -765,264 +729,7 @@ type proposals — so flow-sensitive place-set inference works for bindings like
 `let ref s: i32 = {} as C;` (see
 [2026-02-05](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.rqzlfn8r9nep#heading=h.y2sjogske4tx)
 and
-[decisions/alias_tracking.md](../decisions/alias_tracking.md#implicitas-target-type-input-and-extended-return-type-output-for-place-set-inference)).)_
-Example using raw pointers (the currently variant type under
-[safety unit 33](safety_33_place_set_parameter_declarations.md#place-set-in-the-types-of-parameters)):
-
-```carbon
-interface I(Other: type) {
-  fn F(self, other: Other) -> (Self, Other);
-}
-
-// Blanket `impl` is the identity.
-impl forall [T: type, U: type] T as I(U) {
-  fn F(self, other: U) -> (Self, U) {
-    return (self, other);
-  }
-}
-
-// Not all pointer pairs use this specialization, just those with
-// matching place set arguments.
-impl forall [^X] ^X i32* as I(^X i32*) {
-  fn F(self, other: ^X i32*) -> (^X i32*, ^X i32*) {
-    // Can swap `self` and `other` since they have the same place set.
-    return (other, self);
-  }
-}
-
-fn NoIConstraint[T: type, U: type](x: T, y: U) -> (T, U) {
-  // Allowed since there is a blanket `impl` for all `T` and `U`:
-  return x.(I(U).F)(y);
-}
-
-fn WithIConstraint[U: type, T: I(U)](x: T, y: U) -> (T, U) {
-  return x.F(y);
-}
-
-fn H() {
-  var a: i32 = 1;
-  var b: i32 = 2;
-  // Omitted place set parameters means flow-sensitive.
-  // Currently: ^flow.*p_flow = ^a,
-  //            ^flow.*q_flow = ^b
-  var p_flow: i32* = &a;
-  var q_flow: i32* = &b;
-
-  // Since there is no constraint on the argument types, their
-  // current types of `^a i32*` and `^b i32*` are used unchanged.
-  // This means it will have to use the blanket `impl` for `I` in
-  // the body of `NoIConstraint`.
-  let r1: auto = NoIConstraint(p_flow, q_flow);
-  p_flow = r1.0;
-  q_flow = r1.1;
-
-  // `p_flow` and `q_flow` could satisfy `I` using either the blanket
-  // `impl` or the specialized one. Since the place sets are
-  // flow-sensitive, they are not known in the typecheck pass where
-  // `impl` selection is performed. Choice is to optimistically assume
-  // that the specialized `impl` `^X i32* as I(^X i32*)` will match.
-  // Then in the flow-check pass, it will do implicit pointer casts to
-  // `^(a, b) i32*` in order to satisfy the constraint on the selected
-  // specialized `impl`.
-  let r2: auto = WithIConstraint(p_flow, q_flow);
-  p_flow = r2.0;
-  q_flow = r2.1;
-  // Result: ^flow.*p_flow = ^(a, b),
-  //         ^flow.*q_flow = ^(a, b)
-}
-```
-
-&nbsp;
-
-**Future work (user-defined variance on parameterized types):** Under
-[safety unit 33](safety_33_place_set_parameter_declarations.md#place-set-in-the-types-of-parameters),
-`Pair(^A, ^B)` is currently invariant; the `Pair` version below shows how the
-same optimistic specialization and implicit cast would apply once user-defined
-variance on parameterized types is added:
-
-```carbon
-interface I {
-  fn F(self) -> Self;
-}
-
-// Blanket `impl` is the identity.
-impl forall [T: type] T as I {
-  fn F(self) -> Self {
-    return self;
-  }
-}
-
-// Same `Pair` as before.
-class Pair(^A, ^B) [[may_overlap(^A, ^B)]] {
-  var p: ^A i32*;
-  var q: ^B i32*;
-}
-
-// Not all `Pair`s use this specialization, just those with
-// matching place set arguments.
-impl forall [^X] Pair(^X, ^X) as I {
-  fn F(self) -> Self {
-    // Can swap `p` and `q` since they have the same place set.
-    return {.p = self.q, .q = self.p};
-  }
-}
-
-fn NoIConstraint[T: type](x: T) -> T {
-  // Allowed since there is a blanket `impl` for all `T`:
-  return x.(I.F)();
-}
-
-fn WithIConstraint[T: I](x: T) -> T {
-  return x.F();
-}
-
-fn H() {
-  var a: i32 = 1;
-  var b: i32 = 2;
-  // Omitted place set parameters means flow-sensitive.
-  // Currently: ^flow.*pair_flow.1 = ^a,
-  //            ^flow.*pair_flow.2 = ^b
-  var pair_flow: Pair = {.p = &a, .q = &b};
-
-  // Since there is no constraint on the argument type, its
-  // current type of `Pair(^a, ^b)` is used unchanged. This
-  // means it will have to use the blanket `impl` for `I`
-  // in the body of `NoIConstraint`.
-  pair_flow = NoIConstraint(pair_flow);
-
-  // `pair_flow` could satisfy `I` using either the blanket
-  // `impl` or the specialized one. Since the place sets are
-  // flow-sensitive, they are not known in typecheck pass where
-  // `impl` selection is performed. Choice is to optimistically
-  // assume that the specialized `impl` `Pair(^X, ^X)` will
-  // match. Then in the flow-check pass, it will do an implicit
-  // cast to `Pair(^(a, b), ^(a, b))` in order to satisfy the
-  // constraint on the selected specialized `impl`.
-  pair_flow = WithIConstraint(pair_flow);
-  // Result: ^flow.*pair_flow.1 = ^(a, b),
-  //         ^flow.*pair_flow.2 = ^(a, b)
-}
-```
-
-&nbsp;
-
-If not an error, flow-sensitive place sets in invariant positions will be
-updated to match the criteria of the selected `impl`, as part of deduce.
-Example:
-
-```carbon
-// Same `Pair` and `Change` as the future-work example above (here `ref p` is
-// invariant, so updating its flow-sensitive place sets does not rely on
-// variance on `Pair`).
-
-fn ChangeInPlace[T: Change](ref x: T) {
-  x = x.DoIt();
-}
-
-fn J() {
-  var a: i32 = 1;
-  var b: i32 = 2;
-  // Omitted place set parameters means flow-sensitive.
-  // Currently: ^flow.*p.1 = ^a,
-  //            ^flow.*p.2 = ^b
-  var p: Pair = {.p = &a, .q = &b};
-
-  // Flow-sensitive parameters to `Pair` updated to
-  // `Pair(^(a, b), ^(a, b))` in order to make this
-  // call legal.
-  // Before call updated to: ^flow.*p.1 = ^(a, b),
-  //                         ^flow.*p.2 = ^(a, b)
-  ChangeInPlace(ref p);
-}
-```
-
-&nbsp;
-
-This adds a big cost to having multiple versions of an `impl` handling different
-place set restrictions, beyond just code duplication. It means having to perform
-casts when using flow-sensitive place sets. Allowing overlap when requested
-allows types and functions to be generic across the overlap/disjoint
-distinction, which is a better fit for doing `impl` selection without
-flow-sensitive state.
-
-&nbsp;
-
-When given static place sets, they can be used as input into the `impl`
-selection process. When there is a choice of using a broad `impl` or a
-specialized `impl`, but only if an implicit conversion is performed, it prefers
-the specialized `impl`. Example using raw pointers (with `I` and
-`WithIConstraint` from the primary raw-pointer example above):
-
-```carbon
-fn UsesRefWithI[U: type, T: I(U)](ref x: T, ref y: U) {
-  let r: auto = x.F(y);
-  x = r.0;
-  y = r.1;
-}
-
-fn OpenQuestion() {
-  var a: i32 = 1;
-  var b: i32 = 2;
-  // Static place set arguments.
-  var pa_static: ^a i32* = &a;
-  var pb_static: ^b i32* = &b;
-
-  // Does `impl` selection in the typecheck pass, using the static
-  // types `^a i32*` and `^b i32*`. Can't use the specialized `impl`
-  // since no cast is allowed with `ref`, so must use the blanket
-  // `impl` instead.
-  UsesRefWithI(ref pa_static, ref pb_static);
-
-  // Does `impl` selection in the typecheck pass, using the static
-  // types `^a i32*` and `^b i32*`. Finds the specialized `impl`,
-  // casts both pointers to `^(a, b) i32*`, and then gets an error
-  // since the returned values may not be assigned to `pa_static`
-  // and `pb_static`.
-  let r: auto = WithIConstraint(pa_static, pb_static);
-  pa_static = r.0;
-  pb_static = r.1;
-}
-```
-
-&nbsp;
-
-**Future work (user-defined variance on parameterized types):** The `Pair`
-version below shows what Carbon could support once user-defined variance is
-added (see
-[safety unit 33](safety_33_place_set_parameter_declarations.md#place-set-in-the-types-of-parameters)):
-
-```carbon
-fn UsesRefWithI[T: I](ref x: T) {
-  x = x.F();
-}
-
-fn OpenQuestion() {
-  var a: i32 = 1;
-  var b: i32 = 2;
-  // Static place set arguments.
-  var pair_static: Pair(^a, ^b) = {.p = &a, .q = &b};
-
-  // Does `impl` selection in the typecheck pass, using the
-  // `Pair(^a, ^b)` static type. Can't use the specialized
-  // `impl` since no cast allowed with `ref`, so must use the
-  // blanket `impl` instead.
-  UsesRefWithI(ref pair_static);
-
-  // Does `impl` selection in the typecheck pass, using the
-  // `Pair(^a, ^b)` static type. Finds the specialized `impl`,
-  // casts to `Pair(^(a, b), ^(a, b))`, and then gets an
-  // error since the return value may not be assigned to
-  // `pair_static`.
-  pair_static = WithIConstraint(pair_static);
-}
-```
-
-The rationale here is that we use the same rules for function calls as `impl`
-selection, since function calls are ultimately rewrites to use the `Call`
-interface. Since we expect `^a i32*` and `^b i32*` arguments to be passable to
-a function taking two `^X i32*` parameters (and, once user-defined variance is
-added, a `Pair(^a, ^b)` argument to a `Pair(^X, ^X)` parameter), we want
-`impl` selection to work the same way.
+[decisions/alias_tracking.md](../decisions/alias_tracking.md#implicitas-target-type-input-and-extended-return-type-output-for-place-set-inference)).
 
 ### **Assignment rules**
 
@@ -1134,17 +841,14 @@ disclosure.
 
 ### **Disjoint**
 
-Like `[[may_overlap(^X, ^Y)]]`, we write `[[disjoint(^X, ^Y)]]` in the trailing
-safety annotations at the end of a signature to indicate explicitly when two
-place set parameters are required to be disjoint. This resolves the original
-question of moving overlap constraints out of the earlier pipe parameter list
-into `[[...]]` (adopted in
-[safety unit 33](safety_33_place_set_parameter_declarations.md#disjoint-or-may-overlap)),
-so constraints can refer to parameter-named place sets such as `^p` for a
-`ref p` parameter that haven't yet been introduced in `[...]` (see
-[decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#pointer-variance-and-forbidding-multi-deduced-unions-in-parameters)
+Like `[[may_overlap(^X, ^Y)]]`, `[[disjoint(^X, ^Y)]]` is written in the
+trailing safety annotations at the end of a signature to indicate explicitly
+when two place sets are required to be disjoint (allowing constraints to refer
+to parameter-named place sets such as `^p` for `ref p`; see
+[safety unit 33](safety_33_place_set_parameter_declarations.md#disjoint-or-may-overlap),
+[decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#pointer-variance-and-forbidding-multi-deduced-unions-in-parameters),
 and
-[decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#const-west-syntax-and-tuple-unions-versus-pipes-and-plus)).
+[decisions/alias_tracking.md](../decisions/alias_tracking.md#deep-versus-shallow-disjoint-rules-for-place-set-parameters-and-explicit-annotations)).
 
 &nbsp;
 
@@ -1162,8 +866,7 @@ to indicate the place sets that may be referenced when the developer doesn't use
 the default (`^default.any` per
 [safety unit 33b](safety_33b_place_sets_in_returns.md), which is
 const-preserving unless `const` is written or a `const`-declared place set is
-included; originally written with `^default` in
-[safety unit 31](https://docs.google.com/document/d/11uPz2JFcq72v7pA8WnPvs98ntTDdfYO59ezygZbLwrE/edit?tab=t.0#heading=h.58bzdmcfh493)).
+included).
 
 &nbsp;
 
@@ -1188,66 +891,25 @@ fn F2(ref x: C, ref y: C, b: bool) -> ref D {
 
 &nbsp;
 
-## **Future work**
+## **Related topics**
 
 ### **Function types**
 
-> [!NOTE]
-> Addressed in
-> [safety_53](safety_53_higher-order_functions.md#generic-effect-parameters):
-> because place-set parameters are erased before lowering (see
-> [safety_47](safety_47_separate_compilation.md) and
-> [proposal #8118](../README.md#compile-time-enforcement)), the specialization
-> concern with `forall` in constraints does not apply to place parameters.
-> `safety_53` does not adopt the concrete-place-only option because it cannot
-> name local places (such as `CallsTransformOnALocal`), and instead favors free
-> (often implicit) place parameters on `ref` parameters in `call` constraints
-> paired with generic (place-parameterized) effect parameters (`E(^x)`, applied
-> to `^none` for locals; see
-> [decisions/erasure_and_polymorphism.md#generic-place-parameterized-effect-parameters-versus-concrete-place-call-constraints](../decisions/erasure_and_polymorphism.md#generic-place-parameterized-effect-parameters-versus-concrete-place-call-constraints)).
-
-_The earlier superseded options for function parameter types with place-set
-parameters have been moved to
-[decisions/erasure_and_polymorphism.md#generic-place-parameterized-effect-parameters-versus-concrete-place-call-constraints](../decisions/erasure_and_polymorphism.md#generic-place-parameterized-effect-parameters-versus-concrete-place-call-constraints)._
+Free (often implicit) place parameters on `ref` parameters in `call` constraints
+pair with generic (place-parameterized) effect parameters (`E(^x)`, applied to
+`^none` for locals; see
+[safety unit 53](safety_53_higher-order_functions.md#generic-effect-parameters),
+[safety unit 47](safety_47_separate_compilation.md), and
+[decisions/erasure_and_polymorphism.md](../decisions/erasure_and_polymorphism.md#generic-place-parameterized-effect-parameters-versus-concrete-place-call-constraints)).
 
 ### **C++ interop**
 
-Given a C++ type with a non-owning pointer, how can that type be used from
-Carbon?
-
-&nbsp;
-
-For example, somehow we need to be able to use this class `C` from Carbon:
-
-```cpp
-class D;
-
-class C {
-  D* p_;
-};
-```
-
-&nbsp;
-
-In Carbon, this would be declared with a place set parameter, as in:
-
-```carbon
-class D;
-
-class C(^A of D) {
-  var p_: Core.Optional(^A D*);
-}
-```
-
-_(In [safety unit 44](safety_44_calling_cpp.md#translating-c-types-into-carbon),
-the compiler synthesizes at most one combined external place-set parameter on a
-translated C++ class if any of its fields have external place-set parameters,
-and supplies it to all such fields.)_
-
-&nbsp;
-
-Similarly, it isn't clear how to use a Carbon type with a place set parameter
-from C++. _(Addressed by erasing place-set parameters before lowering; see
+For C++ classes containing non-owning pointers, the compiler synthesizes at most
+one combined external place-set parameter on the translated Carbon class if any
+field has external place-set parameters, supplying it to all such fields (see
+[safety unit 44](safety_44_calling_cpp.md#translating-c-types-into-carbon)).
+Calling Carbon types with place-set parameters from C++ is supported by erasing
+place-set parameters before lowering (see
 [safety unit 47](safety_47_separate_compilation.md),
 [proposal #8118](../README.md#compile-time-enforcement), and
-[decisions/erasure_and_polymorphism.md](../decisions/erasure_and_polymorphism.md#erasing-place-set-parameters-before-lowering-versus-checked-generic-specialization).)_
+[decisions/erasure_and_polymorphism.md](../decisions/erasure_and_polymorphism.md#erasing-place-set-parameters-before-lowering-versus-checked-generic-specialization)).

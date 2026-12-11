@@ -21,10 +21,8 @@ the Carbon toolchain.
 
 ## **Proposal**
 
-This was discussed in
-[\#safety in Discord](https://discord.com/channels/655572317891461132/708431848715452476/1478484198686724116),
-with
-[this conclusion](https://discord.com/channels/655572317891461132/708431848715452476/1478863530294775898):
+C++ `const&` parameter mapping (see
+[decisions/cpp_interop_and_permissive_mode.md](../decisions/cpp_interop_and_permissive_mode.md#mapping-c-const-reference-parameters)):
 
 &nbsp;
 

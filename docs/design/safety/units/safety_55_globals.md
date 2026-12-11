@@ -14,9 +14,7 @@ open questions for global variables._
 Per the
 [2026-09-01 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.8973cke7ijhm#heading=h.ira4y1vfyges),
 dynamic initialization of Carbon globals **must happen before the first thread
-is spawned** and cannot be deferred to the beginning of `Run()` (because C++
-global initializers can already start threads, such as a thread library's
-watchdog thread).
+is spawned**.
 
 -   **Open direction:** Support some dynamic initialization (since globals are
     rarely fully constant — for example, computing the address difference
@@ -25,10 +23,9 @@ watchdog thread).
     or call arbitrary C++ code, while allowing `constexpr` functions and using
     effects to distinguish memory allocation from thread creation.
 
-_(For rejected options and rationale, see
-[decisions/threads.md](../decisions/threads.md#dynamic-initialization-of-globals-before-the-first-thread-starts);
-see also
-[Safety Unit No. 43: unstructured threads pt 2](safety_43_unstructured_threads_pt_2.md)
+_(See
+[decisions/threads.md](../decisions/threads.md#dynamic-initialization-of-globals-before-the-first-thread-starts),
+[Safety Unit No. 43: unstructured threads pt 2](safety_43_unstructured_threads_pt_2.md),
 and
 [Safety Unit No. 26: initialized and unformed state](safety_26_initialized_and_unformed_state.md).)_
 
@@ -45,13 +42,12 @@ otherwise) a compile-time error:
 
 ```carbon
 var a: C;
-// Placeholder forward declaration from 2026-05-26 notes.
-forward-declare ^b: C;
+let ^B of C;
 
-var p: ^(a, b) C* = &a;
+var p: ^(a, B) C* = &a;
 
-// When `b` is destroyed, `^b` is invalidated; any later use of `p` is an error.
-var b: C;
+// When `b` is destroyed, `^B` is invalidated; any later use of `p` is an error.
+^B var b: C;
 ```
 
 **Open question (`2026-05-26`):** Whether globals are destroyed at all (which
@@ -62,10 +58,9 @@ non-`shared` `ref self`). See
 
 ## Shared globals, global pointers, and unsafe writes
 
-Per the
-[2026-05-26 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.3ifnhz83n73d#heading=h.zo1oeawdwpd)
-(and reiterated on
-[2026-07-21](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.k8f9m2vciixb#heading=h.b0ymzbechk5j)
+Global variable rules (see
+[2026-05-26](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.3ifnhz83n73d#heading=h.zo1oeawdwpd),
+[2026-07-21](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.k8f9m2vciixb#heading=h.b0ymzbechk5j),
 and
 [2026-11-19](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.uvyw2c4zrz9e#heading=h.gcf7yqjm4b14)):
 
@@ -87,8 +82,8 @@ and
     ([2026-11-19](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.uvyw2c4zrz9e#heading=h.gcf7yqjm4b14)).
 -   **Unsafe writes to a `shared` place (placeholder `unsafe=` syntax):** To
     support fields guarded by an atomic rather than a mutex, an unsafe
-    assignment operation writes through a `shared` place (rough sketch from
-    `2026-05-26`; exact syntax open):
+    assignment operation writes through a `shared` place (placeholder syntax;
+    exact syntax open):
 
 ```carbon
 class OnceCell(T) {

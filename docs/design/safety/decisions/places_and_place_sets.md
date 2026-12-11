@@ -84,30 +84,54 @@ at a time) from a container that can hold multiple members at once.
 ## Terminology: "place set" versus "place group"
 
 -   **Status:** `proposed (#8118)`
--   **Units:** [safety_42](../units/safety_42_place_terminology.md)
+-   **Units:** [safety_42](../units/safety_42_place_terminology.md),
+    [safety_33](../units/safety_33_place_set_parameter_declarations.md),
+    [safety_33b](../units/safety_33b_place_sets_in_returns.md),
+    [safety_34](../units/safety_34_place_set_shortcuts.md),
+    [safety_summit_2025_07](../units/safety_summit_2025_07.md)
 -   **Related:**
     [README: Compile-time enforcement](../README.md#compile-time-enforcement),
+    [2026-02-18 open discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.rqzlfn8r9nep#heading=h.ve4fx5rzox4a),
     [`#naming` on Discord](https://discord.com/channels/655572317891461132/963846118964350976/1484974247917916350)
 
 ### Problem
 
-Choosing terminology for a compile-time set of runtime object locations.
+Choosing terminology for a single runtime object location and a compile-time
+set of runtime object locations.
 
 ### Options considered
 
-1.  **"place set"** (`safety_42`, `README.md`)
-    -   **Pluses:** Not recorded in `safety_42`.
+1.  **"alias set" / `AliasSet`, "object alias set" / "object place set", and
+    "abstract alias set" / "abstract place set"** (placeholder terminology from
+    `safety_summit_2025_07`, `safety_33`, `safety_33b`, `safety_34`; replaced
+    in `safety_42`)
+    -   **Pluses:** Used as a placeholder name from the July 2025 summit until
+        semantics settled (`safety_42`).
+    -   **Minuses:** "alias set" can be confused with the `alias` declaration
+        sometimes used to define them (`safety_42`); "abstract place set" risks
+        confusion with abstract classes (`safety_33`, `2026-02-18`).
+2.  **"place" and "place set"** (`safety_42`, `README.md`)
+    -   "place" specifically replaces "object alias set" / "object place set"
+        (representing a single runtime object location); "place set" represents
+        a compile-time set of possible places (`safety_42`).
+    -   **Pluses:** Avoids confusion with `alias` declarations (`safety_42`).
     -   **Minuses:** Repeated "s" sound; can sound like "play set"
         (`safety_42`).
-2.  **"place group"** (`safety_42`, suggested in `#naming`)
+3.  **"place group"** (`safety_42`, suggested in `#naming`)
     -   **Pluses:** Avoids the repeated "s" sound / sounding like "play set"
         (`safety_42`).
     -   **Minuses:** Not recorded in `safety_42`.
 
 ### Decision and rationale
 
-Proposal #8118 adopted "place set" (`README.md`). Rationale for preferring
-"place set" over "place group" was not recorded in `safety_42`.
+`safety_42` replaced "alias set" and "object alias set" with "place" and
+"place set" (avoiding confusion with `alias` declarations), and proposal #8118
+adopted "place set" (`README.md`). Rationale for preferring "place set" over
+"place group" was not recorded in `safety_42`. Remaining open naming questions:
+shortening "place set parameters" to "place parameters" or "places parameters"
+(`safety_42`), avoiding "abstract place set" collision with abstract classes
+(`safety_33`, `2026-02-18`), and names for untyped versus typed/deduced place
+sets, the place part, and the mutability aspect (`safety_33`).
 
 ## Place-set parameters as part of types versus layered annotations
 
@@ -140,6 +164,47 @@ or live as an annotation / higher layer on top of types.
 
 Adopted option 1 (`safety_28`, 2025-12-04), because making place sets part of
 types is needed to replace the `call` effect in generics.
+
+## Implicit class `PlaceSet` parameter versus explicit class place-set parameters
+
+-   **Status:** `proposed (#8118)`
+-   **Units:**
+    [safety_summit_2025_07](../units/safety_summit_2025_07.md),
+    [safety_28](../units/safety_28_type_equality_and_place_sets.md),
+    [safety_33](../units/safety_33_place_set_parameter_declarations.md)
+-   **Related:**
+    [proposal #8118](/proposals/p008118-memory-safety-intro.md#ante-inspired-rust-like-model-with-non-exclusive-mutable-borrows)
+
+### Problem
+
+Whether every class should have an implicit `PlaceSet` parameter representing
+the storage location of the `var` holding it, or whether classes only take
+explicit place-set parameters for external references while a `var`'s own place
+and field sub-places (`^c`, `^c.d`, `^c.e`) come from the binding where the
+object lives.
+
+### Options considered
+
+1.  **Implicit `PlaceSet` parameter on every class** (`safety_summit_2025_07`,
+    Model 1)
+    -   Every class has an implicit `PlaceSet` parameter `A` for the `var` it is
+        stored in, with each `var` field receiving `A.field` (`{a.field forall a
+        in A}`), while pointer members carry their own independent `PlaceSet`.
+    -   **Pluses / Minuses:** Not separately enumerated beyond establishing
+        field sub-place non-overlap (`c.d` versus `c.e`) and parent aliasing
+        (`c` with `c.d`/`c.e`).
+2.  **Explicit class place-set parameters only; object storage place comes from
+    the `var` / `ref` binding** (`safety_28`, `safety_33`, proposal #8118)
+    -   Classes without external pointers take no place-set parameters; field
+        sub-places (`^c.d`, `^c.e`) are derived from the object's place `^c`
+        rather than a parameter on the class type.
+    -   **Pluses / Minuses:** Not separately contrasted in `safety_28` (follows
+        from separating object places from external place-set parameters in
+        Model 3).
+
+### Decision and rationale
+
+Adopted option 2 with Model 3 (`safety_28`, `safety_33`, proposal #8118).
 
 ## Widening/union versus flow-sensitive type identity
 
@@ -346,9 +411,13 @@ Draft design in `safety_35` (containment in `^self.any` is required by
 -   **Status:** `decided` _(open sub-questions noted below)_
 -   **Units:**
     [safety_32](../units/safety_32_place_set_argument_syntax.md),
+    [safety_31](../units/safety_31_const_and_mutable.md),
     [safety_30](../units/safety_30_points-to_and_aliasing.md),
     [safety_24](../units/safety_24_reducing_effects.md)
 -   **Related:**
+    [2026-01-07 open discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.7q4mbviescdu),
+    [2026-01-08 open discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.xq8k1d4m1jyk),
+    [2026-01-12 open discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.vk6mryk88drq),
     [2026-01-20 open discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.t0arjrn0n81z),
     [2026-01-29 open discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.6jfwdp24l4a1)
 
@@ -386,10 +455,12 @@ placeholder `|`...`|` pipe and `^A + ^B` notation introduced in `safety_24` and
 
 ### Decision and rationale
 
-Adopted option 2 (`safety_32`). Open sub-questions in `safety_32`: omitting the
-space before `^` (`const^A`), allowing place sets on value bindings (assumed not
-in `safety_32`; disallowed in `safety_33`), and replacing `^` for bit-flip /
-bit-xor (pending
+Adopted option 2 (`safety_32`). Named place sets on value bindings are
+disallowed (`safety_33`), though bare `^` is allowed on `val` parameters for
+deep non-overlap (see
+[alias_tracking.md#deep-versus-shallow-disjoint-rules-for-place-set-parameters-and-explicit-annotations](alias_tracking.md#deep-versus-shallow-disjoint-rules-for-place-set-parameters-and-explicit-annotations)).
+Open sub-questions in `safety_32`: omitting the space before `^` (`const^A`),
+and replacing `^` for bit-flip / bit-xor (pending
 [proposal #8133](https://github.com/carbon-language/carbon-lang/pull/8133); see
 [2026-11-12](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.uvyw2c4zrz9e#heading=h.8iwpeulxc8hd)
 and
@@ -401,9 +472,14 @@ discussions).
 -   **Status:** `decided`
 -   **Units:**
     [safety_33](../units/safety_33_place_set_parameter_declarations.md),
+    [safety_33b](../units/safety_33b_place_sets_in_returns.md),
     [safety_32](../units/safety_32_place_set_argument_syntax.md),
-    [safety_31](../units/safety_31_const_and_mutable.md)
+    [safety_31](../units/safety_31_const_and_mutable.md),
+    [safety_30](../units/safety_30_points-to_and_aliasing.md),
+    [safety_40](../units/safety_40_catalog.md),
+    [safety_42](../units/safety_42_place_terminology.md)
 -   **Related:**
+    [2026-01-20 open discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.t0arjrn0n81z),
     [2026-02-04 open discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.rqzlfn8r9nep#heading=h.gly3hpj8zb4o)
 
 ### Problem
@@ -415,8 +491,10 @@ place set (for example, calling `fn F(const ref x: i32, ref y: i32)` with one
 ### Options considered
 
 1.  **Separate `maybe_const` `^default` containing `^mutable_default`**
-    (`safety_31`; `^const_default` in `safety_32`)
-    -   **Superseded placeholder syntax** (moved from `safety_31`):
+    (`safety_31`, renamed from `^default` following the
+    [2026-01-20 discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.t0arjrn0n81z);
+    `^const_default` in `safety_32`)
+    -   **Superseded placeholder syntax** (`safety_31`):
         -   Used explicit `maybe_const` syntax (`ref |maybe_const| r: C`,
             `[^A: maybe_const]`, `[^A: mutable]`) and a `const ^A` modifier
             only, banning `[^A: const]` and `maybe_const ^A`.
@@ -450,7 +528,15 @@ place set (for example, calling `fn F(const ref x: i32, ref y: i32)` with one
 
 ### Decision and rationale
 
-Adopted option 4 (`2026-02-04` discussion, `safety_33`).
+Adopted option 4 (`2026-02-04` discussion, `safety_33`). This also superseded
+earlier `safety_30` wording that gave value bindings a separate default place
+set disjoint from `^default` (`val` parameters are now included in `^default`,
+disjoint from mutable parameters and allowed to overlap non-mutable parameters
+in `^default`, while excluded from `ref` returns per `safety_33b`). On
+`2026-03-26`, `safety_33b`, `safety_40`, and `safety_42` also removed earlier
+separate `^var`, `^val`, and undecided `^ref` place-set names once `^default`
+covered `var`, `val`, `ref`, and unannotated external place-set parameters
+together.
 
 ## Packaging type with place-set parameters and pointer parameter mutability
 
@@ -485,8 +571,9 @@ Adopted option 4 (`2026-02-04` discussion, `safety_33`).
 `safety_34`):**
 
 1.  **Model A — Inherit `^A`'s `maybe_const` (`safety_33` original wording,
-    `safety_34` earlier `L311`/`L315`):** `fn F[^A](p: ^A i32*) -> ^A i32*` is
-    const-preserving and forbids mutating `*p` in the body.
+    earlier `safety_34` `fn F[^A](p: ^A i32*)` examples):**
+    `fn F[^A](p: ^A i32*) -> ^A i32*` is const-preserving and forbids mutating
+    `*p` in the body.
     -   **Pluses:** Matches `class Slice(^A of T) { var p: ^A T*; }`.
     -   **Minuses:** Differs from `^A ref x` (which is mutable); breaks the
         `2026-02-03` principle that adding `^A` to `fn F(p: i32*)` preserves
@@ -494,7 +581,8 @@ Adopted option 4 (`2026-02-04` discussion, `safety_33`).
         explicit `[^A mutable]`); prevents mutating `*q` in
         `fn F(p: const ^A i32*, q: ^A i32*)` without `[^A mutable]`.
 2.  **Model B — Mirror `ref` parameters by way of `^*p <= ^A` (`safety_34`
-    implicit-introduction rule and `L350`; `safety_33` `^*p` unification
+    implicit-introduction rule and `BufWriter` /
+    `fn F(p: const ^A i32*, q: ^A i32*)` examples; `safety_33` `^*p` unification
     note):** `p: ^A i32*` makes `^*p` mutable (`<= ^A`); `p: const ^A i32*`
     makes `^*p` `maybe_const` (`<= ^A`), so `fn F(p: const ^A i32*) -> ^A i32*`
     is const-preserving. Non-pointer class parameters (such as
@@ -515,9 +603,12 @@ const-preserving signatures write `const` uniformly on the input (`p: const ^A*
 
 **Open syntax sub-questions from `safety_33`:** inline
 `^<id1> of <id2>: <constraint>` versus separate `[<id2>: <constraint>]`;
-modifier ordering (`const ^A of T` versus `^A const of T` versus
-`^A of T const`); omitting parens for `str`; explicit default placeholder and
-struct-pattern parameter syntax (`{^A ...}` versus `^{A ...}`).
+modifier ordering (`[const | mutable] ^<id>` versus `^<id> [const | mutable]`
+versus `^<id> [of T] [const | mutable]` — `safety_33` originally placed
+`[const | mutable]` before `^<id>`, then moved it after `^<id>` to distinguish
+it from casting to `const` using `const ^<id>`); omitting parens for `str`;
+explicit default placeholder and struct-pattern parameter syntax (`{^A ...}`
+versus `^{A ...}`).
 
 -   **Open question (`safety_31`):** `CallsCallbackThatCanMutate`
     (`fn CallsCallbackThatCanMutate[T: type, ^A,
@@ -564,11 +655,11 @@ requiring an explicit pointed-to type (`safety_32`).
 
 ### Decision and rationale
 
-Adopted option 1 (matching `safety_33` and `2026-01-29`, updating `safety_32` to
-match): an untyped place set `^A` behaves like `^A of Core.CppCompat.VoidBase`
-(so `^A*` is valid as a pointer to `Core.CppCompat.VoidBase`, analogous to
-C/C++ `void*`), except that `VoidBase` cannot be used to deduce a type
-parameter. Allowing `^A*` avoids an arbitrary restriction for orthogonality
+Adopted option 1 (matching `safety_33` and `2026-01-29`): an untyped place set
+`^A` behaves like `^A of Core.CppCompat.VoidBase` (so `^A*` is valid as a
+pointer to `Core.CppCompat.VoidBase`, analogous to C/C++ `void*`), except that
+`VoidBase` cannot be used to deduce a type parameter. Allowing `^A*` avoids an
+arbitrary restriction for orthogonality
 ([Carbon goals](/docs/project/goals.md#code-that-is-easy-to-read-understand-and-write))
 while still diagnosing accidental mistakes when dereferenced.
 
@@ -576,7 +667,8 @@ while still diagnosing accidental mistakes when dereferenced.
 
 -   **Status:** `decided` _(open sub-questions noted below)_
 -   **Units:**
-    [safety_33](../units/safety_33_place_set_parameter_declarations.md)
+    [safety_33](../units/safety_33_place_set_parameter_declarations.md),
+    [safety_30](../units/safety_30_points-to_and_aliasing.md)
 
 ### Problem
 
@@ -593,7 +685,9 @@ parameters are resolved from constraints, and where overlap constraints live.
     constraints determine invariant deduced parameters; otherwise the union of
     containment constraints (minimal set). Unions of more than one deduced place
     set (`^(A, B)`) are forbidden in parameters because deduction is ambiguous
-    (allowed in returns).
+    (allowed in returns). This superseded `safety_30`'s earlier rule that
+    `^(A, B) ref x:` defined `^x` as an alias for `^(A, B)`; under `safety_33`,
+    `^x` is a singleton place contained in the written place set (`^x <= ^A`).
 -   **Overlap constraints (`[[may_overlap]]`, `[[disjoint]]`,
     `[[^A <= ^B]]`):** Placed in `[[...]]` (extending `safety_25`'s output-only
     effects) because parameter-named and implicit place sets lack declaration
@@ -612,7 +706,9 @@ likely forbid until a use case appears), and whether to support `[[^A == ^B]]`
 
 -   **Status:** `decided`
 -   **Units:**
-    [safety_33b](../units/safety_33b_place_sets_in_returns.md)
+    [safety_33b](../units/safety_33b_place_sets_in_returns.md),
+    [safety_44](../units/safety_44_calling_cpp.md),
+    [safety_40](../units/safety_40_catalog.md)
 -   **Related:**
     [cpp_interop_and_permissive_mode.md](cpp_interop_and_permissive_mode.md#related-decisions-in-other-topic-files),
     [2026-03-03 discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.vpoawjki3gtb),
@@ -779,9 +875,12 @@ above):
 
 ### Decision and rationale
 
-Adopted option 1 (`^default.any` uniformly; `safety_33b`), citing low context
+Adopted option 1 (`^default.any` uniformly; `safety_33b`, removing
+`^permissive` from `safety_40` on `2026-03-26`), citing low context
 sensitivity, callee evolution freedom, C++ intuition, and especially the
-ergonomic benefits on the `safety_34` / Rustonomicon examples.
+ergonomic benefits on the `safety_34` / Rustonomicon examples. (See also the
+open question in `safety_44` on whether C++ returns should assume no overlap in
+[cpp_interop_and_permissive_mode.md#heuristic-safety-classification-and-aliasing-for-calling-c](cpp_interop_and_permissive_mode.md#heuristic-safety-classification-and-aliasing-for-calling-c).)
 
 ## `erased_external`, recursive `.any`, and return mutability rules
 
@@ -908,7 +1007,9 @@ pointers to private globals from an `impl` file (beyond `const ^eternal` in
 
 -   **Status:** `decided` _(open sub-questions noted below)_
 -   **Units:**
-    [safety_34](../units/safety_34_place_set_shortcuts.md)
+    [safety_34](../units/safety_34_place_set_shortcuts.md),
+    [safety_33](../units/safety_33_place_set_parameter_declarations.md),
+    [safety_30](../units/safety_30_points-to_and_aliasing.md)
 -   **Related:**
     [2026-01-20 open discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.t0arjrn0n81z),
     [2026-02-03 memory safety syntax discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.rqzlfn8r9nep#heading=h.adg134w8kduj),
@@ -981,8 +1082,9 @@ file, `safety_34`).
     (overly restrictive because it disallows overlap with `^C`):
     -   `^any` may overlap parameters marked `^` (excluding `^` compromises the
         accuracy of the name "any" and yields confusing returns).
-4.  **`^X` shorthand for `^self.X` in `class` scope** (2026-01-06/07
-    discussions): member names have no standalone meaning without an instance.
+4.  **`^X` shorthand for `^self.X` in `class` scope**
+    ([2026-01-06 to -07 discussions](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.1j0j60hx0kfg)):
+    member names have no standalone meaning without an instance.
 
 ### Decision and rationale
 

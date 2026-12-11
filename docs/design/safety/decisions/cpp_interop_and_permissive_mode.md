@@ -13,6 +13,18 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 -   **Units:** [safety_45](../units/safety_45_permissive_mode.md)
 -   **Related:**
     [Safety README: Safety modes](../README.md#safety-modes),
+    [2026-03-03](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.vpoawjki3gtb),
+    [2026-03-06](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.ueff6xpzowqe),
+    2026-03-12
+    ([a](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.zg007dlz4pq1),
+    [b](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.1dvbbrp5a6t3),
+    [c](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.tdfoi5f3nylo)),
+    [`#safety` 2026-03-13](https://discord.com/channels/655572317891461132/708431848715452476/1482182671047065802),
+    [2026-03-16](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.lh3pl3n8x23f),
+    [2026-03-18](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.qfh4u2nj12x6),
+    2026-03-24
+    ([a](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.oi9xrxykij96),
+    [b](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.djllo472glru)),
     [safety_effects.md](safety_effects.md#related-decisions-in-other-topic-files)
 
 ### Problem
@@ -146,7 +158,19 @@ open question; non-`const&`-returning examples in `safety_44` map unannotated
 -   **Status:** `decided` _(heuristics; open sub-questions noted below)_
 -   **Units:** [safety_44](../units/safety_44_calling_cpp.md)
 -   **Related:**
-    [2026-03-24 open discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.djllo472glru),
+    [2026-02-02](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.rqzlfn8r9nep#heading=h.mfbayrpy9oib),
+    [2026-03-03](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.vpoawjki3gtb),
+    [2026-03-06](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.ueff6xpzowqe),
+    2026-03-12
+    ([a](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.1dvbbrp5a6t3),
+    [b](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.tdfoi5f3nylo)),
+    [`#safety` 2026-03-13](https://discord.com/channels/655572317891461132/708431848715452476/1482182671047065802),
+    [2026-03-16](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.lh3pl3n8x23f),
+    [2026-03-18](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.qfh4u2nj12x6),
+    [2026-03-23](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.2h2cnpxizeba),
+    2026-03-24
+    ([a](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.oi9xrxykij96),
+    [b](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.djllo472glru)),
     [alias_tracking.md](alias_tracking.md#cross-topic-references)
 
 ### Problem
@@ -195,7 +219,9 @@ parameters, and giving C++ calls the `[[unknown]]` safety effect):
     -   **Alternative recorded as an open question (`safety_44`):** Assume no
         overlap on C++ returns so calls valid in C++ are not rejected (avoiding
         overly conservative invalidation such as temporary string keys in
-        `std::unordered_map`).
+        `std::unordered_map`). Note that `safety_33b` separately decided
+        uniform `^default.any` across C++, permissive, and strict Carbon (see
+        [places_and_place_sets.md#default-return-place-set-defaultany-versus-narrow-and-mode-specific-defaults](places_and_place_sets.md#default-return-place-set-defaultany-versus-narrow-and-mode-specific-defaults)).
 4.  **Capturing heuristic**
     -   `const&` parameters are assumed not captured (inherently bug-prone in
         C++ because they can bind to temporaries); captures are modeled only
@@ -207,11 +233,12 @@ Adopted the heuristics above in `safety_44`, while leaving the following open
 questions and future work:
 
 -   Translation of rvalue reference (`&&`) parameters (`var` versus `ref` with a
-    `[[move_from]]` effect) and `&&` returns (related to supporting
+    `[[move_from]]` effect, `safety_44`) and `&&` returns (related to supporting
     non-destructive move for the long tail of C++ types; see
     [initialization.md#non-destructive-move-alongside-destructive-move-for-c-interop](initialization.md#non-destructive-move-alongside-destructive-move-for-c-interop)).
 -   Whether C++ returns should conservatively use `^default`/`^any` or assume no
-    overlap.
+    overlap (open in `safety_44`; contrast uniform `^default.any` in
+    [places_and_place_sets.md#default-return-place-set-defaultany-versus-narrow-and-mode-specific-defaults](places_and_place_sets.md#default-return-place-set-defaultany-versus-narrow-and-mode-specific-defaults)).
 -   Representing C++ globals (`^Cpp.any`) and capture-to-global effects
     (`[[captures(^A, ^Cpp.my_global)]]`; the
     [2026-02-19 open discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.rqzlfn8r9nep#heading=h.squfca8sksm0)

@@ -42,51 +42,31 @@ these approaches separately.
 
 ### **Types with an optional component**
 
-For types with an optional component, `impl` lookup will ignore any
-constraints on components that are not specified statically, as if the
-flow-sensitive state satisfies all requirements. If there are multiple
-applicable `impl`s where selection depends on constraints on flow-sensitive
-state, then the highest priority one (by type structure or appearing earlier in
-a `match_first`/`impl_priority` block) will be selected. The second pass will
-then determine if that selection is allowed, and issue a diagnostic otherwise.
-In that case, the developer can add a cast to the same type except with the
-optional components specified. That cast will be assumed to be allowed in the
-first pass, and cause that information to be used in `impl` selection. The
-validity of the cast will be checked in the flow-sensitive second check pass.
-
-#### **Alternatives considered**
-
-_Rejected alternatives for flow-sensitive `impl` selection (and the `2025-12-11`
-and `2025-12-15` discussion links) have been moved to
-[decisions/flow_sensitivity.md#overload-resolution-and-impl-selection-ignore-flow-sensitive-state](../decisions/flow_sensitivity.md#overload-resolution-and-impl-selection-ignore-flow-sensitive-state)._
+For types with an optional component, `impl` lookup ignores constraints on
+components that are not specified statically, treating the flow-sensitive state
+as satisfying all requirements, and checks validity in the second pass (see
+[decisions/flow_sensitivity.md](../decisions/flow_sensitivity.md#overload-resolution-and-impl-selection-ignore-flow-sensitive-state)).
+If an `impl` selection depends on static components that were omitted, the
+developer can add an explicit cast specifying those components, verified in the
+flow-sensitive second pass. Place-set parameters are erased before lowering
+([safety unit 47](safety_47_separate_compilation.md)), and Carbon initially does
+not overload on place-set properties
+([2026-09-24](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.8973cke7ijhm#heading=h.r29egi92kq6u);
+see
+[decisions/erasure_and_polymorphism.md](../decisions/erasure_and_polymorphism.md#erasing-place-set-parameters-before-lowering-versus-checked-generic-specialization)).
 
 #### **Rationale**
 
--   Only information present in the source code is used for `impl` lookup,
-    rather than the results of a potentially complicated flow-sensitive
-    analysis.
+-   Only information present in the source code is used for `impl` lookup.
 -   Avoids cyclic dependencies between flow-sensitive state and `impl` lookup.
--   Avoids computing a forward-only approximation to the flow-sensitive state
-    that will be extra work and inaccurate.
--   Failures from selecting the wrong `impl` can be fixed by specifying the
-    desired values of flow sensitive state by casting to a type. That cast will
-    be checked in the second stage using the full flow-sensitive analysis. This
-    reflects flow-sensitive state as mainly a convenience for conciseness, that
-    is imperfect but doesn't add as much complexity since we have a fallback of
-    expressing the information explicitly as static types.
--   While we don't consider overloading on safety properties like place set
-    restrictions to be generally desirable, having a hard restriction against it
-    is too onerous and inflexible. This proposal allows overloading, but with
-    some increased friction of more required casts. The friction seems like an
-    acceptable cost for avoiding a complex interaction between `impl` selection
-    and flow-sensitive state, which would lead to slower compiles. _(See also
-    [safety unit 47](safety_47_separate_compilation.md) on erasing place-set
-    parameters before lowering, and the
-    [2026-09-24 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.8973cke7ijhm#heading=h.r29egi92kq6u),
-    which recorded **initially not overloading on place-set properties** —
-    including `shared` — due to missing information from flow sensitivity or
-    calls from C++; see
-    [decisions/erasure_and_polymorphism.md](../decisions/erasure_and_polymorphism.md#erasing-place-set-parameters-before-lowering-versus-checked-generic-specialization).)_
+-   Failures from selecting the wrong `impl` can be addressed by specifying the
+    desired static type with an explicit cast checked in the second pass,
+    keeping flow-sensitive state a concise convenience with a static-type
+    fallback.
+-   Allows overloading on static optional components in a limited way — with the
+    friction of requiring explicit casts when selection depends on omitted
+    state — avoiding a hard restriction while keeping `impl` selection free of
+    complex interactions with flow-sensitive state that would slow compilation.
 
 ### **Conversion between two types**
 
@@ -171,9 +151,8 @@ interface Process {
 
 &nbsp;
 
-_Rejected alternative `impl` lookup rules for the two-type approach have been
-moved to
-[decisions/flow_sensitivity.md#impl-lookup-rules-for-the-two-type-conversion-approach](../decisions/flow_sensitivity.md#impl-lookup-rules-for-the-two-type-conversion-approach)._
+_(See
+[decisions/flow_sensitivity.md#impl-lookup-rules-for-the-two-type-conversion-approach](../decisions/flow_sensitivity.md#impl-lookup-rules-for-the-two-type-conversion-approach).)_
 
 When in a context where we have local flow-sensitive state tracking that
 property, explicit casts between the two types are checked in the second
@@ -235,24 +214,23 @@ var p: C* = &x;
 var q: auto = F(p);
 ```
 
-In those cases, we are forced to use an omitted (flow-sensitively tracked)
-place-set argument for `auto` (still checked in the flow-sensitive pass rather
-than feeding flow-sensitive state into pass-1 `impl` selection; see
+In those cases, we use an omitted (flow-sensitively tracked) place-set argument
+for `auto`, checked in the flow-sensitive pass (see
 [decisions/flow_sensitivity.md](../decisions/flow_sensitivity.md#overload-resolution-and-impl-selection-ignore-flow-sensitive-state)).
 
-### **Alternatives to consider**
+### **Open alternatives**
+
+_(See
+[decisions/flow_sensitivity.md](../decisions/flow_sensitivity.md#type-deduced-by-auto-for-locals-with-optional-place-set-parameters).)_
 
 -   If we don't expect much overloading on state that is sometimes
     flow-sensitive, then having `auto` be flow-sensitive might not be much of a
     cost and would allow more flexibility to assign to those variables.
--   We could make there be two ways to write `auto` that would allow selecting
-    between the two meanings (`auto` and `auto |auto|`, for example, where
-    `auto |auto|` is a placeholder with no finalized syntax in
-    [safety unit 32](safety_32_place_set_argument_syntax.md) or
-    [safety unit 33](safety_33_place_set_parameter_declarations.md) yet).
+-   We could provide two spellings of `auto` (syntax undecided) to select
+    between the flow-sensitive and static meanings.
     -   This avoids `auto` meaning two different things depending on what code
-        before it happened to do. And we can diagnose `auto |auto|` if there's
-        no static place set possible there.
+        before it happened to do, and allows diagnosing the static spelling if
+        no static place set is available.
     -   This also ensures `auto` continues to be usable for unwritable types
         without also forcing a static state for flow-sensitive values.
 

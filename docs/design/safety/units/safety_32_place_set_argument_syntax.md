@@ -8,27 +8,10 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
 ## **Background**
 
-[Safety unit \#31](https://docs.google.com/document/u/0/d/11uPz2JFcq72v7pA8WnPvs98ntTDdfYO59ezygZbLwrE/edit)
-proposed a semantic model for mutability, but only a placeholder syntax.
-
-&nbsp;
-
-[Safety Unit \#24](https://docs.google.com/document/d/1sAMSF7rC9XqX2HtoieswvVygjcyzTcVmc4Bsg4XUtuU/edit?tab=t.0)
-proposed a `|`...`|` syntax for specifying place sets. This syntax visually
-separates the place set arguments and parameters in a way that has been good for
-exposition, and allows them to be optional. However, this approach has so far
-not gained favor from leads.
-
-&nbsp;
-
-Place set and modifier (such as `const`) syntax has been discussed in open
-discussion recently, including considering a number of alternatives:
-
--   [2026-01-07](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.7q4mbviescdu)
--   [2026-01-08](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.xq8k1d4m1jyk)
--   [2026-01-12](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.vk6mryk88drq)
--   [2026-01-20](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.t0arjrn0n81z)
--   [2026-01-29](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.6jfwdp24l4a1)
+[Safety unit \#31](safety_31_const_and_mutable.md) defines the semantic model
+for mutability; this unit specifies the `const` West place-set argument syntax
+(see
+[decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#const-west-syntax-and-tuple-unions-versus-pipes-and-plus)).
 
 ## **Grammar syntax**
 
@@ -118,8 +101,11 @@ ref x: const^A i32*
 
 &nbsp;
 
-**QUESTION:** Do we allow a place set to be written on a value binding? For now,
-I'm assuming not.
+Named place sets are not allowed on value bindings, though bare `^` may be
+written on `val` parameters to require deep non-overlap (see
+[safety unit 33](safety_33_place_set_parameter_declarations.md#val-parameters)
+and
+[decisions/alias_tracking.md](../decisions/alias_tracking.md#deep-versus-shallow-disjoint-rules-for-place-set-parameters-and-explicit-annotations)).
 
 &nbsp;
 
@@ -144,11 +130,10 @@ commonly, at least one component must be present, and must follow these rules:
         the "determined by flow sensitive analysis" value from
         [safety unit 30](https://docs.google.com/document/d/1Hjr98zpZMz5FSku_IJfPLV8qs7RmrzmFjTB5oGScNgM/edit?tab=t.0).
     -   The default place set in a function signature is `^default` for
-        parameters and `^default.any` for returns _(superseding an earlier
-        separate `^const_default` for `const`; see
+        parameters and `^default.any` for returns (see
         [safety unit 33](safety_33_place_set_parameter_declarations.md),
         [safety unit 33b](safety_33b_place_sets_in_returns.md), and
-        [decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#single-default-eliminating-mutable_default))_.
+        [decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#single-default-eliminating-mutable_default)).
     -   Otherwise, such as declaring the types of fields in a class, there is
         no default.
 -   If the place set expression is expected to have a type, and the second
@@ -248,25 +233,8 @@ and
 [2026-12-01](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.6un82re27krq#heading=h.t2n1oeayebcy)
 open discussions.)_
 
-### **Implicit and explicit place set declarations**
+## **Related safety units**
 
-We have been using `^A: maybe_const`, `^B: mutable T`, `may_overlap(^C, ^D)`
-as an explicit binding syntax for introducing new place sets, but
-
--   We likely want something shorter, for example `^A` instead of
-    `^A: maybe_const`.
--   We are considering allowing place sets to be used without first introducing
-    them with a declaration.
--   We need a way to declare relationships between place sets with names
-    introduced explicitly and those created automatically with the names of
-    parameters.
-
-&nbsp;
-
-Note: Addressed in
-[Safety Unit No. 33: place set parameter declarations](https://docs.google.com/document/d/198w8Zr6ZaLT7sTzp2zIb5mB_jRNYbP0Girhwqfnt85Y/edit?tab=t.0)
-and [safety unit 34](safety_34_place_set_shortcuts.md).
-
-&nbsp;
-
-&nbsp;
+-   Implicit and explicit place-set declarations:
+    [safety unit 33](safety_33_place_set_parameter_declarations.md) and
+    [safety unit 34](safety_34_place_set_shortcuts.md).

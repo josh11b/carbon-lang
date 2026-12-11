@@ -27,6 +27,13 @@ state).
 1.  **Type-based approach (`Sync` / `SingleThread` markers, no-`MaybeUnformed`
     atomics, owning `Lock(T)`)** (`safety_27`, "Type-based approach";
     `safety_37`, "Top-level observations", "Rules", "Questions", and `Rc`)
+    -   Under `safety_27`, atomic types (`AtomicI32`) cannot have a
+        `MaybeUnformed` state and must not track a flow-sensitive unformed bit
+        (moves must copy or atomically update to a valid state), illustrated by
+        a `BadAtomicI32` implementing `UnformedInvalid` (setting `i64.Max` on
+        move-from) that would expose an invalid value to another thread —
+        motivating an `unsafe` marker trait (like `Sync`) to distinguish
+        `AtomicI32` from `BadAtomicI32`.
     -   **Pluses:**
         -   Allows assuming types other than atomics have no concurrent access
             outside explicit synchronization (`safety_27`).
@@ -39,7 +46,14 @@ state).
             unowned place sets (`safety_27`).
         -   Closure-based `Lock.Use` was noted as less nice than returning a
             linear `Guard` (`safety_27`).
-2.  **Place-set `shared` approach** (`safety_27`, "Place-set approach")
+2.  **Place-set `shared` approach** (`safety_27`, "Place-set approach";
+    evolved in `safety_43`)
+    -   `safety_27` originally used placeholder syntax `^{shared} A`, disallowed
+        sharing `ref` parameters (`Refs(ref a: i32, ref b: i32)`) because `^a`
+        is fixed (superseded by `safety_43`'s `[[shared(^a)]]` effect), and
+        sketched allowing direct mutation (`a += 1`) of unguarded `shared`
+        places while forbidding moves (`a = ~b`) (superseded by `safety_43` and
+        proposal #8118 making unguarded `shared` deeply read-only).
     -   **Pluses:** Forbids moving out of `shared` place sets and prevents
         converting a `shared` place set back to unshared, avoiding marking
         thread safety on types.
@@ -96,8 +110,12 @@ and attempted data-race prevention through unowned pointers "until it’s shown 
 be too problematic." `terminology.md` notes that while security evidence does
 not currently require preventing non-temporal data races, preventing them
 remains highly valuable for correctness, debugging, and fearless concurrency.
-(`safety_37`'s tentative "unterminated mutate effect / value acquisition"
-modeling was replaced by the `shared` place attribute.)
+(`safety_37`'s tentative modeling — an unterminated value acquisition plus an
+unterminated mutate effect on the origin thread, an unterminated value
+acquisition on the created thread making cross-thread pointers `const` or deeply
+`const` for both threads, or a "thread-hostile mutable pointer" acting like
+destruction for non-thread-safe types — was replaced by the `shared` place
+attribute.)
 
 ## Value acquisition of internally mutable types (`Mutex`, `Atomic`)
 
@@ -177,8 +195,7 @@ overlapping `^c` (such as `^r` and `^c` in `safety_43`)?
 
 ### Options considered
 
-1.  **Option 1: Invalidate overlapping local unnamed place sets** (`safety_43`,
-    removed from example after `#8118`)
+1.  **Option 1: Invalidate overlapping local unnamed place sets** (`safety_43`)
     -   Subsequent `Use(ref r)` and `Use(ref c)` are errors (invalidated by
         creating `shared ^c`), along with fixed non-`shared` `^A` (`^*p`).
     -   **Pluses / Minuses:** Not separately enumerated in `safety_43`.
@@ -452,10 +469,7 @@ binding a local reference to a guarded field/global before acquiring the lock).
 ### Decision and rationale
 
 Adopted option 1 (`safety_43`, confirmed by `danakj` on `2026-12-10`):
-`guarded(...)` applies only to `var` bindings, not `ref` bindings. The
-contradictory `guarded(mu) shared ref` parameter example in `safety_43` was
-replaced with a separate global `var mu` and `guarded(mu) var i` in the same
-shared context.
+`guarded(...)` applies only to `var` bindings, not `ref` bindings.
 
 ## Reentrant mutex locks
 
@@ -502,7 +516,8 @@ track the lifetime-scoped capability in the type system.
 ## Moving an allocated owned object (`Box`) across threads
 
 -   **Status:** `decided`
--   **Units:** [safety_43](../units/safety_43_unstructured_threads_pt_2.md),
+-   **Units:** [safety_37](../units/safety_37_unstructured_threads.md),
+    [safety_43](../units/safety_43_unstructured_threads_pt_2.md),
     [safety_52](../units/safety_52_rc_ref-counted_ownership.md)
 
 ### Problem
@@ -534,8 +549,7 @@ so existing `shared` references are also invalidated).
 
 ## Moving an owned object with an unowned pointer across threads
 
--   **Status:** `open` _(retained context from `safety_37`; not revisited in
-    `safety_43`)_
+-   **Status:** `open` _(from `safety_37`; not revisited in `safety_43`)_
 -   **Units:** [safety_37](../units/safety_37_unstructured_threads.md)
 
 ### Problem
@@ -596,7 +610,8 @@ diagnose an error or convert to `const` remains `open`.
 ## Default unnamed place set for `shared` place sets
 
 -   **Status:** `open`
--   **Units:** [safety_43](../units/safety_43_unstructured_threads_pt_2.md)
+-   **Units:** [safety_43](../units/safety_43_unstructured_threads_pt_2.md),
+    [safety_37](../units/safety_37_unstructured_threads.md)
 
 ### Problem
 
@@ -615,11 +630,12 @@ signature?
 
 Not decided in `safety_43`. Additional open questions noted in `safety_43`
 (without competing options enumerated): relaxing exclusivity for shallow `const`
-place sets containing neither pointers nor `guarded var` (`FUTURE`); how an
-`unshared` effect for structured threads tracks all places marked `shared` in
-scope; how to denote on `CreateThread()` that it forbids lambdas binding
-non-`shared` place sets; and moving a `var` whose value representation is a copy
-(also in `safety_37`).
+place sets containing neither pointers nor `guarded var` (`FUTURE`); how to
+denote on `CreateThread()` that it forbids lambdas binding non-`shared` place
+sets; moving a `var` whose value representation is a copy (also in `safety_37`);
+and ensuring that acquiring a lock, obtaining a reference to a `guarded` object,
+and sharing that reference across threads so it outlives lock release is
+diagnosed as an error.
 
 ## Reading `guarded` fields through a value binding
 
@@ -786,7 +802,8 @@ concrete syntax for unsafe writes to `shared` places (`unsafe=`), and
     prevented; exact scoped-thread type-system design and `ThreadLocal(T)`
     remain `open`)_
 -   **Units:** [safety_43](../units/safety_43_unstructured_threads_pt_2.md),
-    [safety_48](../units/safety_48_structured_threads.md)
+    [safety_48](../units/safety_48_structured_threads.md),
+    [safety_54](../units/safety_54_rust_interop.md)
 -   **Related:**
     [2026-07-21 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.k8f9m2vciixb#heading=h.b0ymzbechk5j),
     [2026-09-24 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.8973cke7ijhm#heading=h.r29egi92kq6u),
@@ -820,11 +837,13 @@ a thread) occurring inside the structured scope, idempotent joins (explicit
     -   **Minuses:** Prevents unstructured sharing of places shared within
         structured concurrency rather than propagating the permanent sharing
         state to the enclosing scope.
-3.  **Reference-counted sharing / unsharing effects** (`2026-09-24`,
-    `2026-11-19`, `2026-12-04`, rejected)
+3.  **Reference-counted, keyed, or value-binding sharing / unsharing effects**
+    (`2026-09-24`, `2026-11-19`, `2026-12-04`, `safety_54`, rejected)
     -   Increment a shared count on structured or unstructured sharing and
         decrement on structured join (with unstructured sharing never
-        decrementing).
+        decrementing); `2026-11-19` (`safety_54`) also discussed keyed
+        share/unshare effects and value-binding effects for matching the end of
+        temporary sharing (including for Rust `&T` interop).
     -   **Pluses:** Simple conceptual model for nested sharing (`2026-11-19`).
     -   **Minuses:** Joining a thread or thread pool must be idempotent (an
         explicit `join` followed by another `join` or a destructor `join` must
@@ -834,7 +853,8 @@ a thread) occurring inside the structured scope, idempotent joins (explicit
         `B` to `thread 2` and `thread 1` is joined (`2026-12-04`).
 4.  **Type-system tracking for scoped sharing plus propagated safety effects for
     unstructured sharing** (`2026-12-04`, `danakj`, `josh11b`, `chandlerc`,
-    `zygoloid`)
+    `zygoloid`; propagated effect initially sketched as `shares(c)` on
+    `2026-07-21`, corresponding to `[[shared(^c)]]` in `safety_43`)
     -   Track lifetime-scoped sharing in the type system (conservatively
         tracking which thread objects hold shared references, including across
         transfers between containers such as `Optional(Box(Buf(Thread)))`), and
@@ -924,6 +944,9 @@ Remains `open` (deferred for later resolution).
 
 ## Related decisions in other topic files
 
+-   Deep immutability for Rust shared references (`&T`) using `shared` versus
+    adaptor wrappers: see
+    [capabilities.md#deep-immutability-for-rust-shared-references-t](capabilities.md#deep-immutability-for-rust-shared-references-t).
 -   Cross-thread sharing of `Rc` versus `Arc`: see
     [ownership.md#cross-thread-sharing-of-rc-versus-arc](ownership.md#cross-thread-sharing-of-rc-versus-arc).
 -   Lock-free synchronization with an unformed object: see

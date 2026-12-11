@@ -7,19 +7,14 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 -->
 
 > [!NOTE]
-> **Status (Model 2 — superseded):** `call` effects, Model 2's unrestricted
-> `[[unknown]]`, and the `no-free`/`no-move_from`/`no-write` effect-restriction
-> hierarchy were rejected with Model 2 in
-> [proposal #8118](/proposals/p008118-memory-safety-intro.md#safety-effects-model-with-flow-sensitive-checking)
-> (Model 3 retains a narrowed `[[unknown]]` in
-> [safety_39](safety_39_ownership.md), [safety_40](safety_40_catalog.md), and
-> [safety_44](safety_44_calling_cpp.md); higher-order functions are re-designed
-> in Model 3 in [safety_53](safety_53_higher-order_functions.md)). That removed
-> Model 2 material is summarized in
-> [decisions/erasure_and_polymorphism.md](../decisions/erasure_and_polymorphism.md#call-effects-and-effect-restriction-hierarchy);
-> the original text remains in `jj` history and the Google Doc linked in
-> [index.md](index.md). The model-independent `SecretCopy` caveat is retained
-> below.
+> **Status (`SecretCopy` caveat only):** Higher-order functions and generic
+> effects in Model 3 are specified in
+> [safety unit 53](safety_53_higher-order_functions.md), and `[[unknown]]` is
+> cataloged in [safety unit 39](safety_39_ownership.md),
+> [safety unit 40](safety_40_catalog.md), and
+> [safety unit 44](safety_44_calling_cpp.md). Recorded alternatives from this
+> unit live in
+> [decisions/erasure_and_polymorphism.md](../decisions/erasure_and_polymorphism.md#call-effects-and-effect-restriction-hierarchy).
 
 ## **Other questions & concerns**
 
@@ -27,8 +22,8 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
     `Interface.Method` declaration could take `var self` in order to consume
     `self` when it was called _if_ we had some way of establishing that a type
     can't be copied in any way. But it is too possible to hide a way to copy.
-    So the concrete caller will generally have to assume that the passed-in
-    function mentioned in the effect can be called multiple times.
+    So callers generally have to assume that a passed-in function or interface
+    method can be called multiple times.
 
 &nbsp;
 
@@ -53,7 +48,7 @@ class C {
 
 // We humans understand SecretCopy allows Method to be called more than once even
 // though its signature consumes the input `i`.
-fn G[I: Interface & SecretCopy](i: I) [[call(Interface.Method), call(SecretCopy.Op)]] {
+fn G[I: Interface & SecretCopy](var i: I) {
   var copy: auto = i.(SecretCopy.Op)();
   (~i).Method();
   (~copy).Method();

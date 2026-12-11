@@ -7,28 +7,17 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 -->
 
 > [!NOTE]
-> **Status (Model 2 syntax — partially superseded):** The `[[write(^p.Elt)]]`
-> annotation in `F` uses superseded Model 2 syntax (replaced by `const` in
-> [proposal #8118](/proposals/p008118-memory-safety-intro.md)). The motivating
-> example and copy-depth versus immutability table carry forward; see
-> [Unit 52](safety_52_rc_ref-counted_ownership.md) and
-> [decisions/capabilities.md](../decisions/capabilities.md#immutability-depth-for-shared-owners-copy-depth-versus-deep-const).
+> **Status (motivating example and copy-depth table):** Shared ownership (`Rc`)
+> is specified in [safety unit 52](safety_52_rc_ref-counted_ownership.md).
+> Recorded alternatives live in
+> [decisions/capabilities.md](../decisions/capabilities.md#immutability-depth-for-shared-owners-copy-depth-versus-deep-const)
+> and
+> [decisions/ownership.md](../decisions/ownership.md#shared-ownership-with-abstract-and-unsafe-owned-place-set-parameters).
 
-## **Examples**
+## **Shared ownership using reference counting**
 
-These examples come from
-[Carbon Language - Temporal memory safety (2025 summit)](https://docs.google.com/document/d/1ta7ttfezNxsYdNmxx_cE7t5oMEfGgAN8jkoA_rZBfsc/edit?tab=t.0),
-annotated with the effects and aliasing annotations from
-[Safety Unit No. 19: effect catalog](https://docs.google.com/document/d/1_RemG4UWRir9K5CchAzBtLfJxHdbBo0D3L80mBNqYzY/edit?tab=t.0).
-
-### **Shared ownership using reference counting**
-
-**SHARED OWNERSHIP HAS ITS OWN SAFETY UNIT:**
-[Safety Unit No. 52: Rc (Ref-counted ownership)](https://docs.google.com/document/d/1hei7srfGmDU9Em0-MZjgwvMPGfFOa41Cx-BdmCNPAJA/edit?tab=t.0)
-
-&nbsp;
-
-Usage:
+Motivating example (from the
+[2025 summit document](safety_summit_2025_07.md#shared-ownership-using-reference-counting-motivation)):
 
 ```carbon
 class C {
@@ -36,7 +25,7 @@ class C {
   var i: i32;
 }
 
-fn F(c: C, var p: Rc(C)) -> i32 [[write(^p.Elt)]] {
+fn F(c: C, var p: Rc(C)) -> i32 {
   var copy: i32 = c.i;
   // Should not affect `c`
   ++p.Get().i;
@@ -70,17 +59,17 @@ fn Trouble() {
 
 &nbsp;
 
-**NOTE:** Shared ownership is different from the single ownership model of
-[Safety Unit No. 17: Box -\> owned](https://docs.google.com/document/d/1V1V-qzCFbgwU5z-7m1ACJPKavKFTKY2N5Rf4KyVhhYQ/edit?tab=t.0):
+Shared ownership differs from single ownership
+([safety unit 39](safety_39_ownership.md)):
 
--   The place set is not owned by the instance, and so doesn't have the
-    disjoint properties.
-    -   Maybe it could be owned by the global place set? _(Resolved in
-        [safety unit 52](safety_52_rc_ref-counted_ownership.md): `Rc` takes an
-        `abstract unsafe disjoint owned` place-set parameter defaulting to
-        `private abstract ^DefaultRcPlaceSet`; see
-        [decisions/ownership.md](../decisions/ownership.md#shared-ownership-with-abstract-and-unsafe-owned-place-set-parameters).)_
--   Copying, and therefore the immutability of value acquisitions, is shallow.
+-   The place set is shared across owners rather than uniquely owned by a single
+    instance: `Rc` takes an `abstract unsafe disjoint owned` place-set parameter
+    defaulting to `private abstract ^DefaultRcPlaceSet` (see
+    [safety unit 52](safety_52_rc_ref-counted_ownership.md)).
+-   Copying — and therefore value-acquisition immutability under copy-depth
+    immutability
+    ([proposal #8118](../README.md#protecting-immutable-borrows-from-mutation))
+    — is shallow.
 
 &nbsp;
 
@@ -88,25 +77,12 @@ fn Trouble() {
 | :---- | ----- | ----- | ----- | ----- |
 | **unowned** | \-- | no | shallow | shallow |
 | **single owner** | exactly 1 | yes | deep if allowed | deep |
-| **shared owner** | \>= 1 | no\* | shallow | shallow\*\* |
-| **mutex**\*\*\* | exactly 1 | yes | no | shallow |
+| **shared owner** | \>= 1 | no\* | shallow | shallow |
 
 &nbsp;
 
 -   Disjoint: associated with an owning place set that is disjoint from all
     other owning place sets.
-    -   \* We may parameterize shared owners like Rc with an owning place set,
-        see the question in the example above.
--   \*\* We could possibly make an immutable shared owner deep from a C++ const
-    reference perspective, where mutation through the shared reference could be
-    forbidden even though we might observe mutation through other references.
-    _(Not adopted in
-    [proposal #8118](../README.md#protecting-immutable-borrows-from-mutation):
-    shared-ownership pointers are borrowed shallowly under copy-depth
-    immutability.)_
--   \*\*\* _(Superseded by
-    [safety unit 43](safety_43_unstructured_threads_pt_2.md) and
-    [proposal #8118](../README.md#data-race-safety): mutexes use `guarded` place
-    sets with lock constraints and effects rather than owning their guarded
-    variables; see
-    [decisions/threads.md](../decisions/threads.md#lock-constraints-and-effects-versus-lock-wrappers-and-mutex-invalidation).)_
+    -   \* By default, `Rc` instances share `^DefaultRcPlaceSet` and may
+        overlap; passing distinct `abstract` place sets makes them disjoint
+        ([safety unit 52](safety_52_rc_ref-counted_ownership.md)).
