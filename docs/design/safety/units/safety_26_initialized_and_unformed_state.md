@@ -41,29 +41,29 @@ we define:
 -   two
     [safety effects](https://docs.google.com/document/d/1VTZYFerXB1gH4e7YARwuHBz-a7qSqyw5omcSw1tTxO0/edit?tab=t.0)
     that can be placed on a function signature:
-    -   `[[init(^A)]]`: the function will definitely initialize all of the
-        places in `^A`.
+    -   `init(^A)`: the function will definitely initialize all of the places in
+        `^A`.
         -   Note that initializing a place in `^A` is generally not
             sufficient to say that all the places in `^A` are definitely
             initialized. So this will only generally make sense for place
             sets that correspond to a single place, like you get from a
             `ref` parameter.
-        -   An `[[init]]` effect on an interface method _must_ be matched on
-            its implementation.
-        -   An `[[init]]` effect on an implementation does not need to be
+        -   An `init` effect on an interface method _must_ be matched on its
+            implementation.
+        -   An `init` effect on an implementation does not need to be
             reflected on the interface's declaration.
         -   The initialization could be gated by a condition such as
             "success return", if so indicated in the function's effect
             specification (see open alternative-return and error-return notes in
             [decisions/safety_effects.md](../decisions/safety_effects.md#alternative-return-paths-error-returns-and-per-branch-effects)).
-    -   `[[move_from(^A)]]`: the function may move from a place in `^A`.
+    -   `move_from(^A)`: the function may move from a place in `^A`.
         -   Note that the possibility of moving from any place in `^A` is
             sufficient to say the place set has places that may be unformed.
-        -   A `[[move_from]]` effect on an interface method allows but
-            doesn't require the corresponding effect to be matched on its
+        -   A `move_from` effect on an interface method allows but doesn't
+            require the corresponding effect to be matched on its
             implementation.
-        -   A `[[move_from]]` effect on an implementation must be matched on
-            the interface's declaration.
+        -   A `move_from` effect on an implementation must be matched on the
+            interface's declaration.
         -   This effect is required if it moves from a place in `^A`, even
             if that place has type `MaybeUnformed(T)` (see
             [the section on moving from an object with type `MaybeUnformed(T)`](#moving-from-an-object-with-type-maybeunformedt)).
@@ -77,10 +77,10 @@ is initialized by way of `(T as Core.UnformedInit).Op()` and starts "maybe
 unformed" (otherwise the declaration is an error; see
 [issue #6739](../issues/i006739-default-initialization.md)). Once "maybe
 unformed", it becomes "definitely initialized" when initialized with a
-non-`MaybeUnformed` value, or when calling a function with an `[[init]]` effect
-that contains its place. It becomes "maybe unformed" when moved from (using some
-future `~` operator) or after calling a function with a `[[move_from]]` effect
-that overlaps its place. _(Per the
+non-`MaybeUnformed` value, or when calling a function with an `init` effect that
+contains its place. It becomes "maybe unformed" when moved from (using some
+future `~` operator) or after calling a function with a `move_from` effect that
+overlaps its place. _(Per the
 [2026-03-10 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.uohs4zpoythf),
 Carbon will need non-destructive move in addition to destructive move for the
 long tail of C++ types until migrated to Carbon; move operations putting
@@ -105,9 +105,9 @@ operation on an object with the "maybe unformed" flow-sensitive state. The
 [12-08-2025 discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.6k7rnspkx3mh#heading=h.4cs329h7qmlx))
 
 ```carbon
-fn DoesInit(ref i: MaybeUnformed(i32)) [[init(^i)]];
+fn DoesInit(ref i: MaybeUnformed(i32)) init(^i);
 
-fn MovesFrom(ref i: i32) [[move_from(^i)]];
+fn MovesFrom(ref i: i32) move_from(^i);
 
 fn Run() {
   var i: i32;
@@ -235,9 +235,8 @@ class ArrayOfSizeAtMost2 {
 An object with type `MaybeUnformed(T)` may be passed an object that is
 initialized. In fact, it could have declared type `T`, since there is an
 implicit conversion from `T` to `MaybeUnformed(T)`. That object will need to be
-treated as maybe unformed if it is destructively moved from, so the
-`[[move_from]]` effect must be marked even for parameters with declared type
-`MaybeUnformed(T)`.
+treated as maybe unformed if it is destructively moved from, so the `move_from`
+effect must be marked even for parameters with declared type `MaybeUnformed(T)`.
 
 &nbsp;
 
@@ -249,8 +248,8 @@ Example from
 ```carbon
 fn G(var i: i32) {}
 
-// [[move_from]] is required, even for objects with a `MaybeUnformed` type.
-fn F(ref i: MaybeUnformed(i32)) [[move_from(^i)]] {
+// `move_from` is required, even for objects with a `MaybeUnformed` type.
+fn F(ref i: MaybeUnformed(i32)) move_from(^i) {
   G(~(i unsafe as i32));
   // Without unsafe, something like:
   //   - The place set of ^x is the same as ^i, and we moved from ^x so the place

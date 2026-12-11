@@ -9,7 +9,7 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 > [!NOTE]
 > **Status (`SecretCopy` caveat only):** Higher-order functions and generic
 > effects in Model 3 are specified in
-> [safety unit 53](safety_53_higher-order_functions.md), and `[[unknown]]` is
+> [safety unit 53](safety_53_higher-order_functions.md), and `unknown` is
 > cataloged in [safety unit 39](safety_39_ownership.md),
 > [safety unit 40](safety_40_catalog.md), and
 > [safety unit 44](safety_44_calling_cpp.md). Recorded alternatives from this

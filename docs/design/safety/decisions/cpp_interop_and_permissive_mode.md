@@ -32,27 +32,27 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 Permissive mode aims to be slightly safer than C++ (no safety regression, while
 avoiding cluttering migrated C++ code with `unsafe` markings), diagnosing code
 that would definitely be undefined behavior if executed (such as returning `&x`
-for a local variable going out of scope). Ordinary `[[invalidate(^A)]]` is
+for a local variable going out of scope). Ordinary `invalidate(^A)` is
 insufficiently precise for those diagnostics (`safety_45`).
 
 ### Options considered
 
-1.  **Use only `[[invalidate(^A)]]` in permissive mode** (`safety_45`)
+1.  **Use only `invalidate(^A)` in permissive mode** (`safety_45`)
     -   **Pluses:** No additional effect.
     -   **Minuses:** Cannot distinguish definite undefined behavior from
-        conservative approximation because `[[invalidate(^A)]]` can represent
+        conservative approximation because `invalidate(^A)` can represent
         invalidating only some place in `^A`, a conditional invalidation, or a
         conservative approximation (for example, calling a C++ function whose
         behavior is unknown).
-2.  **Add a `[[destroy(^A)]]` effect (placeholder name) meaning "definitely
+2.  **Add a `destroy(^A)` effect (placeholder name) meaning "definitely
     destroyed"** (`safety_45`)
     -   Generated automatically for local variables going out of scope; optional
         for developers to get more accurate checking in permissive mode.
     -   Generally applied to places rather than multi-place sets; requires a
         place owned by something writable; invalidates (without destroying)
-        owned members unless a separate explicit `[[destroy]]` is written on the
-        owned place set; subsumed by `[[invalidate]]` on the same places with a
-        loss of precision.
+        owned members unless a separate explicit `destroy` is written on the
+        owned place set; subsumed by `invalidate` on the same places with a loss
+        of precision.
     -   **Pluses:** Enables diagnosing definite use-after-free in permissive
         mode while still allowing pointers that could point to either valid or
         invalid objects.
@@ -75,8 +75,7 @@ restrictions, and calling Carbon functions with unsafe signatures.
 -   Whether to allow or forbid mutations to objects that are immutably borrowed
     (noting forbidding means trusting static analysis on which place sets may
     overlap).
--   Which `Core` APIs (perhaps basic deallocation APIs) should carry
-    `[[destroy]]`.
+-   Which `Core` APIs (perhaps basic deallocation APIs) should carry `destroy`.
 
 ## Safe signatures and `unsafe` returns in permissive mode
 
@@ -183,7 +182,7 @@ without an `unsafe` marker.
 
 `safety_44` specifies the following heuristics (synthesizing a Carbon type with
 at most one combined place-set parameter if any field has external place-set
-parameters, and giving C++ calls the `[[unknown]]` safety effect):
+parameters, and giving C++ calls the `unknown` safety effect):
 
 1.  **Safe versus `unsafe` C++ signature classification**
     -   If any translated parameter type has a place-set parameter, calling the
@@ -233,14 +232,14 @@ Adopted the heuristics above in `safety_44`, while leaving the following open
 questions and future work:
 
 -   Translation of rvalue reference (`&&`) parameters (`var` versus `ref` with a
-    `[[move_from]]` effect, `safety_44`) and `&&` returns (related to supporting
+    `move_from` effect, `safety_44`) and `&&` returns (related to supporting
     non-destructive move for the long tail of C++ types; see
     [initialization.md#non-destructive-move-alongside-destructive-move-for-c-interop](initialization.md#non-destructive-move-alongside-destructive-move-for-c-interop)).
 -   Whether C++ returns should conservatively use `^default`/`^any` or assume no
     overlap (open in `safety_44`; contrast uniform `^default.any` in
     [places_and_place_sets.md#default-return-place-set-defaultany-versus-narrow-and-mode-specific-defaults](places_and_place_sets.md#default-return-place-set-defaultany-versus-narrow-and-mode-specific-defaults)).
 -   Representing C++ globals (`^Cpp.any`) and capture-to-global effects
-    (`[[captures(^A, ^Cpp.my_global)]]`; the
+    (`captures(^A, ^Cpp.my_global)`; the
     [2026-02-19 open discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.rqzlfn8r9nep#heading=h.squfca8sksm0)
     noted invalidating an unknown global can simply invalidate all globals,
     without needing finer precision or roots for unowned objects).

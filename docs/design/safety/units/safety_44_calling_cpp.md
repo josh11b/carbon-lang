@@ -120,7 +120,7 @@ parameters?
 &nbsp;
 
 **QUESTION:** What about rvalue reference (`&&`) parameters? \[UPDATE
-2026-03-29\] Do they become reference (`ref`) parameters with a `[[move_from]]`
+2026-03-29\] Do they become reference (`ref`) parameters with a `move_from`
 effect? _(Per the
 [2026-03-10 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.uohs4zpoythf),
 Carbon will need non-destructive move in addition to destructive move for C++
@@ -347,12 +347,12 @@ _(Contrast uniform `^default.any` in
 
 ### **Safety effects**
 
-C++ calls are given the `[[unknown]]` effect (see
+C++ calls are given the `unknown` effect (see
 [safety unit 40](https://docs.google.com/document/d/1wkOJaUyp19iMywKdbhCRjTvEe7s2RqDLZ2k--81OeMQ/edit?tab=t.0#heading=h.1xttxcmjxzq2))
 by the Carbon compiler. We want deallocation and destruction of Carbon arguments
 by C++ to be limited to what is permitted by
 [the ownership model in safety unit 39](https://docs.google.com/document/u/0/d/144k9aoV7ABxcbJChjsuIwt7iRA5Jt-NIwpeW57de2xc/edit).
-By using the `[[unknown]]` effect, we make the fewest assumptions beyond that
+By using the `unknown` effect, we make the fewest assumptions beyond that
 requirement, conservatively invalidating owned members of objects captured by
 C++.
 
@@ -419,7 +419,7 @@ F(*i_ptr);
 
 // Call to `Cpp.X(^A).DoThing`, with `self` equal to
 // `x` with type `Cpp.X(^A)`. Since `^A` includes `^v`
-// with `^v` mutable, the `[[unknown]]` effect from
+// with `^v` mutable, the `unknown` effect from
 // being a C++ function invalidates pointers to
 // `^v.owned`, such as `i_ptr`.
 x.DoThing();
@@ -502,11 +502,11 @@ allow Carbon wrappers to correctly model the C++ functions they call.
 
 &nbsp;
 
-A possible implementation of this would be a `[[captures(^A, ^Cpp.my_global)]]`
+A possible implementation of this would be a `captures(^A, ^Cpp.my_global)`
 effect where `^A` is a set of addresses that may be captured, and
 `^Cpp.my_global` is a global name that is associated with the capture. All
-subsequent `[[invalidate(^Cpp.my_global)]]` or `[[invalidate(^Cpp.any)]]`
-effects would trigger an `[[invalidate(^A.any)]]`.
+subsequent `invalidate(^Cpp.my_global)` or `invalidate(^Cpp.any)` effects would
+trigger an `invalidate(^A.any)`.
 
 ### **C functions invalidate pointer parameters**
 

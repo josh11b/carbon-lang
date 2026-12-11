@@ -344,7 +344,7 @@ class C {
   fn GetA(const ref self, index: i32) -> ^AElts i32* {
     return &self.a[index];
   }
-  fn InvV(ref self, x: i32) [[invalidate(^VElts)]] {
+  fn InvV(ref self, x: i32) invalidate(^VElts) {
     self.v.push_back(x);
   }
 }
@@ -796,11 +796,11 @@ class Vec {
 
   // May reallocate, invalidating references to elements.
   // Uses `^Elts` as a shortcut for `^self.Elts`
-  fn PushBack(ref self, x: i32) [[invalidate(^Elts)]];
+  fn PushBack(ref self, x: i32) invalidate(^Elts);
 
   // Invalidates cursors.
   // Uses `^Elts` as a shortcut for `^self.Elts`
-  fn Clear(ref self) [[invalidate(^Elts)]];
+  fn Clear(ref self) invalidate(^Elts);
 
   extend impl as Iterate {
     fn Start(self) -> Optional(i32);

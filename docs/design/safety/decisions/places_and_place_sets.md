@@ -75,7 +75,7 @@ Later units changed pointer-assignment modeling:
 effects, [safety_30](../units/safety_30_points-to_and_aliasing.md) replaces
 local flow-sensitive place sets on ordinary pointer assignment, and
 [safety_39](../units/safety_39_ownership.md) widens or adds by way of
-`[[mix]]`/`[[move]]`.
+`mix`/`move`.
 
 **Open question from `safety_06`:** Whether to distinguish linked place sets of
 a single pointer (or optional pointer, which can only point to a single place

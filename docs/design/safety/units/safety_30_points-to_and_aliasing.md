@@ -94,7 +94,7 @@ As a result we have this list of ways to get place sets, which are either
     [decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#const-west-syntax-and-tuple-unions-versus-pipes-and-plus)).
 -   The place that a pointer parameter points to upon entering a function is
     named `^*p` (for example, in `fn F(p: T*)`), usable in effects such as
-    `[[init(^*p)]]` (see
+    `init(^*p)` (see
     [safety unit 26](safety_26_initialized_and_unformed_state.md) and
     [safety unit 33](safety_33_place_set_parameter_declarations.md)).
 -   Place-set expressions: a union of named, static place sets (of any of the
@@ -825,8 +825,7 @@ So we will likely need two different annotations.
 
 &nbsp;
 
-These annotations almost fit the mold of `[[init`...`]]` and `[[move_from`...`]]`
-from
+These annotations almost fit the mold of `init(...)` and `move_from(...)` from
 [safety unit 26](https://docs.google.com/document/d/1Aegbp2LwLI8NuWCpfv8G8pOfBqTGWoczBM6Ej5M4WQA/edit?tab=t.0):
 except instead of the function getting an annotation due to performing some
 operation, it is for a more complicated contract. In either case, the result of

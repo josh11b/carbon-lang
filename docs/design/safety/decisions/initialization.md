@@ -114,19 +114,19 @@ Open (not yet decided).
 ### Problem
 
 How functions express initialization and move-from state transitions on
-`MaybeUnformed(T)` parameters, and why `[[move_from]]` is required even when
-the parameter type is `MaybeUnformed(T)`.
+`MaybeUnformed(T)` parameters, and why `move_from` is required even when the
+parameter type is `MaybeUnformed(T)`.
 
 ### Options considered
 
--   **`[[init(^A)]]`** (may be conditional, for example on a success return)
-    and **`[[move_from(^A)]]`** (`safety_26`, `safety_40`).
+-   **`init(^A)`** (may be conditional, for example on a success return) and
+    **`move_from(^A)`** (`safety_26`, `safety_40`).
 -   No competing alternatives were separately enumerated.
 
 ### Decision and rationale
 
-Requires `[[move_from]]` even on `MaybeUnformed(T)` parameters because callers
-can pass initialized `T` by way of implicit adapter conversion
+Requires `move_from` even on `MaybeUnformed(T)` parameters because callers can
+pass initialized `T` by way of implicit adapter conversion
 (`T -> MaybeUnformed(T)`) and must know the argument may now be unformed
 (`safety_26`, `safety_40`).
 
@@ -243,10 +243,10 @@ Recorded in the
     -   **Pluses:** Supports the long tail of C++ types prior to migration while
         still allowing well-known types such as `std::unique_ptr` to use Carbon
         semantics (`2026-03-10`); pairs with `safety_26`'s flow-sensitive
-        unformed state and `[[move_from]]` effect (noted as future work in
+        unformed state and `move_from` effect (noted as future work in
         [PR #7640](https://github.com/carbon-language/carbon-lang/pull/7640),
         and aligned with `safety_44`'s `2026-03-29` note considering mapping C++
-        `&&` parameters to `ref` with `[[move_from]]` instead of `var`).
+        `&&` parameters to `ref` with `move_from` instead of `var`).
     -   **Minuses:** Not separately enumerated beyond needing both move models
         (exact move syntax and C++ `&&` translation remain open).
 
@@ -268,7 +268,7 @@ parameter/return translation (`safety_44`) remain `open`.
     see
     [threads.md#dynamic-initialization-of-globals-before-the-first-thread-starts](threads.md#dynamic-initialization-of-globals-before-the-first-thread-starts).
 -   Alternative return paths, error returns, and per-branch effects (such as
-    `[[init(^A)]]` gated on a success return; `open` per
+    `init(^A)` gated on a success return; `open` per
     [2026-04-15](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.h6lecvcwu214#heading=h.gkvlt02317b7)):
     see
     [safety_effects.md#alternative-return-paths-error-returns-and-per-branch-effects](safety_effects.md#alternative-return-paths-error-returns-and-per-branch-effects).
