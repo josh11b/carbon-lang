@@ -43,8 +43,13 @@ place-set mechanism, which is also used for thread safety (see
 [Safety Unit No. 43](safety_43_unstructured_threads_pt_2.md) and
 [Safety README: Data-race safety](../README.md#data-race-safety)).
 
--   Unlike Carbon's shallow `const` pointers and immutable borrows discussed in
-    [leads issue #8149](https://github.com/carbon-language/carbon-lang/issues/8149),
+-   Unlike Carbon's shallow `const` pointers and _copy-depth_ immutable borrows
+    (shallow for external unowned and shared-ownership pointers, deep for singly
+    owned data; see
+    [Safety README](../README.md#protecting-immutable-borrows-from-mutation),
+    [decisions/capabilities.md](../decisions/capabilities.md#immutability-depth-for-shared-owners-copy-depth-versus-deep-const),
+    and
+    [leads issue #8149](https://github.com/carbon-language/carbon-lang/issues/8149)),
     Rust's `&T` requires **deep** immutability
     ([2026-11-19](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.uvyw2c4zrz9e#heading=h.gcf7yqjm4b14)).
     In Carbon's thread-safety model, `shared` combines deeply `const` pointers
