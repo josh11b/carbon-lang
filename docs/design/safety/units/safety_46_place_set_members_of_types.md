@@ -77,8 +77,7 @@ class D {
 ```
 
 Without this proposed change, the pointer would have to be declared after the
-variables it points to, which may be undesirable from a layout or cyclic
-dependency issue.
+variables it points to, which may be undesirable from a layout perspective.
 
 &nbsp;
 
@@ -94,6 +93,15 @@ does not touch `^B`). The same rule applies to globals (see
 [safety unit 55](safety_55_globals.md#forward-declared-place-sets-and-destruction-order)
 and
 [decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#separate-declaration-and-definition-of-place-sets)).
+
+**Acyclicity restriction:** A variable or field cannot be added to a
+forward-declared place set that appears (directly or transitively) in its own
+type. This preserves the non-self-referential invariant for containers and smart
+pointers such as `Optional(Rc(C(^P)))` and `buf(C(^B))` (see
+[safety unit 52](safety_52_rc_ref-counted_ownership.md#smart-pointer-destruction-cycles),
+[2026-05-18](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.3ifnhz83n73d#heading=h.exmvdaiddvw5),
+and
+[decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#acyclicity-of-forward-declared-place-sets)).
 
 ### **Class member declaration ordering style**
 
@@ -128,7 +136,9 @@ fn F() {
 ```
 
 This makes such pointers declarable without having to rely on flow-sensitive
-place sets.
+place sets. The same acyclicity restriction applies: a local variable cannot be
+added to a forward-declared place set that appears (directly or transitively) in
+its own type.
 
 ## **Question: Remove the modifier before owned place sets?**
 

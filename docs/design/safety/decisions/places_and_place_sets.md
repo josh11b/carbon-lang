@@ -222,8 +222,10 @@ a loop).
 ### Decision and rationale
 
 Adopted option 2 (`safety_46`), together with requiring that public functions
-only mention public place sets, for the API-ordering, layout/cyclic-dependency,
-and local-declaration reasons recorded above.
+only mention public place sets, for the API-ordering, layout, and
+local-declaration reasons recorded above (with cyclic membership subsequently
+disallowed; see
+[#acyclicity-of-forward-declared-place-sets](#acyclicity-of-forward-declared-place-sets)).
 
 **Destruction-order soundness (`2026-05-26`):** The
 [2026-05-26 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.3ifnhz83n73d#heading=h.zo1oeawdwpd)
@@ -235,6 +237,78 @@ destroying the later field or global invalidates `^B`, so safety checking
 rejects any subsequent destructor or use touching `^B` (unless the destructor
 states that it does not touch `^B`). Whether globals are destroyed at all
 remains `open`.
+
+## Acyclicity of forward-declared place sets
+
+-   **Status:** `decided`
+-   **Units:** [safety_46](../units/safety_46_place_set_members_of_types.md),
+    [safety_52](../units/safety_52_rc_ref-counted_ownership.md)
+-   **Related:**
+    [2026-05-18 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.3ifnhz83n73d#heading=h.exmvdaiddvw5),
+    [2026-05-26 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.3ifnhz83n73d#heading=h.zo1oeawdwpd),
+    [#separate-declaration-and-definition-of-place-sets](#separate-declaration-and-definition-of-place-sets),
+    [ownership.md#forbidding-ownership-cycles-versus-unique-ownership-allowing-cycles](ownership.md#forbidding-ownership-cycles-versus-unique-ownership-allowing-cycles),
+    [ownership.md#shared-ownership-with-abstract-and-unsafe-owned-place-set-parameters](ownership.md#shared-ownership-with-abstract-and-unsafe-owned-place-set-parameters)
+
+### Problem
+
+`safety_52` ("Smart pointer destruction cycles") and the
+[2026-05-18 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.3ifnhz83n73d#heading=h.exmvdaiddvw5)
+(for `buf`) assumed a variable or field cannot hold an object whose type names
+the variable's own place set, whereas unrestricted untyped forward declarations
+in `safety_46` (`let ^P; ^P var p: Optional(Rc(C(^P)))` or
+`let ^B; ^B var b: buf(C(^B))`, as well as mutually recursive `^P`/`^Q`
+declarations) would make such self-referential types writeable. Inside generic
+containers (`buf(T)`), the element's `^B` is an erased external place set
+(`^b.Elts.erased_external`), so `C(^B)`'s `Move` or `Destroy` could dereference
+a pointer back to `b` while `b` is mid-reallocation or mid-destruction (and
+cyclic unowned pointers with non-trivial destructors similarly risk observing
+`partial` state during destruction).
+
+### Options considered
+
+1.  **Forbid cyclic forward-declared place sets**
+    -   A variable or field cannot be added to a forward-declared place set that
+        appears (directly or transitively) in its own type.
+    -   **Pluses:** Most restrictive safe starting point (leaving options 2 and
+        3 available as future relaxations if experience demonstrates a need);
+        preserves `safety_52`'s and `2026-05-18`'s non-self-referential
+        invariant; avoids mid-reallocation and mid-destruction reentrancy
+        hazards; preserves all concrete motivating examples in `safety_46` and
+        `safety_55` (public API before private fields, layout ordering of
+        pointers before targets, local pointers before loop variables,
+        small-string optimization, forward-declared globals, and heap graphs
+        using `abstract` place sets).
+    -   **Minuses:** Disallows cyclic unowned-pointer graphs declared with
+        forward-declared place sets (such as mutually pointing sibling fields or
+        locals `^A var a: Node(^B); ^B var b: Node(^A);` or intrusive stack
+        cycles `^N var a: ListNode(^N); ^N var b: ListNode(^N);`), narrowing
+        `safety_46`'s original mention of cyclic dependencies.
+2.  **Forbid cycles only through owned place sets or containers**
+    -   Allow flat cyclic unowned-pointer graphs with forward-declared place
+        sets, while forbidding cycles passing through an `owned` place set or
+        container (or forbidding overlap between `^self` and
+        `^self.Elts.erased_external` on container `Move`/`Destroy`).
+    -   **Pluses:** Supports cyclic unowned-pointer sibling and stack graphs
+        when destructors are trivial (or if destruction invalidates `^self`
+        before running the destructor body).
+    -   **Minuses:** More complex rule; still requires handling mid-destruction
+        reentrancy through cyclic unowned pointers when destructors are
+        non-trivial.
+3.  **Allow unrestricted cyclic forward-declared place sets**
+    -   Keep `safety_46` unrestricted, rely on `invalidate` plus non-overlap
+        instead of declaration-order impossibility in `safety_52`, and forbid
+        `^self` / `^self.Elts.erased_external` overlap on container operations
+        (or maintain container reentrancy invariants such as varying `buf` size
+        during moves, as raised on `2026-05-18`).
+    -   **Pluses:** Maximum expressivity for forward-declared place sets.
+    -   **Minuses:** Requires additional overlap or reentrancy rules across
+        containers (`buf`, `Box`, `Rc`) and destructors.
+
+### Decision and rationale
+
+Adopted option 1 as the most restrictive safe option, preserving options 2 and 3
+as future relaxations if experience deems them necessary.
 
 ## Interface associated place-set constants and containment
 

@@ -84,7 +84,9 @@ Followed on 2025-10-20 by the decision to track ownership by way of types
     [safety_06](../units/safety_06_singly_linked_list_and_infinite_regular_place_sets.md),
     [safety_09](../units/safety_09_linked_owned.md)
 -   **Related:**
-    [`#safety` on 2025-10-08](https://discord.com/channels/655572317891461132/708431848715452476/1425531969911128084)
+    [`#safety` on 2025-10-08](https://discord.com/channels/655572317891461132/708431848715452476/1425531969911128084),
+    [2026-05-18 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.3ifnhz83n73d#heading=h.exmvdaiddvw5),
+    [places_and_place_sets.md#acyclicity-of-forward-declared-place-sets](places_and_place_sets.md#acyclicity-of-forward-declared-place-sets)
 
 ### Problem
 
@@ -114,6 +116,22 @@ Not decided in `safety_09`. Earlier, `safety_06` raised whether `ListNode`
 acyclicity comes from destructor `free` effects or from assuming all linked
 place sets represent ownership (counterexample: an optional pointer asserted
 absent in the destructor rather than freed).
+
+In Model 3, the
+[2026-05-18 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.3ifnhz83n73d#heading=h.exmvdaiddvw5)
+(`josh11b`, `zygoloid`) noted that ownership transfer can still create leaked
+cycles on recursive single-ownership types (for example,
+`choice JsonValue { var list: buf(JsonValue); }` with
+`Swap(ref z, ref z.list[0])` or `Swap(ref z.list[0].list[0], ref z.list[0])`),
+whereas `Swap(ref z.list[0], ref z.list[1])` is important to support and
+`Swap(ref z.list[0].list[0], ref z.list[1])` is safe but likely rejected if
+`Swap(ref z.list[0].list[0], ref z.list[0])` is forbidden. (Under
+`safety_33`'s deep non-overlap default, `Swap(ref z, ref z.list[0])` and
+`Swap(ref z.list[0], ref z.list[1])` are both rejected unless overlap is
+permitted, in which case `Swap(ref z.list[0].list[0], ref z.list[0])` would
+also be permitted.) Separately, cycles through forward-declared place sets are
+forbidden; see
+[places_and_place_sets.md#acyclicity-of-forward-declared-place-sets](places_and_place_sets.md#acyclicity-of-forward-declared-place-sets).
 
 ## Library ownership-transfer helpers versus assignment
 
@@ -207,9 +225,14 @@ scoped `var`'s place set to an `Rc` that outlives it, and pointers to both
 
 Adopted option 3 (`safety_52`) for the reasons recorded above. (`safety_52`,
 "Smart pointer destruction cycles", also records that neither `Rc` nor `Box` can
-form a cycle that destroys itself during `r->Foo()`, because writing a class's
-place-set parameter to refer to the place owning the `Rc` requires naming a
-place that does not yet exist at its declaration.)
+form a cycle through an unowned back-pointer that destroys itself during
+`r->Foo()`, because writing a class's place-set parameter to refer to the place
+owning the `Rc` requires naming a place that does not yet exist at its
+declaration — preserved by forbidding cyclic forward-declared place sets in
+[places_and_place_sets.md#acyclicity-of-forward-declared-place-sets](places_and_place_sets.md#acyclicity-of-forward-declared-place-sets).
+Cyclic `Rc` graphs built using an `abstract` place set are instead protected
+from use-after-free during `r->Foo()` by `Rc`'s `[[invalidate(^Q)]]` effect
+together with non-overlap checking.)
 
 ## Arena-backed `Rc` combining owning and non-owning place sets
 
