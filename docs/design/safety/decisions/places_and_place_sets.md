@@ -525,6 +525,53 @@ struct-pattern parameter syntax (`{^A ...}` versus `^{A ...}`).
     single callback-forwarding function, which does not directly map to Model B
     pointer parameters.
 
+## Untyped place sets as `VoidBase` in pointer types
+
+-   **Status:** `decided`
+-   **Units:**
+    [safety_33](../units/safety_33_place_set_parameter_declarations.md),
+    [safety_32](../units/safety_32_place_set_argument_syntax.md)
+-   **Related:**
+    [2026-01-29 open discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.6jfwdp24l4a1),
+    [Carbon goals: encouraging appropriate usage rather than restricting misuse](/docs/project/goals.md#code-that-is-easy-to-read-understand-and-write)
+
+### Problem
+
+When `^A` is an untyped place set, whether `^A*` (and `const ^A*`) is valid as
+a pointer to `Core.CppCompat.VoidBase` (`2026-01-29`, `safety_33`) or an error
+requiring an explicit pointed-to type (`safety_32`).
+
+### Options considered
+
+1.  **Treat untyped `^A` like `^A of Core.CppCompat.VoidBase` (allowing `^A*`,
+    while disallowing `VoidBase` from deducing a type parameter)**
+    (`2026-01-29`, `zygoloid`; `safety_33`)
+    -   **Pluses:** Avoids an arbitrary restriction on `^A*`, improving
+        orthogonality in line with Carbon's goal to
+        [focus on encouraging appropriate usage of features rather than restricting misuse](/docs/project/goals.md#code-that-is-easy-to-read-understand-and-write);
+        useful for type-erased pointers analogous to C/C++ `void*`; accidental
+        omission of the pointee type is still diagnosed if code attempts to
+        dereference the pointer.
+    -   **Minuses:** Writing `^A*` when `^A` is untyped will often be a mistake
+        that is caught upon dereference or type mismatch rather than at the
+        pointer type itself.
+2.  **Forbid `^A*` when `^A` is untyped** (prior wording in `safety_32`)
+    -   **Pluses:** Immediately diagnoses accidental omission of the pointed-to
+        type when `^A` is untyped.
+    -   **Minuses:** Adds a restriction diverging from `safety_33`'s
+        `Core.CppCompat.VoidBase` model for untyped place sets and prevents
+        using `^A*` for `void*`-style pointers.
+
+### Decision and rationale
+
+Adopted option 1 (matching `safety_33` and `2026-01-29`, updating `safety_32` to
+match): an untyped place set `^A` behaves like `^A of Core.CppCompat.VoidBase`
+(so `^A*` is valid as a pointer to `Core.CppCompat.VoidBase`, analogous to
+C/C++ `void*`), except that `VoidBase` cannot be used to deduce a type
+parameter. Allowing `^A*` avoids an arbitrary restriction for orthogonality
+([Carbon goals](/docs/project/goals.md#code-that-is-easy-to-read-understand-and-write))
+while still diagnosing accidental mistakes when dereferenced.
+
 ## Pointer variance and forbidding multi-deduced unions in parameters
 
 -   **Status:** `decided` _(open sub-questions noted below)_

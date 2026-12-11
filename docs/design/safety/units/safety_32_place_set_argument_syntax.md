@@ -152,9 +152,13 @@ commonly, at least one component must be present, and must follow these rules:
     -   Otherwise, such as declaring the types of fields in a class, there is
         no default.
 -   If the place set expression is expected to have a type, and the second
-    component does not provide a type (either because it is omitted, or an
-    untyped place set is specified), then the last component (type expression)
-    is required.
+    component is omitted, then the last component (type expression) is required.
+    If the second component is an untyped place set (such as `^A`), per
+    [safety unit 33](safety_33_place_set_parameter_declarations.md#introduced-place-set-parameters)
+    it behaves like a typed place set of type `Core.CppCompat.VoidBase` (except
+    that `VoidBase` cannot be used to deduce a type parameter), so `^A*` and
+    `const ^A*` are valid pointers to `Core.CppCompat.VoidBase` (see
+    [decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#untyped-place-sets-as-voidbase-in-pointer-types)).
 
 &nbsp;
 
@@ -162,8 +166,9 @@ So:
 
 -   `i32` and `const i32` are valid typed place set expressions in a context
     with a default place set;
--   `^A` and `const ^A` are valid typed place set expressions, as long as `^A`
-    is associated with a type;
+-   `^A` and `const ^A` are valid typed place set expressions (using `^A`'s
+    associated type, or `Core.CppCompat.VoidBase` if `^A` is untyped, though
+    `VoidBase` cannot deduce a type parameter);
 -   `^A i32` and `const ^A i32` are valid typed place set expressions even if
     `^A` is untyped or there is no default place set in the current context;
 -   `const` by itself is a valid untyped place set expression in a context where

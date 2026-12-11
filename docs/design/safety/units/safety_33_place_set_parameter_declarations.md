@@ -198,7 +198,8 @@ forms:
     -   An untyped place set parameter is similar to a typed place set
         parameter with type `Core.CppCompat.VoidBase`, the base class of all
         object types, except that type can't be used to deduce a type
-        parameter.
+        parameter (see
+        [decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#untyped-place-sets-as-voidbase-in-pointer-types)).
 -   `^`\<id\> \[`const` \| `mutable`\] `of` \<type expression\>
     -   This declares `^`\<id\> to have the specified type.
 -   `^`\<id1\> \[`const` \| `mutable`\] `of` \<id2\>`:`
