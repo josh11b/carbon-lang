@@ -142,6 +142,16 @@ its own type.
 
 ## **Question: Remove the modifier before owned place sets?**
 
+_(Status: `disjoint owned` and `may_overlap owned` are retained for
+forward-declaring public owning place sets that alias or combine fields' owning
+place sets without `unsafe`, making the existence, type, and non-overlap
+information part of the class's public API contract rather than private
+implementation details; concrete syntax for defining/attaching the contained
+place sets and foundational `owned` declarations remain open. See
+[2026-10-22](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.agbavytkv95s#heading=h.9eptfv44ad5)
+and
+[decisions/ownership.md](../decisions/ownership.md#modifier-before-owned-place-sets-versus-owned-only-with-inclusion).)_
+
 Instead of `disjoint owned ^Elts of T` or `may_overlap owned ^Elts of T`,
 perhaps:
 

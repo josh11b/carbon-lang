@@ -431,9 +431,14 @@ use or destruction of invalidated `Rc` handles an error).
 
 ## Modifier before owned place sets versus owned-only with inclusion
 
--   **Status:** `open`
+-   **Status:** `decided` _(`disjoint owned` / `may_overlap owned` retained for
+    forward-declaring public owning place sets; definition syntax and
+    foundational `owned` declarations remain open)_
 -   **Units:** [safety_46](../units/safety_46_place_set_members_of_types.md),
     [safety_39](../units/safety_39_ownership.md)
+-   **Related:**
+    [2026-10-22 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.agbavytkv95s#heading=h.9eptfv44ad5),
+    [#safe-owned-member-declarations-of-versus-colon](#safe-owned-member-declarations-of-versus-colon)
 
 ### Problem
 
@@ -446,10 +451,13 @@ Remove the modifier before owned place sets?").
 ### Options considered
 
 1.  **`disjoint owned ^Elts of T` / `may_overlap owned ^Elts of T`**
-    (`safety_39`, also still used in `safety_52` and `safety_53`)
+    (`safety_39`, `2026-10-22`, also used in `safety_52` and `safety_53`)
     -   **Pluses:** Explicitly marks whether the owned place set may include
         subobjects of `self` (such as with small-size optimization;
-        `safety_39`).
+        `safety_39`); puts the existence, type, and non-overlap (`disjoint`
+        versus `may_overlap`) information directly in the forward declaration as
+        part of the class's public API contract, rather than deriving it from a
+        definition involving private implementation details (`2026-10-22`).
     -   **Minuses:** Requires a prefix modifier on `owned` declarations.
 2.  **`owned ^Elts of T` for disjoint separate allocations only, plus place-set
     inclusion for inline storage** (`safety_46`, including 2026-04-01 update)
@@ -461,48 +469,96 @@ Remove the modifier before owned place sets?").
     -   **Pluses / Minuses:** Not further enumerated in `safety_46` (which also
         asks whether `private ^Elts owned ^Allocated of char;` is even needed,
         noting no known difference in treatment between inline-only storage and
-        storage that could be either inline or allocated).
+        storage that could be either inline or allocated); does not declare
+        `disjoint` versus `may_overlap` as part of the public API contract on a
+        forward-declared owning place set (leaving it implicit in private
+        implementation details).
 
 ### Decision and rationale
 
-Left open in `safety_46`; later units (`safety_52`, `safety_53`) continue to
-write `disjoint` / `may_overlap`. Where the modifier is written, the safety
-units standardize on `disjoint owned` / `may_overlap owned` (matching
-[presentation/09_ownership.md](../presentation/09_ownership.md)); no recorded
-arguments favor either order over `owned disjoint` / `owned may_overlap`, so the
-keyword order remains free to update later if desired.
+**Decided:** Retain `disjoint owned` and `may_overlap owned` (option 1) as the
+syntax for forward-declaring public owning place sets that alias or combine
+fields' owning place sets (matching `safety_39`, `safety_52`, `safety_53`, and
+[presentation/09_ownership.md](../presentation/09_ownership.md)). Although both
+the forward declaration and definition appear in the class definition, the
+definition involves private implementation details and is not part of the
+class's contract, whereas the existence, type, and `disjoint` versus
+`may_overlap` information in the forward declaration are part of the class's
+public API. Concrete syntax for _defining_ a forward-declared owning place set
+(consistently expressing "contains" rather than `alias`'s "equal" across fields
+and owned place sets, per `2026-10-22`) and foundational `owned` declarations
+remain open (see
+[#safe-owned-member-declarations-of-versus-colon](#safe-owned-member-declarations-of-versus-colon)).
+No recorded arguments favor `disjoint owned` / `may_overlap owned` over
+`owned disjoint` / `owned may_overlap`, so keyword order remains free to update
+later if desired.
 
 ## Safe `owned` member declarations (`of` versus colon)
 
--   **Status:** `decided`
--   **Units:** [safety_39](../units/safety_39_ownership.md)
+-   **Status:** `decided` _(`of` syntax and safe declaration/forward-declaration
+    of public owning place sets backed by fields' owning place sets; where
+    `unsafe` appears and how foundational `owned` place sets are declared remain
+    open)_
+-   **Units:** [safety_39](../units/safety_39_ownership.md),
+    [safety_46](../units/safety_46_place_set_members_of_types.md),
+    [safety_52](../units/safety_52_rc_ref-counted_ownership.md)
 -   **Related:**
+    [2026-10-22 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.agbavytkv95s#heading=h.9eptfv44ad5),
     [#shared-ownership-with-abstract-and-unsafe-owned-place-set-parameters](#shared-ownership-with-abstract-and-unsafe-owned-place-set-parameters),
     [#modifier-before-owned-place-sets-versus-owned-only-with-inclusion](#modifier-before-owned-place-sets-versus-owned-only-with-inclusion)
 
 ### Problem
 
 How owning place sets should be declared in a `class` body, and where `unsafe`
-should be placed.
+should be placed — distinguishing:
+
+1.  Composite/wrapper types exposing a public owning place set that aliases or
+    combines private fields' owning place sets (including when forward-declared,
+    as in `Matrix`/`RingBuffer` in `safety_39` and `safety_46`).
+2.  Foundational owning types (such as `UnsafeAlloc`, `Box`, `Buf`, `Rc`) that
+    introduce fresh owning place sets and inevitably use `unsafe` in their
+    implementations.
 
 ### Options considered
 
-1.  **`unsafe owned ^A: T;`** (earlier unit 17 syntax)
-    -   **Pluses / Minuses:** Not separately enumerated in `safety_39`.
-2.  **`[disjoint | may_overlap] owned ^A of T;`** (`safety_39`, 2026-03-26
-    update)
+1.  **`unsafe owned` on fresh foundational declarations (`unsafe owned ^A: T;`
+    or `unsafe [disjoint | may_overlap] owned ^A of T;`)** (unit 17 syntax;
+    `safety_52` `unsafe owned` class parameters; revisited on
+    [2026-10-22](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.agbavytkv95s#heading=h.9eptfv44ad5))
+    -   **Pluses:** Foundational owning types are very rare and already require
+        `unsafe` implementations (`2026-10-22`), so marking their fresh `owned`
+        declarations `unsafe` is not an ergonomic problem; consistent with
+        `safety_52`'s `unsafe owned` class parameters for shared ownership.
+    -   **Minuses:** Still requires a separate safe way to declare and
+        forward-declare public owning place sets backed by fields' owning place
+        sets (`2026-10-22`).
+2.  **Safe `[disjoint | may_overlap] owned ^A of T;` with `unsafe` on ownership
+    operations** (`safety_39`, 2026-03-26 update)
     -   Moves `unsafe` from the declaration onto the _operations_ that add or
         remove objects from the place set (such as `Make`, `Swap`, and
         deallocation, possibly along with ownership-transfer effects), and
         replaces `:` with `of`.
-    -   **Pluses / Minuses:** Not separately enumerated beyond specifying
-        whether the owned place set may include subobjects of `self` (for
-        example, with small-size optimization).
+    -   **Pluses:** Allows declaring and forward-declaring public owning place
+        sets without `unsafe` while explicitly specifying `disjoint` versus
+        `may_overlap` (`safety_39`, `2026-10-22`).
+    -   **Minuses:** `2026-10-22` noted fresh `owned` declarations may still
+        need `unsafe` (given that owners opt out of unowned-reference
+        invalidation and can always destroy).
 
 ### Decision and rationale
 
-Adopted option 2 (`safety_39`, 2026-03-26 update). On _class parameters_ for
-shared ownership (such as `Core.Rc`), `safety_52` retains `unsafe owned`.
+-   **Decided:** Replace `:` with `of`. A type whose public owning place set is
+    an alias for a combination of owning place sets from its fields **must** be
+    declarable without `unsafe`, including when forward-declaring it with
+    `disjoint owned` or `may_overlap owned` (concrete syntax for defining the
+    forward-declared place set remains open; see
+    [#modifier-before-owned-place-sets-versus-owned-only-with-inclusion](#modifier-before-owned-place-sets-versus-owned-only-with-inclusion)).
+-   **Open (foundational owning types):** Foundational owning types are rare and
+    inevitably involve `unsafe` in their implementation. Both options 1 and 2
+    remain viable for where `unsafe` appears and how foundational `owned` place
+    sets are declared (note `safety_52` uses `unsafe owned` on shared-ownership
+    class parameters); left open pending further design
+    ([2026-10-22](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.agbavytkv95s#heading=h.9eptfv44ad5)).
 
 ## Primitive `UnsafeAlloc(T)` beneath `HeapArray(T)` and `buf(T)`
 

@@ -61,18 +61,22 @@ and
     [safety unit 17](https://docs.google.com/document/d/1V1V-qzCFbgwU5z-7m1ACJPKavKFTKY2N5Rf4KyVhhYQ/edit?tab=t.0#heading=h.tf1w0uilfaxi).
     -   \[UPDATED 2026-03-26\] The specific declaration changes from
         `unsafe owned ^A: T;` to \[`disjoint`\|`may_overlap`\]
-        `owned ^A of T;`
-    -   For shared ownership (such as `Core.Rc`),
-        [safety unit 52](safety_52_rc_ref-counted_ownership.md) also adds
+        `owned ^A of T;`. A type exposing a public owning place set backed by
+        fields' owning place sets can declare — and forward-declare — it without
+        `unsafe` using `disjoint owned` or `may_overlap owned` (concrete syntax
+        for defining/attaching those fields' owned place sets remains open; see
+        [safety unit 46](safety_46_place_set_members_of_types.md) and
+        [2026-10-22](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.agbavytkv95s#heading=h.9eptfv44ad5)).
+    -   For foundational owning types (which inevitably involve `unsafe` in
+        their implementations), where `unsafe` appears and how their fresh
+        `owned` place sets are declared remain open (see
+        [decisions/ownership.md](../decisions/ownership.md#safe-owned-member-declarations-of-versus-colon)
+        and
+        [2026-10-22](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.agbavytkv95s#heading=h.9eptfv44ad5)).
+        For shared ownership (such as `Core.Rc`),
+        [safety unit 52](safety_52_rc_ref-counted_ownership.md) uses
         `unsafe owned` on class place-set parameters (see
         [decisions/ownership.md](../decisions/ownership.md#shared-ownership-with-abstract-and-unsafe-owned-place-set-parameters)).
-    -   _(Open question in
-        [safety unit 46](safety_46_place_set_members_of_types.md): whether to
-        remove the `disjoint`/`may_overlap` modifier before `owned` in favor of
-        `owned`-only for separate allocations plus place-set inclusion for
-        inline storage; `safety_52` and `safety_53` still use
-        `disjoint`/`may_overlap`. See
-        [decisions/ownership.md](../decisions/ownership.md#modifier-before-owned-place-sets-versus-owned-only-with-inclusion).)_
 
 &nbsp;
 
@@ -121,17 +125,21 @@ We add the following refinements:
         [decisions/ownership.md](../decisions/ownership.md#raw-storage-versus-heaparray-of-maybeunformed-for-buf)).
 -   `^x` and `^x.fields` are invalidated when `x` is relocated, for example when
     a vector containing `x` is grown.
--   \[UPDATED 2026-03-26\] Declaring an owning place set in the scope of a
-    `class` definition may now be done using `owned ^A of T` without `unsafe`,
-    and with `of` instead of a colon (`:`). Instead of making the declaration
-    itself `unsafe` we make the _operations_ that add or remove objects from
-    that place set (like `Make`, `Swap`, deallocation, and so on) unsafe,
-    possibly along with the ability to generate safety effects like ownership
-    transfer on that place set.
-    -   Instead of the `unsafe` prefix, it has a `disjoint` or `may_overlap`
-        (placeholder names) prefix keyword modifier to specify whether the
-        owned place set includes subobjects of `self`, as happens with the
-        small size optimization.
+-   \[UPDATED 2026-03-26\] Forward-declaring a public owning place set in a
+    `class` body that aliases or combines fields' owning place sets does not
+    require `unsafe`, using `[disjoint | may_overlap] owned ^A of T;` (with `of`
+    instead of `:`, where `disjoint` or `may_overlap` specifies whether the
+    owned place set may include subobjects of `self`, as with small-size
+    optimization; concrete syntax for defining/attaching the underlying field
+    place sets remains open per
+    [2026-10-22](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.agbavytkv95s#heading=h.9eptfv44ad5)).
+    -   For foundational owning types (which are rare and inevitably use
+        `unsafe` in their implementation), whether `unsafe` belongs on the fresh
+        `owned` declaration itself or on the _operations_ that add or remove
+        objects from that place set (like `Make`, `Swap`, deallocation, and
+        possibly ownership-transfer effects), and how their owned place sets are
+        declared, remain open (see
+        [decisions/ownership.md](../decisions/ownership.md#safe-owned-member-declarations-of-versus-colon)).
 
 &nbsp;
 
