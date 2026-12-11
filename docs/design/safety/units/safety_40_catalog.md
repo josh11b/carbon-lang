@@ -296,6 +296,14 @@ Composition
         `[[invalidate(^any.mutable.owned)]]`.
     -   possibly also `move_from` of any mutable places of type
         `MaybeUnformed(T)`.
+-   Per-branch effects on alternative return paths (syntax open): applies
+    different effects depending on which return path a function takes (such as
+    `TryAcquireLock` acquiring a lock only on success in
+    [safety unit 43](safety_43_unstructured_threads_pt_2.md) or conditional
+    `[[init(^A)]]` in
+    [safety unit 26](safety_26_initialized_and_unformed_state.md)); see
+    [safety unit 41](safety_41_effect_syntax.md) and
+    [decisions/safety_effects.md](../decisions/safety_effects.md#alternative-return-paths-error-returns-and-per-branch-effects).
 
 Effect parameters and associated effects, from
 [safety unit 53](safety_53_higher-order_functions.md) (place parameters go in
@@ -324,6 +332,16 @@ effect type, application keyword, and exclusion spellings remain open — see
 -   Applying an effect parameter (placeholder `effect(E)` or `with_effect(E)`):
     attaches a deduced effect parameter to a `call` constraint or function
     signature.
+
+Maybe, undecided / future work:
+
+-   `[[captures(^A, ^Cpp.my_global)]]` (and possibly an "invalidating captures"
+    effect): future-work proposal for modeling C++ functions that capture
+    addresses from `^A` into a global (`^Cpp.my_global`), so subsequent
+    `[[invalidate(^Cpp.my_global)]]` or `[[invalidate(^Cpp.any)]]` effects
+    trigger `[[invalidate(^A.any)]]`; see
+    [safety unit 44](safety_44_calling_cpp.md#capture-to-global-effect) and
+    [decisions/cpp_interop_and_permissive_mode.md](../decisions/cpp_interop_and_permissive_mode.md#heuristic-safety-classification-and-aliasing-for-calling-c).
 
 ## **Other safety annotations**
 
