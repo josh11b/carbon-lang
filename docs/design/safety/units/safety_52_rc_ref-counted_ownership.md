@@ -196,7 +196,7 @@ into its own parameter from `T`.
 
 ```carbon
 impl as Destroy {
-  fn Op(ref self: partial Self) [[invalidate(^Q)]];
+  fn Op(ref self: partial Self) invalidate(^Q);
 }
 ```
 
@@ -390,7 +390,7 @@ when an `Rc` is sent to another thread:
     set overlapping `^Q`.
     -   In particular, **this invalidates the `data` field in other `Rc`
         objects**, even though they consider the place set to be `owned`.
--   The effects of `Destroy` (`[[invalidate(^Q)]]`) run on the origin thread,
+-   The effects of `Destroy` (`invalidate(^Q)`) run on the origin thread,
     invalidating all external pointers held outside of `Rc` that overlap `^Q`.
 
 ### **Arc (Thread-safe ref-counted ownership)**
@@ -434,7 +434,7 @@ data.
 &nbsp;
 
 When an `Arc` is moved across threads, its `Destroy` invalidation effect
-(`[[invalidate(^Q)]]`) runs on the origin thread — invalidating raw pointers
+(`invalidate(^Q)`) runs on the origin thread — invalidating raw pointers
 outside of `Arc` that overlap `^Q`, with no side effects on other `Arc`
 objects — while no `shared` effect is emitted on `^Q` itself because `^Q` is
 `shared owned` (leaving `Arc`'s place invalidatable on destruction). By
@@ -528,7 +528,7 @@ is also rejected (see
 Note that cyclic `Rc` graphs built using an `abstract` place set (for example,
 `class Node { var next: Optional(Rc(Node)); }`) can still exist without unowned
 back-pointers; use-after-free during `r->Foo()` in those graphs is prevented by
-`Rc`'s `[[invalidate(^Q)]]` destruction effect together with non-overlap
+`Rc`'s `invalidate(^Q)` destruction effect together with non-overlap
 checking rather than by cycle impossibility.
 
 &nbsp;
@@ -553,7 +553,7 @@ class Rc(T: type, abstract unsafe disjoint owned ^Q = ^DefaultRcPlaceSet) {
   }
 
   impl as Destroy {
-    fn Op(ref self: partial Self) [[invalidate(^Q)]] {
+    fn Op(ref self: partial Self) invalidate(^Q) {
       self.data->refs -= 1;
       if (self.data->refs == 0) {
         // Placeholder syntax to delete `Data`.

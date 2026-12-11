@@ -83,7 +83,7 @@ that could point to either something valid or invalid would be allowed.
 
 &nbsp;
 
-The ordinary `[[invalidate(^A)]]` effect is insufficiently precise to generate
+The ordinary `invalidate(^A)` effect is insufficiently precise to generate
 these diagnoses:
 
 -   It represents an invalidation of some place in `^A`, not every place in
@@ -93,7 +93,7 @@ these diagnoses:
 -   It could also represent a conservative approximation, for example calling a
     C++ function whose behavior we don't know.
 
-### **`[[destroy(^A)]]` effect**
+### **`destroy(^A)` effect**
 
 So we introduce a more specific effect that has the semantics that allow
 diagnosing errors in permissive mode:
@@ -105,20 +105,20 @@ diagnosing errors in permissive mode:
     since it is expected to be difficult to prove that every place in a place
     set is affected (particularly with the lower level of checking in permissive
     mode).
--   This effect `[[invalidate]]`s but does not `[[destroy]]` owned members of
-    those objects in `^A` \-- tracking of invalidation of owned data is
-    conservative, not precise, in permissive mode.
+-   This effect `invalidate`s but does not `destroy` owned members of those
+    objects in `^A` \-- tracking of invalidation of owned data is conservative,
+    not precise, in permissive mode.
     -   In those cases where we can say "everything in the owned place set was
-        definitely destroyed," we can use a separate explicit `[[destroy]]`
-        effect on the owned place set.
--   The `^A` argument to `[[destroy(^A)]]` must be a place owned by something
+        definitely destroyed," we can use a separate explicit `destroy` effect
+        on the owned place set.
+-   The `^A` argument to `destroy(^A)` must be a place owned by something
     writable \-- if it can't be invalidated, it can't be destroyed.
 -   This effect is generated automatically by the compiler for local variables
     going out of scope.
 -   This effect is subsumed by an invalidation effect that covers the same
     places, with a loss of precision.
--   Developers will have the option to use this effect instead of
-    `[[invalidate]]` to get more accurate checking in permissive mode.
+-   Developers will have the option to use this effect instead of `invalidate`
+    to get more accurate checking in permissive mode.
 
 &nbsp;
 

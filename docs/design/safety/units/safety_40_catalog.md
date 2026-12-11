@@ -216,22 +216,21 @@ we'll probably get more serious about it once we have a complete set.
 
 &nbsp;
 
-These are modifiers on the return of a function. _(Examples below use `[[...]]`
-placeholder notation; [safety unit 41](safety_41_effect_syntax.md) specifies
-`-> <return type> [<effect-keyword>(<args>) ...]` pending resolution of
-`#7063`; see
-[decisions/safety_effects.md](../decisions/safety_effects.md#function-effect-annotation-syntax).)_
+These are modifiers on the return of a function, written after the return type
+as `-> <return type> [<effect-keyword>(<args>) ...]` per
+[safety unit 41](safety_41_effect_syntax.md) (pending resolution of `#7063`; see
+[decisions/safety_effects.md](../decisions/safety_effects.md#function-effect-annotation-syntax)).
 
 &nbsp;
 
 Initialization related, from
 [safety unit 26](https://docs.google.com/document/d/1Aegbp2LwLI8NuWCpfv8G8pOfBqTGWoczBM6Ej5M4WQA/edit?tab=t.0#heading=h.yufyo6myhb5q):
 
--   `[[init(^A)]]`: the function will definitely initialize all of the places in
+-   `init(^A)`: the function will definitely initialize all of the places in
     `^A` (may be gated by a condition such as a success return; see
     [safety unit 26](safety_26_initialized_and_unformed_state.md)).
--   `[[move_from(^A)]]`: the function may move from a place in `^A`. Required
-    even for parameters of type `MaybeUnformed(T)`, because an initialized `T`
+-   `move_from(^A)`: the function may move from a place in `^A`. Required even
+    for parameters of type `MaybeUnformed(T)`, because an initialized `T`
     implicitly converts to `MaybeUnformed(T)` (see
     [safety unit 26](safety_26_initialized_and_unformed_state.md)). QUESTION:
     Rename to `make_unformed` (or `unformed`)?
@@ -239,10 +238,10 @@ Initialization related, from
 Invalidation related, from
 [safety unit 39](https://docs.google.com/document/d/144k9aoV7ABxcbJChjsuIwt7iRA5Jt-NIwpeW57de2xc/edit?tab=t.0):
 
--   `[[invalidate(^A)]]`: Invalidates pointers to places in `^A` — and any
-    existing object whose type carries an external place-set argument
-    overlapping `^A` (including private fields under separate compilation) — at
-    that moment in time without persisting or poisoning the type (see
+-   `invalidate(^A)`: Invalidates pointers to places in `^A` — and any existing
+    object whose type carries an external place-set argument overlapping `^A`
+    (including private fields under separate compilation) — at that moment in
+    time without persisting or poisoning the type (see
     [2026-04-21](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.h6lecvcwu214#heading=h.vaovg883ycdl)
     and [safety unit 39](safety_39_ownership.md)). At runtime, invalidated
     pointers become LLVM `poison` (comparison is not UB, while control flow on
@@ -250,27 +249,27 @@ Invalidation related, from
     [2026-03-31](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.jsl7woy9s50g)
     and
     [decisions/safety_effects.md](../decisions/safety_effects.md#runtime-semantics-of-invalidated-pointers-poison-and-comparison)).
--   `[[destroy(^A)]]` (placeholder name): Marks a place in `^A` as _definitely_
+-   `destroy(^A)` (placeholder name): Marks a place in `^A` as _definitely_
     destroyed (rather than conservatively invalidated) to enable definite-UB
-    diagnostics in permissive mode; invalidates but does not `[[destroy]]` owned
-    members unless explicitly specified. Subsumed by `[[invalidate(^A)]]`; see
+    diagnostics in permissive mode; invalidates but does not `destroy` owned
+    members unless explicitly specified. Subsumed by `invalidate(^A)`; see
     [safety unit 45](safety_45_permissive_mode.md) and
     [decisions/cpp_interop_and_permissive_mode.md](../decisions/cpp_interop_and_permissive_mode.md#definite-destruction-effect-destroy-versus-invalidate-in-permissive-mode).
--   `[[mix(^A)]]`: Ownership transfer between places in `^A` (diagnosed as an
-    error if `^A` is known to include a place invalidated by the call; see
+-   `mix(^A)`: Ownership transfer between places in `^A` (diagnosed as an error
+    if `^A` is known to include a place invalidated by the call; see
     [decisions/safety_effects.md](../decisions/safety_effects.md#ownership-transfer-effects-mix-versus-move)).
--   `[[move(^A, ^B)]]`: Ownership transfer from `^A.X` to `^B.X` for all owned
+-   `move(^A, ^B)`: Ownership transfer from `^A.X` to `^B.X` for all owned
     members `X`.
 
 Concurrency related, from
 [safety unit 43](safety_43_unstructured_threads_pt_2.md) and
 [proposal #8118](../README.md#data-race-safety):
 
--   `[[shared(^A)]]`: Marks places in `^A` as `shared` across threads
-    (making subsequent invalidation or lifetime end of those places an error),
+-   `shared(^A)`: Marks places in `^A` as `shared` across threads (making
+    subsequent invalidation or lifetime end of those places an error),
     invalidating overlapping fixed non-`shared` place sets and transitioning
-    overlapping local unnamed flow-sensitive place sets to `shared`; emitted
-    for any unowned pointer/reference or unowned `shared` place-set parameter
+    overlapping local unnamed flow-sensitive place sets to `shared`; emitted for
+    any unowned pointer/reference or unowned `shared` place-set parameter
     captured into an unstructured thread even when its place set is already
     `shared` (see
     [decisions/threads.md](../decisions/threads.md#lifetime-and-invalidation-of-shared-places-in-unstructured-threads)).
@@ -279,28 +278,29 @@ Concurrency related, from
 
 Composition
 
--   `[[X, Y]]`: the effects of both `[[X]]` and `[[Y]]`. Per the
+-   `X Y`: the effects of both `X` and `Y` (space-separated with no delimiters
+    per [safety unit 41](safety_41_effect_syntax.md)). Per the
     [2025-11-04 memory safety discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.1ji9ixn9bbnn#heading=h.wr74efd6jnq4),
     user-supplied effects written on a function declaration are unordered and
     all occur before implied effects upon function return (such as destroying
     `var` parameters; see
     [decisions/safety_effects.md](../decisions/safety_effects.md#ordering-of-user-supplied-effects-and-implied-return-effects)).
--   `[[unknown]]`: Broad effects for marking interface methods that shouldn't
+-   `unknown`: Broad effects for marking interface methods that shouldn't
     restrict their implementations, and applied by default to C++ calls.
     Mentioned in safety units
     [14](https://docs.google.com/document/d/1vBgR-1hPExxj5QkqTPBRKIHg6WAY1gH-kfJlx1eGX1g/edit?tab=t.0#heading=h.9saphngcyt3a),
     [39](https://docs.google.com/document/d/144k9aoV7ABxcbJChjsuIwt7iRA5Jt-NIwpeW57de2xc/edit?tab=t.0),
     and [44](safety_44_calling_cpp.md).
     Includes:
-    -   `[[invalidate(^any)]]` which is equivalent to
-        `[[invalidate(^any.mutable.owned)]]`.
+    -   `invalidate(^any)` which is equivalent to
+        `invalidate(^any.mutable.owned)`.
     -   possibly also `move_from` of any mutable places of type
         `MaybeUnformed(T)`.
 -   Per-branch effects on alternative return paths (syntax open): applies
     different effects depending on which return path a function takes (such as
     `TryAcquireLock` acquiring a lock only on success in
     [safety unit 43](safety_43_unstructured_threads_pt_2.md) or conditional
-    `[[init(^A)]]` in
+    `init(^A)` in
     [safety unit 26](safety_26_initialized_and_unformed_state.md)); see
     [safety unit 41](safety_41_effect_syntax.md) and
     [decisions/safety_effects.md](../decisions/safety_effects.md#alternative-return-paths-error-returns-and-per-branch-effects).
@@ -335,11 +335,11 @@ effect type, application keyword, and exclusion spellings remain open — see
 
 Maybe, undecided / future work:
 
--   `[[captures(^A, ^Cpp.my_global)]]` (and possibly an "invalidating captures"
+-   `captures(^A, ^Cpp.my_global)` (and possibly an "invalidating captures"
     effect): future-work proposal for modeling C++ functions that capture
     addresses from `^A` into a global (`^Cpp.my_global`), so subsequent
-    `[[invalidate(^Cpp.my_global)]]` or `[[invalidate(^Cpp.any)]]` effects
-    trigger `[[invalidate(^A.any)]]`; see
+    `invalidate(^Cpp.my_global)` or `invalidate(^Cpp.any)` effects trigger
+    `invalidate(^A.any)`; see
     [safety unit 44](safety_44_calling_cpp.md#capture-to-global-effect) and
     [decisions/cpp_interop_and_permissive_mode.md](../decisions/cpp_interop_and_permissive_mode.md#heuristic-safety-classification-and-aliasing-for-calling-c).
 
@@ -402,7 +402,7 @@ and a destructor with `[[ignores(^A)]]`.
 Unclear if this should be an annotation on the type, or a safety effect.
 \[UPDATE 2026-04-11\] The type annotation option might look like a
 `MaybeInvalid(T)` type that only supports assignment to a valid value, which
-would have an effect like `[[init]]` except about validity rather than
+would have an effect like `init` except about validity rather than
 initialization and unformed state. The benefit of the `[[overwrites]]` approach
 is that it better supports a type that has only had one pointer invalidated.
 

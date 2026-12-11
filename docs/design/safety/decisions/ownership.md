@@ -234,7 +234,7 @@ owning the `Rc` requires naming a place that does not yet exist at its
 declaration — preserved by forbidding cyclic forward-declared place sets in
 [places_and_place_sets.md#acyclicity-of-forward-declared-place-sets](places_and_place_sets.md#acyclicity-of-forward-declared-place-sets).
 Cyclic `Rc` graphs built using an `abstract` place set are instead protected
-from use-after-free during `r->Foo()` by `Rc`'s `[[invalidate(^Q)]]` effect
+from use-after-free during `r->Foo()` by `Rc`'s `invalidate(^Q)` effect
 together with non-overlap checking.)
 
 ## Arena-backed `Rc` combining owning and non-owning place sets
@@ -431,7 +431,7 @@ how `Arc` enables safe cross-thread sharing.
         `refs`, `Deref -> shared ^Q ref T`): because `^Q` is `shared owned`,
         moving an `Arc` across threads does not emit a `shared` effect on `^Q`
         itself (leaving `Arc`'s place invalidatable on destruction) and runs
-        `Destroy` effects (`[[invalidate(^Q)]]`), invalidating raw pointers
+        `Destroy` effects (`invalidate(^Q)`), invalidating raw pointers
         outside `Arc` overlapping `^Q` with no side effects on other `Arc`
         objects. Capturing an unowned reference from `Arc.Deref` (or an unowned
         `shared` place-set parameter inside `T`) into `CreateThread` still emits
@@ -728,7 +728,7 @@ optimization) when `x` is relocated (for example, during `UnsafeAlloc.Grow`).
 1.  **Keep `^x.fields` disjoint from `^x.owned`** (`safety_39`, prior rule)
     -   **Minuses:** Fails to invalidate inline owned storage on relocation.
 2.  **Add a `move` invalidation effect** (`safety_39`, prior to ownership
-    transfer `[[move]]`)
+    transfer `move`)
     -   **Minuses:** Does not capture the distinction when returning a pointer
         or reference to owned data.
 3.  **Add a separate place set splitting `^x.owned` by relocation
@@ -745,5 +745,5 @@ Adopted option 4 (`safety_39`, "Resolved question") because it is simpler.
 
 ## Related decisions in other topic files
 
--   Ownership transfer effects (`[[mix(^A)]]` versus `[[move(^A, ^B)]]`): see
+-   Ownership transfer effects (`mix(^A)` versus `move(^A, ^B)`): see
     [safety_effects.md#ownership-transfer-effects-mix-versus-move](safety_effects.md#ownership-transfer-effects-mix-versus-move).

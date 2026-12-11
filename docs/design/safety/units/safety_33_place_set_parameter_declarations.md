@@ -604,7 +604,7 @@ In all of these cases, and the similar cases of locals declared using `let` or
 `^`\<expression\> where that expression conceptually evaluates to a single
 runtime object (or a value that borrows from a single runtime object). \[Update
 2026-03-10:\] Because it refers to a single object, it is possible to use it as
-the argument to an `[[init(^x)]]` effect.
+the argument to an `init(^x)` effect.
 
 &nbsp;
 
@@ -747,7 +747,7 @@ InvariantTypeParameter(..., ref r, ...);
 place set `^_1` / `^*p` with `^*p <= ^default` (matching Model B for pointer
 parameters; see
 [decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#packaging-type-with-place-set-parameters-and-pointer-parameter-mutability)),
-and `^*p` may be used in place-set expressions such as `[[init(^*p)]]`.
+and `^*p` may be used in place-set expressions such as `init(^*p)`.
 
 ### **Deduced place set parameters**
 

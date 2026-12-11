@@ -143,7 +143,7 @@ different requirements, as in this example:
 
 ```carbon
 interface Process {
-  fn Start(ref self: MaybeUnformed(Self)) [[init(^self)]];
+  fn Start(ref self: MaybeUnformed(Self)) init(^self);
   fn Step(ref self);
   fn Done(self) -> bool;
 }

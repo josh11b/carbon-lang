@@ -124,7 +124,7 @@ Grammar and effects:
         that are subobjects, like sum types and things using a small-buffer
         optimization.
     -   \[FIXME: better link in 40 to this\]
--   `[[invalidate(^A)]]`: Invalidates pointers to places in `^A`.
+-   `invalidate(^A)`: Invalidates pointers to places in `^A`.
     -   Only applies to places in `^A` that also match `^any.mutable.owned`.
     -   Also invalidates any place that overlaps a place being invalidated
         (subobject, for example).
@@ -155,8 +155,7 @@ Grammar and effects:
         [2026-03-31](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.jsl7woy9s50g)
         and
         [decisions/safety_effects.md](../decisions/safety_effects.md#runtime-semantics-of-invalidated-pointers-poison-and-comparison)).
--   \[UPDATED 2026-03-14\] `[[mix(^A)]]`: Ownership transfer between places in
-    `^A`.
+-   \[UPDATED 2026-03-14\] `mix(^A)`: Ownership transfer between places in `^A`.
     -   Effect: For all pairs of places `a1.a2` and `b1.b2` in `^A` with
         compatible types, where `a1` and `b1` are mutable and own `a2` and
         `b2` respectively, we assume `a1` may have been mutated to point to
@@ -179,9 +178,9 @@ Grammar and effects:
     -   Since the only result of this is to invalidate some pointers and
         references, this effect is subsumed by any invalidation effect that
         affects a superset of places (at a loss of precision).
-    -   We could support a variadic form `[[mix(^A,` ... `, ^Z)]]` that was
-        equivalent to `[[mix(^(A,` ... `Z))]]`.
--   \[UPDATED 2026-03-14\] `[[move(^A, ^B)]]`: Move everything in `^A` to `^B`,
+    -   We could support a variadic form `mix(^A,` ... `, ^Z)` that was
+        equivalent to `mix(^(A,` ... `Z))`.
+-   \[UPDATED 2026-03-14\] `move(^A, ^B)`: Move everything in `^A` to `^B`,
     transferring ownership of any members.
     -   Requirements: `^A` has to be mutable.
     -   Effect: for all places `a` in `^A`, and all owned members `x1`, ...,
@@ -192,28 +191,28 @@ Grammar and effects:
         to `^B.xi` instead.
     -   Note: the elements of `^A` are added to `^B`, they don't replace the
         contents of `^B`, unless there is also a `move` effect from `^B`, as
-        in `[[move(^B,` ...`)]]`.
+        in `move(^B,` ...`)`.
     -   Pointers with a fixed place set overlapping `^A.xi` are invalidated
         unless they also contain `^B.xi`, for `i` in `1` to `n`.
-    -   This effect is subsumed by `[[mix(^(A, B).owned)]]`, with a loss of
+    -   This effect is subsumed by `mix(^(A, B).owned)`, with a loss of
         precision.
 -   `^return`: Place set of the extended return type. Useful for referencing the
     return in safety effects.
--   The `[[unknown]]` effect describing the broadest effect, for use in
-    interfaces (see [safety unit 14](safety_14_interface_effects.md)), should
-    include `[[invalidate(^any)]]` \-- which is equivalent to
-    `[[invalidate(^any.mutable.owned)]]`.
+-   The `unknown` effect describing the broadest effect, for use in interfaces
+    (see [safety unit 14](safety_14_interface_effects.md)), should include
+    `invalidate(^any)` \-- which is equivalent to
+    `invalidate(^any.mutable.owned)`.
 
 ### **Ownership transfer in detail**
 
 \[UPDATED 2026-03-14\]
 
-Here is a simple example of ownership transfer marked using the `[[mix]]` safety
+Here is a simple example of ownership transfer marked using the `mix` safety
 effect:
 
 ```carbon
 fn SwapBoxes(ref b1: Core.Box(i32), ref b2: Core.Box(i32))
-    [[mix(^(b1, b2).Elt)]] {
+    mix(^(b1, b2).Elt) {
   var temp: Core.Box(i32) = ~b1;
   b1 = ~b2;
   b2 = ~temp;
@@ -262,7 +261,7 @@ Another example is from the [`Core.Buf` example section](#buf):
 class Buf(T: ...) {
   // ...
   fn PopBack(ref self) -> T
-      [[invalidate(^Elts), mix(^Elts.owned, ^return.owned)]];
+      invalidate(^Elts) mix(^Elts.owned, ^return.owned);
 }
 ```
 
@@ -304,7 +303,7 @@ this function:
 ```carbon
 // ❌ Invalid, see below.
 fn F(var b: Core.Box(i32), t: bool) -> Core.Box(i32)
-    [[mix(^(b, return).Elt)]];
+    mix(^(b, return).Elt);
 
 var input: Core.Box(i32) = .Make(7);
 var p: i32* = &input.Ref();
@@ -321,7 +320,7 @@ implementation of `F`:
 ```carbon
 // ❌ Invalid, see below.
 fn F(var b: Core.Box(i32), t: bool) -> Core.Box(i32)
-    [[mix(^(b, return).Elt)]] {
+    mix(^(b, return).Elt) {
   if (t) {
     // Transfer ownership
     return ~b;
@@ -334,21 +333,21 @@ fn F(var b: Core.Box(i32), t: bool) -> Core.Box(i32)
 
 In this particular case, the `mix` effect is not doing anything helpful, since
 this function would be treated the same with just the implicit
-`[[invalidate(^b.any)]]` effect that comes from `b` being declared a `var`,
-since no pointers to the contents will remain valid. For this reason, we give an
-error if the union place set named in the `[[mix]]` safety effect is invalid at
-the end of the call, for example due to including a `var` that is invalidated.
+`invalidate(^b.any)` effect that comes from `b` being declared a `var`, since no
+pointers to the contents will remain valid. For this reason, we give an error if
+the union place set named in the `mix` safety effect is invalid at the end of
+the call, for example due to including a `var` that is invalidated.
 
 &nbsp;
 
 This needs the more restricted version of the ownership transfer effect
-`[[move(^A, ^B)]]` in order to be able to have a pointer to that object like `p`
+`move(^A, ^B)` in order to be able to have a pointer to that object like `p`
 survive. The `move` effect requires that all the places in `^A` are moved, and
 so generally would be used with singleton place sets. _(Per
 [2025-11-04](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.1ji9ixn9bbnn#heading=h.wr74efd6jnq4),
 user-supplied effects on a function declaration are unordered and all happen
 before implied return effects such as `var` parameter destruction, so
-`[[move(^b, ^return)]]` transfers owned places before `b` is destroyed; see
+`move(^b, ^return)` transfers owned places before `b` is destroyed; see
 [decisions/safety_effects.md](../decisions/safety_effects.md#ordering-of-user-supplied-effects-and-implied-return-effects).)_
 
 &nbsp;
@@ -358,7 +357,7 @@ swap function can be written with a more precise effect using `move`:
 
 ```carbon
 fn SwapBoxes2(ref b1: Core.Box(i32), ref b2: Core.Box(i32))
-    [[move(^b1, ^b2), move(^b2, ^b1)]] {
+    move(^b1, ^b2) move(^b2, ^b1) {
   var temp: Core.Box(i32) = ~b1;
   b1 = ~b2;
   b2 = ~temp;
@@ -388,7 +387,7 @@ conditionally; use the `mix` effect instead, as in:
 ```carbon
 fn MaybeSwap(ref b1: Core.Box(i32), ref b2: Core.Box(i32), s: bool)
     // Can't use `move` effect here, since only happens conditionally
-    [[mix(^(b1, b2).Elt)]] {
+    mix(^(b1, b2).Elt) {
   if (s) {
     SwapBoxes2(ref b1, ref b2);
   }
@@ -429,14 +428,14 @@ class UnsafeAlloc(T: type) {
 
   // Will destroy elements if shrinking
   unsafe fn Realloc(ref self, old_size: i32, new_size: i32, init_with: T)
-      [[invalidate(^Elts.any)]];
+      invalidate(^Elts.any);
 
   // Only grows, so elements are moved at most. Only invalidates `^Elts`
   // not `^Elts.any`.
   unsafe fn Grow(ref self, old_size: i32, new_size: i32, init_with: T)
-      [[invalidate(^Elts)]];
+      invalidate(^Elts);
 
-  fn Swap(ref self, ref x: Self) [[move(^self, ^x), move(^x, ^self)]];
+  fn Swap(ref self, ref x: Self) move(^self, ^x) move(^x, ^self);
 
   // No bounds checks
   // Should probably have a way of making this generic over extended types
@@ -477,13 +476,13 @@ class HeapArray(T: type) {
   // Safe versions of the methods of UnsafeAlloc:
 
   fn Realloc(ref self, new_size: i32, init_with: T)
-      [[invalidate(^Elts.any)]] {
+      invalidate(^Elts.any) {
     unsafe self.alloc.Realloc(self.size, new_size, init_with);
     self.size = new_size;
   }
   fn Grow(ref self, new_size: i32, init_with: T)
-      [[invalidate(^Elts)]];
-  fn Swap(ref self, ref x: Self) [[move(^self, ^x), move(^x, ^self)]];
+      invalidate(^Elts);
+  fn Swap(ref self, ref x: Self) move(^self, ^x) move(^x, ^self);
 
   // Bounds checked
   fn Get(self, i: i32) -> T;
@@ -517,7 +516,7 @@ class BumpArenaAllocatorTrivialDestroy {
   // ^Elts is short for ^self.Elts in the following.
 
   fn Allocate[T: Core.TrivialDestroy](ref self, x: T) -> ^Elts T*;
-  fn Reset(ref self) [[invalidate(^Elts)]];
+  fn Reset(ref self) invalidate(^Elts);
 }
 ```
 
@@ -576,7 +575,7 @@ class BumpArenaAllocator {
   // All of the allocated boxes must be destroyed before `Reset`. The box
   // instances can't be invalidated because then their destructors would be
   // invalid to run.
-  fn Reset(ref self) [[invalidate(^Elts)]];
+  fn Reset(ref self) invalidate(^Elts);
 }
 ```
 
@@ -633,11 +632,11 @@ class Buf(T: Move & ...) {
 
   // Reallocates raw storage when `size` grows beyond `Capacity()`, leaving new
   // tail capacity uninitialized and avoiding invalidating `^Elts.any`.
-  fn PushBack(ref self, x: T) [[invalidate(^Elts)]];
+  fn PushBack(ref self, x: T) invalidate(^Elts);
 
   // Increases `Capacity()` to be at least `capacity`, leaving new tail
   // capacity uninitialized and avoiding invalidating `^Elts.any`.
-  fn Reserve(ref self, capacity: i32) [[invalidate(^Elts)]];
+  fn Reserve(ref self, capacity: i32) invalidate(^Elts);
 
   // Can avoid invalidation if you know you have enough capacity already.
   // Crashes if self.Size() == self.Capacity().
@@ -646,10 +645,10 @@ class Buf(T: Move & ...) {
   // Moves the last element to the return and conditionally applies unformed or
   // hardening initialization (using specialization) when shrinking.
   fn PopBack(ref self) -> T
-      [[invalidate(^Elts), mix(^Elts.owned, ^return.owned)]];
+      invalidate(^Elts) mix(^Elts.owned, ^return.owned);
 
   // Destroys all elements, so invalidates `^Elts.any`.
-  fn Clear(ref self) [[invalidate(^Elts.any)]];
+  fn Clear(ref self) invalidate(^Elts.any);
 
   // Does bounds checking against `self.size` (== Size())
   // not `self.capacity` (== Capacity()).
@@ -659,7 +658,7 @@ class Buf(T: Move & ...) {
 
   // Transfers ownership
   fn Swap(ref self, ref other: Self)
-      [[move(^self, ^other), move(^other, ^self)]];
+      move(^self, ^other) move(^other, ^self);
 
   // Also: iteration
 }
@@ -671,9 +670,9 @@ A 2D row-major container built safely on top of `HeapArray(T)` where every cell
 is always initialized (`alloc.Size() == rows * cols`, so there is no spare
 uninitialized capacity). This demonstrates delegating ownership to a private
 `HeapArray` field by way of `alias ^Elts = ^alloc.Elts;` without declaring a new
-`owned` place set, and calling `HeapArray.Grow` (`[[invalidate(^Elts)]]`) when
+`owned` place set, and calling `HeapArray.Grow` (`invalidate(^Elts)`) when
 adding rows so pointers to nested owned data (`^Elts.any`) survive relocation,
-in contrast with `HeapArray.Realloc` (`[[invalidate(^Elts.any)]]`).
+in contrast with `HeapArray.Realloc` (`invalidate(^Elts.any)`).
 
 ```carbon
 class Matrix(T: type) {
@@ -697,14 +696,14 @@ class Matrix(T: type) {
 
   // Adds rows without destroying existing elements; uses `alloc.Grow()` so only
   // `^Elts` (not `^Elts.any`) is invalidated. Crashes if `new_rows < rows`.
-  fn GrowRows(ref self, new_rows: i32, init_with: T) [[invalidate(^Elts)]] {
+  fn GrowRows(ref self, new_rows: i32, init_with: T) invalidate(^Elts) {
     self.alloc.Grow(new_rows * self.cols, init_with);
     self.rows = new_rows;
   }
 
   // May shrink and destroy existing elements, so invalidates `^Elts.any`.
   fn ResizeRows(ref self, new_rows: i32, init_with: T)
-      [[invalidate(^Elts.any)]] {
+      invalidate(^Elts.any) {
     self.alloc.Realloc(new_rows * self.cols, init_with);
     self.rows = new_rows;
   }
@@ -716,7 +715,7 @@ class Matrix(T: type) {
 
   // Transfers ownership.
   fn Swap(ref self, ref other: Self)
-      [[move(^self, ^other), move(^other, ^self)]];
+      move(^self, ^other) move(^other, ^self);
 }
 ```
 
@@ -759,10 +758,10 @@ class RingBuffer(T: HasUnformed & Move & ...) {
 
   // Moves the front element to the return, leaving that slot unformed.
   fn PopFront(ref self) -> T
-      [[invalidate(^Elts), mix(^Elts.owned, ^return.owned)]];
+      invalidate(^Elts) mix(^Elts.owned, ^return.owned);
 
   // Destroys all formed elements and resets slots to unformed.
-  fn Clear(ref self) [[invalidate(^Elts.any)]];
+  fn Clear(ref self) invalidate(^Elts.any);
 
   // Indexed relative to `head`, bounds checked against `self.size` (== Size()),
   // not `alloc.Size()` (== Capacity()).
@@ -772,7 +771,7 @@ class RingBuffer(T: HasUnformed & Move & ...) {
 
   // Transfers ownership.
   fn Swap(ref self, ref other: Self)
-      [[move(^self, ^other), move(^other, ^self)]];
+      move(^self, ^other) move(^other, ^self);
 }
 ```
 

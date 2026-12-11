@@ -147,7 +147,7 @@ declarations.
 
 **Overall form:**
 
-1.  **`[[...]]` attribute syntax** (`safety_40` placeholder)
+1.  **`[[...]]` attribute syntax** (`safety_40` placeholder; rejected)
     -   **Pluses:** Not separately recorded in `safety_41`. (`safety_30` notes
         that placing `disjoint` in trailing `[[...]]` lets it reference `^p`
         for `ref p` parameters not yet in scope before `(`.)
@@ -156,7 +156,7 @@ declarations.
         wrapping/formatting harder (lengthens the first line of the signature);
         puts multiple effects on a long single line.
 2.  **Keyword-introduced footer with comma-separated effect list** (`safety_41`
-    original proposal)
+    original proposal; rejected)
     -   Form: `fn F(ref c: C) -> ref C <keyword> <effect>, <effect> { ... }`
     -   **Pluses (`safety_41`):** Belongs at the end because effects reference
         parameter names and introduce no names; allows formatting to group
@@ -193,7 +193,7 @@ declarations.
         Kotlin placing contracts inside the function body rather than the
         signature (avoiding caller-semantics and ABI impact).
 3.  **Per-effect keywords after the return type with no introducer or
-    delimiters** (`2026-04-15`, reviewed `2026-04-20`)
+    delimiters** (`2026-04-15`, reviewed `2026-04-20`; adopted)
     -   Form: `-> <return type> [<effect-keyword>(<args>) ...]` (for example,
         `fn MyFunction(...) -> ReturnType invalidates(^XYZ) { ... }`).
     -   **Pluses:** Retains the trailing-footer formatting, scanning,
@@ -281,12 +281,11 @@ invalidating all pointers to the transferred owned objects.
 
 ### Options considered
 
-1.  **`[[invalidate(...)]]` alone** (`safety_39`)
-    -   **Pluses:** No additional effects; subsumes `[[mix]]`.
+1.  **`invalidate(...)` alone** (`safety_39`)
+    -   **Pluses:** No additional effects; subsumes `mix`.
     -   **Minuses:** Loses precision (invalidates pointers even when the owned
         object remains alive at the same address).
-2.  **`[[mix(^A)]]`** (`safety_39`, 2026-03-14 update; similar to unit 19
-    `[[smoosh]]`)
+2.  **`mix(^A)`** (`safety_39`, 2026-03-14 update; similar to unit 19 `smoosh`)
     -   **Pluses:** Does not require that every place be transferred; supports
         conditional transfers (`MaybeSwap`) and partial or cyclic transfers
         (`PopBack`, `SwapBoxes`); widens flow-sensitive pointers instead of
@@ -294,18 +293,18 @@ invalidating all pointers to the transferred owned objects.
     -   **Minuses:** Diagnosed as an error if `^A` is known to include a place
         invalidated by the call (such as a destroyed `var` parameter), so it
         cannot keep pointers alive across transfers out of an invalidated `var`.
-3.  **`[[move(^A, ^B)]]`** (`safety_39`, 2026-03-14 update)
+3.  **`move(^A, ^B)`** (`safety_39`, 2026-03-14 update)
     -   **Pluses:** Updates flow-sensitive pointers from `^A.xi` to `^B.xi`
         (more precise swaps, and lets pointers survive transfer out of an
-        invalidated `var`); subsumed by `[[mix(^(A, B).owned)]]` with loss of
+        invalidated `var`); subsumed by `mix(^(A, B).owned)` with loss of
         precision.
     -   **Minuses:** Requires all places in mutable `^A` to be moved (generally
         singleton place sets); cannot be used for conditional moves.
 
 ### Decision and rationale
 
-Adopted both `[[mix(^A)]]` and `[[move(^A, ^B)]]` (`safety_39`, 2026-03-14
-update) to cover both conditional/partial transfers and precise singleton moves.
+Adopted both `mix(^A)` and `move(^A, ^B)` (`safety_39`, 2026-03-14 update) to
+cover both conditional/partial transfers and precise singleton moves.
 
 ## Assignment overwrite contracts and operations on invalidated pointers
 
@@ -416,7 +415,7 @@ place parameter that has been invalidated, while what that looks like (such as
 ### Problem
 
 Safety effects attach to function returns, and some operations require different
-effects on different return paths — for example, `[[init(^A)]]` gated on a
+effects on different return paths — for example, `init(^A)` gated on a
 success return (`safety_26`, `safety_40`) and `TryAcquireLock` needing multiple
 return paths with different lock effects so callers branch to know which effect
 occurred (`safety_43`, `2026-04-21`). How Carbon distinguishes alternative
@@ -462,7 +461,7 @@ Remains `open`. On
 [2026-04-21](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.h6lecvcwu214#heading=h.vaovg883ycdl)
 (attendees: `josh11b`, `danakj`), `TryAcquireLock` confirmed that functions need
 multiple return paths with different effects so callers can branch to know which
-effect took place (`safety_43`; see also conditional `[[init(^A)]]` on success
+effect took place (`safety_43`; see also conditional `init(^A)` on success
 returns in `safety_26`). On
 [2026-04-15](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.h6lecvcwu214#heading=h.gkvlt02317b7),
 attendees noted benefits to distinguishing alternative return paths with a name
@@ -567,7 +566,7 @@ Recorded in the
         ownership-transfer / move effects update what remains before `var`
         parameters are destroyed at return, making the effects of consuming,
         moving, and cloning functions more uniform (`2025-11-04`; aligns with
-        `safety_39`'s `[[move(^A, ^B)]]`).
+        `safety_39`'s `move(^A, ^B)`).
     -   **Minuses:** Not separately recorded.
 
 ### Decision and rationale

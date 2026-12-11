@@ -165,7 +165,7 @@ properties:
         [safety unit 52](safety_52_rc_ref-counted_ownership.md)
     -   Invalidation, deallocation, reallocation, and preventing
         use-after-free: [safety unit 39](safety_39_ownership.md) (and
-        `[[destroy]]` in permissive mode in
+        `destroy` in permissive mode in
         [safety unit 45](safety_45_permissive_mode.md))
 -   Thread safety, atomics, and preventing data races:
     [proposal #8118](../README.md#data-race-safety) (`guarded` place sets, lock

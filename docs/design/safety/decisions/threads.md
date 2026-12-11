@@ -50,7 +50,7 @@ state).
     evolved in `safety_43`)
     -   `safety_27` originally used placeholder syntax `^{shared} A`, disallowed
         sharing `ref` parameters (`Refs(ref a: i32, ref b: i32)`) because `^a`
-        is fixed (superseded by `safety_43`'s `[[shared(^a)]]` effect), and
+        is fixed (superseded by `safety_43`'s `shared(^a)` effect), and
         sketched allowing direct mutation (`a += 1`) of unguarded `shared`
         places while forbidding moves (`a = ~b`) (superseded by `safety_43` and
         proposal #8118 making unguarded `shared` deeply read-only).
@@ -532,7 +532,7 @@ When an unowned reference or pointer is captured into an unstructured thread
 (`CreateThread`), what prevents the origin thread from subsequently destroying
 the underlying local variable or invalidating an owned subobject (such as
 `^b.Elts`) while the child thread still uses it — and how does that interact
-with `Arc.Destroy` running `[[invalidate(^Q)]]` on `Arc`'s `owned` place set
+with `Arc.Destroy` running `invalidate(^Q)` on `Arc`'s `owned` place set
 while `Arc`'s `data` pointer and `Deref` reference use `shared ^Q`?
 
 ### Options considered
@@ -935,7 +935,7 @@ a thread) occurring inside the structured scope, idempotent joins (explicit
 4.  **Type-system tracking for scoped sharing plus propagated safety effects for
     unstructured sharing** (`2026-12-04`, `danakj`, `josh11b`, `chandlerc`,
     `zygoloid`; propagated effect initially sketched as `shares(c)` on
-    `2026-07-21`, corresponding to `[[shared(^c)]]` in `safety_43`)
+    `2026-07-21`, corresponding to `shared(^c)` in `safety_43`)
     -   Track lifetime-scoped sharing in the type system (conservatively
         tracking which thread objects hold shared references, including across
         transfers between containers such as `Optional(Box(Buf(Thread)))`), and

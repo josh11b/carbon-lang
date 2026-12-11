@@ -98,13 +98,13 @@ the hybrid model (type capabilities + `const` + ownership).
 ### Problem
 
 In Model 2, checking a generic or higher-order function that invokes parameters
-or interface methods with `[[unknown]]` effects left almost nothing safely
+or interface methods with `unknown` effects left almost nothing safely
 allowed after the call (for example, calling two function arguments in
 `ReturnFirst`, or reading a pointer from `x.GetPtr()` after `x.Reset()`).
 
 ### Options considered
 
-1.  **`call` effects (`[[call(^f1()), call(^f2())]]`) with optional restriction
+1.  **`call` effects (`call(^f1()) call(^f2())`) with optional restriction
     arguments** (`default` / no-restriction, `no-free`, `no-move_from`,
     `no-write`; reads unrestricted because not explicitly marked), checked at
     the caller under the assumption that calls occur zero or more times in any

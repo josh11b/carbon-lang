@@ -612,7 +612,7 @@ class C(^A) {
   var p: ^A i32*;
 }
 
-fn F(ref c: C(^A)) [[shared(^c)]] {
+fn F(ref c: C(^A)) shared(^c) {
   let ref r: i32 = c.i;
   var p: ^A i32* = c.p;
 
@@ -639,7 +639,7 @@ fn F(ref c: C(^A)) [[shared(^c)]] {
 #### **Propagating sharing effects and `ThreadLocal`**
 
 Unstructured sharing (such as leaking a thread) is tracked by way of a
-propagated safety effect (`[[shared(^c)]]` above), which propagates out even
+propagated safety effect (`shared(^c)` above), which propagates out even
 when unstructured sharing occurs inside structured concurrency (see
 [safety unit 48](safety_48_structured_threads.md#scoped-sharing-and-unstructured-sharing-effects),
 [2026-12-04](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.6un82re27krq#heading=h.u4ps3cecezvt),
@@ -685,7 +685,7 @@ class Arc(T: type,
   private var data: shared ^A Data*;
 
   impl as Destroy {
-    fn Op(ref self: partial Self) [[invalidate(^A)]];
+    fn Op(ref self: partial Self) invalidate(^A);
   }
 
   impl as Deref {
@@ -774,7 +774,7 @@ class Rc(T: type, abstract unsafe disjoint owned ^A = ^DefaultRcPlaceSet) {
   private var data: ^A Data*;
 
   impl as Destroy {
-    fn Op(ref self: partial Self) [[invalidate(^A)]];
+    fn Op(ref self: partial Self) invalidate(^A);
   }
 
   impl as Deref {

@@ -45,16 +45,16 @@ class ListNode {
   // Tricky thing here and in `RemoveTail` below is the recursive freeing.
 
   impl as Core.Destroy {
-    fn Op(ref self: partial Self) [[invalidate(^A, ^A.any)]] {
+    fn Op(ref self: partial Self) invalidate(^A, ^A.any) {
       self.next = .None;
     }
   }
 
-  fn RemoveTail(ref self) [[invalidate(^A, ^A.any)]] {
+  fn RemoveTail(ref self) invalidate(^A, ^A.any) {
     self.next = .None;
   }
 
-  fn RemoveNext(ref self) [[invalidate(^A), move(^A.A, ^A)]] {
+  fn RemoveNext(ref self) invalidate(^A) move(^A.A, ^A) {
     if let .Some(var n: Box(ListNode)) = self.next.Take() {
       self.next = ~n->next;
     }
@@ -64,7 +64,7 @@ class ListNode {
 
   fn InsertAfter(ref self, var n: Box(ListNode))
       // QUESTION: how could we write the effects here?
-      [[???]] {
+      ??? {
     var e: ListNode* = &*n;
     // Place set for `e` is the _infinite set_
     // {^*n, ^*n.A, ^*n.A.A, ...}.
@@ -79,7 +79,7 @@ class ListNode {
 
   // QUESTION: How to write the effects here? Something is invalidated and
   // ownership is transferred along the list.
-  fn RemoveIth(ref self, var i: i32) [[???]] {
+  fn RemoveIth(ref self, var i: i32) ??? {
     var p: Self* = &self;
     // ^*p starts out as ^self
 
@@ -160,7 +160,7 @@ _(For the related open question on ownership cycles during destruction, see
 applied to place sets that are not singletons (such as containers, `.?.`, or
 `.any`; ordinary local pointer assignment replaces flow-sensitive place sets per
 [safety unit 30](safety_30_points-to_and_aliasing.md), while ownership transfer
-widens or adds by way of `[[mix]]` and `[[move]]` per
+widens or adds by way of `mix` and `move` per
 [safety unit 39](safety_39_ownership.md); see
 [decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#non-singleton-place-set-assignment-appends-rather-than-overwrites)).
 
