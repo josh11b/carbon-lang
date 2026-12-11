@@ -63,6 +63,10 @@ place set:
         [decisions/threads.md](../decisions/threads.md#flow-sensitive-shared-on-local-unnamed-place-sets-versus-invalidation)).
     -   While a `shared` place set exists, constructing a new reference to it
         will have a `shared` place set.
+-   Invalidating or ending the lifetime of a `shared` place (for example,
+    destroying a local `var` or invalidating an owned subobject through an
+    unshared owner) is an error (see
+    [decisions/threads.md](../decisions/threads.md#lifetime-and-invalidation-of-shared-places-in-unstructured-threads)).
 
 &nbsp;
 
@@ -150,8 +154,32 @@ The `shared(^A)` effect invalidates any fixed non-`shared` place sets that
 overlap with `^A` and any place reachable from `^A` (local unnamed
 flow-sensitive place sets become `shared` instead, per
 [proposal #8118](../README.md#data-race-safety)). It also marks the places in
-`^A` as being `shared` so any new place set formed from those places will be
-modified to be `shared`.
+`^A` as being `shared`, so any new place set formed from those places is
+modified to be `shared` and any subsequent invalidation or end of lifetime of
+those places is diagnosed as an error.
+
+&nbsp;
+
+A `shared` _place set_ (such as `shared ^A ref T` returned from `Arc.Deref`) is
+distinct from the unstructured `shared` _effect_ on a place:
+
+-   Capturing any unowned pointer or reference — or a type carrying an unowned
+    `shared` place-set parameter (such as `^A` inside `Arc(C(shared ^A))`) —
+    into `CreateThread` emits the unstructured `shared` effect on that place
+    **even when its place set is already `shared`**. Thus, capturing an unowned
+    reference obtained from `Arc.Deref` into `CreateThread` marks `Arc`'s
+    underlying place as `shared`, making destroying the owning `Arc` an error;
+    passing that reference to a function that does not spawn an unstructured
+    thread leaves the place unshared so `Arc.Destroy` succeeds.
+-   Sending an owning object across threads inspects its place-set parameters
+    (not private fields) and runs its `Destroy` invalidation effects on the
+    origin thread (see [safety unit 52](safety_52_rc_ref-counted_ownership.md)
+    and
+    [decisions/ownership.md](../decisions/ownership.md#cross-thread-sharing-of-rc-versus-arc)).
+    A `shared` effect does **not** mark the place of a `shared owned` place-set
+    parameter (such as `Arc`'s `^Q`) as `shared`/uninvalidatable when sending
+    the owning object across threads (see
+    [decisions/threads.md](../decisions/threads.md#lifetime-and-invalidation-of-shared-places-in-unstructured-threads)).
 
 &nbsp;
 
@@ -163,10 +191,7 @@ and
 
 &nbsp;
 
-When an owning object is sent or moved across threads, its `Destroy`
-invalidation effects run on the origin thread (see
-[safety unit 52](safety_52_rc_ref-counted_ownership.md) and
-[decisions/ownership.md](../decisions/ownership.md#cross-thread-sharing-of-rc-versus-arc)):
+The `Destroy`-on-send rule is needed even when pointers are already `shared`:
 
 -   Make a class that impls Callable
 -   Move an owned thing into the class
@@ -649,9 +674,10 @@ atomic) inside the `Arc` payload.
 &nbsp;
 
 ```carbon
-private abstract ^DefaultRcPlaceSet;
+private abstract ^DefaultArcPlaceSet;
 
-class Arc(T: type, abstract unsafe disjoint owned ^A = ^DefaultRcPlaceSet) {
+class Arc(T: type,
+          abstract shared unsafe disjoint owned ^A = ^DefaultArcPlaceSet) {
   private class Data {
     var t: T;
     var refs: Atomic(i32);
@@ -669,8 +695,11 @@ class Arc(T: type, abstract unsafe disjoint owned ^A = ^DefaultRcPlaceSet) {
 }
 ```
 
-_(See [safety unit 52](safety_52_rc_ref-counted_ownership.md) and
-[decisions/ownership.md](../decisions/ownership.md#shared-ownership-with-abstract-and-unsafe-owned-place-set-parameters).)_
+_(Authoritative `Rc`/`Arc` specification is in
+[safety unit 52](safety_52_rc_ref-counted_ownership.md); see
+[decisions/ownership.md](../decisions/ownership.md#shared-ownership-with-abstract-and-unsafe-owned-place-set-parameters)
+and
+[decisions/threads.md](../decisions/threads.md#lifetime-and-invalidation-of-shared-places-in-unstructured-threads).)_
 
 &nbsp;
 
