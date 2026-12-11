@@ -8,18 +8,13 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
 ## **Background**
 
-We recently presented at Google about the Carbon memory safety model. One of the
-feedback we got on the safety model is wanting some C++ examples where:
+This unit examines C++ callback patterns (modeled on Chromium's observer list)
+where:
 
-a) Callbacks that replace (remove) themselves
+-   callbacks replace or remove themselves during iteration, and
+-   callbacks modify shared mutable state that owns them,
 
-b) Callbacks modify shared mutable state that owns them
-
-&nbsp;
-
-I put together an example from my experience in Chromium, which is a system
-entirely built around these sorts of behaviours. So we can then think about what
-that looks like in our memory safety story: what is unsafe, what is not, etc.
+to evaluate what is safe versus `unsafe` in Carbon's memory safety model.
 
 ## **C++ example**
 

@@ -7,26 +7,13 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 -->
 
 > [!NOTE]
-> **Status (Model 1 — partially superseded):**
-> [Proposal #8118](/proposals/p008118-memory-safety-intro.md#ante-inspired-rust-like-model-with-non-exclusive-mutable-borrows)
-> rejected this document's Ante-inspired 4-mode pointer model (`exclusive` /
-> `shared` / `immutable` / `unsafe`) in favor of the hybrid model (Model 3,
-> Unit 25). Goals, motivating examples, and core `PlaceSet` concepts
-> (covering, overlap, disjoint) carry forward, though later Model 3 units
-> refined `PlaceSet` to allow empty (`^none`, initially empty `abstract ^A;`),
-> owned/heap, and abstract place sets
-> ([safety_30](safety_30_points-to_and_aliasing.md),
-> [safety_39](safety_39_ownership.md), [safety_40](safety_40_catalog.md),
-> [safety_52](safety_52_rc_ref-counted_ownership.md)), restricted prefix
-> `overlap` to exclude `disjoint owned` place sets (`safety_30`, `safety_39`),
-> replaced the implicit `PlaceSet` parameter on every class with explicit
-> parameters only for external/unowned pointers
-> ([safety_28](safety_28_type_equality_and_place_sets.md),
-> [safety_33](safety_33_place_set_parameter_declarations.md)), and refined
-> default parameter aliasing (`safety_33`,
-> [safety_34](safety_34_place_set_shortcuts.md)). See
-> [decisions/alias_tracking.md](../decisions/alias_tracking.md) and
-> [decisions/capabilities.md](../decisions/capabilities.md).
+> **Status (goals and motivating examples):** Carbon's memory safety model is
+> specified in [proposal #8118](/proposals/p008118-memory-safety-intro.md) and
+> Model 3 units (`safety_25` through `safety_55`). Recorded alternatives from
+> this summit document live in
+> [decisions/alias_tracking.md](../decisions/alias_tracking.md),
+> [decisions/capabilities.md](../decisions/capabilities.md), and
+> [decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md).
 
 ## **Outline**
 
@@ -52,25 +39,14 @@ We definitely want:
     -   unsafe
 -   Ability to guarantee that objects that are currently being referenced by a
     value acquisition (for types using a reference value representation) are not
-    mutated.
--   Ability for multiple references to data to still mutate said data.
-    -   Outcome: Ability to represent common C++ code structures and usage
-        patterns which have multiple (aliased) references to the same data
-        through which mutation occurs.
-    -   Possible approaches:
-        -   Interior mutability through shared references (Rust approach)
-        -   Shared-mutable references: Safety achieved by requiring all
-            references to be only accessed through a single thread. (Ante
-            approach)
-        -   [Dealing with aliasing in C++](https://docs.google.com/document/d/1RNyrVz93aaMckJZUNQVKmz4LBniEZazHsjfz9JvEs94/edit?resourcekey=0-1VA6gUhnR7ghxHLO19M67A&tab=t.0),
-            specifically:
-            -   Relaxing aliasing within a function, without any
-                annotations (implicit shared mutable references inside a
-                function)
-            -   Annotating aliasing relationships between mutable
-                references in function signatures.
-            -   But does not introduce aliasing in returned mutable
-                pointers or data structures.
+    mutated. A value binding holds an immutable borrow if the type has a
+    reference value representation, and is assumed to have the same restrictions
+    if the value representation for the type is not known.
+-   Ability for multiple references to data to still mutate said data:
+    representing common C++ code structures and usage patterns which have
+    multiple (aliased) references to the same data through which mutation
+    occurs (see
+    [decisions/alias_tracking.md](../decisions/alias_tracking.md#approaches-to-shared-mutation-aliased-mutable-references)).
 -   Works with Carbon's existing generic system, including features like
     templates and specialization.
 
@@ -83,10 +59,8 @@ We would like:
 Most importantly:
 
 -   To support thread safety, potentially at the cost of those users getting
-    thread safety having to deal with additional complexity.
-    -   Alternative: no shared & immutable pointer, giving up Rust interop.
-        Expect this not to be viable since we need to model immutability
-        anyway for value acquisitions with reference value representations.
+    thread safety having to deal with additional complexity (see
+    [decisions/capabilities.md](../decisions/capabilities.md#supporting-shared-immutable-pointers-and-limiting-pointer-types)).
 -   Self-referential pointers
 -   The compile-time enforcement to be of the "definition checking" rather than
     "template" variety.
@@ -760,181 +734,18 @@ Ante
     -   Conference paper:
         [https\://pldi25.sigplan.org/details/pldi-2025-papers/42/Tree-Borrows](https://pldi25.sigplan.org/details/pldi-2025-papers/42/Tree-Borrows)
 
-### **Proposed safety model (shared mutation)**
+### **Safety model**
 
-#### **Pointer types**
-
-> [!NOTE]
-> **Superseded by [#8118](/proposals/p008118-memory-safety-intro.md):** Model 3
-> limits exclusivity to single ownership rather than pointer modes, replaces
-> `immutable` with `const` and copy-depth immutable borrows, and makes `shared`
-> a cross-thread attribute on places rather than a single-thread mutable mode.
-> Retained here for the value-binding and `const`-vs-`immutable` context below.
-
-We have 4 placeholder modifiers that can be applied to (non-owning) pointers or
-references:
-
--   `exclusive`: like Rust, exclusive and allows mutation, including mutation
-    that changes the shape of the object (for example, operations that would be
-    considered to invalidate iterators on a container). In particular,
-    destruction or relocation requires exclusive access.
--   `immutable`: like Rust, reference to an immutable object, that may be
-    shared, including across threads (but is shallow immutable).
--   `unsafe`: allowed to do anything.
--   `shared`: allows aliasing, mutation, but is not
-    [send/sync](https://doc.rust-lang.org/nomicon/send-and-sync.html) and so
-    can't be shared across threads (appropriated from Ante, addition to Carbon
-    compared to Rust). Can't be used to perform operations that are problematic
-    if there are other references, such as those that would invalidate a
-    container's iterators.
-
-&nbsp;
-
-A value binding internally holds an `immutable` reference if the type has a
-reference value representation. It is assumed to have all the same restrictions
-if the value representation for the type is not known.
-
-&nbsp;
-
-Note: we might merge const and immutable later, but we are going to consider
-that as a later step.
-
-&nbsp;
-
-In addition to the lifetime information that all pointers and references have,
-`shared` pointers and references need to specify whether they reference anything
-that (potentially) overlaps another `shared` pointer/reference. So `shared`
-pointers are additionally parameterized by a _place set_.
-
-#### **PlaceSet**
-
-A `PlaceSet` is a non-empty set of `var`s or their data members. Each element is
-identified by the name part of a `var` binding, followed by an optional sequence
-of member names (each naming a data member of the type of the previous).
-
-&nbsp;
-
-Only shared pointers and references have `PlaceSet`. _(Superseded by #8118 /
-Model 3, where place sets apply generally rather than only to Model 1 `shared`
-pointers.)_
-
-##### Bindings
-
--   A `var` binding creates a new `PlaceSet`, with itself as its only element.
--   A `ref` or non-copying `val` binding is associated with the `PlaceSet` of
-    its scrutinee.
-
-##### Returns
-
--   An initializing return has the `PlaceSet` of the `var` that it initializes.
-    Inside the body of the function this is the `var` of the `returned var`.
--   A `ref` or non-copying `val` return has the union of the `PlaceSet` of the
-    parameters it borrows from (originally written using `bound` parameters from
-    proposal #5434, which were removed in proposal #8110 so lifetime
-    relationships are expressed by way of place sets instead).
-    -   This is part of why the `PlaceSet` is a set.
-    -   Specifying `PlaceSet` explicitly in the return will be discussed as
-        part of
-        [Data structures and shared ownership](#data-structures-and-shared-ownership).
--   A return type with multiple lifetime bounds inside would require naming
-    which parameter or place set each one can alias in the return type
-    signature.
-
-##### Classes
-
--   A class has an implicit `PlaceSet` parameter that gives the `PlaceSet` of
-    the `var` it is stored in.
--   A `var` field of a class has its own `PlaceSet` that has the class'
-    `PlaceSet` as a parent/prefix.
-
-&nbsp;
-
-Example:
-
-```carbon
-// Has implicit `PlaceSet` parameter, call it `A` (associated with `self`).
-class C {
-  // The `PlaceSet` for `d` is `A.d` which means {`a.d` forall `a` in A}.
-  var d: D;
-  // The `PlaceSet` for `e` is `A.e` which means {`a.e` forall `a` in A}.
-  var e: E;
-}
-
-var c: C = ...;
-```
-
-&nbsp;
-
--   Something borrowing from `c` aliases a borrow of `c.d` or `c.e`.
--   Something borrowing from `c.d` does not alias a borrow of `c.e`.
-
-&nbsp;
-
-Following a shared pointer member of a class gives something with the `PlaceSet`
-of the pointer, and is independent of the `PlaceSet` of the containing class.
-
-##### Covering and implicit conversions
-
-Assigning a shared pointer to another, you can gain more aliasing in the
-resulting view of the pointee, but you cannot reduce aliasing. Stated another
-way: you can assign shared pointers when the aliasing of the right-hand side is
-in some sense a subset of the memory of the left side.
-
--   `PlaceSet` `A` _covers_ `PlaceSet` `B` if for every element `b` in `B`,
-    there is an element `a` of `A` that is a prefix of (or equal to) `b`.
--   The `PlaceSet` of a class covers all of its data members.
--   This example is allowed if `PlaceSet` `A` covers `PlaceSet` `B`, due to an
-    implicit conversion defined for `shared` pointers and references:
-
-```carbon
-// Early Model 1 `shared(A)` syntax (superseded by later units).
-let q: T shared(B) * = ...;
-let p: T shared(A) * = q;
-```
-
--   This defines how `PlaceSet` interacts with variance.
-
-##### Overlap, disjoint, and borrowing
-
--   Two `PlaceSet`s `A` and `B` _overlap_ if there exists some element `a` of
-    `A` and `b` of `B` where `a` is a prefix of `b` or `b` is a prefix of `a`
-    (or they are the same).
--   Otherwise `A` and `B` are _disjoint_.
-
-> [!NOTE]
-> _(Removed pure Model 1 `exclusive` → `shared` → `immutable` reborrowing and
-> interleaving rules and example; rejected in
-> [proposal #8118](/proposals/p008118-memory-safety-intro.md#ante-inspired-rust-like-model-with-non-exclusive-mutable-borrows).
-> Original text remains in `jj` history and the Google Doc linked in
-> [index.md](index.md).)_
-
-##### Aliasing constraints
-
-> [!NOTE]
-> The `require disjoint(x, y)` placeholder syntax below was superseded by later
-> place-set syntax units (`32`–`34`). The underlying default-aliasing context
-> is retained and recorded in
-> [decisions/alias_tracking.md](../decisions/alias_tracking.md#default-unconstrained-parameter-aliasing).
-
-Functions will need the ability to restrict the relationship between the
-`PlaceSet` of their different parameters.
-
-&nbsp;
-
--   By default, parameters are unconstrained, and so each pair of parameters may
-    have [overlapping](#overlap-disjoint-and-borrowing) `PlaceSet`s.
-    -   Expectation is that the compiler can give a diagnostic if constraints
-        are needed by the body of the function definition.
--   To support calling a function that has both value and shared
-    reference/pointer parameters, we will want some way to say a parameter (or
-    set of parameters?) is [disjoint](#overlap-disjoint-and-borrowing) from
-    another parameter's (or set of parameters') `PlaceSet`.
-    -   Placeholder syntax:
-        `fn F(x: ..., y: ...) require disjoint(x, y) -> ...`
--   We may also want to have a way to specify that one parameter's `PlaceSet`
-    [covers](#covering-and-implicit-conversions) another's, to support
-    assignments between them, or as part of saying one parameter overlaps two
-    others that do not overlap.
+Carbon's hybrid memory safety model (place sets, covering/overlap/non-overlap,
+default unconstrained parameter aliasing, `const`, and ownership) is specified
+in [proposal #8118](/proposals/p008118-memory-safety-intro.md),
+[safety unit 25](safety_25_hybrid_flow-sensitive_and_fixed-by-types_permissions.md),
+[safety unit 30](safety_30_points-to_and_aliasing.md) through
+[safety unit 34](safety_34_place_set_shortcuts.md),
+and [safety unit 40](safety_40_catalog.md) (see
+[decisions/alias_tracking.md](../decisions/alias_tracking.md#default-unconstrained-parameter-aliasing)
+and
+[decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#implicit-class-placeset-parameter-versus-explicit-class-place-set-parameters)).
 
 ## **Data structures and shared ownership**
 
@@ -957,8 +768,7 @@ class BubbleParams(T: Iterate) {
 // `left_ref` to make `left_ref` the smallest.
 fn Bubble[T: Iterate](var params: BubbleParams(T)) {
   // `left_ref` aliases `params.v` (and `params.left_ref`).
-  // (`shared` here is the superseded Model 1 single-thread mutable mode.)
-  let ref shared left_ref: i32 = *params.left_ref;
+  let ref left_ref: i32 = *params.left_ref;
   while (true) {
     // `right_ref` aliases with `params` (both `.v` and `.left_ref`).
     let ref right_ref: i32 = params.v->Ref(params.right_cursor);

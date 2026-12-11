@@ -8,9 +8,8 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
 ## **Background and problem**
 
-[Safety unit 19](https://docs.google.com/document/u/0/d/1_RemG4UWRir9K5CchAzBtLfJxHdbBo0D3L80mBNqYzY/edit)
-cataloged the effects and place set expressions in the safety design up to that
-point, but a lot has changed since then.
+This unit catalogs the place-set expressions, types, safety effects, and other
+safety annotations in Carbon's hybrid memory safety model.
 
 ## **Place set expressions**
 
@@ -20,8 +19,8 @@ Given
 fn F(^A ref x: C(^A), p: i32*);
 ```
 
--   `^x`: is an _object_ place set, referring to the unique place that was
-    passed in to `F` as the `x` argument. See
+-   `^x`: is a _place_ (a singleton place set), referring to the unique place
+    that was passed in to `F` as the `x` argument. See
     [safety unit 33](https://docs.google.com/document/d/198w8Zr6ZaLT7sTzp2zIb5mB_jRNYbP0Girhwqfnt85Y/edit?tab=t.0#heading=h.9ybga4jq1jxg).
 -   `^A`: is an _abstract_ place set that contains `^x` and the argument to `C`.
     See safety units
@@ -122,8 +121,7 @@ In parameters
 
 &nbsp;
 
-In returns \[updated 03-26-2026 removing ^var, ^val, ^permissive, updating
-^default\]
+In returns:
 
 -   `^default` (with `^default.any` as the default return place set; see
     [safety unit 33b](safety_33b_place_sets_in_returns.md) and
@@ -181,13 +179,12 @@ In general
     [safety unit 35](safety_35_place_set_associated_constants.md) and
     [decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#interface-associated-place-set-constants-and-containment)).
 -   `[disjoint | may_overlap] owned ^A of T;`: class-body declaration of an
-    owning place set (replacing earlier `unsafe owned ^A: T;`; see
-    [safety unit 39](safety_39_ownership.md) and
+    owning place set (see [safety unit 39](safety_39_ownership.md) and
     [decisions/ownership.md](../decisions/ownership.md#safe-owned-member-declarations-of-versus-colon)).
 
 &nbsp;
 
-Maybe, undecided: \[updated 03-26-2026 removing ^ref\]
+Maybe, undecided:
 
 -   `^A.external`: union of all external place sets for all types of all places
     in `^A`; see
@@ -216,9 +213,9 @@ we'll probably get more serious about it once we have a complete set.
 
 &nbsp;
 
-These are modifiers on the return of a function. _(The examples below still use
-the earlier `[[...]]` placeholder; [safety unit 41](safety_41_effect_syntax.md)
-adopts `-> <return type> [<effect-keyword>(<args>) ...]` pending resolution of
+These are modifiers on the return of a function. _(Examples below use `[[...]]`
+placeholder notation; [safety unit 41](safety_41_effect_syntax.md) specifies
+`-> <return type> [<effect-keyword>(<args>) ...]` pending resolution of
 `#7063`; see
 [decisions/safety_effects.md](../decisions/safety_effects.md#function-effect-annotation-syntax).)_
 
@@ -333,14 +330,12 @@ and
 -   `[[disjoint(^A, ^B)]]` means `^A` and `^B` are disjoint
 -   `[[^A <= ^B]]` means `^A` is contained within `^B` (`^A` ⊆ `^B`)
 
-These are modifications to the types of the named place sets, and are not
-effects in the same sense as the other annotations that we put in `[[`...`]]`.
-In particular, these are not specific to the return and so can't depend on
-things like whether an error is generated. We may want to use a different syntax
-for them, like putting them in a `where` clause attached to the function instead
-of a parameter. Maybe: `fn F(`...`) where ^A <= ^B ->`...? _(See open placement
-options in [safety unit 41](safety_41_effect_syntax.md) and
-[decisions/safety_effects.md](../decisions/safety_effects.md#function-effect-annotation-syntax).)_
+These are constraints on the named place sets, separate from trailing safety
+effects (see [safety unit 41](safety_41_effect_syntax.md)); in particular, they
+are not specific to the return and cannot depend on alternative return paths.
+Their final syntax (such as a function-level `where` clause, for example
+`fn F(...) where ^A <= ^B -> ...`) remains open (see
+[decisions/safety_effects.md](../decisions/safety_effects.md#function-effect-annotation-syntax)).
 
 &nbsp;
 
@@ -390,13 +385,12 @@ _(Per the
 [2026-10-22 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.agbavytkv95s#heading=h.9eptfv44ad5),
 an object whose type has a place argument overlapping an invalidation is
 invalidated by default and allows no method calls on invalidated `self` — only
-unowned references get invalidated, so owners can always destroy. Reusing
-`unused` to allow calls on invalidated `self` was rejected because `unused`
-silences warnings. There will definitely be a way for individual methods (such
-as destructors or assignment) to opt into being called on a parameter that has a
-place parameter that has been invalidated, while what that looks like (such as
-`[[ignores(^A)]]` and `[[overwrites(^self, ^A)]]`, an `out` parameter, or
-`MaybeInvalid(T)`) remains open; see
+unowned references get invalidated, so owners can always destroy. There will
+definitely be a way for individual methods (such as destructors or assignment)
+to opt into being called on a parameter that has a place parameter that has been
+invalidated, while what that looks like (such as `[[ignores(^A)]]` and
+`[[overwrites(^self, ^A)]]`, an `out` parameter, or `MaybeInvalid(T)`) remains
+open; see
 [decisions/safety_effects.md](../decisions/safety_effects.md#assignment-overwrite-contracts-and-operations-on-invalidated-pointers).)_
 
 &nbsp;

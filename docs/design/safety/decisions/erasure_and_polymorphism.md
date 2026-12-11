@@ -28,12 +28,11 @@ use-after-free when the task outlives the pointed-to object.
         that the consumer of the type can set.
     -   **Minuses:** Not separately enumerated in `safety_11`.
 2.  **Flow-sensitive effect tracking by way of `.(as BadTask).count_ptr` or
-    `.derived`** (`safety_11`, "Observation & conclusion"; the annotated
-    Model 2 code block was later trimmed)
+    `.derived`** (`safety_11`, "Observation & conclusion")
     -   **Pluses:** Preserves full-fidelity alias tracking across
         derived-to-base followed by base-to-derived conversions (such as
         virtual calls); `.derived` avoids naming a specific derived field when
-        less precision is wanted.
+        less precision is wanted (and would be included in `^...any`).
     -   **Minuses:** `safety_11` noted `.(as BadTask).count_ptr` might be too
         specific or verbose for developers. Proposal #8118 noted that under
         Model 2, precision degraded sharply across type erasure because effects
@@ -109,7 +108,7 @@ allowed after the call (for example, calling two function arguments in
     arguments** (`default` / no-restriction, `no-free`, `no-move_from`,
     `no-write`; reads unrestricted because not explicitly marked), checked at
     the caller under the assumption that calls occur zero or more times in any
-    order (`safety_21`, trimmed Model 2 sections).
+    order (`safety_21`).
     -   **Pluses:** Allows definition-checking generic functions like
         `ReturnFirst` and rejecting unsafe calls like `Outer()` calling `G`
         when `Reset` frees `^self.Some.Elt`.
@@ -126,18 +125,20 @@ allowed after the call (for example, calling two function arguments in
 
 Rejected as part of Model 2 in proposal #8118.
 
-**Model-independent caveat retained in `safety_21` ("Other questions &
-concerns"):** A consuming `var self` parameter on an interface method does not
-guarantee the method can be called at most once, because a type can implement
-another copying interface (`SecretCopy`) allowing a generic function to copy
-`i` and call `Method` more than once.
+**Model-independent caveat in `safety_21` ("Other questions & concerns"):** A
+consuming `var self` parameter on an interface method does not guarantee the
+method can be called at most once, because a type can implement another copying
+interface (`SecretCopy`) allowing a generic function to copy `i` and call
+`Method` more than once.
 
 ## Erasing place-set parameters before lowering versus `checked-generic` specialization
 
 -   **Status:** `proposed (#8118)` _(erasure decided; `const` specialization
     remains `open`)_
 -   **Units:** [safety_47](../units/safety_47_separate_compilation.md),
-    [safety_44](../units/safety_44_calling_cpp.md)
+    [safety_44](../units/safety_44_calling_cpp.md),
+    [safety_33](../units/safety_33_place_set_parameter_declarations.md),
+    [safety_30](../units/safety_30_points-to_and_aliasing.md)
 -   **Related:**
     [README: Compile-time enforcement](../README.md#compile-time-enforcement),
     [proposal #8118](/proposals/p008118-memory-safety-intro.md),
@@ -184,7 +185,15 @@ specialization, such as `disjoint` versus `may_overlap` and `const`).
 2.  **Default explicit `[]` and type place-set parameters to `checked-generic`**
     (`safety_47`, following
     [leads issue #6932](https://github.com/carbon-language/carbon-lang/issues/6932)
-    and proposal #7254; 2026-04-02 update; not chosen)
+    and proposal #7254; 2026-04-02 update; earlier `safety_33` explicit `()`
+    `generic` place-set parameters and `safety_30` place-set `impl`
+    specializations; not chosen)
+    -   Earlier `safety_33` placed the `generic` keyword on explicit `()`
+        function place-set parameters, and `safety_30` explored specializing
+        `impl`s on matching place sets (for example,
+        `impl forall [^X] ^X i32* as I(^X i32*)` and `Pair(^X, ^X) as I`,
+        relying on optimistic specialization and pass-2 widening casts; see
+        [alias_tracking.md#preferring-specialized-impl-by-way-of-widening-versus-blanket-impl](alias_tracking.md#preferring-specialized-impl-by-way-of-widening-versus-blanket-impl)).
     -   Proposal #7254 resolved generic-versus-runtime syntax using contextual
         defaults: `checked-generic` for compile-time entities (such as
         parameterized types) and deduced `[]` function parameters, and
@@ -273,6 +282,11 @@ calls in a loop not invalidating `f` by way of `^f.any` or invalidating a
 2.  **Fixed broad effect on callback (`invalidate(^any)`)** (`safety_53`,
     "Effect propagation with effect parameters" and "Transform effect
     propagation")
+    -   For example, `MapWithBroadEffect` takes
+        `FT: call(x: T) invalidate(^any)`, which expands to
+        `invalidate(^(f, self.Elts).any)` when invoking `f(y)` on elements `y`
+        of `^self.Elts` (allowing `BroadEffects`'s `invalidate(^a.Elts)` within
+        `invalidate(^b.Elts.any)`).
     -   **Pluses:** Allows callers whose callback has a subset of the declared
         effects.
     -   **Minuses:** Overly broad invalidation in callers even when the
@@ -368,7 +382,9 @@ callbacks with `ref` parameters, whose place parameters are free to vary?
 1.  **Require specific (possibly symbolic) places in every `call` constraint
     (`call(^S.Elts ref x: T)`) with non-generic effect parameters**
     (`safety_30`, "Function types" — "Simple, but maybe too limited";
-    `safety_53`, "Generic effect parameters")
+    `safety_53`, "Generic effect parameters", noting `BigEffects` did not need
+    effect parameterization and arguing that disallowing `forall` in facet types
+    would already fix places in every `call` constraint)
 
     ```carbon
     class buf(T: ...) {

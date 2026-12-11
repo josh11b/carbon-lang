@@ -51,15 +51,13 @@ Adjacent stuff: structured concurrency for coroutines
 
 Per the
 [2026-12-04 Ending safety effects discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.6un82re27krq#heading=h.u4ps3cecezvt),
-structured concurrency does **not** introduce unshareable places and does
-**not** prevent unstructured sharing of places shared within structured
-concurrency:
+structured concurrency separates lifetime-scoped sharing from permanent
+unstructured sharing:
 
 -   **Lifetime-scoped sharing in the type system:** Scoped thread objects track
-    conservatively which threads may hold shared references (rather than using a
-    reference count), so joining one thread ends sharing only for places not
-    still shared to another surviving thread, and repeated or destructor joins
-    remain idempotent.
+    conservatively which threads may hold shared references, so joining one
+    thread ends sharing only for places not still shared to another surviving
+    thread, and repeated or destructor joins remain idempotent.
 -   **Unstructured sharing propagated as a safety effect:** Unstructured sharing
     (such as leaking a thread, where sharing becomes permanent and no longer
     tied to a live scoped thread object) is recognized by way of a safety effect
@@ -69,9 +67,8 @@ concurrency:
     safety effect **propagates out through the structured sharing** so the
     enclosing scope knows the place remains permanently `shared`.
 
-_(For rejected alternatives — including unshareable place types, forbidding
-sharing effects inside structured blocks, and reference-counted sharing — see
-[decisions/threads.md](../decisions/threads.md#scoped-sharing-and-unstructured-sharing-effects).
-Exact type-system design for scoped threads remains open.)_
+_(See
+[decisions/threads.md](../decisions/threads.md#scoped-sharing-and-unstructured-sharing-effects);
+exact type-system design for scoped threads remains open.)_
 
 &nbsp;

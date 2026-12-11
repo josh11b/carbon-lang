@@ -219,15 +219,18 @@ fn TooBroad() {
 
 What we want is _effect parameters_, where the effects of the function argument
 are captured in an effect parameter `E` which can be used to determine the
-effects of the higher-order function. This would give us effect propagation:
+effects of the higher-order function (using placeholder spellings `Core.Effect`,
+`effect(...)`, and `- invalidate(...)`; see
+[Syntax](#syntax) for the decided parameter-placement rule and remaining open
+spellings). This gives us effect propagation:
 
 ```carbon
 class buf(T: ...) {
   fn MapWithEffectPropagation
-        [E: ?EFFECT_DECL?,
-         FT: call(x: T) ?WITH_EFFECT?(E)]
+        [E: Core.Effect,
+         FT: call(x: T) effect(E)]
         (self, f: FT)
-        ?APPLY_EFFECT?(E) {
+        effect(E) {
     // Same implementation as before.
   }
 }
@@ -390,10 +393,10 @@ constrain the effect `E`:
 ```carbon
 class buf(T: ...) {
   fn MapWithEffectPropagation
-        [E: ?EFFECT_DECL?,
-         FT: call(x: T) ?WITH_EFFECT?(E)]
+        [E: Core.Effect,
+         FT: call(x: T) effect(E)]
         (self, f: FT)
-        ?APPLY_EFFECT?(E) {
+        effect(E) {
     let s: auto = self.ValueSpan();
     for (ref y in s) {
       // ❌ Error: call to `f` may be invalidated by `f(y)` from earlier iteration.
@@ -406,16 +409,16 @@ class buf(T: ...) {
 &nbsp;
 
 What we need is a restriction on `E` to exclude effects that can invalidate
-`^f.any`, which we will need some syntax for:
+`^f.any`:
 
 ```carbon
 class buf(T: ...) {
   fn MapWithEffectPropagationFixed
         [^F,
-         E: ?EFFECT_DECL_RESTRICTED?(^F.any),
-         FT: call(x: T) ?WITH_EFFECT?(E)]
+         E: Core.Effect - invalidate(^F.any),
+         FT: call(x: T) effect(E)]
         (self, ^F f: FT)
-        ?APPLY_EFFECT?(E) {
+        effect(E) {
     let s: auto = self.ValueSpan();
     for (ref y in s) {
       // ✅ Allowed now that effects restricted
@@ -498,28 +501,21 @@ since the callback function has an effect that invalidates (2).
 
 ### **Transform effect propagation**
 
-We could declare `FT` in (1) with some effects `E`. This would allow any caller
-with a subset of those effects, at the cost of `Transform` being declared with
-`E`. Making `E` small reduces unnecessary effects (such as the original example
-where `E` is empty), but limits which calls are allowed. Making `E` large means
-`Transform` will invalidate a lot, even when it isn't needed.
-
-&nbsp;
-
-As with map, instead we will make `E` an
-[effect parameter](#effect-propagation-with-effect-parameters) to propagate
-effects from the function `f` to the signature of `Transform`, giving both
-expressivity (allowing `FT` to have a range of effects) and precision (no
-unnecessary additional effects on `Transform`).
+As with `Map`, `Transform` uses an
+[effect parameter](#effect-propagation-with-effect-parameters) `E` to propagate
+effects from `f` to the signature of `Transform`, giving both expressivity
+(allowing `FT` to have a range of effects) and precision (no unnecessary
+additional effects on `Transform`; see
+[decisions/erasure_and_polymorphism.md](../decisions/erasure_and_polymorphism.md#effect-propagation-for-higher-order-functions-effect-parameters-versus-apply_effect)):
 
 &nbsp;
 
 ```carbon
 class buf(T: ...) {
-  fn Transform[E: ?EFFECT_DECL?,
-               FT: call(ref x: T) ?WITH_EFFECT?(E)]
+  fn Transform[E: Core.Effect,
+               FT: call(ref x: T) effect(E)]
               (ref self, f: FT)
-              ?APPLY_EFFECT?(E);
+              effect(E);
 }
 ```
 
@@ -554,21 +550,11 @@ need the effect parameter `E` to be _generic_, that is parameterized by places.
 
 &nbsp;
 
-We didn't need effect parameterization for
-[the `BigEffects` example](#effect-propagation-with-effect-parameters), and
-there is an argument that we don't need it in general. The idea is that since we
-don't allow `forall` in facet types, we are going to need every `call`
-constraint to include specific places. Hence there is no need to have `forall`
-for effect parameters either.
-
-&nbsp;
-
-The counter-argument has two parts. First, the concern with `forall` in
-constraints is about not being able to enforce `where` requirements on
-associated constants that could change with a specialization that is not visible
-at the call site. This concern doesn't apply to place parameters due to how we
-plan to erase them. Furthermore, `ref` parameters will naturally have free place
-parameters, though this will often be implicit:
+Because place parameters are erased before lowering (see
+[safety unit 47](safety_47_separate_compilation.md)), `call` constraints on
+`ref` parameters naturally allow free (often implicit) place parameters, paired
+with generic (place-parameterized) effect parameters (see
+[decisions/erasure_and_polymorphism.md](../decisions/erasure_and_polymorphism.md#generic-place-parameterized-effect-parameters-versus-concrete-place-call-constraints)):
 
 ```carbon
 fn ClearBuf(ref b: buf(i32)) invalidate(^b.Elts) {
@@ -591,10 +577,10 @@ effect to be parameterized by `^b`. That would allow it to be passed to this
 
 ```carbon
 class buf(T: ...) {
-  fn Transform[E: ?EFFECT_DECL_1_PARAM?,
-               FT: call(ref x: T) ?WITH_EFFECT?(E(^x))]
+  fn Transform[E(^y): Core.Effect,
+               FT: call(ref x: T) effect(E(^x))]
               (ref self, f: FT)
-              ?APPLY_EFFECT?(E(^self.Elts));
+              effect(E(^self.Elts));
 }
 ```
 
@@ -613,7 +599,7 @@ fn G() {
       fn(ref y: buf(i32)) invalidate(^y.Elts) { y.PushBack(42); };
   // `FT` is deduced to be `typeof(push_back)` which matches with `x == y` and
   // `E` deduced to be the map `^y -> invalidate(^y.Elts)`.
-  // `Transform`'s `?APPLY_EFFECT?` sets `^y` to `^self.Elts` to get
+  // `Transform`'s `effect(...)` sets `^y` to `^self.Elts` to get
   // `invalidate(^self.Elts.Elts)`. With `b` passed as the argument to
   // `self`, the effect of this call is `invalidate(^b.Elts.Elts)`.
   b.Transform(push_back);
@@ -628,18 +614,15 @@ fn G() {
 
 &nbsp;
 
-_(The rejected concrete-place `call` constraint alternative, which failed for
-`CallsTransformOnALocal` calling `Transform` on a local `a: buf(i32)` whose
-place cannot be named in the signature, was moved to
-[decisions/erasure_and_polymorphism.md#generic-place-parameterized-effect-parameters-versus-concrete-place-call-constraints](../decisions/erasure_and_polymorphism.md#generic-place-parameterized-effect-parameters-versus-concrete-place-call-constraints).)_
-
-with generic effects, this would be declared something like:
+Generic effect parameters also support calling `Transform` on a local variable
+whose place cannot be named in the function signature, using `E(^none)` (see
+[decisions/erasure_and_polymorphism.md](../decisions/erasure_and_polymorphism.md#generic-place-parameterized-effect-parameters-versus-concrete-place-call-constraints)):
 
 ```carbon
 fn CallsTransformOnALocal
-    [E: ?EFFECT_DECL_1_PARAM?,
-     FT: call(ref x: i32) ?WITH_EFFECT?(E(^x))]
-    (f: FT) ?APPLY_EFFECT?(E(^none)) {
+    [E(^y): Core.Effect,
+     FT: call(ref x: i32) effect(E(^x))]
+    (f: FT) effect(E(^none)) {
   var a: buf(i32) = (1, 20, 300);
   a.Transform(f);
 }
@@ -654,7 +637,7 @@ This would allow any effects from objects referenced by `f`, but skip any from
 -   In the case that the local has an external reference to something in the
     caller, that would be reflected in a place argument in the type of the local
     passed to `f`. That type will be included in the deduction of `E` when
-    writing `?WITH_EFFECT?(E(^x))`.
+    writing `effect(E(^x))`.
 
 The only way for memory owned by the local to be referenced by the callback
 function is if its ownership was transferred from something reachable by the
@@ -675,16 +658,14 @@ section:
 ```carbon
 class buf(T: ...) {
   // (1)
-  // ?EFFECT_DECL_1_PARAM_RESTRICTED? somehow declares E as a mapping from
-  // the place `^x` to the effects of FT when called with `x`, with some
-  // sort of restriction that the result doesn't conflict with the
-  // operations in the definition of `Transform` like (2) or with anything
-  // reachable by `f`.
+  // `E(^y)` maps the place `^y` to the effects of `FT` when called with `x`,
+  // restricted so the result does not conflict with operations in the
+  // definition of `Transform` like (2) or with anything reachable by `f`.
   fn Transform
-      [^F,
-       E: ?EFFECT_DECL_1_PARAM_RESTRICTED?(^F.any),
-       FT: call(ref x: T) ?WITH_EFFECT?(E(^x))]
-      (ref self, f: FT) ?APPLY_EFFECT?(E(^self.Elts)) {
+      [^S, ^F,
+       E(^y): Core.Effect - invalidate(^(S, S.Elts, F.any)),
+       FT: call(ref x: T) effect(E(^x))]
+      (^S ref self, ^F f: FT) effect(E(^self.Elts)) {
     // (2)
     let s: auto = self.RefSpan();
     for (ref y in s) {
@@ -705,10 +686,10 @@ higher-order function may conflict with the callback. Example:
 ```carbon
 class buf(T: ...) {
   fn DeduplicateInvalid
-      [^COMPARE, E: ?EFFECT_DECL_RESTRICTED?(^COMPARE.any),
-       FT: call(x: T, y: T) -> i32 ?WITH_EFFECT?(E)]
+      [^COMPARE, E: Core.Effect - invalidate(^COMPARE.any),
+       FT: call(x: T, y: T) -> i32 effect(E)]
       (ref self, ^COMPARE compare: FT)
-      ?APPLY_EFFECT?(E) invalidate(^self.Elts) {
+      effect(E) invalidate(^self.Elts) {
     // ❌ Error: `invalidate(^self.Elts)` effect invalidates `compare`
     // that isn't known to be disjoint.
     self.Sort(compare);
@@ -851,62 +832,7 @@ where this code would be allowed. There are two approaches here:
     was
     [discussed on 2026-11-05](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?pli=1&tab=t.uvyw2c4zrz9e#heading=h.blybmhq0k9uu).
 
-## **Syntax proposals**
-
-So far we've written these higher-order function signatures with placeholder
-syntax:
-
-```carbon
-class buf(T: ...) {
- fn MapWithEffectPropagationFixed
-        [^F,
-         E: ?EFFECT_DECL_RESTRICTED?(^F.any),
-         FT: call(x: T) ?WITH_EFFECT?(E)]
-        (self, ^F f: FT)
-        ?APPLY_EFFECT?(E);
-
-  fn Transform
-      [^F,
-       E: ?EFFECT_DECL_1_PARAM_RESTRICTED?(^F.any),
-       FT: call(ref x: T) ?WITH_EFFECT?(E(^x))]
-      (ref self, f: FT) ?APPLY_EFFECT?(E(^self.Elts));
-}
-```
-
-&nbsp;
-
-**Question**: What do we do instead of these placeholders
-`?EFFECT_DECL`...`_RESTRICTED?`, `?WITH_EFFECT?`, and `?APPLY_EFFECT?`?
-
-&nbsp;
-
-As a starting point, for `MapWithEffectPropagation`, we can introduce a type for
-effect values, such as `Core.Effect`, to use for `?EFFECT_DECL?`.
-`?WITH_EFFECT?` and `?APPLY_EFFECT?` should arguably be the same since we are
-aiming for `call` constraints to mirror function declarations as closely as is
-practical. They should also be introduced with a keyword like other effects.
-This gives us something like:
-
-&nbsp;
-
-```carbon
-class buf(T: ...) {
-  fn MapWithEffectPropagation
-        [E: Core.Effect, FT: call(x: T) effect(E)]
-        (self, f: FT) effect(E) {
-  }
-}
-```
-
-&nbsp;
-
-This isn't sufficient, though, since we also need the restriction that `E` not
-invalidate `^f.any`, from the
-[callback invalidates future calls to itself](#callback-invalidates-future-calls-to-itself)
-section. `Transform` though has the additional concerns that
-`?EFFECT_DECL_1_PARAM_RESTRICTED?` is declaring a
-[mapping](#generic-effect-parameters), and has
-[additional invalidation restrictions](#body-checking-transform).
+## **Syntax**
 
 ### **Parameters in the name declaration**
 
@@ -919,13 +845,15 @@ declaration before `:` (for example, `E(^y): ...`). This generalizes to generic
 associated types (and constants) and parameterized `alias` declarations, and
 matches the "name path" approach to `let`/`var` redeclarations. Other aspects,
 such as deduced or captured parameters in `[...]`, are out of scope of this
-decision. Earlier sections of this unit keep placeholder tokens.
+decision.
 
 -   Declare `E` as a generic by giving it place parameters as part of its name,
     establishing the inputs to the mapping.
+-   `call` constraints mirror function declarations in how they apply effect
+    parameters (using the same keyword).
 -   Specify excluded effects on the effect type (whereas effects on a function's
     return state which effects are included). Subtraction (such as `-`) is shown
-    below; exact spelling remains open alongside other syntax details:
+    in this unit; exact spellings remain open for:
     -   **Effect type spelling:** `Core.Effect` versus `effect`.
     -   **Effect-application keyword:** `effect(E)` versus `with_effect(E)`.
     -   **Exclusion syntax:** `- invalidate(...)` versus `/` versus
@@ -965,22 +893,15 @@ fn G() {
 }
 ```
 
-_For rejected alternatives (`Core.Effect(1)` / `effect(1)` positional
-parameters, `effect(^y)` keyword effect type, `Core.Effect(^s)`,
-`musteval call(...)`, and nested type name scopes) and discussion rationale,
-see
-[decisions/erasure_and_polymorphism.md](../decisions/erasure_and_polymorphism.md#syntax-for-generic-and-restricted-effect-parameters)._
+_(See
+[decisions/erasure_and_polymorphism.md](../decisions/erasure_and_polymorphism.md#syntax-for-generic-and-restricted-effect-parameters).)_
 
 ### **Restricting mutations by callback**
 
 **OPEN QUESTION**: How do we declare which mutations that a function argument is
 allowed to do versus those that would conflict with an immutable borrow that is
-held during the time the function argument is invoked?
-
-&nbsp;
-
-_(For the rejected `Core.Effect + const ^A` alternative, see
-[decisions/safety_effects.md#const-capabilities-instead-of-write-effects](../decisions/safety_effects.md#const-capabilities-instead-of-write-effects).)_
+held during the time the function argument is invoked? _(See
+[decisions/safety_effects.md](../decisions/safety_effects.md#const-capabilities-instead-of-write-effects).)_
 
 &nbsp;
 
@@ -1111,10 +1032,3 @@ not be ordered.
 compiler that didn't try and handle this case automatically, but perhaps allowed
 the user to provide `E` in those cases. Not sure how the user would specify that
 though. Automatic deduction is much friendlier to the user.
-
-## **Alternative considered: Apply effect**
-
-_(The rejected `apply_effect` alternative was moved to
-[decisions/erasure_and_polymorphism.md#effect-propagation-for-higher-order-functions-effect-parameters-versus-apply_effect](../decisions/erasure_and_polymorphism.md#effect-propagation-for-higher-order-functions-effect-parameters-versus-apply_effect).)_
-
-&nbsp;

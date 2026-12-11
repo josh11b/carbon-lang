@@ -14,16 +14,12 @@ performs type equality by comparing constant ids.
 
 &nbsp;
 
-[Safety unit 24](https://docs.google.com/document/d/1sAMSF7rC9XqX2HtoieswvVygjcyzTcVmc4Bsg4XUtuU/edit?pli=1&tab=t.0)
-proposed the ability to annotate a type with place set parameters (updated here
-from unit 24's pipe syntax to `class C(^A) {...}` and `fn F(c: C(^A))`; see
-[safety unit 32](safety_32_place_set_argument_syntax.md),
+Place-set parameters on types (`class C(^A) {...}`, `fn F(c: C(^A))`) are _part
+of the types_, subject to type conversions (discussed on
+[2025-12-04](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.6k7rnspkx3mh#heading=h.zee2vsspwf4l);
+see [safety unit 32](safety_32_place_set_argument_syntax.md),
 [safety unit 33](safety_33_place_set_parameter_declarations.md), and
-[decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#const-west-syntax-and-tuple-unions-versus-pipes-and-plus)).
-In order to support replacing the `call` effect in generics, we think these
-place sets need to be _part of the types_, subject to type conversions. Not just
-an annotation or higher level on top of types. This was
-[discussed on 2025-12-04](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.6k7rnspkx3mh#heading=h.zee2vsspwf4l).
+[decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#place-set-parameters-as-part-of-types-versus-layered-annotations)).
 
 ## **Proposal**
 
@@ -35,9 +31,8 @@ type, and different place sets are different types.
 A class that contains non-owning pointers must have at least one place set
 parameter, which is used to name the place set for those pointers. These are
 declared as explicit parameters in `(...)` on the class declaration, such as
-`class C(^A)` or `class C(T: type, ^A)` (per
-[safety unit 33](safety_33_place_set_parameter_declarations.md), replacing the
-earlier pipe syntax; see
+`class C(^A)` or `class C(T: type, ^A)` (see
+[safety unit 33](safety_33_place_set_parameter_declarations.md) and
 [decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#const-west-syntax-and-tuple-unions-versus-pipes-and-plus)).
 
 &nbsp;
@@ -49,16 +44,21 @@ any erased external place-set arguments through `^x.erased_external`; see
 
 &nbsp;
 
-Any time a concrete type appears, its place set arguments may be written
-explicitly (in `(...)` for classes, or prefix `^` for pointers) or inferred. The
-rules for inference are not specified here.
+Any time a concrete type appears, its place-set arguments are written
+explicitly (in `(...)` for classes, or prefix `^` for pointers), omitted to
+use defaults in signatures (`^default` in parameters, `^default.any` in
+returns), or omitted to be flow-sensitive on local variables in function
+bodies; class fields require explicit place-set arguments (see
+[safety unit 32](safety_32_place_set_argument_syntax.md),
+[safety unit 33](safety_33_place_set_parameter_declarations.md), and
+[safety unit 33b](safety_33b_place_sets_in_returns.md)).
 
 &nbsp;
 
 A `fn` can declare deduced place set parameters in `[...]` after the function
-name (per [safety unit 33](safety_33_place_set_parameter_declarations.md);
-[safety unit 34](safety_34_place_set_shortcuts.md) also adds implicit
-introduction on first use).
+name (see [safety unit 33](safety_33_place_set_parameter_declarations.md) and
+[safety unit 34](safety_34_place_set_shortcuts.md) for explicit and implicit
+introduction).
 
 &nbsp;
 
@@ -69,14 +69,14 @@ class C(T: type, ^P) {
   //     ^ relates the parameter to this field
 }
 
-fn F[^A](var a: C(i32, ^A)) -> C(i32) {
-  // ^                 ^            ^ place set omitted and inferred
-  // ^                 ^ required
+fn F[^A](var a: C(i32, ^A)) -> C(i32, ^A) {
+  // ^                 ^              ^ explicit place-set argument
+  // ^                 ^ optional (defaults to ^default if omitted)
   // ^ defines the name ^A
 
   var p: C(i32, ^A)* = &a;
-  //    ^       ^ required
-  //    ^ pointer place set omitted and inferred (initially ^a)
+  //     ^      ^ explicit (or omitted for flow-sensitive tracking)
+  //     ^ pointer place set omitted and flow-sensitive (initially ^a)
 }
 ```
 
@@ -94,14 +94,13 @@ However we build on two ideas:
     lays out that local place sets (such as `^*p` in the above code) are
     expanded by way of conversion on function calls to match what the receiver
     requires.
-2.  When a place set is named multiple times in a parameter list, it becomes the
-    union of all incoming place sets in those positions. The incoming place sets
-    are not required to be identical, instead they each convert to the union.
-    _(Refined in [safety unit 30](safety_30_points-to_and_aliasing.md) and
-    [safety unit 33](safety_33_place_set_parameter_declarations.md): unioning
-    applies only in variant positions; only pointer types are variant for now,
-    while `ref`, pointer-to-pointer, and class parameters such as `C(^A)` are
-    invariant.)_
+2.  When a place set is named multiple times in variant parameter positions, it
+    becomes the union of all incoming place sets in those positions rather than
+    requiring them to be identical, converting each argument to the union. Only
+    pointer types are variant for now; `ref`, pointer-to-pointer, and class
+    parameters such as `C(^A)` are invariant (see
+    [safety unit 30](safety_30_points-to_and_aliasing.md) and
+    [safety unit 33](safety_33_place_set_parameter_declarations.md)).
 
 &nbsp;
 
@@ -126,12 +125,10 @@ fn G() {
 
 &nbsp;
 
-This allows both `C(^A)` and `C(^B)` to be able to be passed to a `C` function
-parameter (assuming `C` has variant place-set conversion, or using distinct
-deduced parameters; per
-[safety unit 33](safety_33_place_set_parameter_declarations.md), only pointer
-types are variant for now), unless it is constrained in some way to require
-disjoint place sets and `^A` and `^B` are both passed and are not disjoint.
+This allows both `^A i32*` and `^B i32*` (and, with future user-defined
+variance or distinct deduced parameters, `C(^A)` and `C(^B)`) to be passed to a
+parameter unless constrained to be disjoint while overlapping (see
+[safety unit 33](safety_33_place_set_parameter_declarations.md)).
 
 &nbsp;
 
@@ -176,12 +173,12 @@ fn Test() {
 
 &nbsp;
 
-We propose to have deduce build the union of all argument place sets as the
-deduced place set for a place set parameter _(in variant positions; invariant
-positions such as `ref` parameters, pointer-to-pointer types, and class
-parameters require equality unless flow-sensitive, per
+Deduce builds the union of all argument place sets as the deduced place set for
+a place-set parameter in variant positions (invariant positions such as `ref`
+parameters, pointer-to-pointer types, and class parameters require equality
+unless flow-sensitive; see
 [safety unit 30](safety_30_points-to_and_aliasing.md) and
-[safety unit 33](safety_33_place_set_parameter_declarations.md))_.
+[safety unit 33](safety_33_place_set_parameter_declarations.md)).
 
 &nbsp;
 
@@ -205,13 +202,7 @@ sets mostly outside of type equality in practice.
 
 &nbsp;
 
-#### **\[bqe\] Thoughts on Type Equality and constraints/facts**
-
-\[bqe: just how I think about these things… I state these as if they were some
-mathematical truth, but it is just a contribution towards a proposal, may well
-be off/wrong and missing some basics, please correct\]
-
-&nbsp;
+#### **Type equality and constraints/facts**
 
 When we see something of concrete type `C` with exactly one place set
 parameter, we can invent a fresh name `^X` and get `C(^X)`. When we do that
@@ -232,10 +223,11 @@ or provide evidence to the contrary. When `^X` and `^Y` are disjoint, then
 
 &nbsp;
 
-We can reconstruct (infer, deduce) facts. For example, a variable `x: C(^Z)`
-which gets assigned a `C(^X)` and later a `C(^Y)` can be accepted as long as
-`^Z = ^(X, Y)` _(assuming covariance on `C`; only pointer types are variant in
-[safety unit 33](safety_33_place_set_parameter_declarations.md) for now)_.
+We can reconstruct (infer, deduce) facts. For example, for a variant type
+(currently pointer types; see
+[safety unit 33](safety_33_place_set_parameter_declarations.md)), a variable
+`x: ^Z i32*` assigned a `^X i32*` and later a `^Y i32*` is accepted when
+`^Z = ^(X, Y)`.
 
 &nbsp;
 
@@ -260,16 +252,11 @@ after move), which leads to facts that are different at different program points
 
 &nbsp;
 
-There is then a design choice:
-
--   the facts get widened / abstracted (for example union, as suggested), and in
-    the end they must match what is declared (like lifetime parameters in Rust)
-    _(aligns with [proposal #8118](/proposals/p008118-memory-safety-intro.md);
-    see
-    [decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#wideningunion-versus-flow-sensitive-type-identity))_
--   we tolerate the differences \- but then type identity / equality is very
-    much flow-sensitive _(not adopted: conflicts with keeping flow-sensitive
-    state out of `impl` selection)_
+When facts differ across program points, they are widened / abstracted (for
+example, unioned) to match the declared static types, keeping flow-sensitive
+state out of `impl` selection (see
+[proposal #8118](/proposals/p008118-memory-safety-intro.md) and
+[decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#wideningunion-versus-flow-sensitive-type-identity)).
 
 &nbsp;
 

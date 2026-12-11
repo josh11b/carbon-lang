@@ -64,18 +64,13 @@ class D(^X, ^Y, ^Z) {
 
 The end result of the safe model is establishing the invariant that all
 external/non-owned pointers are included within the union of the external place
-set parameters to the class. We need this to meet the requirements
-[discovered in safety unit 33b](https://docs.google.com/document/d/1Yflg3Mi59lnrM4YaFexdRI1qAbndOChRr8TTLQdXvis/edit?tab=t.0#heading=h.4s2zugz1e33l).
+set parameters to the class. We need this to meet the requirements of
+[safety unit 33b](safety_33b_place_sets_in_returns.md).
 
 &nbsp;
 
-These same issues arise in `dyn` \<interface\>, as seen in
-[an example from the July 2025 summit](https://docs.google.com/document/d/1ta7ttfezNxsYdNmxx_cE7t5oMEfGgAN8jkoA_rZBfsc/edit?tab=t.0#heading=h.484giniadv4),
-which was revisited in
-[safety unit 20](https://docs.google.com/document/d/10mIOM3cOoR9Ewohjw5Qku4Hy6As53MupzF_EUUoktBU/edit?tab=t.0#heading=h.484giniadv4)
-_(see [safety unit 11](safety_11_type_erasure.md); the local copy of
-[safety unit 20](safety_20_examples_from_summit.md) covers only the `Rc`
-example)_.
+These same issues arise in `dyn` \<interface\>, as in the `dyn Task` example in
+[safety unit 11](safety_11_type_erasure.md).
 So we will need a similar solution, perhaps `dyn` itself takes a place set
 parameter that is required to encompass the union of external place sets of any
 type that is converted to that type.

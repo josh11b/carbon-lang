@@ -15,39 +15,24 @@ specified with minimal ceremony.
 
 &nbsp;
 
-[Discussion on 2026-01-20](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.t0arjrn0n81z)
-explored how we might implicitly declare place set parameters on first use, and
-refine their implied declaration on future uses. The goal of this idea was to
-improve the ergonomics of safety annotations with the idea that Carbon's
-approach to safety annotations should be different than other syntactical
-considerations \-- we should focus on making them concise, and are willing to
-make them be more contextual and implicit in order to accomplish that. There are
-a few reasons for that:
+Implicitly declaring place-set parameters on first use improves the ergonomics
+of safety annotations, reflecting Carbon's goal of making safety annotations
+concise, contextual, and low-ceremony (see
+[decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#place-set-shortcuts-implicit-introduction-disjoint-caret-any-member-shorthand)):
 
 -   The main goal for safety annotations is to prove that the code is safe _to
     the compiler_. Since the audience is not humans, we want to minimize the
     footprint of these annotations in the source to make them easier to author,
     and less of a distraction when reading the code. The compiler has less
     difficulty using context and validating the correctness of annotations.
--   We want to greatly limit the semantic impact of safety annotations, they
-    should largely be about validity. Safety properties are an input into `impl`
-    selection _(later superseded by erasure before lowering in
-    [safety unit 47](safety_47_separate_compilation.md) and
-    [proposal #8118](../README.md#compile-time-enforcement))_, but the semantic
-    impact should be minimized:
-    -   Safety properties are generally flow sensitive, and only static type
-        information is used in `impl` selection, so having `impl`s that are
-        overloaded on safety properties will generally be avoided since it
-        will come with significant friction.
-    -   Instead the `impl`s are expected to either be constrained by safety
-        properties or be agnostic to them (for example, being generic in order
-        to be
-        [`const` preserving](https://docs.google.com/document/d/11uPz2JFcq72v7pA8WnPvs98ntTDdfYO59ezygZbLwrE/edit?pli=1&tab=t.0)).
-
-This isn't completely binary: we are limiting, not eliminating, the semantic
-impact of safety annotations and we are making safety annotations concise, not
-hiding them completely (by putting them in a separate file or something like
-that).
+-   We want to limit the semantic impact of safety annotations so they are
+    largely about validity: place-set parameters are erased before lowering
+    ([safety unit 47](safety_47_separate_compilation.md),
+    [proposal #8118](../README.md#compile-time-enforcement)), and `impl`s are
+    either constrained by safety properties or agnostic to them (for example,
+    generic to be
+    [const preserving](safety_31_const_and_mutable.md#const-preserving); see
+    [decisions/erasure_and_polymorphism.md](../decisions/erasure_and_polymorphism.md#erasing-place-set-parameters-before-lowering-versus-checked-generic-specialization)).
 
 &nbsp;
 
@@ -58,9 +43,8 @@ syntax (from
 -   Can we make the defaults sufficient as much as possible?
 -   Can we reduce the frequency of needing to disambiguate using parens
     `(`...`)`?
--   Can we use
-    [object place sets](https://docs.google.com/document/d/198w8Zr6ZaLT7sTzp2zIb5mB_jRNYbP0Girhwqfnt85Y/edit?tab=t.0#heading=h.9ybga4jq1jxg)
-    (`^`*param\_name* like `^x` in `ref x: C`) instead of introducing new names?
+-   Can we use [places](safety_42_place_terminology.md) (`^`*param\_name* like
+    `^x` in `ref x: C`) instead of introducing new names?
 -   To what extent can we rely on only using implicitly introduced place set
     names instead of needing to explicitly declare them?
     -   Particularly if using implicitly introduced place sets is shorter, it
@@ -68,9 +52,6 @@ syntax (from
         in a particular context.
 -   Can we avoid ever having to write `^default`? It is a long name and has a
     somewhat complex definition.
-    -   We've already made changes to safety unit 33 to eliminate
-        `maybe_const` and `^mutable_default` entirely, which suffered from
-        similar problems.
 
 ## **Proposal**
 
@@ -165,45 +146,36 @@ and members of interfaces (as associated constants) and other types.
 &nbsp;
 
 Place sets may be implicitly introduced in `impl` declarations, avoiding the
-need for `forall` unless types also vary. An `impl` declaration that is only
-parameterized by place sets is effectively final. Otherwise if there were
-another with the same type structure, it would have to be together with that
-`impl` in a `match_first`. _(See also
-[safety unit 47](safety_47_separate_compilation.md) and
-[proposal #8118](../README.md#compile-time-enforcement): place-set parameters
-are erased before lowering; see
-[decisions/erasure_and_polymorphism.md](../decisions/erasure_and_polymorphism.md#erasing-place-set-parameters-before-lowering-versus-checked-generic-specialization).)_
+need for `forall` unless types also vary; place-set parameters are erased before
+lowering (see [safety unit 47](safety_47_separate_compilation.md),
+[proposal #8118](../README.md#compile-time-enforcement), and
+[decisions/erasure_and_polymorphism.md](../decisions/erasure_and_polymorphism.md#erasing-place-set-parameters-before-lowering-versus-checked-generic-specialization)).
 
 ### **`^` means disjoint place set in parameters**
 
 A `^` followed by a space instead of a name or other expression acts like a new
-place set that is disjoint, as if it was followed by a new name. This can be
-used as a type parameter or before a binding to cause that object's place set to
-be disjoint, as if the code had a `^`*\<name\>* not used anywhere else
-there.
+place set that is disjoint, as if it were followed by a fresh name not used
+elsewhere in the declaration (see
+[decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#place-set-shortcuts-implicit-introduction-disjoint-caret-any-member-shorthand)).
+This can be used as a type parameter or before a binding.
 
 -   Needs to have a space after `^`, otherwise things like `p: ^C*` would be
     ambiguous: is that `p: ^(C*)` where `C` is a type, or `p: (^C)*` where `^C`
     is a named place set. With the space `p: ^ C*` is the first and `p: ^C*` is
     the second.
--   Compared to coming up with a new letter `^X`, using `^` instead means not
-    having to make up a new name, not having two names to refer to the same
-    thing, and makes it clearer that it doesn't overlap without having to check
-    to see if the `^X` is repeated elsewhere in the declaration.
--   Using `^` to exclude something from the default return didn't seem to be
-    very clear when used in [examples](#examples). So unlike `^A`, `^` does not
-    exclude a place set from the default return.
+-   Unlike an explicitly named `^A`, `^` does not exclude the place set from
+    the default return.
 -   Example:
 
 ```carbon
 fn F(ref x: C, ^ ref y: C, ref z: C);
 ```
 
--   Here `^x` may overlap `^z` but not `^y`. So the `^` caused `^y` to be marked
-    as disjoint from `^x` and `^z`, as if the function was declared
+-   Here `^x` may overlap `^z` but not `^y`. So the `^` causes `^y` to be
+    disjoint from `^x` and `^z`, as if the function were declared
     `fn F(ref x: C, ^A ref y: C, ref z: C);`.
--   `^y` is included in `^default`, but not for purposes of overlap with other
-    parameters. By default, `^y` is included in returns.
+-   `^y` is included in `^default` for return aliasing, but not for overlap
+    with other parameters.
 -   Like distinct named place-set parameters, bare `^` requires **deep**
     non-overlap (`^y.any`, including `owned` and `erased_external`, and may also
     be written on `val` parameters); see
@@ -211,60 +183,24 @@ fn F(ref x: C, ^ ref y: C, ref z: C);
     and
     [decisions/alias_tracking.md](../decisions/alias_tracking.md#deep-versus-shallow-disjoint-rules-for-place-set-parameters-and-explicit-annotations).
 
-Discussed
-[2026-02-23](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.rqzlfn8r9nep#heading=h.oj25mux4jt2e)
-(which initially leaned toward excluding `^` parameters from the default return,
-before the update above keeping `^` in `^default` for returns; see
-[decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#place-set-shortcuts-implicit-introduction-disjoint-caret-any-member-shorthand)),
-including what the benefit of `^` is over using a new name.
-
 ### **`^any` means a possibly overlapping place set in parameters**
 
-We have found, looking at examples, it is useful to support `^any` in
-parameters, in addition to
-[in returns](https://docs.google.com/document/d/1Yflg3Mi59lnrM4YaFexdRI1qAbndOChRr8TTLQdXvis/edit?tab=t.0#heading=h.r0ncm2z1m97a).
+`^any` is also supported in parameters, in addition to
+[in returns](safety_33b_place_sets_in_returns.md#any) (see
+[decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#place-set-shortcuts-implicit-introduction-disjoint-caret-any-member-shorthand)).
 
--   Like `^`, doesn't introduce a name
+-   Like `^`, doesn't introduce a name.
 -   Can overlap anything with compatible mutability, including parameters marked
-    `^`
-    -   Using `^` to exclude things from `^any` compromises the accuracy of
-        the "any" name, and for `^any` in returns leads to confusing
-        constructs:
-
-&nbsp;
-
-```carbon
-// Better:
-fn F(t: (^A i32*)*) -> ^A i32*;
-// Confusing even if it was allowed:
-fn F(t: ^ (i32*)*) -> ^any i32*;
-
-```
-
-&nbsp;
-
+    `^`.
 -   When used on a non-const reference binding, it excludes value places, as
-    [happens with reference bindings more generally](https://docs.google.com/document/d/1Yflg3Mi59lnrM4YaFexdRI1qAbndOChRr8TTLQdXvis/edit?tab=t.0#heading=h.ezzpep9nb60f).
+    [happens with reference bindings more generally](safety_33b_place_sets_in_returns.md#type-parameters-and-ref-returns).
 
 &nbsp;
 
 The use case for `^any` in parameters is as an argument to a type with an
-unowned pointer that we are not going to use. When not using the pointer, we
-want to be able to express that we don't want to restrict its value in any way,
-which isn't particularly convenient without `^any`. Without `^any`, the
-temptation is to specify a contract that is easier to express, but doesn't match
-what the function supports.
-
-&nbsp;
-
-See `fn FromWork(work: Work(^C, ^any))` in
-[the "Preserving multiple lifetimes in a return" example](#preserving-multiple-lifetimes-in-a-return).
-
-&nbsp;
-
-Discussed
-[2026-02-23](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.rqzlfn8r9nep#heading=h.oj25mux4jt2e),
-including picking the name `^any` over `^_`.
+unowned pointer that we are not going to use, expressing that we do not restrict
+its value in any way (see `fn FromWork(work: Work(^C, ^any))` in
+[the "Preserving multiple lifetimes in a return" example](#preserving-multiple-lifetimes-in-a-return)).
 
 ### **`^self.X` can be written `^X` in `class` scope**
 
@@ -272,14 +208,10 @@ In class scope, it is common to want to reference fields and place set members
 of `self`. Furthermore, we expect the name of the field or other class member to
 be found by name lookup in that context, but that the result would not have a
 defined meaning unless it was associated with an instance of the class that had
-a memory location. We felt it unsurprising to give `^X` the meaning `^self.X` in
-a method or other declaration like a `var` where there was a clear meaning for
-what the current instance is.
-
-&nbsp;
-
-This was the result of
-[discussions 2026-01-06 to \-07](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.1j0j60hx0kfg).
+a memory location. Accordingly, `^X` means `^self.X` in a method or other
+class-scope declaration (such as a `var`) where there is a clear current
+instance (see
+[decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#place-set-shortcuts-implicit-introduction-disjoint-caret-any-member-shorthand)).
 
 ## **Examples**
 
@@ -305,25 +237,15 @@ class BufWriter(^A mutable of u8);
 
 &nbsp;
 
-Here are some examples using this syntax from discussions on
+Examples using this syntax (from
 [2026-01-27](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.v5sbrwwer2a7)
 and
-[2026-01-29](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.ud1ozxda9n7s):
-
-&nbsp;
-
-Note:
-
--   Examples with a yellow background use an explicit return place set.
--   Examples with a teal background use a default return place set.
-
-&nbsp;
+[2026-01-29](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.ud1ozxda9n7s)
+discussions):
 
 ```carbon
 // Overlap but disjoint from ^default
 fn F(t: (^A i32*)*) -> ^A i32*;
-// Considered, but we don't like using `^` to exclude parameters from return:
-//   fn F(t: ^ (i32*)*) -> i32*;
 
 // Field relationship to another pointer.
 fn F(t: C()*) -> i32*;
@@ -358,8 +280,6 @@ fn NewBufWriter(buf: u8*) -> BufWriter();
 
 // Returning one of two pointers that can't overlap.
 fn Disjoint(a: ^A i32*, b: i32*) -> ^A i32*;
-// Considered, but we don't like using `^` to exclude parameters from return:
-// fn Disjoint(a: i32*, b: ^ i32*) -> i32*;
 
 // Returning one of two pointers that can overlap.
 fn Overlap(a: i32*, b: i32*) -> ^*a i32*;
@@ -387,19 +307,12 @@ fn F(i: const i32*) -> C();
 // Equivalent to:
 //   fn F(i: const ^A i32*) -> C(^A);
 
-// Const-preserving as a class argument.
-// Note: under safety unit 33, non-pointer `C(^A)` is invariant, so `C(const ^A)`
-// does not accept a mutable `C(^x)`; `fn F(c: C(^A)) -> C(^A)` preserves const
-// directly when `^A` is `maybe_const`.
+// Const-preserving as a class argument (`^A` is `maybe_const`).
 class C(^A of i32) { var i: ^A*; }
-fn F(c: C(const)) -> C();
-// Equivalent to:
-//   fn F(c: C(const ^A)) -> C(^A);
+fn F(c: C(^A)) -> C(^A);
 
 // Const-preserving as a class argument, destructured.
-fn F(c: C(const)) -> i32*;
-// Equivalent to:
-//   fn F(c: C(const ^A)) -> ^A*;
+fn F(c: C(^A)) -> ^A*;
 
 // Implicitly inventing an unconstrained place set in the return (must be
 // illegal; explicit existential disjoint subsets in returns are separate, see
@@ -691,11 +604,6 @@ class PendingWork(^A of Context) {
   fn FromWork(work: Work(^C, ^any)) -> PendingWork(^C) {
     return { .context = work.context, .scope_id = work.scope->id };
   }
-  // Without `^any` would have extra rigamarole here to ignore `^S` parameter.
-  //   fn FromWork(work: Work(^C, ^S)) -> PendingWork(^C) [[may_overlap(^C, ^S)]]
-  // Note that:
-  //   fn FromWork(work: Work(^C, ^default)) -> PendingWork(^C)
-  // wouldn't allow the same overlap, and would be unnecessarily restrictive for callers.
 }
 
 fn CarefulWork(ref context: Context) -> PendingWork(^context);
@@ -880,8 +788,8 @@ interface Iterate {
 
 ```carbon
 class Vec {
-  // Declared before `alias ^Elts` so `^buf` is in scope (unless class `alias`
-  // right-hand sides are evaluated at `}`; see safety units 31 and 46).
+  // Declared before `alias ^Elts` so `^buf` is in scope (or forward-declare
+  // `disjoint owned ^Elts of i32;` per safety unit 46).
   private var buf: Core.Buf(i32);
   // Public place set is an alias for private owning place set.
   alias ^Elts = ^buf.Elts;

@@ -141,10 +141,11 @@ syntactically, there is still an implied place set parameter.
 
 &nbsp;
 
-Using the current syntax from
+Place-set annotations (see
 [safety unit 32](safety_32_place_set_argument_syntax.md),
-[safety unit 33](safety_33_place_set_parameter_declarations.md), and
-[safety unit 33b](safety_33b_place_sets_in_returns.md), place-set annotations
+[safety unit 33](safety_33_place_set_parameter_declarations.md),
+[safety unit 33b](safety_33b_place_sets_in_returns.md), and
+[decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#const-west-syntax-and-tuple-unions-versus-pipes-and-plus))
 use "`const` West" prefix syntax (`[const] [^A] T*` for pointers,
 `[const] [^A] ref x: T` for references, `-> [const] [^A] ref T` and
 `-> [^A] val T` for returns) and tuple unions (`^(A, B)`):
@@ -198,14 +199,6 @@ var p: const ^x C* = &x;
 // Like C++: `const C* q = &x;`
 var q: const C* = &x;
 ```
-
-&nbsp;
-
-_(The superseded placeholder pipe syntax, `maybe_const` keyword,
-`^mutable_default` rules, and summary table originally here were moved to
-[decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#single-default-eliminating-mutable_default)
-and
-[Const-West syntax and tuple unions versus pipes and plus](../decisions/places_and_place_sets.md#const-west-syntax-and-tuple-unions-versus-pipes-and-plus).)_
 
 &nbsp;
 
@@ -270,45 +263,27 @@ fn F[^A mutable](p: ^A C*, q: ^A C*) {
 
 &nbsp;
 
-**Observation:** Making mutability an attribute of place sets instead of types
-addresses an issue in the
-["Generic across extended types" proposal \#5389](https://github.com/carbon-language/carbon-lang/pull/5389).
-In that proposal, the `.type` property of extended types excludes `const`
-qualification. This leads to some complexity since some cases want the qualified
-type instead. This proposal avoids that issue.
-
-#### **Alternative considered: mutability part of the type of the object, not place set**
-
-_The rejected C++-style `const`-on-object-types alternative and rationale have
-been moved to
-[decisions/capabilities.md#mutability-on-place-sets-versus-object-types](../decisions/capabilities.md#mutability-on-place-sets-versus-object-types).
+_(See
+[decisions/capabilities.md](../decisions/capabilities.md#mutability-on-place-sets-versus-object-types);
 C++ interop cases such as `const` fields and template parameters use
-`Core.CppCompat.Const(T)` below._
+[`Core.CppCompat.Const(T)`](#corecppcompatconst-type-constructor-for-c-interop).)_
 
-### **Two types for const and mutable, no third type for "determined by flow sensitive analysis"**
+### **Two-type approach for `const` and `mutable`**
 
-We propose to use the two-type approach (see safety units
-[25](https://docs.google.com/document/d/1snTRAXs8AYGw0TCmKeiZQMR8suhLbpuhWJFbEohOf9Y/edit?tab=t.0#bookmark=id.lx3exuxp0g5t),
-[26](https://docs.google.com/document/d/1Aegbp2LwLI8NuWCpfv8G8pOfBqTGWoczBM6Ej5M4WQA/edit?tab=t.0),
-[29](https://docs.google.com/document/d/1jUbB1FEvPI80dFqN9SQI6yETnan3wKB0k2zkSjLYB68/edit?tab=t.0#heading=h.pkiwvrz2fn0u)),
-rather than the optional approach
-([25](https://docs.google.com/document/d/1snTRAXs8AYGw0TCmKeiZQMR8suhLbpuhWJFbEohOf9Y/edit?tab=t.0#bookmark=id.skdblk4e0t27),
-[30](https://docs.google.com/document/d/1Hjr98zpZMz5FSku_IJfPLV8qs7RmrzmFjTB5oGScNgM/edit?tab=t.0),
-[29](https://docs.google.com/document/d/1jUbB1FEvPI80dFqN9SQI6yETnan3wKB0k2zkSjLYB68/edit?tab=t.0#heading=h.yt4g69dpi95)).
-
--   In the two-type approach, we have `maybe_const` and mutable static types,
-    plus additional flow-sensitive information that overrides the static type
-    when there is an immutable borrow.
--   In the optional approach, there are three versions of static types: const,
-    mutable, and flow-sensitive.
+Carbon uses the two-type approach (see
+[safety unit 25](safety_25_hybrid_flow-sensitive_and_fixed-by-types_permissions.md),
+[safety unit 26](safety_26_initialized_and_unformed_state.md),
+[safety unit 29](safety_29_flow_sensitivity_and_impl_selection.md), and
+[decisions/capabilities.md](../decisions/capabilities.md#two-type-versus-three-type-approach-for-const-and-mutable)):
+`maybe_const` and `mutable` static place sets, plus flow-sensitive immutable
+borrow tracking that overrides a statically `mutable` place set while an
+immutable borrow is live.
 
 &nbsp;
 
-We actually do use three types, since we have both `const` and `maybe_const`,
-but that distinction is about
-[const-preserving](https://docs.google.com/document/d/11uPz2JFcq72v7pA8WnPvs98ntTDdfYO59ezygZbLwrE/edit?tab=t.0#heading=h.gr5ntuur38o1)
-APIs, not about flow-sensitivity. For these purposes, `const` and `maybe_const`
-are both the "const" type.
+While place sets distinguish `const` from `maybe_const` for
+[const-preserving](#const-preserving) APIs, for flow-sensitivity both `const`
+and `maybe_const` are treated as the "const" category.
 
 &nbsp;
 
@@ -341,13 +316,6 @@ let v: C = *p;
 Use(v);
 // Immutable borrow of `^A` ends.
 ```
-
-&nbsp;
-
-_Rationale for choosing the two-type approach over the three-type optional
-approach (and the `2026-01-06` to `2026-01-07` discussion link) has been moved
-to
-[decisions/capabilities.md#two-type-versus-three-type-approach-for-const-and-mutable](../decisions/capabilities.md#two-type-versus-three-type-approach-for-const-and-mutable)._
 
 ### **Impl lookup**
 
@@ -532,21 +500,14 @@ that, is going to add a wrinkle to this, since that will mean there are
 different types for every field. In that case, an `impl` query would match any
 const-superset impl.
 
-### **Default const place set**
+### **Default place set (`^default`)**
 
-[Safety unit 33](safety_33_place_set_parameter_declarations.md) superseded this
-section's earlier two-default design (`^mutable_default` ⊆ `^default`, renamed
-from `^default` in
-[Memory safety effects](https://docs.google.com/document/d/1VTZYFerXB1gH4e7YARwuHBz-a7qSqyw5omcSw1tTxO0/edit?tab=t.0#heading=h.xb6elrwocdcz)
-following the
-[2026-01-20 discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.t0arjrn0n81z))
-with a single `maybe_const` `^default` place set deduced across unannotated
-parameters using per-binding subset constraints (`^x <= ^default`,
-`^*p <= ^default`), and
-[safety unit 33b](safety_33b_place_sets_in_returns.md) sets the default return
-place set to `^default.any`. The superseded `^mutable_default` design, diagram,
-and earlier rejected always-`const` `^default` alternative were moved to
-[decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#single-default-eliminating-mutable_default).
+Unannotated parameters use a single `maybe_const` `^default` place set deduced
+with per-binding subset constraints (`^x <= ^default`, `^*p <= ^default`), and
+the default return place set is `^default.any` (see
+[safety unit 33](safety_33_place_set_parameter_declarations.md),
+[safety unit 33b](safety_33b_place_sets_in_returns.md), and
+[decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#single-default-eliminating-mutable_default)).
 
 &nbsp;
 
@@ -608,10 +569,9 @@ reference another object. So it also needs a return syntax that supports a
 place-set annotation (`-> [^<expr>] val T`) to indicate the place sets that may
 be referenced when the developer doesn't use the default. Per
 [safety unit 33b](safety_33b_place_sets_in_returns.md#value-returns), the
-default is `^default.any` (updating the earlier
-[`const ^default`](https://docs.google.com/document/d/11uPz2JFcq72v7pA8WnPvs98ntTDdfYO59ezygZbLwrE/edit?pli=1&tab=t.0#heading=h.58bzdmcfh493)
-default, excluding `var` parameters), which overlaps any `ref`, pointer, or
-value input parameter that doesn't explicitly specify a named place set.
+default is `^default.any` (excluding `var` parameters), which overlaps any
+`ref`, pointer, or value input parameter that doesn't explicitly specify a named
+place set.
 
 &nbsp;
 
@@ -697,10 +657,7 @@ class C {
   fn ReadExplicit(ref self, z: C) -> ^(self.d, z.e.m) val D;
 
   // `self` and `z` are in a deduced place set `^A`.
-  // Placeholder: `z |^A|: C` is retained because safety units 32 and 33 do not
-  // allow explicit place sets on value parameters (`z: C` enters `^default`
-  // implicitly).
-  fn ReadDeduced[^A of C](const ^A ref self, z |^A|: C)
+  fn ReadDeduced[^A of C](const ^A ref self, const ^A ref z: C)
       -> ^(A.d, A.e.m) val D;
 }
 
@@ -724,7 +681,7 @@ fn DifferentReads() {
   // `^A` is deduced to be `^(c1, c2)`. So this results in an
   // immutable borrow of `c1.d`, `c1.e.m`, `c2.d`, `c2.e.m` for
   // the life of `d5`.
-  let d5: D = c1.ReadDeduced(c2);
+  let d5: D = c1.ReadDeduced(ref c2);
 }
 ```
 
@@ -812,21 +769,12 @@ from nor contain an input value.
 
 ### **Const preserving**
 
-We want to use generics to get const preserving behavior in Carbon, rather than
-const overloading. This is because safety attributes are flow-sensitive and we
-don't use flow-sensitive information in `impl` lookup, see
-[safety unit 29](https://docs.google.com/document/d/1jUbB1FEvPI80dFqN9SQI6yETnan3wKB0k2zkSjLYB68/edit?tab=t.0).
-Being generic across const/mutability also means not duplicating the code, and
-preserves [fine-grained const](#optional-fine-grained-const) without having to
-write 2^*n* versions of the function (where _n_ is the number of fields).
-
-&nbsp;
-
-Our strategy is to use `maybe_const` place set constraints to match either
-mutable or const arguments. The caller that specifies the place set argument can
-use the place set link between the inputs and outputs to determine the
-mutability of the result. This gives const-preserving behavior by default. For
-`impl`s, this can be seen in
+Carbon uses generics with `maybe_const` place sets to provide const-preserving
+APIs (see
+[decisions/capabilities.md](../decisions/capabilities.md#const-preserving-generics-versus-const-overloading)).
+The caller that specifies the place set argument uses the place set link between
+inputs and outputs to determine the mutability of the result, giving
+const-preserving behavior by default. For `impl`s, this can be seen in
 [the `C2` example in the "Impl lookup" section](https://docs.google.com/document/d/11uPz2JFcq72v7pA8WnPvs98ntTDdfYO59ezygZbLwrE/edit?tab=t.0#bookmark=id.xlcnqw3puouv).
 Here is an example showing the same behavior on a method:
 
@@ -884,9 +832,9 @@ Another example (modified from
 class C {
   private var n: i32;
   private var m: i32;
-  // See "Public names for groups of fields" section (and safety unit 46,
-  // which adopts `let ^fields of i32;` with `private ^fields var` so the
-  // public API can appear first).
+  // See "Public names for groups of fields" and safety unit 46 (which also
+  // supports forward-declared `let ^fields of i32;` with `private ^fields var`
+  // so the public API can appear first).
   alias ^fields = ^(n, m);
 
   fn Make() -> Self;
@@ -894,7 +842,7 @@ class C {
   // Const-generic accessor.
   // Can return either `self.n` or `self.m`. Can't mutate `self`.
   fn Get(const ref self) -> ^self.fields ref i32;
-  // Adopted in safety unit 34: `^fields` is shorthand for `^self.fields`:
+  // With safety unit 34's class-scope shorthand (`^fields` for `^self.fields`):
   // fn Get(const ref self) -> ^fields ref i32;
 
   // Return is a value that may reference `self`.
@@ -1090,9 +1038,8 @@ This was discussed on
 > `CallsConstCallback` during an immutable borrow of `*p` also requires `f` to
 > be disjoint from `^A` (for example, `^ f: FT`) or constrained so places
 > transitively reachable by `f` only overlap `^A` in `const` places. Syntax for
-> that non-disjoint `const`-overlap constraint remains open; encoding it in
-> effect types (for example, `Core.Effect + const ^A`) was rejected (see
-> [decisions/safety_effects.md#const-capabilities-instead-of-write-effects](../decisions/safety_effects.md#const-capabilities-instead-of-write-effects)).
+> that non-disjoint `const`-overlap constraint remains open (see
+> [decisions/safety_effects.md](../decisions/safety_effects.md#const-capabilities-instead-of-write-effects)).
 
 ### **`Core.CppCompat.Const` type constructor for C++ interop**
 
@@ -1146,7 +1093,7 @@ class C {
   // place set to have the `x` field mutable. `F` can still read `self.y`,
   // just not write to it.
   // Placeholder syntax (`\` is set difference; not finalized in Units 32/33).
-  fn F(ref |maybe_const\{.x}| self);
+  fn F(maybe_const\{.x} ref self);
 }
 
 fn G() {
@@ -1198,10 +1145,11 @@ and
 
 This would allow giving a public name for an evolvable group of private fields
 for purposes of describing their mutability and aliasing. For syntax, we can
-use the existing `alias` mechanism: `alias ^M = ^(m1_, m2_);` _(see also
-[safety unit 46](safety_46_place_set_members_of_types.md), which adopts forward
+use the existing `alias` mechanism: `alias ^M = ^(m1_, m2_);` _(for forward
 declaration with `let ^M;` and membership by way of `^M var` so public place
-sets can precede private fields)_. This feature was mentioned as "named groups"
+sets can precede private fields, see
+[safety unit 46](safety_46_place_set_members_of_types.md))_. This feature was
+mentioned as "named groups"
 in
 [View types for Rust · baby steps](https://smallcultfollowing.com/babysteps/blog/2021/11/05/view-types/)
 and "abstract fields" in
@@ -1210,14 +1158,9 @@ and "abstract fields" in
 &nbsp;
 
 Also note that names can be used as the values of associated place sets in
-interfaces (see [safety unit 35](safety_35_place_set_associated_constants.md)
-and [safety unit 46](safety_46_place_set_members_of_types.md)).
-
-&nbsp;
-
-_The superseded question about evaluating `alias ^fields =` at the closing `}`
-of the class has been moved to
-[decisions/places_and_place_sets.md#separate-declaration-and-definition-of-place-sets](../decisions/places_and_place_sets.md#separate-declaration-and-definition-of-place-sets)._
+interfaces (see [safety unit 35](safety_35_place_set_associated_constants.md),
+[safety unit 46](safety_46_place_set_members_of_types.md), and
+[decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#separate-declaration-and-definition-of-place-sets)).
 
 ### **Optional: more precise immutable borrowing using types**
 

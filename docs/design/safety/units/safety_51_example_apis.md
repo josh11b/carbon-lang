@@ -39,8 +39,8 @@ private abstract ^DefaultRcPlaceSet;
 //
 // The `abstract` means the place set given for `A` must be abstract (have no `var`
 // place associated with it, initially an empty place set).
-// Updated per safety_52 (named `^Q` there; see
-// decisions/ownership.md#shared-ownership-with-abstract-and-unsafe-owned-place-set-parameters).
+// See safety_52 (named `^Q` there) and
+// decisions/ownership.md#shared-ownership-with-abstract-and-unsafe-owned-place-set-parameters.
 class Rc(T: type, abstract unsafe disjoint owned ^A = ^DefaultRcPlaceSet) {
   private class Data {
     var t: T;

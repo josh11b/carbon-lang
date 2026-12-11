@@ -25,10 +25,9 @@ There are at least 3 interesting multi-thread models to consider:
 
 &nbsp;
 
-[Safety unit 37](https://docs.google.com/document/d/1WCpAS5RynIsV0g1Y8QNl0UYiN591gGYontr362mfbcw/edit?tab=t.0)
-first introduced unstructured threads, and this is revisiting the topic in a new
-way, after feedback and
-[discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0).
+This unit specifies unstructured thread safety in Carbon's hybrid memory safety
+model (see [safety unit 37](safety_37_unstructured_threads.md) for open
+concurrency questions and [decisions/threads.md](../decisions/threads.md)).
 
 &nbsp;
 
@@ -60,7 +59,7 @@ place set:
     -   Creating a `shared` place set invalidates any non-`shared` place set
         that it overlaps, that is non-`shared` references and pointers (except
         local unnamed flow-sensitive place sets, which become `shared` per
-        [proposal #8118](../README.md#data-race-safety); see Option 2 below and
+        [proposal #8118](../README.md#data-race-safety); see
         [decisions/threads.md](../decisions/threads.md#flow-sensitive-shared-on-local-unnamed-place-sets-versus-invalidation)).
     -   While a `shared` place set exists, constructing a new reference to it
         will have a `shared` place set.
@@ -145,10 +144,6 @@ copy value representation, and having atomic reads return an initializing
 expression rather than a value — see
 [decisions/threads.md](../decisions/threads.md#value-acquisition-of-internally-mutable-types-mutex-atomic).)_
 
-_(`shared` is tracked flow-sensitively on local unnamed place sets rather than
-invalidating them; see
-[decisions/threads.md#flow-sensitive-shared-on-local-unnamed-place-sets-versus-invalidation](../decisions/threads.md#flow-sensitive-shared-on-local-unnamed-place-sets-versus-invalidation).)_
-
 ### **`shared` effect**
 
 The `shared(^A)` effect invalidates any fixed non-`shared` place sets that
@@ -160,22 +155,18 @@ modified to be `shared`.
 
 &nbsp;
 
-**OPEN QUESTION**: For structured threads, a pointer may be shared to another
-thread within a fixed scope on the origin thread. At the end of the scope, we
-will need the equivalent of an `unshared` effect to remove the `shared` marking
-from places that were marked inside the scope. How does it know all those
-places?
+For structured threads, temporary scoped sharing is tracked in the type system
+while unstructured sharing propagates by way of the `shared` effect (see
+[safety unit 48](safety_48_structured_threads.md#scoped-sharing-and-unstructured-sharing-effects)
+and
+[decisions/threads.md](../decisions/threads.md#scoped-sharing-and-unstructured-sharing-effects)).
 
 &nbsp;
 
-**TODO** _(resolved in
-[safety unit 52](safety_52_rc_ref-counted_ownership.md): sending/moving an
-owning object across threads runs `Destroy` invalidation effects on the origin
-thread; see below and
-[decisions/ownership.md](../decisions/ownership.md#cross-thread-sharing-of-rc-versus-arc))_:
-When a class is shared across threads, we need to act on the origin
-thread as if `Destroy` happened, and invoke its safety effects on the origin
-thread:
+When an owning object is sent or moved across threads, its `Destroy`
+invalidation effects run on the origin thread (see
+[safety unit 52](safety_52_rc_ref-counted_ownership.md) and
+[decisions/ownership.md](../decisions/ownership.md#cross-thread-sharing-of-rc-versus-arc)):
 
 -   Make a class that impls Callable
 -   Move an owned thing into the class
@@ -254,11 +245,10 @@ fn F(shared ref c: C) {
   // guard mutex `mu`.
   c.i = 1;
 
-  {
-    var lock: MutexLock(^c.mu) = c.mu.AcquireLock();
-    // Ok, can read and write while guard lock `mu` is held.
-    c.i = c.i + 1;
-  }
+  c.mu.Lock();
+  // Ok, can read and write while guard lock `mu` is held.
+  c.i = c.i + 1;
+  c.mu.Unlock();
 
   // Error: Cannot perform value acquisition of guarded `c.i` outside of lock
   // on guard mutex `mu`.
@@ -283,12 +273,12 @@ class C {
 }
 
 fn F(shared ref c: C) {
-  var lock: auto = c.mu.AcquireLock();
+  c.mu.Lock();
   let v: D = c.d;
   let ref r: D = c.d;
   // End the lock.
   // Invalidates pointers to guarded fields: `c.d`.
-  ~lock;
+  c.mu.Unlock();
 
   // Error: D has pointer value repr and the pointer to `c.d` was
   // invalidated by ending the lock on the guard mutex `mu`.
@@ -311,10 +301,10 @@ class C {
 }
 
 fn F(shared ref c: C) {
-  var lock: auto = c.mu.AcquireLock();
+  c.mu.Lock();
   let v: i32 = c.i;
   // End the lock.
-  ~lock;
+  c.mu.Unlock();
 
   // Ok, because `i32` has a copy value repr.
   v + 1;
@@ -336,11 +326,10 @@ fn F() {
   // a lock on the guard mutex `mu`.
   i + 1;
 
-  {
-    var lock: auto = mu.AcquireLock();
-    // Ok.
-    i = i + 1;
-  }
+  mu.Lock();
+  // Ok.
+  i = i + 1;
+  mu.Unlock();
 
   // Error, can not form ref binding or perform value acquisition of `i` outside
   // a lock on the guard mutex `mu`.
@@ -355,18 +344,18 @@ shared context where both exist; see
 
 &nbsp;
 
-**TODO**: Example where you lock (or read-lock) and get a reference to a guarded
-thing, then pass the reference across threads, making the reference shared and
-now outliving the lock. This must make an error somewhere: The local
-(non-shared) reference is invalidated when shared across threads, which should
-become a UAF error when the lock is released. The lock release re-invalidates
-the same places, which is an error.
+**TODO**: Example where code acquires a lock (or read-lock), obtains a reference
+to a guarded object, and passes that reference across threads so the `shared`
+reference outlives lock release. This must be rejected as an error (open
+soundness question; see
+[decisions/threads.md](../decisions/threads.md#default-unnamed-place-set-for-shared-place-sets)).
 
 #### Nesting `guarded` modifiers
 
-The rules for `guarded` stated that accessing a `guarded` `var` through a
-`shared ref` is rejected, rather than producing another `shared ref`. This
-example motivates the rule, as it prevents `FThread1` and `FThread2` from
+Accessing a `guarded` `var` through a `shared ref` without holding the guarding
+lock is rejected (see
+[decisions/threads.md](../decisions/threads.md#nesting-guarded-modifiers-without-outer-lock)).
+This example motivates the rule, as it prevents `FThread1` and `FThread2` from
 concurrently holding a non-shared `ref` to `C`.
 
 ```carbon
@@ -381,16 +370,18 @@ class B {
 }
 
 fn FThread1(shared ref a: A) {
-  let lock: auto = a.mu.AcquireLock();
+  a.mu.Lock();
   let ref b: B = a.b;
   let ref c: C = b.c;
+  a.mu.Unlock();
 }
 
 fn FThread2(shared ref a: A) {
   // ERROR: Can not access a `guarded` var `a.b` through a shared ref `a`.
   let shared ref b: B = a.b;
-  let lock: auto = b.mu.AcquireLock();
+  b.mu.Lock();
   let ref c: C = b.c;
+  b.mu.Unlock();
 }
 ```
 
@@ -404,158 +395,50 @@ such as `Box`, and `unsafe` for raw pointers); see
 
 ### **`Core.ThreadGuard`, `Core.Mutex` and Locks**
 
-`Core.ThreadGuard` is an interface provided by the language. `Core.Mutex` is a
-class that implements `ThreadGuard`. We would expect implementations of
-`ThreadGuard` for C++ mutex types as well, in order to use them in migrated
-Carbon code. Any object that implements `Core.ThreadGuard` can be named in a
-`guarded` modifier on a `var` binding.
+`Core.ThreadGuard` is an interface provided by the language, introducing a
+`guarded ^Guarded;` place set for each guard object. `Core.Mutex` implements
+`Core.ThreadGuard` (and C++ mutex types are expected to implement `ThreadGuard`
+for migrated Carbon code). Any object implementing `Core.ThreadGuard` can be
+named in a `guarded` modifier on a `var` binding.
 
 &nbsp;
 
-> [!NOTE]
-> [Proposal #8118](../README.md#data-race-safety) adopted lock-held constraints
-> on function signatures and lock acquire/release safety effects (matching the
-> `TODO`s below) rather than `ThreadGuardLock` / `ThreadGuardReadLock` token
-> objects (see
-> [decisions/threads.md](../decisions/threads.md#lock-constraints-and-effects-versus-lock-wrappers-and-mutex-invalidation)).
-> Because `#8118` defers concrete syntax to follow-up proposals, the
-> `ThreadGuardLock` / `MutexLock` examples below remain as pre-constraint
-> sketches.
-
-A `ThreadGuard` object can be locked, which produces a `Core.ThreadGuardLock`
-object that is connected to the `ThreadGuard` by a place set parameter. When
-unlocked, it invalidates non-`shared` pointers to everything `guarded` by it
-through the `shared()` effect, and marks any places included in `shared` place
-sets as `shared` again. This may include invalidating pointers in callers, so we
-need to communicate this invalidation back up the call stack. To do so, we
-introduce a `^Guarded` place set in `ThreadGuard`, which comes with a special
-`guarded` introducer. When unlocked, the guard object’s `^Guarded` place set is
-invalidated, and this will need to appear in the effects of the function
-performing the unlock if the same function did not acquire that lock, and be
-passed up the call stack to where the lock was acquired. Every `guarded var`
-naming the same `ThreadGuard` object (place) that `^Guarded` comes from will
-have its place invalidated up to the point where the lock was acquired.
-
-&nbsp;
-
-To support read-write locks we also need a `Core.ThreadGuardReadLock` interface,
-which can be returned from `ThreadGuard` implementations. This object indicates
-that guarded objects can be accessed through `shared` bindings but only as
-`const`.
-
-&nbsp;
-
-_(Resolved: non-reentrant locks use lock acquire/release safety effects and
-lock-held constraints — allowing safe `Lock()` and `Unlock()` assuming relocking
-a held mutex has defined behavior rather than UB, with callers branching on the
-return choice of `TryLock` to apply each branch's effect; see
-[2026-05-19](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.3ifnhz83n73d#heading=h.d2pxlpg7idue)
+Per [proposal #8118](../README.md#data-race-safety), non-reentrant locks use
+function-signature lock-held constraints (such as `locked(...)` and
+`readlocked(...)`, concrete syntax open) and lock acquire/release safety effects
+(see
+[2026-05-19](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.3ifnhz83n73d#heading=h.d2pxlpg7idue),
+[2026-12-04](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.6un82re27krq#heading=h.u4ps3cecezvt),
 and
-[2026-12-04](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.6un82re27krq#heading=h.u4ps3cecezvt).
-Reentrant locks require an object representing the locked state rather than
-toggle effects; see
-[decisions/threads.md#lock-constraints-and-effects-versus-lock-wrappers-and-mutex-invalidation](../decisions/threads.md#lock-constraints-and-effects-versus-lock-wrappers-and-mutex-invalidation)
-and
-[decisions/flow_sensitivity.md#effects-versus-types-for-lifetime-scoped-safety-properties](../decisions/flow_sensitivity.md#effects-versus-types-for-lifetime-scoped-safety-properties).)_
+[decisions/threads.md](../decisions/threads.md#lock-constraints-and-effects-versus-lock-wrappers-and-mutex-invalidation)):
 
--   **TODO**: Remove `ThreadGuardLock` and `ThreadGuardReadLock`, replace with
-    effects.
--   **TODO:** Add _constraints_ for a `fn` that a given `ThreadGuard` is locked,
-    instead of passing along a `ThreadGuardLock` object. Need both a constraint
-    on locked (`locked()`) and a constraint on read-only-locked
-    (`readlocked()`).
-    -   Example: `shared ref` to a class that contains two mutexes, want to
-        know we can use the vars guarded by _one_ of them.
-    -   Syntax: `fn F(shared ref self) where locked(mu)`.
-    -   `locked()` can have a path inside with the same rules as `guarded()`?
--   _(`EXCLUDES` / deadlock prevention is omitted per proposal #8118; see
-    [decisions/threads.md#deadlock-prevention--excludes-lock-constraints](../decisions/threads.md#deadlock-prevention--excludes-lock-constraints).)_
--   **TODO**: Need an `unsafe` operation to read/write through a `shared` ref
-    without access. This is also needed for
-    [globals](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.3ifnhz83n73d#heading=h.zo1oeawdwpd).
--   **TODO**: TryAcquireLock needs two return paths/types with different
-    effects (caller must branch to know which effect occurred; see
+-   Non-reentrant locks can expose safe `Lock()` and `Unlock()` operations
+    (assuming relocking a held mutex has defined behavior such as deadlocking or
+    trapping rather than UB).
+-   Unlocking runs `shared(^Guarded)`, invalidating non-`shared` references and
+    pointer-representation value acquisitions to `guarded` variables naming that
+    `ThreadGuard` up to where the lock was acquired (and propagating across
+    calls if unlock occurs in a different function than lock).
+-   Lock-held constraints support cases such as a `shared ref` to a class
+    containing two mutexes (placeholder syntax:
+    `fn F(shared ref self) where locked(mu)`; open question whether `locked()`
+    allows the same paths as `guarded()`).
+-   Deadlock prevention / `EXCLUDES` constraints are omitted (see
+    [decisions/threads.md](../decisions/threads.md#deadlock-prevention--excludes-lock-constraints)).
+-   Reentrant mutex locks are not supported in the type system for now, and
+    require an object representing the locked state rather than toggle effects
+    (see
+    [decisions/threads.md](../decisions/threads.md#reentrant-mutex-locks) and
+    [decisions/flow_sensitivity.md](../decisions/flow_sensitivity.md#effects-versus-types-for-lifetime-scoped-safety-properties)).
+-   **Open:** `TryAcquireLock` needs multiple return paths with different
+    effects so callers branch to know which effect occurred (see
     [2026-04-21](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.h6lecvcwu214#heading=h.vaovg883ycdl),
     [2026-04-15](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.h6lecvcwu214#heading=h.gkvlt02317b7),
     and
     [decisions/safety_effects.md](../decisions/safety_effects.md#alternative-return-paths-error-returns-and-per-branch-effects)).
-
-&nbsp;
-
-Potential interface definition:
-
-```carbon
-// These use `unsafe interface` because the implementation must be done correctly to
-// prevent memory safety issues.
-
-// Implementers return a ThreadGuardLock(^self) (or ThreadGuardReadLock(^self))
-// when a lock is acquired, which signals to the type system that objects
-// guarded by ^self can be accessed through `shared` references until a
-// `shared()` effect occurs on them.
-unsafe interface ThreadGuard {
-  // Implementer must have `shared(^Guarded)` effect when unlocking (such
-  // as on ThreadGuardLock's Destroy).
-  //
-  // Implementer must invalidate any ThreadGuardLock objects (invalidate the ^T
-  // argument) when unlocking.
-  guarded ^Guarded;
-}
-
-// Existence gives RW access to places in ^Guarded through shared refs.
-unsafe interface ThreadGuardLock(^T of ThreadGuard) {}
-
-// Existence gives RO access to places in ^Guarded through shared refs.
-unsafe interface ThreadGuardReadLock(^T of ThreadGuard) {}
-```
-
-&nbsp;
-
-Possible mutex declaration:
-
-```carbon
-class Mutex;
-
-// The `^M` place set connects the MutexLock to a guard object, allowing the compiler
-// to provide access to objects guarded by ^M until the `shared(^Guarded)` effect occurs.
-class MutexLock(^M of Mutex) {
-  // Could make this optional in order to allow
-  // unlocking before Destroy.
-  private var mu: shared ^M Mutex*;
-  friend Mutex;
-}
-
-class Mutex {
-  unsafe impl as ThreadGuard {}
-
-  friend MutexLock(^self);
-
-  fn AcquireLock(shared ref self) -> MutexLock(^self);
-  fn TryAcquireLock(shared ref self) -> Optional(MutexLock(^self));
-
-  private fn ReleaseLock(shared ref self);
-
-  // This is ^unsafe because it's going to come from some C API. It is owned and
-  // encapsulated by Mutex. (This is of course platform specific.)
-  private var sys: ^unsafe Cpp.pthread_mutex_t*;
-}
-
-unsafe impl MutexLock(^M of Mutex) as ThreadGuardLock(^M) {}
-
-// Safety: The ^Guarded place set must be `shared()` when unlock occurs.
-impl MutexLock(^M of Mutex) as Destroy {
-  // shared(^M.Guarded) satisfies the ThreadGuardLock requirements.
-  fn Op(ref self: partial Self) [[shared(^M.Guarded)]];
-}
-```
-
-&nbsp;
-
-_(Reentrant mutex locks are not supported in the type system for now, and
-require an object representing the locked state rather than toggle safety
-effects per
-[2026-12-04](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.6un82re27krq#heading=h.u4ps3cecezvt);
-see
-[decisions/threads.md#reentrant-mutex-locks](../decisions/threads.md#reentrant-mutex-locks).)_
+-   **Open:** An `unsafe` operation is needed to read/write through a `shared`
+    ref without holding a lock (also needed for globals; see
+    [safety unit 55](safety_55_globals.md#shared-globals-global-pointers-and-unsafe-writes)).
 
 ### **`CreateThread` function**
 
@@ -684,24 +567,19 @@ anything reachable through the pointer without synchronization.
 
 &nbsp;
 
-[Safety unit 37](https://docs.google.com/document/d/1WCpAS5RynIsV0g1Y8QNl0UYiN591gGYontr362mfbcw/edit?tab=t.0)
-posed the question of whether we want to prevent data races generally through
-unowned pointers, and the feedback toward this was positive. So we will attempt
-to do so until it’s shown to be too problematic.
+Carbon enforces compile-time data-race freedom across threads (see
+[proposal #8118](../README.md#data-race-safety) and
+[decisions/threads.md](../decisions/threads.md#preventing-data-races-through-unowned-pointers)).
 
 &nbsp;
 
-Creating a shared place set:
+Creating a shared place set (see
+[decisions/threads.md](../decisions/threads.md#syntax-for-creating-a-shared-place-set)):
 
--   Through a `ref` expression, modified as `shared ref`.
-    Given `var c: C`, you can write `shared ref c`.
-    -   We want to support this.
--   Through a lambda `shared ref` binding.
-    Given `var c: C` or `ref c: C`, you can write `fn [shared ref c]() {...}`.
-    -   We want to support this.
-
-_(For the rejected `c as shared` alternative, see
-[decisions/threads.md#syntax-for-creating-a-shared-place-set](../decisions/threads.md#syntax-for-creating-a-shared-place-set).)_
+-   Through a `ref` expression, modified as `shared ref`. Given `var c: C`, you
+    can write `shared ref c`.
+-   Through a lambda `shared ref` binding. Given `var c: C` or `ref c: C`, you
+    can write `fn [shared ref c]() {...}`.
 
 ```carbon
 class C(^A) {
@@ -722,10 +600,8 @@ fn F(ref c: C(^A)) [[shared(^c)]] {
   // and can read/write guarded fields through a Core.Mutex.
   CreateThread(fn[shared ref c] => H(ref c));
 
-  // Adopted per #8118 (Option 2; Option 1 — invalidating `^r` and `^c` — was
-  // not chosen, see decisions/threads.md):
-  // Ok, these unnamed local place sets are now shared in a flow-sensitive
-  // manner.
+  // Ok: local unnamed place sets become `shared` flow-sensitively (per #8118;
+  // see decisions/threads.md).
   Use(ref r);
   Use(ref c);
   // Ok, just the local pointer.
@@ -738,14 +614,12 @@ fn F(ref c: C(^A)) [[shared(^c)]] {
 #### **Propagating sharing effects and `ThreadLocal`**
 
 Unstructured sharing (such as leaking a thread) is tracked by way of a
-propagated safety effect (`[[shared(^c)]]` above; sketched as `shares(c)` on
-[2026-07-21](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.k8f9m2vciixb#heading=h.b0ymzbechk5j)),
-which propagates out even when unstructured sharing occurs inside structured
-concurrency (see
-[safety unit 48](safety_48_structured_threads.md#scoped-sharing-and-unstructured-sharing-effects)
+propagated safety effect (`[[shared(^c)]]` above), which propagates out even
+when unstructured sharing occurs inside structured concurrency (see
+[safety unit 48](safety_48_structured_threads.md#scoped-sharing-and-unstructured-sharing-effects),
+[2026-12-04](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.6un82re27krq#heading=h.u4ps3cecezvt),
 and
-[2026-12-04](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.6un82re27krq#heading=h.u4ps3cecezvt)).
-Carbon does **not** add an "unshareable" place-type property.
+[decisions/threads.md](../decisions/threads.md#scoped-sharing-and-unstructured-sharing-effects)).
 
 **Open question (`ThreadLocal(T)`):** On
 [2026-07-21](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.k8f9m2vciixb#heading=h.b0ymzbechk5j),
@@ -795,9 +669,7 @@ class Arc(T: type, abstract unsafe disjoint owned ^A = ^DefaultRcPlaceSet) {
 }
 ```
 
-_(Updated to the separate untyped `abstract unsafe disjoint owned` parameter and
-`Deref` interface from [safety unit 52](safety_52_rc_ref-counted_ownership.md);
-see
+_(See [safety unit 52](safety_52_rc_ref-counted_ownership.md) and
 [decisions/ownership.md](../decisions/ownership.md#shared-ownership-with-abstract-and-unsafe-owned-place-set-parameters).)_
 
 &nbsp;
@@ -832,12 +704,11 @@ fn F(var r: Arc(C)) {
   // Error, can't access `guarded` var outside lock on the guard mutex `mu`.
   let i: i32 = r->i;
 
-  {
-    let lock: auto = r->mu.AcquireLock();
-    // Ok, can read and write through a shared reference while guard mutex
-    // is locked.
-    r->i = r->i + 1;
-  }
+  r->mu.Lock();
+  // Ok, can read and write through a shared reference while guard mutex
+  // is locked.
+  r->i = r->i + 1;
+  r->mu.Unlock();
 
   // Error, can't access `guarded` var outside lock on the guard mutex `mu`.
   r->i;

@@ -8,39 +8,23 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
 ## **Background**
 
-We have designed the concept of single ownership in safety unit
-[39](https://docs.google.com/document/d/144k9aoV7ABxcbJChjsuIwt7iRA5Jt-NIwpeW57de2xc/edit?tab=t.0),
-and it was previously discussed in safety units
-[9](https://docs.google.com/document/d/1ECKK-IGeyTQReEHXQSC-lrO1mTp700vzG-y8KXP_6sw/edit?tab=t.0),
-[17](https://docs.google.com/document/d/1V1V-qzCFbgwU5z-7m1ACJPKavKFTKY2N5Rf4KyVhhYQ/edit?tab=t.0),
-and
-[20](https://docs.google.com/document/d/10mIOM3cOoR9Ewohjw5Qku4Hy6As53MupzF_EUUoktBU/edit?tab=t.0#heading=h.5y9itumh2szo).
-In
-[39](https://docs.google.com/document/d/144k9aoV7ABxcbJChjsuIwt7iRA5Jt-NIwpeW57de2xc/edit?tab=t.0#heading=h.r4p9ajv1uxy9)
-we introduced the `owned` keyword to
-[define a place set](https://docs.google.com/document/d/144k9aoV7ABxcbJChjsuIwt7iRA5Jt-NIwpeW57de2xc/edit?tab=t.0#heading=h.4fov24nbidls)
-in the scope of a class that is owned by `self`, and which either is `disjoint`
-from or `may_overlap` with `^self.any`.
+Single ownership (including `Core.Box` and the `owned` keyword for defining a
+class-scoped place set that is `disjoint` from or `may_overlap` with
+`^self.any`) is specified in [safety unit 39](safety_39_ownership.md).
 
 &nbsp;
 
-We have designed cross-thread sharing effects and place set modifiers in safety
-unit
-[43](https://docs.google.com/document/d/1WVWcmJdVBlapza_kPj2l3mOO-yw_hNXpb2u-Ren-I5M/edit).
-In particular the `shared` modifier for a place set, and the shared effect
-applied to any place named by a place set that crosses to another thread. The
-shared effect makes the place `shared`, which does two things:
+Cross-thread sharing effects and the `shared` place-set modifier are specified
+in [safety unit 43](safety_43_unstructured_threads_pt_2.md). Applying the
+`shared` effect to a place makes it `shared`, which:
 
--   Any pointer with a place set that overlaps with the place, and which is not
-    modified as `shared` is invalidated (flow sensitive place sets may be
-    updated to be `shared`).
--   Any place set derived from the place thereafter is modified as `shared`.
+-   invalidates any overlapping fixed non-`shared` place set (while updating
+    overlapping local unnamed flow-sensitive place sets to `shared`), and
+-   marks any place set derived from that place thereafter as `shared`.
 
 &nbsp;
 
-Prior safety units on ownership introduced `Core.Box` for heap-based single
-ownership. Here we introduce heap-based shared ownership through reference
-counting.
+This unit specifies heap-based shared ownership through reference counting.
 
 ## **Proposal**
 
@@ -166,8 +150,8 @@ pointed-to heap memory is freed.
 
 `Leak()` itself is safe, and converting the returned `^unsafe T*` to another
 place set requires `unsafe as` (destroying the memory also requires an `unsafe`
-allocator API). _(For the rejected alternative where `Leak()` was `unsafe`, see
-[decisions/ownership.md#boxleak-and-converting-unsafe-place-sets](../decisions/ownership.md#boxleak-and-converting-unsafe-place-sets).)_
+allocator API; see
+[decisions/ownership.md](../decisions/ownership.md#boxleak-and-converting-unsafe-place-sets)).
 
 &nbsp;
 
@@ -267,10 +251,9 @@ impl as Deref {
 
 &nbsp;
 
-The `Deref` interface was specified in proposal #5434 and updated in
-proposal #8110 (removing `bound`), though it has not yet been added to the
-prelude (`core/prelude/`). It represents the output of the dereferencing `*`
-operator, and is also used as part of the `->` member access operator.
+The `Deref` interface (specified in proposal #5434) represents the output of the
+dereferencing `*` operator, and is also used as part of the `->` member access
+operator.
 
 &nbsp;
 
@@ -315,8 +298,8 @@ fn Make(var t: T) -> Self {
 &nbsp;
 
 The `Rc` is in charge of allocating its heap storage, since it uses a private
-`Data` type to hold the ref-counted object and the reference count. The
-construction does some new things introduced in this safety unit:
+`Data` type to hold the ref-counted object and the reference count. Construction
+relies on three mechanisms:
 
 1.  It uses a `box` to do the heap allocation, but it gets an owning raw pointer
     from the `box` by way of `Leak()`.
@@ -329,8 +312,8 @@ construction does some new things introduced in this safety unit:
 
 &nbsp;
 
-_(For the rejected intrusive `RcData` ref-counting alternative, see
-[decisions/ownership.md#non-intrusive-versus-intrusive-reference-counting](../decisions/ownership.md#non-intrusive-versus-intrusive-reference-counting).)_
+_(See
+[decisions/ownership.md](../decisions/ownership.md#non-intrusive-versus-intrusive-reference-counting).)_
 
 &nbsp;
 

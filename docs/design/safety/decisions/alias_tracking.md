@@ -84,7 +84,8 @@ Recorded in `safety_summit_2025_07` ("Background"):
 3.  **Relaxing aliasing inside a function without annotations, and annotating
     aliasing relationships between mutable references in function signatures
     without introducing aliasing in returned mutable pointers or data
-    structures** ("Dealing with aliasing in C++")
+    structures**
+    ([Dealing with aliasing in C++](https://docs.google.com/document/d/1RNyrVz93aaMckJZUNQVKmz4LBniEZazHsjfz9JvEs94/edit?resourcekey=0-1VA6gUhnR7ghxHLO19M67A&tab=t.0))
     -   **Pluses / Minuses:** Not separately recorded.
 
 ### Decision and rationale
@@ -101,6 +102,8 @@ that cannot leak, pinning, and linear types.
 -   **Status:** `decided`
 -   **Units:** [safety_30](../units/safety_30_points-to_and_aliasing.md)
 -   **Related:**
+    [safety_25](../units/safety_25_hybrid_flow-sensitive_and_fixed-by-types_permissions.md),
+    [safety_29](../units/safety_29_flow_sensitivity_and_impl_selection.md),
     [flow_sensitivity.md#overload-resolution-and-impl-selection-ignore-flow-sensitive-state](flow_sensitivity.md#overload-resolution-and-impl-selection-ignore-flow-sensitive-state)
     (option 5)
 
@@ -246,9 +249,13 @@ recorded above.
 
 ## Preferring specialized impl by way of widening versus blanket impl
 
--   **Status:** `decided`
+-   **Status:** `superseded by`
+    [erasure_and_polymorphism.md#erasing-place-set-parameters-before-lowering-versus-checked-generic-specialization](erasure_and_polymorphism.md#erasing-place-set-parameters-before-lowering-versus-checked-generic-specialization)
+    _(for place-set `impl` specialization; original `safety_30` rule recorded
+    below)_
 -   **Units:** [safety_30](../units/safety_30_points-to_and_aliasing.md)
--   **Related:** [flow_sensitivity.md](flow_sensitivity.md)
+-   **Related:** [flow_sensitivity.md](flow_sensitivity.md),
+    [erasure_and_polymorphism.md#erasing-place-set-parameters-before-lowering-versus-checked-generic-specialization](erasure_and_polymorphism.md#erasing-place-set-parameters-before-lowering-versus-checked-generic-specialization)
 
 ### Problem
 
@@ -267,8 +274,13 @@ blanket `impl` could apply, which should `impl` selection prefer?
 ### Decision and rationale
 
 Adopted option 1 (`safety_30`) to unify `impl` selection with function calls,
-which rewrite to `Call`. Note: non-pointer variance is deferred to future work
-in [safety_33](../units/safety_33_place_set_parameter_declarations.md).
+which rewrite to `Call` (note: non-pointer variance is deferred to future work
+in [safety_33](../units/safety_33_place_set_parameter_declarations.md)).
+Subsequently, [safety_47](../units/safety_47_separate_compilation.md) and
+proposal #8118 adopted erasing place-set parameters before lowering, and
+`2026-09-24` recorded initially not overloading or specializing on place-set
+properties (see
+[erasure_and_polymorphism.md#erasing-place-set-parameters-before-lowering-versus-checked-generic-specialization](erasure_and_polymorphism.md#erasing-place-set-parameters-before-lowering-versus-checked-generic-specialization)).
 
 ## `ImplicitAs` target type input and extended return type output for place-set inference
 

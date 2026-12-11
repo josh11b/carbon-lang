@@ -8,10 +8,11 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
 ## **Background**
 
-This safety unit covers the place sets in the returns of functions. It was split
-out of
-[safety unit 33](https://docs.google.com/document/u/0/d/198w8Zr6ZaLT7sTzp2zIb5mB_jRNYbP0Girhwqfnt85Y/edit),
-which covers parameters.
+This safety unit covers the place sets in the returns of functions. Parameter
+place-set declarations are covered in
+[safety unit 33](safety_33_place_set_parameter_declarations.md), and C++ return
+translation heuristics are in
+[safety unit 44](safety_44_calling_cpp.md#returns).
 
 ## **Problem and goals**
 
@@ -45,8 +46,8 @@ interface I { ... }
 fn F[^A, T: I](ref s: Core.Slice(^A i32), t: T, b: Core.Box(T)) -> ^? ref i32;
 ```
 
-`^s` is an
-[object place set](https://docs.google.com/document/d/198w8Zr6ZaLT7sTzp2zIb5mB_jRNYbP0Girhwqfnt85Y/edit?tab=t.0#heading=h.9ybga4jq1jxg),
+`^s` is a
+[place](safety_42_place_terminology.md),
 representing the whole object, but we could also use `^b.owned` for places
 [owned](https://docs.google.com/document/d/198w8Zr6ZaLT7sTzp2zIb5mB_jRNYbP0Girhwqfnt85Y/edit?tab=t.0#heading=h.qqatpk1z2rvv)
 by `b` (`^b.Elt`), or `^s.fields` for the union of the fields of `s`. We exclude
@@ -133,46 +134,17 @@ implementations; see
 
 \[UPDATED 2026-03-26\]
 
-There was considerable discussion about what the default return should be for
-Carbon, and if it should be different for permissive and strict mode. We
-preferred having them be the same, so that the meaning of functions was more
-consistent, and
-[less context sensitive](https://github.com/carbon-language/carbon-lang/blob/trunk/docs/project/principles/low_context_sensitivity.md).
-We wanted a
-[broad default](https://docs.google.com/document/d/1Yflg3Mi59lnrM4YaFexdRI1qAbndOChRr8TTLQdXvis/edit?tab=t.0#heading=h.4z2n2fypvktw)
-for a few reasons:
-
--   It was more often usable in signatures, allowing us to omit the
-    specifications in more circumstances. The alternative was more verbose than
-    we liked.
--   Broad defaults correspond closer to the meaning C++ programmers have come to
-    expect since the return of a C++ function can generally broadly reference
-    parameters.
--   If a broad default is acceptable to callers, it can give additional freedom
-    to evolve the implementation of the callee without having to update callers.
-    This somewhat mitigates the problem with broad defaults, that they encourage
-    broader contracts than the implementation requires, potentially requiring
-    updates to the contract based on usage rather than feedback from the
-    compiler that the contract is too narrow when authoring the definition.
+`^default.any` is the uniform default return place set across strict Carbon,
+permissive Carbon, and C++ (see
+[decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#default-return-place-set-defaultany-versus-narrow-and-mode-specific-defaults)).
 
 &nbsp;
 
-We have defined `^default` to include only "unnamed" place sets, that is places
-that are not explicitly marked as being contained in an abstract place set. The
-idea is that parameters start included in the return, but when you give an
-explicit name to a place set, the expectation is to label all the positions in
-the signature where it is used. If this isn't the desired behavior,
-[`^any`](#any) is a terse way to get everything in the return.
-
-&nbsp;
-
-Discussed
-[2026-03-03](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.vpoawjki3gtb),
-[2026-03-06](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.ueff6xpzowqe),
-2026-03-12
-[a](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.zg007dlz4pq1)
-[b](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.1dvbbrp5a6t3)
-[c](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.tdfoi5f3nylo).
+`^default` includes only "unnamed" place sets — places that are not explicitly
+marked as contained in a named place set. Parameters start included in the
+return, and once a place set is given an explicit name it is labeled wherever it
+is used (or [`^any`](#any) is written to include all parameter place sets in the
+return).
 
 ### **Type parameters and `ref` returns**
 
@@ -332,7 +304,7 @@ open in
 
 ```carbon
 base class C;
-// ^default = ^(x, y, z) (`^val` was removed on 2026-03-26)
+// ^default = ^(x, y, z)
 // ^y may overlap ^z
 // ^x disjoint from ^z
 // Return immutably borrows ^(x, y, z).any
@@ -384,12 +356,6 @@ whether they are also needed for returning pointers to private globals from an
 `impl` file beyond `^eternal` and public place-set aliases (see
 [decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#existential-return-place-sets-for-disjoint-subsets)).
 
-### **C++ returns**
-
-This has been moved to
-[safety unit 44](https://docs.google.com/document/d/1sXzXLttz93aQv5Dql_lPAIhk0B9njJKB3SsvRvV3UWk/edit?tab=t.0),
-dedicated to calling C++ functions.
-
 ### **^eternal**
 
 \[UPDATED 2026-03-09\]
@@ -398,9 +364,7 @@ The `^eternal` place set would contain only forever immutable objects that will
 never be mutated or invalidated. This includes the objects backing global `let`
 values, read only memory like string literals, and maybe some immutable leaked
 things. Since places in `^eternal` are never going to be invalidated, it is
-pretty harmless to include it in a returned const place set. `^eternal` would
-have been a plausible default for strict Carbon in the
-[narrow defaults option](../decisions/places_and_place_sets.md#default-return-place-set-defaultany-versus-narrow-and-mode-specific-defaults).
+pretty harmless to include it in a returned const place set.
 
 ### **^any**
 
@@ -421,30 +385,16 @@ allowing `^any` to overlap `^x` when another `ref` parameter overlaps `^x`;
 [decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#erased_external-recursive-any-and-return-mutability-rules)).
 We could potentially include some
 globals to really lean into the name "any;" for example it would be fine to
-include `^eternal` in `const ^any`. `^any` was an alternative default
-considered, a particularly broad choice for
-[the broad defaults option](https://docs.google.com/document/d/1Yflg3Mi59lnrM4YaFexdRI1qAbndOChRr8TTLQdXvis/edit?tab=t.0#heading=h.4z2n2fypvktw),
-which would have been relatively easy to explain, but didn't match the principle
-that if you mark a place set explicitly, you should mark all places where it
-could be used, and so should not be included in the default.
+include `^eternal` in `const ^any`.
 
 &nbsp;
 
 \[UPDATED 2026-03-26\]
 
-This is both because:
+`^any` is useful in returns because:
 
 -   We have use cases for `^any` in parameters, see
-    [safety unit 34](https://docs.google.com/document/d/1J3P_uEKtLFscz2zw1VWsBm4EBiHXd6yGJvjCLSeojJ8/edit?tab=t.0#heading=h.ynlktizbt11x).
+    [safety unit 34](safety_34_place_set_shortcuts.md#any-means-a-possibly-overlapping-place-set-in-parameters).
 -   This gives a path to include place sets from parameters that are excluded
     from `^default` due to being given a name, for example to control the
     aliasing between parameters.
-
-## **Alternatives considered**
-
-_Rejected default return place-set options (narrow defaults, `^permissive`,
-`^unsafe`, `^volatile`, and `^self_or_solo`) and their discussion links have
-been moved to
-[decisions/places_and_place_sets.md#default-return-place-set-defaultany-versus-narrow-and-mode-specific-defaults](../decisions/places_and_place_sets.md#default-return-place-set-defaultany-versus-narrow-and-mode-specific-defaults)._
-
-&nbsp;

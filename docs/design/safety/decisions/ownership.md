@@ -22,7 +22,7 @@ pointer types, or using distinct owning types.
 ### Options considered
 
 1.  **Place-set-based ownership** (`safety_09`, earlier "Proposal" and
-    2025-10-13 sections; the pure Model 2 `Owns(T)` example was later trimmed)
+    2025-10-13 sections)
     -   **Pluses:** Not separately enumerated in the 2025-10-20 follow-up.
     -   **Minuses** (2025-10-20 follow-up):
         -   A non-owning pointer should support copying, whereas an owning
@@ -162,6 +162,7 @@ Not decided in `safety_09`.
     [safety_51](../units/safety_51_example_apis.md),
     [safety_43](../units/safety_43_unstructured_threads_pt_2.md),
     [safety_39](../units/safety_39_ownership.md),
+    [safety_37](../units/safety_37_unstructured_threads.md),
     [safety_20](../units/safety_20_examples_from_summit.md)
 -   **Related:**
     [places_and_place_sets.md](places_and_place_sets.md#related-decisions-in-other-topic-files)
@@ -178,7 +179,9 @@ scoped `var`'s place set to an `Rc` that outlives it, and pointers to both
 
 1.  **Typed place-set parameter coupled to `T`
     (`class Rc(^A of T: type = ^DefaultRCPlaceSet.(as T))`) with
-    `var ^DefaultRCPlaceSet;`** (`safety_43`, `safety_37`)
+    `var ^DefaultRCPlaceSet;`** (`safety_43`, `safety_37`; `safety_20` earlier
+    asked whether shared ownership's place set could be owned by the global
+    place set)
     -   **Pluses:** Not separately recorded in `safety_43`.
     -   **Minuses:** `Rc` uses the place-set parameter for pointers to both
         `Data` and `T`, so an untyped parameter separated from `T` is needed
@@ -241,6 +244,7 @@ together with non-overlap checking.)
 -   **Units:** [safety_39](../units/safety_39_ownership.md),
     [safety_52](../units/safety_52_rc_ref-counted_ownership.md)
 -   **Related:**
+    [2026-03-12 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.tdfoi5f3nylo),
     [2026-10-08 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.agbavytkv95s#heading=h.9ut8edmi2g6h),
     [#shared-ownership-with-abstract-and-unsafe-owned-place-set-parameters](#shared-ownership-with-abstract-and-unsafe-owned-place-set-parameters)
 
@@ -387,7 +391,8 @@ marked with a variadic syntax `TODO`).
 -   **Status:** `decided`
 -   **Units:** [safety_52](../units/safety_52_rc_ref-counted_ownership.md),
     [safety_51](../units/safety_51_example_apis.md),
-    [safety_43](../units/safety_43_unstructured_threads_pt_2.md)
+    [safety_43](../units/safety_43_unstructured_threads_pt_2.md),
+    [safety_37](../units/safety_37_unstructured_threads.md)
 -   **Related:**
     [threads.md#type-based-thread-safety-markers-versus-shared-attribute-on-places](threads.md#type-based-thread-safety-markers-versus-shared-attribute-on-places)
 
@@ -400,11 +405,17 @@ how `Arc` enables safe cross-thread sharing.
 
 ### Options considered
 
-1.  **Using `^A.(as Data)` for `self.data`** (`safety_51`, `TODO` on `data`)
+1.  **Type-based `SingleThread` marker on `Rc` and `GetRef`/`GetCRef` on
+    `Arc`** (`safety_37`, superseded)
+    -   `safety_37` sketched `impl Rc as SingleThread {}` to block sending `Rc`
+        across threads and treated `Arc` like an unowned pointer with
+        `GetRef`/`GetCRef` (superseded by `shared` places in `safety_43` and
+        proposal #8118).
+2.  **Using `^A.(as Data)` for `self.data`** (`safety_51`, `TODO` on `data`)
     -   **Pluses:** Considered to keep `Destroy` from invalidating `self.data`.
     -   **Minuses:** `safety_51` raised the concern that sharing `Rc` might not
         see outstanding `T` references as invalidated.
-2.  **Single `^Q` for both `data` and `Deref`, with the `shared` effect plus
+3.  **Single `^Q` for both `data` and `Deref`, with the `shared` effect plus
     `Destroy` effects on the origin thread** (`safety_52`, "Thread safety" and
     "Arc")
     -   For `Rc` (`private var data: ^Q Data*;`, `Deref -> ^Q ref T`): sending
@@ -424,7 +435,7 @@ how `Arc` enables safe cross-thread sharing.
 
 ### Decision and rationale
 
-Adopted option 2 (`safety_52`), resolving the `TODO`s in `safety_51` (including
+Adopted option 3 (`safety_52`), resolving the `TODO`s in `safety_51` (including
 the question of whether sharing inspects class parameters versus field pointers)
 and `safety_43` (allowing `Rc` to be sent across threads while making subsequent
 use or destruction of invalidated `Rc` handles an error).
@@ -500,6 +511,7 @@ later if desired.
     `unsafe` appears and how foundational `owned` place sets are declared remain
     open)_
 -   **Units:** [safety_39](../units/safety_39_ownership.md),
+    [safety_40](../units/safety_40_catalog.md),
     [safety_46](../units/safety_46_place_set_members_of_types.md),
     [safety_52](../units/safety_52_rc_ref-counted_ownership.md)
 -   **Related:**
@@ -522,8 +534,9 @@ should be placed — distinguishing:
 ### Options considered
 
 1.  **`unsafe owned` on fresh foundational declarations (`unsafe owned ^A: T;`
-    or `unsafe [disjoint | may_overlap] owned ^A of T;`)** (unit 17 syntax;
-    `safety_52` `unsafe owned` class parameters; revisited on
+    or `unsafe [disjoint | may_overlap] owned ^A of T;`)**
+    ([unit 17](https://docs.google.com/document/d/1V1V-qzCFbgwU5z-7m1ACJPKavKFTKY2N5Rf4KyVhhYQ/edit?tab=t.0)
+    syntax; `safety_52` `unsafe owned` class parameters; revisited on
     [2026-10-22](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.agbavytkv95s#heading=h.9eptfv44ad5))
     -   **Pluses:** Foundational owning types are very rare and already require
         `unsafe` implementations (`2026-10-22`), so marking their fresh `owned`
@@ -581,12 +594,10 @@ un-sized primitive (`UnsafeAlloc(T)`) underneath it.
     -   **Minuses:** Inappropriate for users who need to store a single size for
         several allocations (parallel arrays / structure of arrays).
 2.  **Un-sized `UnsafeAlloc(T)` primitive beneath `HeapArray(T)` and `buf(T)`**
-    (`safety_39`, 2026-02-24 discussion)
+    (`safety_39`,
+    [2026-02-24 discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.rqzlfn8r9nep#heading=h.rs549xyhshh0))
     -   **Pluses:** Supports parallel arrays / structure of arrays while letting
-        `HeapArray(T)` wrap it safely (`safety_39` also originally sketched
-        `buf(T)` on top of `HeapArray(MaybeUnformed(T))` plus size; see
-        [#raw-storage-versus-heaparray-of-maybeunformed-for-buf](#raw-storage-versus-heaparray-of-maybeunformed-for-buf)
-        for the subsequent move to raw uninitialized storage on growth).
+        `HeapArray(T)` wrap it safely.
     -   **Minuses:** Operations on `UnsafeAlloc(T)` require callers to pass the
         correct size and are `unsafe`.
 

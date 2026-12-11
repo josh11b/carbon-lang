@@ -6,29 +6,10 @@ Exceptions. See /LICENSE for license information.
 SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 -->
 
-## **Background**
+## **Terminology**
 
-The alias set terminology was a placeholder name used in the original proposed
-safety model from the July 2025 summit, see
-[the "AliasSet" section](https://docs.google.com/document/d/1ta7ttfezNxsYdNmxx_cE7t5oMEfGgAN8jkoA_rZBfsc/edit?tab=t.0#heading=h.fx2xh7rltgx9).
-We have held off picking a final name until we settled their semantics. We are
-now at that point.
-
-&nbsp;
-
-[Safety Unit No. 33: alias set parameter declarations](https://docs.google.com/document/d/198w8Zr6ZaLT7sTzp2zIb5mB_jRNYbP0Girhwqfnt85Y/edit?tab=t.0)
-distinguishes alias set names from bindings and introduced the "object alias
-set" terminology to describe them, as opposed to "abstract alias sets."
-
-&nbsp;
-
-We have also previously noted that the term "alias set" can be confusing with
-the `alias` declaration that is sometimes used to define them.
-
-## **Proposal**
-
-We replace "alias sets" with "places" and "place sets," where a "place" refers
-specifically to an object alias set.
+Carbon uses "places" and "place sets" (see
+[decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#terminology-place-set-versus-place-group)).
 
 &nbsp;
 
@@ -55,9 +36,8 @@ var p: ^A i32*;
     -   Owning types have owning place sets.
     -   Appending things like `.fields` or `.any` to a place or place set will
         result in a place set.
-    -   Expressions like `^default` or `^any` are place sets _(originally
-        `^var`, removed 2026-03-26; see
-        [safety unit 40](safety_40_catalog.md))_.
+    -   Expressions like `^default` or `^any` are place sets (see
+        [safety unit 40](safety_40_catalog.md)).
 -   `^` is the _places of_ operator: it takes an expression and gives the place
     that expression references, or the place set of places possibly referenced.
     The allowed expressions after a `^` are expanded to include things like
@@ -67,8 +47,3 @@ var p: ^A i32*;
 
 Note that a place may generally be used wherever a place set is expected. This
 gives the place set known to contain the single place.
-
-## **Alternative**
-
-_(The rejected "place group" alternative was moved to
-[decisions/places_and_place_sets.md#terminology-place-set-versus-place-group](../decisions/places_and_place_sets.md#terminology-place-set-versus-place-group).)_

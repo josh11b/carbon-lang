@@ -11,8 +11,7 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 Initialized and unformed state is described in accepted
 [proposal \#257: "Initialization of memory and variables"](https://github.com/carbon-language/carbon-lang/pull/257)
 and pending
-[proposal \#7640 Reworking unformed state](https://github.com/carbon-language/carbon-lang/pull/7640)
-(replacing closed \#5913).
+[proposal \#7640 Reworking unformed state](https://github.com/carbon-language/carbon-lang/pull/7640).
 
 &nbsp;
 
@@ -281,14 +280,14 @@ Per the
     pattern operator** (placeholder
     `init(ref storage) = <initializing expression>;`, producing a `ref T`
     binding with implicit `ref` bindings like a `var` pattern, where the
-    initializing expression can be a function or lambda call) rather than a
-    function. Destroying raw storage calls the `Destroy` interface, and
-    converting `ref Storage(T)` to `ref T` requires `unsafe as`.
+    initializing expression can be a function or lambda call). Destroying raw
+    storage calls the `Destroy` interface, and converting `ref Storage(T)` to
+    `ref T` requires `unsafe as`.
 -   **Open sub-questions:** Choosing a name other than `init` (to avoid two
     meanings of "initializing expression"), and whether to support the pattern
     operator in function parameters or return positions.
 
-_(For rejected alternatives and rationale, see
+_(See
 [decisions/initialization.md](../decisions/initialization.md#raw-storage-initialization-and-double-initialization).)_
 
 &nbsp;

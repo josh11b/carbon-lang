@@ -8,30 +8,17 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
 ## **Background and problem**
 
-Ownership was previously discussed in safety units
-[9](https://docs.google.com/document/d/1ECKK-IGeyTQReEHXQSC-lrO1mTp700vzG-y8KXP_6sw/edit?tab=t.0),
-[17](https://docs.google.com/document/d/1V1V-qzCFbgwU5z-7m1ACJPKavKFTKY2N5Rf4KyVhhYQ/edit?tab=t.0),
-and
-[20](https://docs.google.com/document/d/10mIOM3cOoR9Ewohjw5Qku4Hy6As53MupzF_EUUoktBU/edit?tab=t.0#heading=h.5y9itumh2szo).
-Most of that thinking is still sound, but we want to update it for the new
-approach of
-[safety unit 25](https://docs.google.com/document/d/1snTRAXs8AYGw0TCmKeiZQMR8suhLbpuhWJFbEohOf9Y/edit?tab=t.0)
-and the clearer definition of ownership from discussion on
-[2026-02-24](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.rqzlfn8r9nep#heading=h.rs549xyhshh0)
-and
-[safety unit 33](https://docs.google.com/document/d/198w8Zr6ZaLT7sTzp2zIb5mB_jRNYbP0Girhwqfnt85Y/edit?tab=t.0#heading=h.qqatpk1z2rvv).
+This unit specifies ownership in Carbon's hybrid memory safety model (see
+[safety unit 25](safety_25_hybrid_flow-sensitive_and_fixed-by-types_permissions.md),
+[safety unit 33](safety_33_place_set_parameter_declarations.md), and
+[decisions/ownership.md](../decisions/ownership.md)).
 
 ## **Proposal**
 
-We continue to use the rules from safety units
-[9](https://docs.google.com/document/d/1ECKK-IGeyTQReEHXQSC-lrO1mTp700vzG-y8KXP_6sw/edit?tab=t.0),
-[17](https://docs.google.com/document/d/1V1V-qzCFbgwU5z-7m1ACJPKavKFTKY2N5Rf4KyVhhYQ/edit?tab=t.0),
-and
-[20](https://docs.google.com/document/d/10mIOM3cOoR9Ewohjw5Qku4Hy6As53MupzF_EUUoktBU/edit?tab=t.0#heading=h.5y9itumh2szo):
+Core ownership rules:
 
--   There are few owning types, ownership operations can be unsafe as long as
-    those types can export a safe API; see
-    [safety unit 17](https://docs.google.com/document/d/1V1V-qzCFbgwU5z-7m1ACJPKavKFTKY2N5Rf4KyVhhYQ/edit?tab=t.0#heading=h.tf1w0uilfaxi).
+-   There are few owning types; ownership operations can be unsafe as long as
+    those types can export a safe API.
 -   Generally objects follow a single ownership discipline.
     -   A function's scope is the owner of local `var`s. It generates
         invalidations when the scope is exited.
@@ -51,25 +38,25 @@ and
     necessarily be deep. Since value acquisitions cause copy-depth immutable
     borrows, a value acquisition of a copyable owning type will cause a deep
     immutable borrow.
-    -   Mutex is an example of a type that prevents copies, and so may have
-        shallow immutable borrows.
-    -   [Safety unit 20](https://docs.google.com/document/d/10mIOM3cOoR9Ewohjw5Qku4Hy6As53MupzF_EUUoktBU/edit?tab=t.0#heading=h.5y9itumh2szo)
-        has a nice table.
+    -   [Safety unit 20](safety_20_examples_from_summit.md) summarizes the
+        copy-depth and immutability rules.
 -   Heap allocation returns an owning type.
--   Owning types declare that they have an owning place set using a declaration
-    in the class body, as in
-    [safety unit 17](https://docs.google.com/document/d/1V1V-qzCFbgwU5z-7m1ACJPKavKFTKY2N5Rf4KyVhhYQ/edit?tab=t.0#heading=h.tf1w0uilfaxi).
-    -   \[UPDATED 2026-03-26\] The specific declaration changes from
-        `unsafe owned ^A: T;` to \[`disjoint`\|`may_overlap`\]
-        `owned ^A of T;`. A type exposing a public owning place set backed by
-        fields' owning place sets can declare — and forward-declare — it without
-        `unsafe` using `disjoint owned` or `may_overlap owned` (concrete syntax
-        for defining/attaching those fields' owned place sets remains open; see
-        [safety unit 46](safety_46_place_set_members_of_types.md) and
-        [2026-10-22](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.agbavytkv95s#heading=h.9eptfv44ad5)).
-    -   For foundational owning types (which inevitably involve `unsafe` in
-        their implementations), where `unsafe` appears and how their fresh
-        `owned` place sets are declared remain open (see
+-   \[UPDATED 2026-03-26\] Owning types declare an owning place set in the class
+    body with `[disjoint | may_overlap] owned ^A of T;` (where `disjoint` or
+    `may_overlap` specifies whether the owned place set may include subobjects
+    of `self`, as with small-size optimization). A type exposing a public owning
+    place set backed by fields' owning place sets can declare — and
+    forward-declare — it without `unsafe` using `disjoint owned` or
+    `may_overlap owned` (concrete syntax for defining/attaching those fields'
+    owned place sets remains open; see
+    [safety unit 46](safety_46_place_set_members_of_types.md) and
+    [2026-10-22](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.agbavytkv95s#heading=h.9eptfv44ad5)).
+    -   For foundational owning types (which are rare and inevitably involve
+        `unsafe` in their implementations), whether `unsafe` belongs on the
+        fresh `owned` declaration itself or on the _operations_ that add or
+        remove objects from that place set (such as `Make`, `Swap`,
+        deallocation, and possibly ownership-transfer effects), and how their
+        owned place sets are declared, remain open (see
         [decisions/ownership.md](../decisions/ownership.md#safe-owned-member-declarations-of-versus-colon)
         and
         [2026-10-22](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.agbavytkv95s#heading=h.9eptfv44ad5)).
@@ -77,25 +64,10 @@ and
         [safety unit 52](safety_52_rc_ref-counted_ownership.md) uses
         `unsafe owned` on class place-set parameters (see
         [decisions/ownership.md](../decisions/ownership.md#shared-ownership-with-abstract-and-unsafe-owned-place-set-parameters)).
-
-&nbsp;
-
-We add the following refinements:
-
 -   We distinguish subobjects from ownership, reserving the ownership term for
-    cases where lifetimes are decoupled. Examples of owning types include (from
-    a
-    [discussion on 2026-02-24](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.rqzlfn8r9nep#heading=h.rs549xyhshh0)
-    and
-    [safety unit 33](https://docs.google.com/document/d/198w8Zr6ZaLT7sTzp2zIb5mB_jRNYbP0Girhwqfnt85Y/edit?tab=t.0#heading=h.qqatpk1z2rvv)):
+    cases where lifetimes are decoupled. Examples of owning types include (see
+    [safety unit 33](safety_33_place_set_parameter_declarations.md#definitions)):
     -   The standard box and `buf` types own allocated heap memory.
-    -   _(Not an owning type in the `#8118` model)_ A mutex has a place set of
-        `guarded` variables whose access requires holding its lock (rather than
-        owning them); unlocking still invalidates non-`shared` `ref` bindings
-        and pointer-representation value acquisitions to those `guarded`
-        variables (see [safety unit 43](safety_43_unstructured_threads_pt_2.md),
-        [proposal #8118](../README.md#data-race-safety), and
-        [decisions/threads.md](../decisions/threads.md#lock-constraints-and-effects-versus-lock-wrappers-and-mutex-invalidation)).
     -   Sum types own their data, and invalidate references to that data when
         switching alternatives.
         -   Similarly, a `T*` pointer to a `MaybeUnformed(T)` object is
@@ -106,11 +78,11 @@ We add the following refinements:
     sum type, for example.
 -   Heap allocation of a dynamically sized type returns an owning type, but it
     will need to be more primitive than `buf` (see
-    [discussion on 2026-02-24](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.rqzlfn8r9nep#heading=h.rs549xyhshh0)).
+    [decisions/ownership.md](../decisions/ownership.md#primitive-unsafealloct-beneath-heaparrayt-and-buft)).
     For now, let's call it `UnsafeAlloc`.
     -   This primitive supports realloc, swap, and indexing.
-    -   From this we will make a safe abstraction `HeapArray(T)` (previously
-        `SafeAlloc(T)`) that also stores the size of the allocation.
+    -   From this we will make a safe abstraction `HeapArray(T)` that also
+        stores the size of the allocation.
     -   `HeapArray(T)` is unfortunately not appropriate for all users, who may
         need to
         [store one size for several allocations](https://en.wikipedia.org/wiki/Parallel_array),
@@ -120,58 +92,37 @@ We add the following refinements:
         containers whose allocation is initialized upfront (see
         [`Matrix`](#matrix) and [`RingBuffer`](#ringbuffer)); per the
         [2026-10-22 open discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.agbavytkv95s#heading=h.239h5dr936m),
-        `buf(T)` instead uses raw uninitialized storage on growth (see
-        [`Buf`](#buf) and
+        `buf(T)` uses raw uninitialized storage on growth (see [`Buf`](#buf) and
         [decisions/ownership.md](../decisions/ownership.md#raw-storage-versus-heaparray-of-maybeunformed-for-buf)).
 -   `^x` and `^x.fields` are invalidated when `x` is relocated, for example when
-    a vector containing `x` is grown.
--   \[UPDATED 2026-03-26\] Forward-declaring a public owning place set in a
-    `class` body that aliases or combines fields' owning place sets does not
-    require `unsafe`, using `[disjoint | may_overlap] owned ^A of T;` (with `of`
-    instead of `:`, where `disjoint` or `may_overlap` specifies whether the
-    owned place set may include subobjects of `self`, as with small-size
-    optimization; concrete syntax for defining/attaching the underlying field
-    place sets remains open per
-    [2026-10-22](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.agbavytkv95s#heading=h.9eptfv44ad5)).
-    -   For foundational owning types (which are rare and inevitably use
-        `unsafe` in their implementation), whether `unsafe` belongs on the fresh
-        `owned` declaration itself or on the _operations_ that add or remove
-        objects from that place set (like `Make`, `Swap`, deallocation, and
-        possibly ownership-transfer effects), and how their owned place sets are
-        declared, remain open (see
-        [decisions/ownership.md](../decisions/ownership.md#safe-owned-member-declarations-of-versus-colon)).
+    a vector containing `x` is grown (see
+    [decisions/ownership.md](../decisions/ownership.md#allowing-xfields-and-xowned-to-overlap-for-relocation-invalidation)).
 
 &nbsp;
 
 Note that we have two paths to limiting invalidation effects when passing
-objects to generic code, which is the problem that motivated the change in
-[safety unit 25](https://docs.google.com/document/d/1snTRAXs8AYGw0TCmKeiZQMR8suhLbpuhWJFbEohOf9Y/edit?tab=t.0):
+objects to generic code (see
+[safety unit 25](safety_25_hybrid_flow-sensitive_and_fixed-by-types_permissions.md)):
 
 -   We can avoid giving write permission to the owner, for example by using a
     `const` reference or value binding.
 -   We can use view types instead of the owning type. For example, instead of
     passing in a `buf(T)` into a function, pass in a `slice(T)`.
 
-_([Proposal \#8118](/proposals/p008118-memory-safety-intro.md#safety-effects-model-with-flow-sensitive-checking)
-rejected `template` effects from
-[safety unit 14](safety_14_interface_effects.md); see
+_(See
 [decisions/erasure_and_polymorphism.md](../decisions/erasure_and_polymorphism.md#template-effects-for-generic-interfaces).)_
 
 &nbsp;
 
-We add the following to the Carbon grammar:
+Grammar and effects:
 
 -   `^A.mutable`: The subset of places in `^A` that are mutable \[FIXME: better
     link in 40 to this\]
--   `^A.owned`: all places owned by places in `^A` or `^A.fields`.
+-   `^A.owned`: all places owned by places in `^A` or `^A.fields` (see
+    [decisions/ownership.md](../decisions/ownership.md#including-private-owned-place-sets-in-aowned)).
     -   Note that `^A.owned` may overlap `^A` and `^A.fields` for owned things
         that are subobjects, like sum types and things using a small-buffer
         optimization.
-    -   _(Rejected: restricting `^A.owned` to public owned place sets; see
-        [decisions/ownership.md#including-private-owned-place-sets-in-aowned](../decisions/ownership.md#including-private-owned-place-sets-in-aowned).)_
-    -   This is a refinement of the definition from
-        [safety unit 33](https://docs.google.com/document/d/198w8Zr6ZaLT7sTzp2zIb5mB_jRNYbP0Girhwqfnt85Y/edit?tab=t.0#heading=h.qqatpk1z2rvv)
-        to include places owned by fields.
     -   \[FIXME: better link in 40 to this\]
 -   `[[invalidate(^A)]]`: Invalidates pointers to places in `^A`.
     -   Only applies to places in `^A` that also match `^any.mutable.owned`.
@@ -249,9 +200,8 @@ We add the following to the Carbon grammar:
 -   `^return`: Place set of the extended return type. Useful for referencing the
     return in safety effects.
 -   The `[[unknown]]` effect describing the broadest effect, for use in
-    interfaces (originally from
-    [safety unit 14](https://docs.google.com/document/d/1vBgR-1hPExxj5QkqTPBRKIHg6WAY1gH-kfJlx1eGX1g/edit?tab=t.0#heading=h.9saphngcyt3a))
-    should include `[[invalidate(^any)]]` \-- which is equivalent to
+    interfaces (see [safety unit 14](safety_14_interface_effects.md)), should
+    include `[[invalidate(^any)]]` \-- which is equivalent to
     `[[invalidate(^any.mutable.owned)]]`.
 
 ### **Ownership transfer in detail**
@@ -447,11 +397,8 @@ fn MaybeSwap(ref b1: Core.Box(i32), ref b2: Core.Box(i32), s: bool)
 
 &nbsp;
 
-Some of this was discussed on
-[2025-11-20](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.1ji9ixn9bbnn#heading=h.2u8rz5qkkl8t).
-Note also that the `[[mix]]` effect has some similarities to the `[[smoosh]]`
-safety effect from
-[safety unit 19](https://docs.google.com/document/d/1_RemG4UWRir9K5CchAzBtLfJxHdbBo0D3L80mBNqYzY/edit?tab=t.0#heading=h.6wt2ehyl0sp7).
+_(See
+[decisions/safety_effects.md](../decisions/safety_effects.md#ownership-transfer-effects-mix-versus-move).)_
 
 ## **Examples**
 
@@ -501,31 +448,17 @@ class UnsafeAlloc(T: type) {
 }
 ```
 
-&nbsp;
-
-#### **Resolved question**
-
-`^x.fields` and `^x.owned` may overlap, and `^x` denotes the parts of `x`
-invalidated by relocating `x` (see
-[decisions/ownership.md#allowing-xfields-and-xowned-to-overlap-for-relocation-invalidation](../decisions/ownership.md#allowing-xfields-and-xowned-to-overlap-for-relocation-invalidation)).
-
 ### **HeapArray**
 
-\[UPDATE 2026-04-15\] Originally named `SafeAlloc`; considered `Alloc` on
-2026-04-15, then switched to `HeapArray` (matching the 2026-07-07 discussion and
-[presentation/09_ownership.md](../presentation/09_ownership.md); see
-[decisions/ownership.md](../decisions/ownership.md#primitive-unsafealloct-beneath-heaparrayt-and-buft)).
-
-&nbsp;
-
 A safe abstraction built on `UnsafeAlloc` that stores the size in order to make
-sure it stays in sync with the allocation. Used by containers whose allocation
-is initialized upfront (see [`Matrix`](#matrix) and
-[`RingBuffer`](#ringbuffer)), and might be used by an array type that does not
-support resizing after it is allocated. _(See [`Buf`](#buf) below: per the
+sure it stays in sync with the allocation (see
+[decisions/ownership.md](../decisions/ownership.md#primitive-unsafealloct-beneath-heaparrayt-and-buft)).
+Used by containers whose allocation is initialized upfront (see
+[`Matrix`](#matrix) and [`RingBuffer`](#ringbuffer)), and might be used by an
+array type that does not support resizing after it is allocated. _(See
+[`Buf`](#buf) below: per the
 [2026-10-22 open discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.agbavytkv95s#heading=h.239h5dr936m),
-`Buf(T)` uses raw uninitialized storage on growth rather than
-`HeapArray(MaybeUnformed(T))`.)_
+`Buf(T)` uses raw uninitialized storage on growth.)_
 
 &nbsp;
 
@@ -649,8 +582,6 @@ class BumpArenaAllocator {
 
 &nbsp;
 
-This approach was discussed
-[2026-03-12](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.tdfoi5f3nylo).
 For arena-backed reference-counted pointers (`Rc`), the
 [2026-10-08 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.agbavytkv95s#heading=h.9ut8edmi2g6h)
 expects `Rc` to take a type parameter for the arena containing the arena's place
@@ -676,12 +607,9 @@ Per the
 even when `T` has an unformed state — keeping unused tail capacity in virtual
 address space rather than increasing resident memory — and applies hardening or
 unformed initialization conditionally (using specialization) only when
-shrinking. _(The earlier `HeapArray(MaybeUnformed(T))` sketch and rationale were
-moved to
-[decisions/ownership.md](../decisions/ownership.md#raw-storage-versus-heaparray-of-maybeunformed-for-buf);
-for raw-storage initialization and double-initialization rules from
-[2026-07-07](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.k8f9m2vciixb#heading=h.z71f5qkaw0jv),
-see
+shrinking. _(See
+[decisions/ownership.md](../decisions/ownership.md#raw-storage-versus-heaparray-of-maybeunformed-for-buf)
+and
 [safety unit 26](safety_26_initialized_and_unformed_state.md#raw-storage-initialization-and-double-initialization).)_
 
 &nbsp;

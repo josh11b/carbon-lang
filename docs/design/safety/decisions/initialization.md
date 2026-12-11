@@ -10,10 +10,12 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
 -   **Status:** `open`
 -   **Units:**
-    [safety_26](../units/safety_26_initialized_and_unformed_state.md)
+    [safety_26](../units/safety_26_initialized_and_unformed_state.md),
+    [safety_25](../units/safety_25_hybrid_flow-sensitive_and_fixed-by-types_permissions.md)
 -   **Related:**
     [README: Initialization safety](../README.md#initialization-safety),
     [PR #7640 discussion comment](https://github.com/carbon-language/carbon-lang/pull/7640#discussion_r4318980424)
+    (PR #7640 replaced closed proposal #5913)
 
 ### Problem
 
@@ -83,9 +85,9 @@ Open (not yet decided).
 
 ### Problem
 
-Still-relevant soundness questions retained from `safety_27` for `unsafe`
-lock-free code (safe code under `safety_43` / proposal #8118 cannot share
-mutable unowned `ref`s across threads):
+Open soundness questions from `safety_27` for `unsafe` lock-free code (safe code
+under `safety_43` / proposal #8118 cannot share mutable unowned `ref`s across
+threads):
 
 1.  Where `unsafe` and diagnostics belong in `SwapWithAtomicGuard`.
 2.  Whether cross-thread synchronization (`atomic.Release(1)`) must be
@@ -105,6 +107,7 @@ Open (not yet decided).
 -   **Status:** `proposed (#8118)` _(open sub-question noted below)_
 -   **Units:**
     [safety_26](../units/safety_26_initialized_and_unformed_state.md),
+    [safety_25](../units/safety_25_hybrid_flow-sensitive_and_fixed-by-types_permissions.md),
     [safety_40](../units/safety_40_catalog.md)
 -   **Related:** [safety_effects.md](safety_effects.md)
 

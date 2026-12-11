@@ -11,7 +11,8 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 -   **Status:** `proposed (#8118)`
 -   **Units:** [safety_20](../units/safety_20_examples_from_summit.md),
     [safety_31](../units/safety_31_const_and_mutable.md),
-    [safety_51](../units/safety_51_example_apis.md)
+    [safety_51](../units/safety_51_example_apis.md),
+    [safety_54](../units/safety_54_rust_interop.md)
 -   **Related:**
     [README: Protecting immutable borrows from mutation](../README.md#protecting-immutable-borrows-from-mutation),
     open leads issue
@@ -428,6 +429,47 @@ invalidation access state on places and place sets, per
 [2026-02-10](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.rqzlfn8r9nep#heading=h.b1zq5ir8exkn))
 from **capabilities** (type- and handle-level guarantees, per
 [2026-12-04](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.6un82re27krq#heading=h.u4ps3cecezvt)).
+
+## Deep immutability for Rust shared references (`&T`)
+
+-   **Status:** open _(expected direction: use Carbon's `shared` place-set
+    mechanism; ending temporary sharing remains open)_
+-   **Units:** [safety_54](../units/safety_54_rust_interop.md),
+    [safety_43](../units/safety_43_unstructured_threads_pt_2.md),
+    [safety_48](../units/safety_48_structured_threads.md)
+-   **Related:**
+    [2026-01-30 memory safety discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.r75cnxg1msoc),
+    [2026-11-19 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.uvyw2c4zrz9e#heading=h.gcf7yqjm4b14),
+    [leads issue #8149](https://github.com/carbon-language/carbon-lang/issues/8149),
+    [threads.md#scoped-sharing-and-unstructured-sharing-effects](threads.md#scoped-sharing-and-unstructured-sharing-effects)
+
+### Problem
+
+Carbon's `const` pointers are shallow and its immutable borrows are copy-depth
+(shallow for external unowned and shared-ownership pointers, deep for singly
+owned data), whereas Rust's shared references (`&T`) require deep immutability.
+
+### Options considered
+
+1.  **Deep-immutability adaptor wrappers** (`2026-01-30`, `safety_54`)
+    -   **Pluses / Minuses:** Considered in earlier `2026-01-30` notes;
+        trade-offs not separately enumerated in `safety_54`.
+2.  **Reuse Carbon's `shared` place-set mechanism** (`2026-11-19`, `safety_54`)
+    -   `shared` combines deeply `const` pointers with a deep immutability
+        effect (unguarded `shared` places are deeply read-only while
+        interior-mutability types opt into `shared` operations).
+    -   **Pluses:** Reuses the thread-safety `shared` mechanism rather than
+        introducing separate deep-immutability wrappers (`safety_54`,
+        `2026-11-19`).
+    -   **Minuses / open points:** Requires determining when temporary sharing
+        ends (analogous to structured concurrency; see
+        [threads.md#scoped-sharing-and-unstructured-sharing-effects](threads.md#scoped-sharing-and-unstructured-sharing-effects)).
+
+### Decision and rationale
+
+Expected direction (`2026-11-19`, `safety_54`): use Carbon's `shared` place-set
+mechanism (option 2) for Rust `&T`. Exact rules for ending temporary sharing
+remain open.
 
 ## Open const and borrow refinements
 

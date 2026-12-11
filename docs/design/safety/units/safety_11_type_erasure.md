@@ -7,14 +7,12 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 -->
 
 > [!NOTE]
-> **Status (Model 2 — partially superseded):** Model 2's effect-based
-> `.derived` capture tracking was rejected in
-> [proposal #8118](/proposals/p008118-memory-safety-intro.md#safety-effects-model-with-flow-sensitive-checking).
-> The motivating `BaseTask`/`BadTask`/`Trouble` example, `BaseTask(^A)` phantom
-> data option, `dyn Task`/generics problem, and `^A.(as T)` notation
-> (referenced by [safety_40](safety_40_catalog.md)) carry forward. See
-> [safety_36](safety_36_inheritance.md) and
-> [decisions/erasure_and_polymorphism.md](../decisions/erasure_and_polymorphism.md).
+> **Status (motivating problem and goals):** Inheritance and base-class
+> place-set parameters are specified in
+> [safety unit 36](safety_36_inheritance.md), and `^A.(as T)` dynamic-cast
+> subset notation is cataloged in [safety unit 40](safety_40_catalog.md).
+> Recorded alternatives from this unit live in
+> [decisions/erasure_and_polymorphism.md](../decisions/erasure_and_polymorphism.md#tracking-captures-across-type-erasure-basetaska-versus-derived-effects).
 
 ## **Example**
 
@@ -37,10 +35,8 @@ class Context {
   var count: i32;
 }
 
-// Effects include writing to `context.tasks`, and invalidating
-// existing references to `^context.tasks.any`. None of them
-// are relevant to the problem.
-fn EnqueueBadTask(ref context: Context) [[...]] {
+// Effects include invalidating existing references to `^context.tasks.any`.
+fn EnqueueBadTask(ref context: Context) {
 
   class BadTask {
     extend base: BaseTask;
@@ -85,25 +81,17 @@ derived-to-base conversions can we allow without limiting expressiveness too
 much? Is there some way we could allow the conversion and still detect problems
 later, possibly by annotating the `BaseTask` in some way?
 
-### **Option: phantom data**
+### **Base-class place-set parameter**
 
-Perhaps the referenced data should be included as a place set parameter in the
-base class? This would allow the decision about which of the above two options
-to be delegated to a parameter that the consumer of the type can set.
-
-&nbsp;
-
-(The term "phantom data" refers to a zero-sized type used to indicate
-requirements in Rust, see
-[https\://doc.rust-lang.org/nomicon/phantom-data.html](https://doc.rust-lang.org/nomicon/phantom-data.html).)
-
-&nbsp;
+Including referenced data as a place-set parameter on the base class (analogous
+to Rust's [phantom data](https://doc.rust-lang.org/nomicon/phantom-data.html))
+delegates which external places derived classes may capture to a parameter
+controlled by the consumer of the base class (see
+[safety unit 36](safety_36_inheritance.md)):
 
 ```carbon
 abstract class BaseTask(^A) {
   abstract fn Go(self);
-  // Syntax TBD
-  phantom(var ^A*);
 }
 
 class Context {
@@ -111,14 +99,12 @@ class Context {
   var tasks: Core.Buf(Core.Box(BaseTask(^count)));
 }
 
-// Effects include writing to `context.tasks`, and invalidating
-// existing references to `^context.tasks.any`. None of them
-// are relevant to the problem.
-fn EnqueueBadTask(ref context: Context) [[...]] {
+// Effects include invalidating existing references to `^context.tasks.any`.
+fn EnqueueBadTask(ref context: Context) {
 
   class BadTask {
     extend base: BaseTask(^context.count);
-    var count_ptr: const i32*;
+    var count_ptr: const ^context.count i32*;
     override fn Go(self) {
       Core.Print(*self.count_ptr);
     }
@@ -156,72 +142,18 @@ fn Trouble() {
 }
 ```
 
-## **Observation & conclusion (2025-10-23)**
+## **Related type erasure and generics**
 
-> [!NOTE]
-> **Partially superseded:** Flow-sensitive `.derived` effect tracking below was
-> rejected with Model 2 in
-> [proposal #8118](/proposals/p008118-memory-safety-intro.md#safety-effects-model-with-flow-sensitive-checking);
-> `^A.(as T)` dynamic-cast subset notation carried forward into
-> [safety_40](safety_40_catalog.md).
-
-The primary issue is that in the process of going from `BadTask` to `BaseTask`,
-we are losing the place set that was tracking the capture of `context.count`. If
-we had that place set:
-
--   That place set could be updated by effects, tracking the capture in a
-    flow-sensitive way.
--   The place set could have a constraint, allowing us to express type
-    capabilities.
-
-In some situations we will want one, and in other situations the other.
-
-&nbsp;
-
-Furthermore, full fidelity precision of alias tracking through the
-derived-to-base conversion followed by the opposite base-to-derived conversion
-(such as happens implicitly in an overridden virtual function call) requires
-recording that the pointer was captured specifically by the `count_ptr` field of
-`BadTask`.
-
-&nbsp;
-
-This makes it clear that the most specific name for that place set is "the place
-set of the `count_ptr` field after doing a base-to-derived conversion to
-`BadTask`", which we might write `^*`...`.(as BadTask).count_ptr`. If that is
-too specific to have a dedicated syntax, or because the developer doesn't want
-to represent the effect with that much detail and precision, we could also have
-a syntax for "in some field of some derived class" (maybe written
-`^`...`.derived` or something), which would be included in `^`...`.any`.
-
-&nbsp;
-
-More generally, we need to apply similar treatment to other situations where
-types are erased. For example, in
-[the original example](https://docs.google.com/document/d/1ta7ttfezNxsYdNmxx_cE7t5oMEfGgAN8jkoA_rZBfsc/edit?tab=t.0#heading=h.484giniadv4),
-instead of a `BaseTask` base class, there is a `Task` interface that the
-`BadTask` type implements, and tasks are stored in `Core.Buf(Core.Box(dyn
-Task))` (like a
-[Rust trait object](https://doc.rust-lang.org/reference/types/trait-object.html),
-something we plan to eventually include in Carbon). The same issues arise, with
-`dyn Task` playing the role of `BaseTask`.
-
-&nbsp;
-
-The static/compile-time version of this issue is the erasing that happens in
-generics. We see this in how we want the capture information to be preserved by
-types like `Core.Box` and `Core.Buf`. In this case, we particularly want the
-non-generic users of these types to act the same as if the generic code was
-monomorphized with the specific argument type, including preserving which
-specific pointers in the contained type could reference which places.
-
-&nbsp;
-
-> [!NOTE]
-> _(Removed pure Model 2 `EnqueueBadTask`/`Trouble` code block annotated with
-> `[[write(...), revoke(...), ^...derived += ...]]`; rejected in
-> [proposal #8118](/proposals/p008118-memory-safety-intro.md#safety-effects-model-with-flow-sensitive-checking)
-> and summarized in
-> [decisions/erasure_and_polymorphism.md](../decisions/erasure_and_polymorphism.md).
-> Original text remains in `jj` history and the Google Doc linked in
-> [index.md](index.md).)_
+-   **Dynamic casts (`^A.(as T)`):** To refer to the subset of places in `^A`
+    that have type `T` or could be dynamically cast to `T` (including
+    base-to-derived conversions and `dyn` interface casts), Carbon uses
+    `^A.(as T)` (see [safety unit 40](safety_40_catalog.md)).
+-   **`dyn` interfaces:** The same capture-tracking problem arises for
+    `Core.Buf(Core.Box(dyn Task))` (like a
+    [Rust trait object](https://doc.rust-lang.org/reference/types/trait-object.html)),
+    with `dyn Task` playing the role of `BaseTask` (see
+    [safety unit 36](safety_36_inheritance.md)).
+-   **Compile-time generic erasure:** Non-generic users of generic types like
+    `Core.Box` and `Core.Buf` should act the same as if the generic code were
+    monomorphized with the specific argument type, preserving which specific
+    pointers in the contained type can reference which places.

@@ -10,9 +10,9 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
 [Safety unit \#32](https://docs.google.com/document/u/0/d/1d0Vi6M72wemy2UWk10-QrZ_Gt9zf0lR1iXS-A2PH_S8/edit)
 proposed a syntax for specifying place set arguments. We would like to resolve
-questions about how place set parameters are written. _(Return rules were split
-into [safety unit 33b](safety_33b_place_sets_in_returns.md); shortcuts such as
-implicit introduction, bare `^ `, and `^any` in parameters are added in
+questions about how place set parameters are written. _(Return rules are in
+[safety unit 33b](safety_33b_place_sets_in_returns.md); shortcuts such as
+implicit introduction, bare `^ `, and `^any` in parameters are in
 [safety unit 34](safety_34_place_set_shortcuts.md).)_
 
 &nbsp;
@@ -55,15 +55,13 @@ F(p, p); ✅
 
 &nbsp;
 
-This opens the door to a Carbon syntax that gives a similar interpretation to
-function signatures as C++. This gives the easiest path for migrating from C++,
-and gives consistent rules for interpreting Carbon and C++ declarations.
-_(Note: for calling C++ in strict mode,
-[safety unit 44](safety_44_calling_cpp.md#parameter-aliasing) later adopted a
-"shared XOR mutable" heuristic for reference parameters — ignored in permissive
-mode — and unannotated C++ `int*` translates to `Core.Optional(i32*)` per
-proposal #6357; see
-[decisions/cpp_interop_and_permissive_mode.md](../decisions/cpp_interop_and_permissive_mode.md#heuristic-safety-classification-and-aliasing-for-calling-c).)_
+This gives Carbon syntax a similar interpretation to C++ for unannotated
+signatures, simplifying migration from C++ and permissive-mode interop. (For
+calling C++ in strict mode,
+[safety unit 44](safety_44_calling_cpp.md#parameter-aliasing) uses a
+"shared XOR mutable" heuristic for reference parameters and translates
+unannotated C++ `int*` to `Core.Optional(i32*)` per proposal #6357; see
+[decisions/cpp_interop_and_permissive_mode.md](../decisions/cpp_interop_and_permissive_mode.md#heuristic-safety-classification-and-aliasing-for-calling-c).)
 
 &nbsp;
 
@@ -76,12 +74,9 @@ diverge between Carbon and C++.
 
 &nbsp;
 
-The other issue we'd like to address is that the suggestions up to this point
-have complicated defaults, involving `^default` containing `^mutable_default`,
-see
-[safety unit 31](https://docs.google.com/document/d/11uPz2JFcq72v7pA8WnPvs98ntTDdfYO59ezygZbLwrE/edit?pli=1&tab=t.0#heading=h.58bzdmcfh493).
-This allows us to have the expected behavior when mixing `const` and mutable
-parameters. For example, we want to accept this code:
+Mixed `const` and mutable parameters work uniformly for both default place sets
+(`^default`) and explicit place-set parameters (`^A`; see
+[decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#single-default-eliminating-mutable_default)):
 
 ```carbon
 fn DefaultsWithMixedConst(const ref x: i32, ref y: i32);
@@ -90,18 +85,7 @@ fn Caller1(^B const, ^C mutable,
            const ^B ref z: i32, ^C ref w: i32) {
   DefaultsWithMixedConst(ref z, ref w);
 }
-```
 
-And we can accomplish that by having `const ref x` use `^default` which is
-deduced to be `^B` ∪ `^C` \== `^(B, C)`, but `ref y` use `^mutable_default` that
-is deduced to be `^C`.
-
-&nbsp;
-
-This is the same behavior we want when using explicit place set annotations, as
-in:
-
-```carbon
 fn ExplicitDeduced[^A](const ^A ref x: i32, ^A ref y: i32);
 
 fn Caller2(^B const, ^C mutable,
@@ -109,12 +93,6 @@ fn Caller2(^B const, ^C mutable,
   ExplicitDeduced(ref z, ref w);
 }
 ```
-
-We want the same behavior of accepting this call since this call should still be
-safe and sound given the restrictions we are imposing on `ExplicitDeduced` to
-only allow mutation through `y` and not `x`. However, solutions that make `const
-^A` be a superset of `^A` (like `^default` is a superset of `^mutable_default`)
-seem too surprising and complicated.
 
 ## **Grammar syntax**
 
@@ -130,9 +108,8 @@ seem too surprising and complicated.
 
 \[ADDED 2026-02-26\]
 
-For clarity, I'm going to use these definitions from
-[Carbon Language \- Memory safety effects](https://docs.google.com/document/d/1VTZYFerXB1gH4e7YARwuHBz-a7qSqyw5omcSw1tTxO0/edit?tab=t.0#heading=h.xo8uxl1bpxd6)
-going forward:
+Definitions (from
+[Carbon Language \- Memory safety effects](https://docs.google.com/document/d/1VTZYFerXB1gH4e7YARwuHBz-a7qSqyw5omcSw1tTxO0/edit?tab=t.0#heading=h.xo8uxl1bpxd6)):
 
 -   an _external_ place set is a parameter to its type
     -   A place set parameter allows the object to reference objects at places
@@ -142,11 +119,9 @@ going forward:
         invalidated at the same time
 -   an _owned_ place set is a place that can be invalidated by a mutation to the
     object (see safety units
-    [9](https://docs.google.com/document/d/1ECKK-IGeyTQReEHXQSC-lrO1mTp700vzG-y8KXP_6sw/edit?tab=t.0)
-    and
+    [9](https://docs.google.com/document/d/1ECKK-IGeyTQReEHXQSC-lrO1mTp700vzG-y8KXP_6sw/edit?tab=t.0),
     [17](https://docs.google.com/document/d/1V1V-qzCFbgwU5z-7m1ACJPKavKFTKY2N5Rf4KyVhhYQ/edit?tab=t.0),
-    and future work in
-    [39](https://docs.google.com/document/d/144k9aoV7ABxcbJChjsuIwt7iRA5Jt-NIwpeW57de2xc/edit?tab=t.0))
+    and [39](safety_39_ownership.md))
     -   Generally speaking mutations to objects won't invalidate the fields of
         that object, but could invalidate allocated memory that this object is
         responsible for deallocating (or reallocating). A sum type owns its
@@ -154,10 +129,10 @@ going forward:
         `Optional(T)` is invalidated by setting the optional to `None`.
 
 We use `^x.fields` to mean the place set of all fields of `x`, and `^x.owned` to
-mean all the place sets owned by `x` _(refined in
-[safety unit 39](safety_39_ownership.md) to include places owned by `^x.fields`
-and allow overlap with `^x` and `^x.fields`; see
-[decisions/ownership.md](../decisions/ownership.md#including-private-owned-place-sets-in-aowned))_.
+mean all place sets owned by `x` or by `^x.fields` (which may overlap `^x` and
+`^x.fields` for `may_overlap owned` place sets; see
+[safety unit 39](safety_39_ownership.md) and
+[decisions/ownership.md](../decisions/ownership.md#including-private-owned-place-sets-in-aowned)).
 (We might eventually define `^x.external` to be the union of all external place
 sets, but this document doesn't use that, since they generally have their own
 names, though see `erased_external` in
@@ -216,14 +191,11 @@ forms:
 
 &nbsp;
 
-_(Superseded by [safety unit 47](safety_47_separate_compilation.md) and
-[proposal #8118](../README.md#compile-time-enforcement): place-set parameters
-are erased before lowering rather than checked-generic compile-time parameters,
-so explicit function place-set parameters no longer take the `generic` keyword;
-see
-[decisions/erasure_and_polymorphism.md](../decisions/erasure_and_polymorphism.md#erasing-place-set-parameters-before-lowering-versus-checked-generic-specialization).
-The obsolete `generic` keywords have been removed from the examples below.)_
-Introduced place set parameters default to being "maybe\_const" unless marked
+Place-set parameters are erased before lowering (see
+[safety unit 47](safety_47_separate_compilation.md),
+[proposal #8118](../README.md#compile-time-enforcement), and
+[decisions/erasure_and_polymorphism.md](../decisions/erasure_and_polymorphism.md#erasing-place-set-parameters-before-lowering-versus-checked-generic-specialization)).
+Introduced place-set parameters default to being "maybe\_const" unless marked
 `const` or `mutable`.
 
 &nbsp;
@@ -238,18 +210,19 @@ In summary:
 
 &nbsp;
 
-The result of this introduction is `^A` is an _abstract_ place set. The idea is
-that it introduces an abstract `A` that references a notional arbitrary element
-of `^A`. This is a placeholder name, since we likely want something that doesn't
-cause confusion with abstract classes. This naming was
-[discussed on 2026-02-18](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.rqzlfn8r9nep#heading=h.ve4fx5rzox4a).
+The result of this introduction is that `^A` is an _abstract_ place set (a
+placeholder name, since we likely want something that doesn't cause confusion
+with abstract classes; see
+[decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#terminology-place-set-versus-place-group)):
+it introduces an abstract `A` that references a notional arbitrary element of
+`^A`.
 
 &nbsp;
 
-**QUESTION:** Perhaps we should put these in a different order? I originally had
-\[`const` \| `mutable`\] before `^`\<id\>, but changed it to distinguish it from
-casting to const using "`const ^`\<id\>". We could also use "`^`\<id\> \[`of`
-\<type expression\>\] \[`const` \| `mutable`\]" order.
+**QUESTION:** Modifier ordering remains open: `[const | mutable] ^<id>`,
+`^<id> [const | mutable] [of <type expression>]`, or
+`^<id> [of <type expression>] [const | mutable]` (see
+[decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#packaging-type-with-place-set-parameters-and-pointer-parameter-mutability)).
 
 #### **Terminology questions**
 
@@ -280,7 +253,7 @@ class Slice(^Elt of T: type) {
 }
 
 // "mutable" parameter with deduced type:
-class RingQueue(mutable ^Elt of T: type) {
+class RingQueue(^Elt mutable of T: type) {
   var storage: Slice(^Elt);
   var start: i32;
   var end: i32;
@@ -291,7 +264,7 @@ class RingQueue(mutable ^Elt of T: type) {
 
 // "const" parameter with a specified type:
 // This is the "string view type" that backs the `str` keyword.
-class Str(const ^Elt of char) {
+class Str(^Elt const of char) {
   // `^Elt` has associated type `char`, so this could also be
   // written: var ptr: ^Elt*;
   var ptr: ^Elt char*;
@@ -299,7 +272,7 @@ class Str(const ^Elt of char) {
 }
 
 // "const" parameter with deduced type:
-class View(const ^Elt of T: type);
+class View(^Elt const of T: type);
 ```
 
 &nbsp;
@@ -530,10 +503,8 @@ argument matched by the `x` parameter.
 
 #### **`val` parameters**
 
-Assuming we go with the
-[decision from safety unit 32](https://docs.google.com/document/d/1d0Vi6M72wemy2UWk10-QrZ_Gt9zf0lR1iXS-A2PH_S8/edit?tab=t.0#bookmark=id.f5rr8suf2wrc)
-not to support an explicit place set syntax on value parameters, then we have
-the following logic:
+Named place-set syntax is not supported on value parameters (bare `^` is allowed
+for deep non-overlap as noted below):
 
 -   Every value parameter with a type not known to use a copying representation
     has a place set named after the parameter. So `x` in `fn F(x: C,` ...`)` has
@@ -627,22 +598,19 @@ object at the time of the call:
 -   For `var x: C`, this is the object created to store `x`.
 
 In all of these cases, and the similar cases of locals declared using `let` or
-`var`, `^x` is an "object place set." An object place set is `^`\<expression\>
-where that expression conceptually evaluates to a single runtime object (or a
-value that borrows from a single runtime object). \[Update 2026-03-10:\] Because
-it refers to a single object, it is possible to use it as the argument to an
-`[[init(^x)]]` effect.
+`var`, `^x` is a _place_ (see
+[safety unit 42](safety_42_place_terminology.md) and
+[decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#terminology-place-set-versus-place-group)):
+`^`\<expression\> where that expression conceptually evaluates to a single
+runtime object (or a value that borrows from a single runtime object). \[Update
+2026-03-10:\] Because it refers to a single object, it is possible to use it as
+the argument to an `[[init(^x)]]` effect.
 
 &nbsp;
 
-This is in contrast to an "abstract place set" which involves names that were
-introduced to act as abstract representatives of place sets, and can't be
-evaluated directly.
-
-&nbsp;
-
-This naming was
-[discussed on 2026-02-18](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.rqzlfn8r9nep#heading=h.ve4fx5rzox4a).
+This is in contrast to an _abstract place set_, which involves names introduced
+to act as abstract representatives of place sets and cannot be evaluated
+directly.
 
 &nbsp;
 
@@ -775,12 +743,11 @@ InvariantTypeParameter(..., ref r, ...);
 
 &nbsp;
 
-**Note:** it would be reasonable to unify the two cases by introducing a place
-set `^_1` / `^*p` that is a subset of `^default` whenever the `^` expression
-part is omitted, not just in the invariant case. I don't think this changes the
-semantics. And in general, we will want to be able to use `^*p` in place set
-expressions when there is a pointer parameter named `p`. For example, we might
-use it as the argument to an `[[init(^*p)]]` effect.
+**Note:** Both variant and invariant omitted pointer parameters introduce a
+place set `^_1` / `^*p` with `^*p <= ^default` (matching Model B for pointer
+parameters; see
+[decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#packaging-type-with-place-set-parameters-and-pointer-parameter-mutability)),
+and `^*p` may be used in place-set expressions such as `[[init(^*p)]]`.
 
 ### **Deduced place set parameters**
 
@@ -862,8 +829,9 @@ F4(&x, &y);
 
 &nbsp;
 
-We must forbid using the union of more than one deduced place set in a parameter
-(though it is okay in a return). Otherwise we create an ambiguity in deduction:
+Unions of more than one deduced place set are forbidden in parameters (though
+allowed in returns) because deduction is ambiguous (see
+[decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#pointer-variance-and-forbidding-multi-deduced-unions-in-parameters)):
 
 ```carbon
 var x: i32 = 0;
@@ -871,11 +839,6 @@ fn F5[^A, ^B](p: ^(A, B) i32*) -> (^A i32*, ^B i32*);
 // Is ^x in ^A or ^B? Both?
 F5(&x);
 ```
-
-We can create a variety of situations where there are multiple ways to deduce.
-Some of those deductions might be considered more minimal than others, but we
-would rather forbid this situation entirely than have the compiler solve a hard
-problem to resolve the ambiguity.
 
 &nbsp;
 
@@ -924,18 +887,10 @@ We allow annotations to override these defaults:
     also disjoint from `^A`. Note that this constraint affects deduction when
     `^B` is a [deduced parameter](#deduced-place-set-parameters).
 
-This is outside of what was described as the role for the safety annotations in
-`[[`...`]]` by
-[safety unit 25](https://docs.google.com/document/u/0/d/1snTRAXs8AYGw0TCmKeiZQMR8suhLbpuhWJFbEohOf9Y/edit),
-since these are facts about or constraints on the inputs to the function, and
-not a result of the function or an additional constraint on the function's
-behavior (as we want for
-[assignment](https://docs.google.com/document/d/1Hjr98zpZMz5FSku_IJfPLV8qs7RmrzmFjTB5oGScNgM/edit?tab=t.0#heading=h.yfvjx5fqy440)).
-However, the syntax we've chosen introduces some place sets without declarations
-to which we can attach these constraints. This makes putting these annotations
-anywhere but after the parameters difficult, and we generally want these safety
-annotations at the end to reduce distraction from the main content of the
-signature.
+These overlap annotations are constraints on function inputs rather than safety
+effects; syntax for overlap constraints remains open separately from trailing
+effect keywords (see [safety unit 41](safety_41_effect_syntax.md) and
+[decisions/safety_effects.md](../decisions/safety_effects.md#function-effect-annotation-syntax)).
 
 &nbsp;
 

@@ -128,7 +128,9 @@ types).
     keyword spellings remain open)_
 -   **Units:** [safety_41](../units/safety_41_effect_syntax.md)
     ([original Google Doc](https://docs.google.com/document/d/1rgonUoknwKor3qzHcHROMbdHmUoMg9SDUgQqAcJr1nY/edit?tab=t.0)),
-    [safety_40](../units/safety_40_catalog.md)
+    [safety_40](../units/safety_40_catalog.md),
+    [safety_33](../units/safety_33_place_set_parameter_declarations.md),
+    [safety_30](../units/safety_30_points-to_and_aliasing.md)
 -   **Related:**
     [leads issue #7063](https://github.com/carbon-language/carbon-lang/issues/7063),
     [2026-03-19 open discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.bysljqnl8bol),
@@ -154,7 +156,7 @@ declarations.
         wrapping/formatting harder (lengthens the first line of the signature);
         puts multiple effects on a long single line.
 2.  **Keyword-introduced footer with comma-separated effect list** (`safety_41`
-    original proposal; moved from `safety_41`)
+    original proposal)
     -   Form: `fn F(ref c: C) -> ref C <keyword> <effect>, <effect> { ... }`
     -   **Pluses (`safety_41`):** Belongs at the end because effects reference
         parameter names and introduce no names; allows formatting to group
@@ -217,9 +219,7 @@ declarations.
     `-> <return>`** (for example, `fn F(ref c: C) -> ref C <keyword>
     <overlap note> ...`)
     -   Keyword candidates recorded in `safety_41`: `for`, `when`,
-        `need`/`needs` (struck through: ~~`with`~~, ~~`where`~~; note
-        `safety_41`'s original code sketches still showed `with` and `after`
-        with distinct `C`/`D` types).
+        `need`/`needs` (struck through: ~~`with`~~, ~~`where`~~).
     -   **Pluses (`safety_41`):** Clear difference in meaning from effects.
     -   **Minuses (`safety_41`):** More syntax.
 3.  **Option 3 (open): Place overlap notes after parameters, before
@@ -271,6 +271,7 @@ exact effect keyword spellings remain `open`.
 -   **Units:** [safety_39](../units/safety_39_ownership.md),
     [safety_40](../units/safety_40_catalog.md)
 -   **Related:**
+    [2025-11-20 open discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.1ji9ixn9bbnn#heading=h.2u8rz5qkkl8t),
     [ownership.md#related-decisions-in-other-topic-files](ownership.md#related-decisions-in-other-topic-files)
 
 ### Problem

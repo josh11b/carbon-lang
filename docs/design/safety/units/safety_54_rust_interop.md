@@ -54,16 +54,14 @@ place-set mechanism, which is also used for thread safety (see
     ([2026-11-19](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.uvyw2c4zrz9e#heading=h.gcf7yqjm4b14)).
     In Carbon's thread-safety model, `shared` combines deeply `const` pointers
     with a deep immutability effect; unguarded `shared` places are deeply
-    read-only, while interior-mutability types opt into `shared` operations.
--   Earlier notes also considered deep-immutability adaptor wrappers
-    ([2026-01-30](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.r75cnxg1msoc)).
+    read-only, while interior-mutability types opt into `shared` operations (see
+    [decisions/capabilities.md](../decisions/capabilities.md#deep-immutability-for-rust-shared-references-t)).
 
-**Open question:** Determining when sharing ends (matching an `unshared`
-transition to `shared`, analogous to structured concurrency; see
-[Safety Unit No. 48](safety_48_structured_threads.md) and the
-[2026-11-19](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.uvyw2c4zrz9e#heading=h.gcf7yqjm4b14)
-discussion of reference counts, idempotent join, keyed share/unshare effects,
-and value-binding effects).
+**Open question:** Exact type-system mechanics for ending temporary sharing
+(analogous to structured concurrency; see
+[Safety Unit No. 48](safety_48_structured_threads.md#scoped-sharing-and-unstructured-sharing-effects)
+and
+[decisions/threads.md](../decisions/threads.md#scoped-sharing-and-unstructured-sharing-effects)).
 
 ## Exclusive mutable references
 
