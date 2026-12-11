@@ -743,6 +743,71 @@ optimization) when `x` is relocated (for example, during `UnsafeAlloc.Grow`).
 
 Adopted option 4 (`safety_39`, "Resolved question") because it is simpler.
 
+## Value representation of `Core.Box(T)`
+
+-   **Status:** open
+-   **Units:** [safety_summit_2025_07](../units/safety_summit_2025_07.md),
+    [safety_33](../units/safety_33_place_set_parameter_declarations.md),
+    [safety_33b](../units/safety_33b_place_sets_in_returns.md),
+    [safety_34](../units/safety_34_place_set_shortcuts.md),
+    [safety_39](../units/safety_39_ownership.md)
+-   **Related:**
+    [2025-11-03 memory safety discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.1ji9ixn9bbnn#heading=h.qeqr45nxfm7q),
+    [Model 2 safety effects notes (`Core.Box`)](../model_2_effects/safety_effects_initial.md),
+    [Value representation and customization](/docs/design/values.md#value-representation-and-customization)
+
+### Problem
+
+What value representation should `Core.Box(T)` use, and whether a value
+parameter `b: Core.Box(T)` can yield a pointer or reference into `^b.Elt` (as in
+`fn ReturnSmuggledOk(b: Core.Box(i32)) -> C(^b.Elt);` in `safety_34`,
+`fn F[^A, T: I](..., b: Core.Box(T)) -> ^? ref i32;` in `safety_33b`, and
+`ReturnSneakierOkay` / `ReturnSmuggledOk` in `safety_summit_2025_07`).
+
+### Options considered
+
+Recorded in the
+[Model 2 safety effects notes](../model_2_effects/safety_effects_initial.md),
+[safety_summit_2025_07](../units/safety_summit_2025_07.md), and the
+[2025-11-03 memory safety discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.1ji9ixn9bbnn#heading=h.qeqr45nxfm7q)
+(attendees: `burakemir`, `danakj`, `josh11b`):
+
+1.  **`const ref` representation (pointer to the `Box` object)**
+    (`safety_summit_2025_07` non-copying value representation; Model 2 notes)
+    -   **Pluses:** Preserves access to the heap pointer `self.p`, so a value
+        parameter `b: Core.Box(T)` has place set `^b` and can expose a pointer
+        or reference into `^b.Elt`.
+    -   **Minuses:** Incurs double indirection (pointer to the `Box` to reach
+        `self.p`, then dereferencing `self.p` to reach `T`).
+2.  **Custom value representation copying `self.p` (`const ^Elt T*`)** (Model 2
+    notes)
+    -   **Pluses:** Copies only the pointer field without allocating or copying
+        `T` (avoiding double indirection compared to option 1), while retaining
+        the heap address in `^b.Elt` for returning pointers or references from a
+        value parameter `b: Core.Box(T)`.
+    -   **Minuses:** Not separately recorded.
+3.  **Custom value representation using `*p` with `T`'s value representation**
+    (Model 2 notes; `2025-11-03`: `[josh11b] Value representation of a box is
+    the value representation of its contents`)
+    -   **Pluses:** Avoids indirection entirely when `T` has a copying value
+        representation (such as `i32`), matching `T`'s own calling convention.
+    -   **Minuses:** Conflicts with returning pointers or references into
+        `^b.Elt` from a value parameter `b: Core.Box(T)`: when `T` has a copying
+        value representation (like `i32`), `Box(i32)`'s value representation is
+        a copied `i32` with no heap address (and no parameter place set `^b` per
+        `safety_33`); even for non-copying `T`, strict Carbon does not generally
+        allow taking an address from a value expression (`values.md`,
+        `safety_33`). Functions such as `ReturnSmuggledOk` (`safety_34`,
+        `safety_summit_2025_07`) and `F` (`safety_33b`) would need `const ref b`
+        or `ref b` (matching `ReturnSneakierOkay` in `safety_34`).
+
+### Decision and rationale
+
+Remains open. The tension between using `T`'s value representation
+(`2025-11-03`) and returning pointers or references into `^b.Elt` from `val`
+`Core.Box(i32)` parameters (`safety_34`, `safety_33b`, `safety_summit_2025_07`)
+has not yet been resolved.
+
 ## Related decisions in other topic files
 
 -   Ownership transfer effects (`mix(^A)` versus `move(^A, ^B)`): see
