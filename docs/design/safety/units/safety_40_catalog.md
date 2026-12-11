@@ -55,9 +55,10 @@ Conversions and subsets
 -   `shared ^A`: cross-thread shared place set (deeply `const` for unguarded
     places; precludes reading/writing `guarded` places without holding the
     guarding lock; mutually exclusive with non-`shared` place sets, compatible
-    with value place sets); see
+    with value place sets; invalidating or ending the lifetime of a `shared`
+    place is an error); see
     [safety unit 43](safety_43_unstructured_threads_pt_2.md) and
-    [decisions/threads.md](../decisions/threads.md#type-based-thread-safety-markers-versus-shared-attribute-on-places).
+    [decisions/threads.md](../decisions/threads.md#lifetime-and-invalidation-of-shared-places-in-unstructured-threads).
 
 &nbsp;
 
@@ -113,9 +114,11 @@ In parameters
 -   `^any`: means a place set that may overlap other parameter place sets
     (including parameters marked `^`); see
     [safety unit 34](https://docs.google.com/document/d/1J3P_uEKtLFscz2zw1VWsBm4EBiHXd6yGJvjCLSeojJ8/edit?tab=t.0#heading=h.ynlktizbt11x).
--   `unsafe owned ^A` (on class parameters): allows a class to treat a parameter
-    place set as owned (for example, invalidating it on destruction) without
-    invalidating fields typed with that place set; see
+-   `[shared] unsafe owned ^A` (on class parameters): allows a class to treat a
+    parameter place set as owned (for example, invalidating it on destruction)
+    without invalidating fields typed with that place set; adding `shared` (as
+    on `Arc`) exempts `^A` from receiving a `shared` effect when the owning
+    object is moved across threads; see
     [safety unit 52](safety_52_rc_ref-counted_ownership.md) and
     [decisions/ownership.md](../decisions/ownership.md#shared-ownership-with-abstract-and-unsafe-owned-place-set-parameters).
 
@@ -263,10 +266,14 @@ Concurrency related, from
 [safety unit 43](safety_43_unstructured_threads_pt_2.md) and
 [proposal #8118](../README.md#data-race-safety):
 
--   `[[shared(^A)]]`: Marks places in `^A` as `shared` across threads,
+-   `[[shared(^A)]]`: Marks places in `^A` as `shared` across threads
+    (making subsequent invalidation or lifetime end of those places an error),
     invalidating overlapping fixed non-`shared` place sets and transitioning
-    overlapping local unnamed flow-sensitive place sets to `shared` (see
-    [decisions/threads.md](../decisions/threads.md#flow-sensitive-shared-on-local-unnamed-place-sets-versus-invalidation)).
+    overlapping local unnamed flow-sensitive place sets to `shared`; emitted
+    for any unowned pointer/reference or unowned `shared` place-set parameter
+    captured into an unstructured thread even when its place set is already
+    `shared` (see
+    [decisions/threads.md](../decisions/threads.md#lifetime-and-invalidation-of-shared-places-in-unstructured-threads)).
 -   Lock acquire/release safety effects (concrete syntax deferred; see
     [decisions/threads.md](../decisions/threads.md#lock-constraints-and-effects-versus-lock-wrappers-and-mutex-invalidation)).
 

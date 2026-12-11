@@ -380,16 +380,18 @@ pointers overlapping `^Q` on the origin thread. But it is more important for
 
 &nbsp;
 
-`Rc` has a similar structure, so it behaves similarly. When sent to another
-thread, the `shared` effect occurs on the `Rc` which:
+Sending an object across threads inspects its place-set parameters (rather than
+private fields) and invokes its `Destroy` invalidation effects on the origin
+thread. `Rc` declares its `owned` place-set parameter `^Q` without `shared`, so
+when an `Rc` is sent to another thread:
 
--   Makes any place set that overlaps with its `data` field’s place set `^Q`
-    (and isn’t also being sent across threads) become modified as `shared`. Any
-    place set without `shared` is thus invalidated.
+-   A `shared` effect applies to `^Q`, making overlapping place sets on the
+    origin thread become `shared` and invalidating any fixed non-`shared` place
+    set overlapping `^Q`.
     -   In particular, **this invalidates the `data` field in other `Rc`
         objects**, even though they consider the place set to be `owned`.
--   Invokes the effects of `Destroy` on the origin thread, which invalidates all
-    pointers held outside of `Rc` that are overlapping with `^Q`.
+-   The effects of `Destroy` (`[[invalidate(^Q)]]`) run on the origin thread,
+    invalidating all external pointers held outside of `Rc` that overlap `^Q`.
 
 ### **Arc (Thread-safe ref-counted ownership)**
 
@@ -402,16 +404,25 @@ thread-safe reference counted class. We need the following modifications:
     `shared`.
 -   The reference returned by `Deref` has a `shared` place set, since it is
     accessed through a `shared` pointer.
+-   The owned place-set parameter of the class is marked `shared` so that when
+    an `Arc` is moved across threads, there is no `shared` effect on the
+    (already `shared` and `owned`) parameter `^Q`.
 
 &nbsp;
 
 ```carbon
-private class Data {
-  var t: T;
-  // Placeholder name for an atomic integer.
-  var refs: Core.AtomicInt(32);
+private abstract ^DefaultArcPlaceSet;
+
+class Arc(T: type,
+          abstract shared unsafe disjoint owned ^Q = ^DefaultArcPlaceSet) {
+  private class Data {
+    var t: T;
+    // Placeholder name for an atomic integer.
+    var refs: Core.AtomicInt(32);
+  }
+  private var data: shared ^Q Data*;
+  ...
 }
-private var data: shared ^Q Data*;
 ```
 
 &nbsp;
@@ -422,9 +433,17 @@ data.
 
 &nbsp;
 
-Then, when an `Arc` is shared across threads, there is a `shared` effect on the
-`Arc`. This invalidates any raw pointers outside of `Arc` that overlap with
-`^Q`, but has no side effects on other `Arc` objects.
+When an `Arc` is moved across threads, its `Destroy` invalidation effect
+(`[[invalidate(^Q)]]`) runs on the origin thread — invalidating raw pointers
+outside of `Arc` that overlap `^Q`, with no side effects on other `Arc`
+objects — while no `shared` effect is emitted on `^Q` itself because `^Q` is
+`shared owned` (leaving `Arc`'s place invalidatable on destruction). By
+contrast, capturing an unowned reference obtained from `Arc.Deref` (or a type
+carrying an unowned `shared` place-set parameter inside `T`, such as
+`Arc(C(shared ^A))`) into `CreateThread` emits the unstructured `shared` effect
+on that place, making subsequent destruction of an owning `Arc` an error (see
+[safety unit 43](safety_43_unstructured_threads_pt_2.md#shared-effect) and
+[decisions/threads.md](../decisions/threads.md#lifetime-and-invalidation-of-shared-places-in-unstructured-threads)).
 
 ### **Arena-backed Rc**
 

@@ -50,9 +50,10 @@ class Rc(T: type, abstract unsafe disjoint owned ^A = ^DefaultRcPlaceSet) {
   // `data` pointers outlive another Rc being destroyed, since they are owned
   // by each Rc. So the Destroy invalidation can't invalidate this.
   // Per safety_52 (see decisions/ownership.md#cross-thread-sharing-of-rc-versus-arc),
-  // sending `Rc` across threads triggers `shared` on `data`'s `^A` (invalidating
-  // non-`shared` `data` fields in other `Rc` objects) and runs `Destroy` effects
-  // on the origin thread (invalidating external pointers overlapping `^A`).
+  // sending `Rc` across threads triggers `shared` on `Rc`'s `^A` parameter
+  // (invalidating non-`shared` `data` fields in other `Rc` objects) and runs
+  // `Destroy` effects on the origin thread (invalidating external pointers
+  // overlapping `^A`).
   private var data: ^A Data*;
 
   fn Make(var t: T) -> Self {

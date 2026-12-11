@@ -415,30 +415,43 @@ how `Arc` enables safe cross-thread sharing.
     -   **Pluses:** Considered to keep `Destroy` from invalidating `self.data`.
     -   **Minuses:** `safety_51` raised the concern that sharing `Rc` might not
         see outstanding `T` references as invalidated.
-3.  **Single `^Q` for both `data` and `Deref`, with the `shared` effect plus
-    `Destroy` effects on the origin thread** (`safety_52`, "Thread safety" and
-    "Arc")
-    -   For `Rc` (`private var data: ^Q Data*;`, `Deref -> ^Q ref T`): sending
-        `Rc` across threads applies `shared` to place sets overlapping `data`'s
-        `^Q` (invalidating non-`shared` `data` fields in other `Rc` objects even
-        though `^Q` is `owned`) and runs `Destroy` effects on the origin thread
-        (invalidating external pointers overlapping `^Q`).
-    -   For `Arc` (`private var data: shared ^Q Data*;`, atomic `refs`,
-        `Deref -> shared ^Q ref T`): sending `Arc` invalidates raw pointers
-        outside `Arc` overlapping `^Q`, with no side effects on other `Arc`
-        objects.
+3.  **Single `^Q` for both `data` and `Deref`, with parameter-level `shared`
+    checking plus `Destroy` effects on the origin thread** (`safety_52`, "Thread
+    safety" and "Arc", refined `2026-12-11`)
+    -   Cross-thread sending inspects class place-set parameters (not private
+        fields) and runs `Destroy` invalidation effects on the origin thread.
+    -   For `Rc` (`abstract unsafe disjoint owned ^Q = ^DefaultRcPlaceSet`,
+        `private var data: ^Q Data*;`, `Deref -> ^Q ref T`): because `^Q` is
+        `owned` without `shared`, sending `Rc` across threads applies `shared`
+        to `^Q` (invalidating non-`shared` `data` fields in sibling `Rc` objects
+        even though `^Q` is `owned`) and runs `Destroy` effects on the origin
+        thread (invalidating external pointers overlapping `^Q`).
+    -   For `Arc` (`abstract shared unsafe disjoint owned ^Q =
+        ^DefaultArcPlaceSet`, `private var data: shared ^Q Data*;`, atomic
+        `refs`, `Deref -> shared ^Q ref T`): because `^Q` is `shared owned`,
+        moving an `Arc` across threads does not emit a `shared` effect on `^Q`
+        itself (leaving `Arc`'s place invalidatable on destruction) and runs
+        `Destroy` effects (`[[invalidate(^Q)]]`), invalidating raw pointers
+        outside `Arc` overlapping `^Q` with no side effects on other `Arc`
+        objects. Capturing an unowned reference from `Arc.Deref` (or an unowned
+        `shared` place-set parameter inside `T`) into `CreateThread` still emits
+        the unstructured `shared` effect on that place, rejecting subsequent
+        `Arc` destruction (see
+        [threads.md#lifetime-and-invalidation-of-shared-places-in-unstructured-threads](threads.md#lifetime-and-invalidation-of-shared-places-in-unstructured-threads)).
     -   **Pluses:** Prevents creating concurrent copies of `Rc` across threads
-        using the same `shared` mechanism as `Box`, while enabling thread-safe
-        `Arc` when `T` supports `shared` access (such as atomics or types
-        guarded by `Core.Mutex`).
+        using the same `shared` mechanism as `Box`, respects separate
+        compilation by inspecting place-set parameters rather than private
+        fields, and enables thread-safe `Arc` while rejecting use-after-free
+        from unowned references escaping into unstructured threads.
     -   **Minuses:** Not separately recorded in `safety_52`.
 
 ### Decision and rationale
 
-Adopted option 3 (`safety_52`), resolving the `TODO`s in `safety_51` (including
-the question of whether sharing inspects class parameters versus field pointers)
-and `safety_43` (allowing `Rc` to be sent across threads while making subsequent
-use or destruction of invalidated `Rc` handles an error).
+Adopted option 3 (`safety_52`, refined `2026-12-11` with `danakj` on Unit 43
+Google Doc thread `doco.rE2TfgUYcELq9gCWZOA8AA`), resolving the `TODO`s in
+`safety_51` (inspecting class place-set parameters rather than private field
+pointers) and `safety_43` (allowing `Rc` to be sent across threads while making
+subsequent use or destruction of invalidated `Rc` handles an error).
 
 ## Modifier before owned place sets versus owned-only with inclusion
 

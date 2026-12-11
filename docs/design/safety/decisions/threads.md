@@ -513,6 +513,83 @@ unlike non-reentrant locks (which can use toggle safety effects on `Lock()` /
 `Unlock()`), reentrant locks require an object representing the locked state to
 track the lifetime-scoped capability in the type system.
 
+## Lifetime and invalidation of `shared` places in unstructured threads
+
+-   **Status:** `decided` _(confirmed by `danakj` on Unit 43 doc `2026-12-11`
+    and updated in Unit 52)_
+-   **Units:** [safety_43](../units/safety_43_unstructured_threads_pt_2.md),
+    [safety_52](../units/safety_52_rc_ref-counted_ownership.md),
+    [safety_40](../units/safety_40_catalog.md),
+    [safety_37](../units/safety_37_unstructured_threads.md)
+-   **Related:**
+    [2025-11-10 memory safety discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.1ji9ixn9bbnn#heading=h.xk6qju981al6),
+    [ownership.md#cross-thread-sharing-of-rc-versus-arc](ownership.md#cross-thread-sharing-of-rc-versus-arc),
+    [#scoped-sharing-and-unstructured-sharing-effects](#scoped-sharing-and-unstructured-sharing-effects)
+
+### Problem
+
+When an unowned reference or pointer is captured into an unstructured thread
+(`CreateThread`), what prevents the origin thread from subsequently destroying
+the underlying local variable or invalidating an owned subobject (such as
+`^b.Elts`) while the child thread still uses it — and how does that interact
+with `Arc.Destroy` running `[[invalidate(^Q)]]` on `Arc`'s `owned` place set
+while `Arc`'s `data` pointer and `Deref` reference use `shared ^Q`?
+
+### Options considered
+
+1.  **Incoming "cannot be owned" / eternal constraint on unstructured thread
+    captures** (`2025-11-10`, `josh11b`)
+    -   Treat unstructured thread capture of non-owned pointers as an incoming
+        requirement ("cannot be owned" — restricted to globals such as `^global`
+        or leaked allocations such as `Box.Leak()`) rather than a propagated
+        effect, because no future free of a captured pointer is valid.
+    -   **Pluses:** Rejects non-eternal unowned captures directly at the
+        signature boundary (`2025-11-10`).
+    -   **Minuses:** Does not unify with propagating unstructured sharing out of
+        structured concurrency by way of the `shared` effect (`2026-12-04`; see
+        [#scoped-sharing-and-unstructured-sharing-effects](#scoped-sharing-and-unstructured-sharing-effects)).
+2.  **Make invalidating or ending the lifetime of a `shared` place an error,
+    distinguishing a `shared` place set from an unstructured `shared` effect on
+    a place, and exempting `shared owned` parameters when sending their owner**
+    (`safety_43`, `safety_52`, confirmed by `danakj` on Unit 43 Google Doc
+    thread `doco.rE2TfgUYcELq9gCWZOA8AA`, `2026-12-11`)
+    -   Invalidating or ending the lifetime of a `shared` place is an error.
+    -   Capturing any unowned pointer or reference — or a type with an unowned
+        `shared` place-set parameter (such as `^A` inside `Arc(C(shared ^A))`) —
+        into `CreateThread` emits the unstructured `shared` effect on that place
+        **even when its place set is already `shared`**. Thus capturing an
+        unowned `shared ^MyArc ref i32` obtained from `Arc.Deref` into
+        `CreateThread` marks `^MyArc` as `shared` and causes `Arc.Destroy()` to
+        be rejected, while calling a non-spawning function taking
+        `shared ^MyArc ref i32` leaves the place unshared so `Arc.Destroy()`
+        succeeds.
+    -   Sending an owning object across threads inspects its place-set
+        parameters (not private fields) and runs its `Destroy` invalidation
+        effects on the origin thread. Because `Arc` marks its owned parameter
+        `shared`
+        (`abstract shared unsafe disjoint owned ^Q = ^DefaultArcPlaceSet`), a
+        `shared` effect does not mark `^Q`'s place as `shared`/uninvalidatable
+        when moving an `Arc` across threads; `Rc` omits `shared` on `^Q`, so
+        sending `Rc` still invalidates sibling `Rc` objects on the origin
+        thread.
+    -   **Pluses:** Prevents use-after-free of locals, owned subobjects, and
+        `Arc`-owned payloads captured by unowned references into unstructured
+        threads; allows `Arc` handles to be moved across threads and destroyed
+        without falsely rejecting `Arc.Destroy()`; aligns with class-parameter
+        inspection under separate compilation and with propagating unstructured
+        sharing out of structured concurrency (`2026-12-04`, `2026-12-11`).
+    -   **Minuses:** Not separately recorded beyond requiring `shared` on
+        `Arc`'s owned place-set parameter (`2026-12-11`).
+
+### Decision and rationale
+
+Adopted option 2 (`danakj`, `2026-12-11`, updated in `safety_52` and aligned in
+`safety_43`): invalidating or ending the lifetime of a `shared` place is an
+error, capturing any unowned pointer/reference or unowned `shared` place-set
+parameter into `CreateThread` emits the unstructured `shared` effect even when
+already `shared`, and `shared owned` class parameters (as on `Arc`) are not
+marked `shared`/uninvalidatable when moving the owning object across threads.
+
 ## Moving an allocated owned object (`Box`) across threads
 
 -   **Status:** `decided`
