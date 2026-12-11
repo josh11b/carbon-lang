@@ -204,6 +204,12 @@ fn F(ref x: C, ^ ref y: C, ref z: C);
     `fn F(ref x: C, ^A ref y: C, ref z: C);`.
 -   `^y` is included in `^default`, but not for purposes of overlap with other
     parameters. By default, `^y` is included in returns.
+-   Like distinct named place-set parameters, bare `^` requires **deep**
+    non-overlap (`^y.any`, including `owned` and `erased_external`, and may also
+    be written on `val` parameters); see
+    [safety unit 33](safety_33_place_set_parameter_declarations.md#disjoint-or-may-overlap)
+    and
+    [decisions/alias_tracking.md](../decisions/alias_tracking.md#deep-versus-shallow-disjoint-rules-for-place-set-parameters-and-explicit-annotations).
 
 Discussed
 [2026-02-23](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.rqzlfn8r9nep#heading=h.oj25mux4jt2e)

@@ -155,6 +155,69 @@ support explicit `may_overlap` relationships.
 
 Adopted option 1 (`safety_30`) for the reasons recorded above.
 
+## Deep versus shallow disjoint rules for place-set parameters and explicit annotations
+
+-   **Status:** `decided`
+-   **Units:**
+    [safety_33](../units/safety_33_place_set_parameter_declarations.md),
+    [safety_30](../units/safety_30_points-to_and_aliasing.md),
+    [safety_34](../units/safety_34_place_set_shortcuts.md)
+-   **Related:**
+    [2025-11-24 memory safety discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.1ji9ixn9bbnn#heading=h.ebos4sja4bqe),
+    [#supporting-may_overlap-versus-all-distinct-parameters-disjoint](#supporting-may_overlap-versus-all-distinct-parameters-disjoint),
+    [places_and_place_sets.md#place-set-shortcuts-implicit-introduction-disjoint-caret-any-member-shorthand](places_and_place_sets.md#place-set-shortcuts-implicit-introduction-disjoint-caret-any-member-shorthand)
+
+### Problem
+
+Whether disjoint place-set parameters (distinct named place sets and bare `^`)
+and explicit `[[disjoint(^A, ^B)]]` annotations apply shallowly to `^A` and `^B`
+or deeply to `^A.any` and `^B.any` (covering fields, `owned`, and
+`erased_external` place sets, while excluding separately named external place
+sets), and how bare `^` applies to `val` parameters.
+
+### Options considered
+
+1.  **Deep (`^A.any` versus `^B.any`) for disjoint place-set parameters and bare
+    `^`, exact (shallow) for explicit `[[disjoint(^A, ^B)]]`**
+    -   Distinct place-set parameters and bare `^` (including `^` on a `val`
+        parameter to opt into deep exclusion of `erased_external`, while
+        unannotated `val` parameters remain copy-depth disjoint from mutable
+        parameters per `safety_33`) require `^A.any` and `^B.any` to be
+        disjoint.
+    -   Explicit `[[disjoint(^A, ^B)]]` applies literally to `^A` and `^B`; deep
+        exclusion is written `[[disjoint(^A.any, ^B.any)]]`.
+    -   **Pluses:** Matches `2025-11-24` ("if you write that something is
+        disjoint, default should be deep disjoint") and allows concise deep
+        exclusion on parameters (including `^ f: FT` on `val` parameters); keeps
+        explicit `[[disjoint(...)]]` able to express every relationship
+        (including shallow non-overlap) when shorthand parameter markings are
+        not expressive enough.
+    -   **Minuses:** Expressing deep non-overlap with the explicit annotation
+        requires writing `.any` (`[[disjoint(^A.any, ^B.any)]]`).
+2.  **Deep for both disjoint place-set parameters and explicit
+    `[[disjoint(^A, ^B)]]`**
+    -   **Pluses:** Uniform deep meaning everywhere.
+    -   **Minuses:** Prevents explicit `[[disjoint(^A, ^B)]]` from expressing
+        shallow non-overlap when shorthand markings are not expressive enough.
+3.  **Shallow everywhere (requiring `.any` even for distinct place sets and bare
+    `^`)**
+    -   **Pluses:** Keeps parameter separation literal without `.any` expansion.
+    -   **Minuses:** Conflicts with `2025-11-24`'s deep-disjoint expectation and
+        forces explicit `.any` constraints whenever `owned` or `erased_external`
+        places must not overlap.
+
+### Decision and rationale
+
+Adopted option 1 (`safety_33`): disjoint place-set parameters and bare `^`
+(including on `val` parameters) mean deep non-overlap (`^A.any` disjoint from
+`^B.any`, excluding separately named external place sets), matching
+[2025-11-24](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.1ji9ixn9bbnn#heading=h.ebos4sja4bqe).
+The explicit `[[disjoint(^A, ^B)]]` annotation applies literally (shallowly) to
+`^A` and `^B` — write `[[disjoint(^A.any, ^B.any)]]` when deep non-overlap is
+needed — because the explicit annotation is the fallback used when parameter
+markings are not expressive enough and must be able to express every case even
+if more verbose.
+
 ## Minimal two-pass place-set deduction with iterative re-deduction
 
 -   **Status:** `decided` _(2025-12-17 discussion)_

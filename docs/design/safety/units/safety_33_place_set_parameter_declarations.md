@@ -560,7 +560,11 @@ From this we derive this policy: \[Updated 03-24-2026\]
     `^default`.
 -   The place sets of value parameters are disjoint from mutable place set
     parameters, though external (including erased external) place sets of the
-    value parameters need not be.
+    value parameters need not be. Bare `^` may be written on a `val` parameter
+    (for example, `^ f: FT`) to require deep non-overlap (`^f.any`, including
+    `^f.erased_external`); see
+    [Disjoint or may overlap](#disjoint-or-may-overlap) and
+    [decisions/alias_tracking.md](../decisions/alias_tracking.md#deep-versus-shallow-disjoint-rules-for-place-set-parameters-and-explicit-annotations).
 
 &nbsp;
 
@@ -899,12 +903,21 @@ By default, `^A` and `^B` will be assumed to overlap if one is contained within
 the other, or both are contained in a place set `^C` (including `^default`). The
 main exception is that values are disjoint from mutable place sets but overlap
 all the non-mutable places in `^default`, as noted in
-[value parameters](#val-parameters).
+[value parameters](#val-parameters). Distinct place-set parameters and bare
+`^` require **deep** non-overlap (`^A.any` disjoint from `^B.any`, covering
+fields, `owned`, and `erased_external` place sets while excluding separately
+named external place sets; see
+[2025-11-24](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.1ji9ixn9bbnn#heading=h.ebos4sja4bqe)
+and
+[decisions/alias_tracking.md](../decisions/alias_tracking.md#deep-versus-shallow-disjoint-rules-for-place-set-parameters-and-explicit-annotations)).
 
 We allow annotations to override these defaults:
 
 -   `[[may_overlap(^A, ^B)]]` means `^A` and `^B` may overlap
--   `[[disjoint(^A, ^B)]]` means `^A` and `^B` are disjoint
+-   `[[disjoint(^A, ^B)]]` means `^A` and `^B` are disjoint **exactly
+    (shallowly)**; write `[[disjoint(^A.any, ^B.any)]]` for deep non-overlap
+    (see
+    [decisions/alias_tracking.md](../decisions/alias_tracking.md#deep-versus-shallow-disjoint-rules-for-place-set-parameters-and-explicit-annotations))
 -   `[[^A <= ^B]]` means `^A` is contained within `^B` (`^A` ⊆ `^B`). This means
     `^A` may overlap `^B` (if non-empty) and any `^C` disjoint from `^B` is
     also disjoint from `^A`. Note that this constraint affects deduction when
