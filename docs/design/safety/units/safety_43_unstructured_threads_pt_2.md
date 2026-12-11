@@ -756,7 +756,7 @@ yet `global_thread_local.Get()` returns an unshared pointer to
 propagated sharing effect can diagnose passing `*global_thread_local.Get()` to a
 function that shares its argument without introducing unshareable place types;
 the exact `ThreadLocal(T)` design remains open (see
-[decisions/threads.md](../decisions/threads.md#scoped-sharing-and-unstructured-sharing-effects)).
+[decisions/threads.md](../decisions/threads.md#threadlocalt-and-non-shared-access-from-a-shared-global)).
 
 ### **Ref-counted ownership**
 

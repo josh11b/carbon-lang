@@ -774,9 +774,10 @@ and dynamic Carbon initializers must finish before threads can observe them
 ([#dynamic-initialization-of-globals-before-the-first-thread-starts](#dynamic-initialization-of-globals-before-the-first-thread-starts)).
 
 Remaining `open` questions: how global destruction interacts with `shared` (or
-whether globals are destroyed at all), handling of `ThreadLocal(T)`, `^unsafe`
-global pointer details, and concrete syntax for unsafe writes to `shared`
-places (`unsafe=`).
+whether globals are destroyed at all), `^unsafe` global pointer details,
+concrete syntax for unsafe writes to `shared` places (`unsafe=`), and
+`ThreadLocal(T)` (see
+[#threadlocalt-and-non-shared-access-from-a-shared-global](#threadlocalt-and-non-shared-access-from-a-shared-global)).
 
 ## Scoped sharing and unstructured sharing effects
 
@@ -863,10 +864,63 @@ propagates out through structured sharing (option 4;
 Remaining `open` questions:
 
 -   Exact type-system design for scoped thread objects (`2026-12-04`).
--   `ThreadLocal(T)` (`2026-07-21`): how global `^global_thread_local` is
-    `shared` while `^global_thread_local.Elt` remains unshared and protected
-    against sharing conflicts with later `Get()` calls without introducing
-    unshareable places.
+-   `ThreadLocal(T)` (`2026-07-21`; see
+    [#threadlocalt-and-non-shared-access-from-a-shared-global](#threadlocalt-and-non-shared-access-from-a-shared-global)).
+
+## `ThreadLocal(T)` and non-`shared` access from a `shared` global
+
+-   **Status:** `open`
+-   **Units:** [safety_43](../units/safety_43_unstructured_threads_pt_2.md),
+    [safety_55](../units/safety_55_globals.md)
+-   **Related:**
+    [2026-07-21 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.k8f9m2vciixb#heading=h.b0ymzbechk5j),
+    [#shared-globals-global-pointers-and-unsafe-writes-to-shared-places](#shared-globals-global-pointers-and-unsafe-writes-to-shared-places),
+    [#scoped-sharing-and-unstructured-sharing-effects](#scoped-sharing-and-unstructured-sharing-effects)
+
+### Problem
+
+The
+[2026-07-21 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.k8f9m2vciixb#heading=h.b0ymzbechk5j)
+(`danakj`, `josh11b`) raised two unresolved design questions for
+`ThreadLocal(T)` (where a global `var global_thread_local: ThreadLocal(C)`
+provides `global_thread_local.Get() -> ^global_thread_local.Elt C*` for the
+current thread's instance):
+
+1.  **Exemption from deeply `shared`:** As a global, `^global_thread_local` is
+    `shared`, and `safety_43` defines a `shared` place set as including anything
+    reachable from its places — yet `^global_thread_local.Elt` is _not_
+    `shared`.
+2.  **Preventing sharing without unshareable place types:**
+    `^global_thread_local.Elt` must not be shared because later calls to
+    `global_thread_local.Get()` on the same thread return unshared pointers,
+    while Carbon has decided not to add an "unshareable" place-type property
+    ([#scoped-sharing-and-unstructured-sharing-effects](#scoped-sharing-and-unstructured-sharing-effects)).
+
+### Options considered
+
+Recorded on
+[2026-07-21](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.k8f9m2vciixb#heading=h.b0ymzbechk5j)
+(`danakj`, `josh11b`):
+
+1.  **Unshareable place-type property** (rejected under
+    [#scoped-sharing-and-unstructured-sharing-effects](#scoped-sharing-and-unstructured-sharing-effects))
+    -   **Pluses:** Not separately recorded.
+    -   **Minuses:** Unnecessary to propagate through function signatures when
+        sharing is tracked by way of propagated sharing effects (`2026-07-21`).
+2.  **Trigger on propagated sharing effects reaching
+    `^global_thread_local.Elt`** (`2026-07-21` sketch:
+    `F(*global_thread_local.Get())` diagnosed when `F` has a sharing effect on
+    its parameter)
+    -   **Pluses:** Avoids propagating an unshareable place type through
+        function signatures (`2026-07-21`).
+    -   **Minuses / open points:** Leaves open how `ThreadLocal.Get()` opts
+        `^global_thread_local.Elt` out of deeply `shared` on the global handle,
+        and how `^global_thread_local.Elt` rejects sharing (including scoped
+        sharing, given other calls to `Get()` on the same thread).
+
+### Decision and rationale
+
+Remains `open` (deferred for later resolution).
 
 ## Related decisions in other topic files
 
