@@ -8,7 +8,7 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
 ## Type-based thread-safety markers versus `shared` attribute on places
 
--   **Status:** `proposed (#8118)`
+-   **Status:** proposed (#8118)
 -   **Units:** [safety_27](../units/safety_27_threads_and_unformed_state.md),
     [safety_37](../units/safety_37_unstructured_threads.md),
     [safety_43](../units/safety_43_unstructured_threads_pt_2.md)
@@ -71,7 +71,7 @@ mutexes) opt into `shared` operations, and mutexes use Clang
 
 ## Preventing data races through unowned pointers
 
--   **Status:** `proposed (#8118)`
+-   **Status:** proposed (#8118)
 -   **Units:** [safety_37](../units/safety_37_unstructured_threads.md),
     [safety_43](../units/safety_43_unstructured_threads_pt_2.md)
 -   **Related:**
@@ -119,11 +119,11 @@ attribute.)
 
 ## Value acquisition of internally mutable types (`Mutex`, `Atomic`)
 
--   **Status:** `open` _(2026-03-09 leaned toward regulating value acquisition
+-   **Status:** open _(2026-03-09 leaned toward regulating value acquisition
     for thread safety, reading atomics without forming a value binding, giving
     atomics a copy value representation, and returning an initializing
     expression from atomic reads; final `Mutex` and `Atomic` value-acquisition
-    rules remain `open`)_
+    rules remain open)_
 -   **Units:** [safety_37](../units/safety_37_unstructured_threads.md),
     [safety_43](../units/safety_43_unstructured_threads_pt_2.md)
 -   **Related:**
@@ -171,7 +171,7 @@ types?") and revisited in the
 
 ### Decision and rationale
 
-Remains `open`. `safety_37` noted `Mutex` and `Atomic` may take different paths
+Remains open. `safety_37` noted `Mutex` and `Atomic` may take different paths
 and asked whether they can have a copy value representation without implementing
 `Copy`. On
 [2026-03-09](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.iv7rcemcvjm0),
@@ -182,7 +182,7 @@ matches `safety_43`'s `shared ref` `Atomic(i32)` API).
 
 ## Flow-sensitive `shared` on local unnamed place sets versus invalidation
 
--   **Status:** `proposed (#8118)`
+-   **Status:** proposed (#8118)
 -   **Units:** [safety_27](../units/safety_27_threads_and_unformed_state.md),
     [safety_43](../units/safety_43_unstructured_threads_pt_2.md)
 -   **Related:** [README: Data-race safety](../README.md#data-race-safety)
@@ -214,7 +214,7 @@ rationale for Option 2 over Option 1 was not recorded in `safety_43`.
 
 ## Lock constraints and effects versus lock wrappers and mutex invalidation
 
--   **Status:** `proposed (#8118)`
+-   **Status:** proposed (#8118)
 -   **Units:** [safety_27](../units/safety_27_threads_and_unformed_state.md),
     [safety_37](../units/safety_37_unstructured_threads.md),
     [safety_39](../units/safety_39_ownership.md),
@@ -302,7 +302,7 @@ effects_. Concrete syntax is deferred to follow-up proposals.
 
 ## Deadlock prevention / `EXCLUDES` lock constraints
 
--   **Status:** `proposed (#8118)`
+-   **Status:** proposed (#8118)
 -   **Units:** [safety_43](../units/safety_43_unstructured_threads_pt_2.md)
 -   **Related:** [README: Data-race safety](../README.md#data-race-safety),
     [Clang Thread Safety Analysis (`EXCLUDES`)](https://clang.llvm.org/docs/ThreadSafetyAnalysis.html)
@@ -336,7 +336,7 @@ deadlocks") for the reasons recorded above.
 
 ## Syntax for creating a `shared` place set
 
--   **Status:** `decided`
+-   **Status:** decided
 -   **Units:** [safety_43](../units/safety_43_unstructured_threads_pt_2.md)
 
 ### Problem
@@ -363,7 +363,7 @@ and 3 (`safety_43`).
 
 ## Nesting `guarded` modifiers without outer lock
 
--   **Status:** `decided`
+-   **Status:** decided
 -   **Units:** [safety_43](../units/safety_43_unstructured_threads_pt_2.md)
 
 ### Problem
@@ -393,7 +393,7 @@ non-`shared` references to nested guarded data.
 
 ## No `PT_GUARDED_BY` equivalent for unowned pointees
 
--   **Status:** `decided`
+-   **Status:** decided
 -   **Units:** [safety_43](../units/safety_43_unstructured_threads_pt_2.md)
 -   **Related:**
     [Clang Thread Safety Analysis](https://clang.llvm.org/docs/ThreadSafetyAnalysis.html)
@@ -423,7 +423,7 @@ Adopted option 2 (`safety_43`): no solid safe use case remains for a
 
 ## `guarded` on `var` bindings versus `guarded` place sets and `ref` bindings
 
--   **Status:** `decided` _(currently `var`-only; confirmed by `danakj` on
+-   **Status:** decided _(currently `var`-only; confirmed by `danakj` on
     2026-12-10)_
 -   **Units:** [safety_43](../units/safety_43_unstructured_threads_pt_2.md)
 -   **Related:**
@@ -473,7 +473,7 @@ Adopted option 1 (`safety_43`, confirmed by `danakj` on `2026-12-10`):
 
 ## Reentrant mutex locks
 
--   **Status:** `decided` _("for now" in `safety_43`)_
+-   **Status:** decided _("for now" in `safety_43`)_
 -   **Units:** [safety_43](../units/safety_43_unstructured_threads_pt_2.md)
 -   **Related:**
     [2026-04-20 discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.h6lecvcwu214#heading=h.4t01bksawn2p),
@@ -515,7 +515,7 @@ track the lifetime-scoped capability in the type system.
 
 ## Lifetime and invalidation of `shared` places in unstructured threads
 
--   **Status:** `decided` _(confirmed by `danakj` on Unit 43 doc `2026-12-11`
+-   **Status:** decided _(confirmed by `danakj` on Unit 43 doc `2026-12-11`
     and updated in Unit 52)_
 -   **Units:** [safety_43](../units/safety_43_unstructured_threads_pt_2.md),
     [safety_52](../units/safety_52_rc_ref-counted_ownership.md),
@@ -592,7 +592,7 @@ marked `shared`/uninvalidatable when moving the owning object across threads.
 
 ## Moving an allocated owned object (`Box`) across threads
 
--   **Status:** `decided`
+-   **Status:** decided
 -   **Units:** [safety_37](../units/safety_37_unstructured_threads.md),
     [safety_43](../units/safety_43_unstructured_threads_pt_2.md),
     [safety_52](../units/safety_52_rc_ref-counted_ownership.md)
@@ -626,7 +626,7 @@ so existing `shared` references are also invalidated).
 
 ## Moving an owned object with an unowned pointer across threads
 
--   **Status:** `open` _(from `safety_37`; not revisited in `safety_43`)_
+-   **Status:** open _(from `safety_37`; not revisited in `safety_43`)_
 -   **Units:** [safety_37](../units/safety_37_unstructured_threads.md)
 
 ### Problem
@@ -657,8 +657,8 @@ Not decided in `safety_37` (not revisited in `safety_43`).
 
 ## Passing a mutable unowned pointer across threads
 
--   **Status:** `decided` _(disallowed as mutable; diagnostic versus `const`
-    conversion is `open`)_
+-   **Status:** decided _(disallowed as mutable; diagnostic versus `const`
+    conversion is open)_
 -   **Units:** [safety_43](../units/safety_43_unstructured_threads_pt_2.md)
 
 ### Problem
@@ -682,11 +682,11 @@ For handling an attempted cross-thread pass, two sub-options remain open:
 ### Decision and rationale
 
 Disallowed passing mutable unowned pointers as mutable (`safety_43`). Whether to
-diagnose an error or convert to `const` remains `open`.
+diagnose an error or convert to `const` remains open.
 
 ## Default unnamed place set for `shared` place sets
 
--   **Status:** `open`
+-   **Status:** open
 -   **Units:** [safety_43](../units/safety_43_unstructured_threads_pt_2.md),
     [safety_37](../units/safety_37_unstructured_threads.md)
 
@@ -716,7 +716,7 @@ diagnosed as an error.
 
 ## Reading `guarded` fields through a value binding
 
--   **Status:** `open` _(precluding unguarded value reads matches `safety_43`
+-   **Status:** open _(precluding unguarded value reads matches `safety_43`
     and `2026-05-19`; reading while holding the guard lock is unresolved)_
 -   **Units:** [safety_43](../units/safety_43_unstructured_threads_pt_2.md)
 -   **Related:**
@@ -762,7 +762,7 @@ guarding lock is held.
 
 `safety_43` adopts option 1 (requiring a non-`shared` or locked `shared`
 reference/pointer). Whether to allow read-only locked value access as in option
-2 (`F3`) remains `open` (not revisited in later `2026` open-discussion notes).
+2 (`F3`) remains open (not revisited in later `2026` open-discussion notes).
 
 ## Dynamic initialization of globals before the first thread starts
 
@@ -822,10 +822,10 @@ The broader design for supporting dynamic global initialization remains open.
 
 ## Shared globals, global pointers, and unsafe writes to shared places
 
--   **Status:** `decided` _(globals are automatically `shared` after
+-   **Status:** decided _(globals are automatically `shared` after
     initialization; global destruction, `ThreadLocal(T)`, `^unsafe` global
     pointer details, and syntax for unsafe writes to `shared` places remain
-    `open`)_
+    open)_
 -   **Units:** [safety_55](../units/safety_55_globals.md),
     [safety_43](../units/safety_43_unstructured_threads_pt_2.md) _(related:
     [safety_52](../units/safety_52_rc_ref-counted_ownership.md),
@@ -870,7 +870,7 @@ access to C++ globals unless permissive mode or `unsafe` is used is acceptable,
 and dynamic Carbon initializers must finish before threads can observe them
 ([#dynamic-initialization-of-globals-before-the-first-thread-starts](#dynamic-initialization-of-globals-before-the-first-thread-starts)).
 
-Remaining `open` questions: how global destruction interacts with `shared` (or
+Remaining open questions: how global destruction interacts with `shared` (or
 whether globals are destroyed at all), `^unsafe` global pointer details,
 concrete syntax for unsafe writes to `shared` places (`unsafe=`), and
 `ThreadLocal(T)` (see
@@ -878,10 +878,10 @@ concrete syntax for unsafe writes to `shared` places (`unsafe=`), and
 
 ## Scoped sharing and unstructured sharing effects
 
--   **Status:** `decided` _(no unshareable places; unstructured sharing inside
+-   **Status:** decided _(no unshareable places; unstructured sharing inside
     structured concurrency is propagated by way of a safety effect rather than
     prevented; exact scoped-thread type-system design and `ThreadLocal(T)`
-    remain `open`)_
+    remain open)_
 -   **Units:** [safety_43](../units/safety_43_unstructured_threads_pt_2.md),
     [safety_48](../units/safety_48_structured_threads.md),
     [safety_54](../units/safety_54_rust_interop.md)
@@ -962,7 +962,7 @@ problems), and unstructured sharing is recognized by way of a safety effect that
 propagates out through structured sharing (option 4;
 [2026-12-04](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.6un82re27krq#heading=h.u4ps3cecezvt)).
 
-Remaining `open` questions:
+Remaining open questions:
 
 -   Exact type-system design for scoped thread objects (`2026-12-04`).
 -   `ThreadLocal(T)` (`2026-07-21`; see
@@ -970,7 +970,7 @@ Remaining `open` questions:
 
 ## `ThreadLocal(T)` and non-`shared` access from a `shared` global
 
--   **Status:** `open`
+-   **Status:** open
 -   **Units:** [safety_43](../units/safety_43_unstructured_threads_pt_2.md),
     [safety_55](../units/safety_55_globals.md)
 -   **Related:**
@@ -1021,7 +1021,7 @@ Recorded on
 
 ### Decision and rationale
 
-Remains `open` (deferred for later resolution).
+Remains open (deferred for later resolution).
 
 ## Related decisions in other topic files
 
@@ -1033,7 +1033,7 @@ Remains `open` (deferred for later resolution).
 -   Lock-free synchronization with an unformed object: see
     [initialization.md#lock-free-synchronization-with-an-unformed-object](initialization.md#lock-free-synchronization-with-an-unformed-object).
 -   Alternative return paths, error returns, and per-branch effects (motivating
-    `TryAcquireLock`; `open` per
+    `TryAcquireLock`; open per
     [2026-04-15](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.h6lecvcwu214#heading=h.gkvlt02317b7)
     and
     [2026-04-21](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.h6lecvcwu214#heading=h.vaovg883ycdl)):

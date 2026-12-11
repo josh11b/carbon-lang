@@ -8,7 +8,7 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
 ## Aliasing model as a superset of Tree Borrows
 
--   **Status:** `open` _(recorded as a goal in `safety_summit_2025_07`)_
+-   **Status:** open _(recorded as a goal in `safety_summit_2025_07`)_
 -   **Units:** [safety_summit_2025_07](../units/safety_summit_2025_07.md)
 
 ### Problem
@@ -30,7 +30,7 @@ interop is more straightforward.
 
 ## Default unconstrained parameter aliasing
 
--   **Status:** `decided` _(initial direction in `safety_summit_2025_07`;
+-   **Status:** decided _(initial direction in `safety_summit_2025_07`;
     refined in units 30, 33, and 34; see C++ interop divergence in `safety_44`)_
 -   **Units:** [safety_summit_2025_07](../units/safety_summit_2025_07.md),
     [safety_30](../units/safety_30_points-to_and_aliasing.md),
@@ -64,7 +64,7 @@ overlaps two others that do not overlap). Placeholder syntax
 
 ## Approaches to shared mutation (aliased mutable references)
 
--   **Status:** `proposed (#8118)`
+-   **Status:** proposed (#8118)
 -   **Units:** [safety_summit_2025_07](../units/safety_summit_2025_07.md)
 
 ### Problem
@@ -99,7 +99,7 @@ that cannot leak, pinning, and linear types.
 
 ## Single optional place-set parameter on pointers versus two parameters
 
--   **Status:** `decided`
+-   **Status:** decided
 -   **Units:** [safety_30](../units/safety_30_points-to_and_aliasing.md)
 -   **Related:**
     [safety_25](../units/safety_25_hybrid_flow-sensitive_and_fixed-by-types_permissions.md),
@@ -131,7 +131,7 @@ Adopted option 1 (`safety_30`).
 
 ## Supporting may_overlap versus all distinct parameters disjoint
 
--   **Status:** `decided`
+-   **Status:** decided
 -   **Units:** [safety_30](../units/safety_30_points-to_and_aliasing.md)
 
 ### Problem
@@ -160,7 +160,7 @@ Adopted option 1 (`safety_30`) for the reasons recorded above.
 
 ## Deep versus shallow disjoint rules for place-set parameters and explicit annotations
 
--   **Status:** `decided`
+-   **Status:** decided
 -   **Units:**
     [safety_33](../units/safety_33_place_set_parameter_declarations.md),
     [safety_30](../units/safety_30_points-to_and_aliasing.md),
@@ -223,7 +223,7 @@ if more verbose.
 
 ## Minimal two-pass place-set deduction with iterative re-deduction
 
--   **Status:** `decided` _(2025-12-17 discussion)_
+-   **Status:** decided _(2025-12-17 discussion)_
 -   **Units:** [safety_30](../units/safety_30_points-to_and_aliasing.md)
 
 ### Problem
@@ -249,7 +249,7 @@ recorded above.
 
 ## Preferring specialized impl by way of widening versus blanket impl
 
--   **Status:** `superseded by`
+-   **Status:** superseded by
     [erasure_and_polymorphism.md#erasing-place-set-parameters-before-lowering-versus-checked-generic-specialization](erasure_and_polymorphism.md#erasing-place-set-parameters-before-lowering-versus-checked-generic-specialization)
     _(for place-set `impl` specialization; original `safety_30` rule recorded
     below)_
@@ -284,7 +284,7 @@ properties (see
 
 ## `ImplicitAs` target type input and extended return type output for place-set inference
 
--   **Status:** `decided`
+-   **Status:** decided
 -   **Units:** [safety_30](../units/safety_30_points-to_and_aliasing.md),
     [safety_33](../units/safety_33_place_set_parameter_declarations.md)
 -   **Related:**

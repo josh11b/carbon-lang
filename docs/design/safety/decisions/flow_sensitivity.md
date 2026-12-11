@@ -8,7 +8,7 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
 ## Overload resolution and `impl` selection ignore flow-sensitive state
 
--   **Status:** `proposed (#8118)`
+-   **Status:** proposed (#8118)
 -   **Units:** [safety_09](../units/safety_09_linked_owned.md),
     [safety_29](../units/safety_29_flow_sensitivity_and_impl_selection.md)
 -   **Related:**
@@ -99,7 +99,7 @@ and related
 
 ## Impl lookup rules for the two-type conversion approach
 
--   **Status:** `decided` _(priority sub-choice is `open`)_
+-   **Status:** decided _(priority sub-choice is open)_
 -   **Units:**
     [safety_29](../units/safety_29_flow_sensitivity_and_impl_selection.md)
 
@@ -138,7 +138,7 @@ when both match.
 
 ## Type deduced by auto for locals with optional place-set parameters
 
--   **Status:** `open`
+-   **Status:** open
 -   **Units:**
     [safety_29](../units/safety_29_flow_sensitivity_and_impl_selection.md)
 
@@ -172,7 +172,7 @@ Open (`safety_29` proposed option 1).
 
 ## Hybrid encoding patterns and unnamable local flow state
 
--   **Status:** `proposed (#8118)`
+-   **Status:** proposed (#8118)
 -   **Units:**
     [safety_25](../units/safety_25_hybrid_flow-sensitive_and_fixed-by-types_permissions.md)
 
@@ -205,9 +205,9 @@ recorded above.
 
 ## Effects versus types for lifetime-scoped safety properties
 
--   **Status:** `decided` _(2026-12-04 principle; exact type-system
+-   **Status:** decided _(2026-12-04 principle; exact type-system
     representation for scoped threads and first-class immutable borrows remains
-    `open`)_
+    open)_
 -   **Units:**
     [safety_25](../units/safety_25_hybrid_flow-sensitive_and_fixed-by-types_permissions.md)
     _(related: [safety_48](../units/safety_48_structured_threads.md))_
@@ -263,4 +263,4 @@ Adopted option 2 (`2026-12-04`): reserve safety effects for point-in-time events
 transitions (such as leaking a thread, propagated to callers whenever it affects
 parameters or returns), and track capabilities and lifetime-scoped temporary
 properties in the type system. Exact type-system mechanics for scoped threads
-and first-class immutable borrows (`#8149`) remain `open`.
+and first-class immutable borrows (`#8149`) remain open.

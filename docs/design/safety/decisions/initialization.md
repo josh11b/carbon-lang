@@ -8,7 +8,7 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
 ## Two versus three local initialization flow states
 
--   **Status:** `open`
+-   **Status:** open
 -   **Units:**
     [safety_26](../units/safety_26_initialized_and_unformed_state.md),
     [safety_25](../units/safety_25_hybrid_flow-sensitive_and_fixed-by-types_permissions.md)
@@ -45,7 +45,7 @@ Open — being decided in
 
 ## Omitting initializer for types with neither `Core.Default` nor `Core.UnformedInit`
 
--   **Status:** `open`
+-   **Status:** open
 -   **Units:**
     [safety_26](../units/safety_26_initialized_and_unformed_state.md)
 -   **Related:**
@@ -79,7 +79,7 @@ Open (not yet decided).
 
 ## Lock-free synchronization with an unformed object
 
--   **Status:** `open`
+-   **Status:** open
 -   **Units:** [safety_27](../units/safety_27_threads_and_unformed_state.md)
 -   **Related:** [threads.md](threads.md)
 
@@ -104,7 +104,7 @@ Open (not yet decided).
 
 ## Initialization and move-from effects on MaybeUnformed parameters
 
--   **Status:** `proposed (#8118)` _(open sub-question noted below)_
+-   **Status:** proposed (#8118) _(open sub-question noted below)_
 -   **Units:**
     [safety_26](../units/safety_26_initialized_and_unformed_state.md),
     [safety_25](../units/safety_25_hybrid_flow-sensitive_and_fixed-by-types_permissions.md),
@@ -137,10 +137,10 @@ reachability is possible without `unsafe`.
 
 ## Raw-storage initialization and double-initialization
 
--   **Status:** `decided` _(2026-07-07: double-initialization is erroneous
+-   **Status:** decided _(2026-07-07: double-initialization is erroneous
     behavior rather than UB, and raw-storage initialization is a statement /
     pattern operator rather than a function; final keyword name and
-    parameter/return-position support remain `open`)_
+    parameter/return-position support remain open)_
 -   **Units:**
     [safety_26](../units/safety_26_initialized_and_unformed_state.md),
     [safety_39](../units/safety_39_ownership.md)
@@ -199,7 +199,7 @@ destruction, and a statement / pattern operator rather than a function for
 initializing raw storage (`2026-07-07`), for the direct-initialization and
 parameter-semantics reasons recorded above.
 
-Remaining `open` sub-questions (`2026-07-07`):
+Remaining open sub-questions (`2026-07-07`):
 
 -   Choosing a name other than `init` so Carbon does not have two different
     meanings of "initializing expression".
@@ -209,9 +209,9 @@ Remaining `open` sub-questions (`2026-07-07`):
 
 ## Non-destructive move alongside destructive move for C++ interop
 
--   **Status:** `decided` _(2026-03-10: Carbon will need non-destructive move in
+-   **Status:** decided _(2026-03-10: Carbon will need non-destructive move in
     addition to destructive move for C++ interop; move-operation design and C++
-    `&&` parameter/return mapping remain `open`, deferred past PR #7640)_
+    `&&` parameter/return mapping remain open, deferred past PR #7640)_
 -   **Units:**
     [safety_26](../units/safety_26_initialized_and_unformed_state.md),
     [safety_44](../units/safety_44_calling_cpp.md)
@@ -258,17 +258,17 @@ can be given Carbon semantics, the long tail of C++ types will have C++
 non-destructive semantics until migrated to Carbon. Detailed move operations,
 how non-destructively moved-from objects enter unformed state (deferred to
 follow-up proposals after PR `#7640`), and C++ rvalue-reference (`&&`)
-parameter/return translation (`safety_44`) remain `open`.
+parameter/return translation (`safety_44`) remain open.
 
 ## Related decisions in other topic files
 
--   Dynamic initialization of globals before the first thread starts (`open`;
+-   Dynamic initialization of globals before the first thread starts (open;
     deferring to `Run()` rejected on
     [2026-09-01](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.8973cke7ijhm#heading=h.ira4y1vfyges)):
     see
     [threads.md#dynamic-initialization-of-globals-before-the-first-thread-starts](threads.md#dynamic-initialization-of-globals-before-the-first-thread-starts).
 -   Alternative return paths, error returns, and per-branch effects (such as
-    `init(^A)` gated on a success return; `open` per
+    `init(^A)` gated on a success return; open per
     [2026-04-15](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.h6lecvcwu214#heading=h.gkvlt02317b7)):
     see
     [safety_effects.md#alternative-return-paths-error-returns-and-per-branch-effects](safety_effects.md#alternative-return-paths-error-returns-and-per-branch-effects).

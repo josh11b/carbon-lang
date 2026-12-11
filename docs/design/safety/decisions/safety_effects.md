@@ -8,7 +8,7 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
 ## Dropping `<-` and `smoosh` pointer-assignment effects
 
--   **Status:** `decided`
+-   **Status:** decided
 -   **Units:** [safety_24](../units/safety_24_reducing_effects.md)
 
 ### Problem
@@ -44,7 +44,7 @@ for local inferred place sets).
 
 ## `const` capabilities instead of `write` effects
 
--   **Status:** `proposed (#8118)`
+-   **Status:** proposed (#8118)
 -   **Units:**
     [safety_25](../units/safety_25_hybrid_flow-sensitive_and_fixed-by-types_permissions.md),
     [safety_53](../units/safety_53_higher-order_functions.md)
@@ -92,7 +92,7 @@ overlap a place set `^X` in `const` places (restricting the arguments passed to
 
 ## `invalidate` effect versus lifetime type capabilities
 
--   **Status:** `proposed (#8118)`
+-   **Status:** proposed (#8118)
 -   **Units:**
     [safety_25](../units/safety_25_hybrid_flow-sensitive_and_fixed-by-types_permissions.md)
 -   **Related:** [README: Temporal safety](../README.md#temporal-safety)
@@ -122,7 +122,7 @@ types).
 
 ## Function effect annotation syntax
 
--   **Status:** `decided` _(proposed resolution pending acceptance on
+-   **Status:** decided _(proposed resolution pending acceptance on
     [#7063](https://github.com/carbon-language/carbon-lang/issues/7063);
     overlap-constraint syntax, indentation, terse `=>` functions, and exact
     keyword spellings remain open)_
@@ -263,11 +263,11 @@ effects on nested `fn`s attach to the inner function), effects appear on every
 declaration (`2026-03-19`), and `pre` stays separate from trailing effects.
 Whether overlap constraints get their own keyword or live in function-level
 `where` clauses (`2026-04-20`), indentation style, terse `=>` handling, and
-exact effect keyword spellings remain `open`.
+exact effect keyword spellings remain open.
 
 ## Ownership transfer effects (`mix` versus `move`)
 
--   **Status:** `decided` _(both `mix` and `move` adopted)_
+-   **Status:** decided _(both `mix` and `move` adopted)_
 -   **Units:** [safety_39](../units/safety_39_ownership.md),
     [safety_40](../units/safety_40_catalog.md)
 -   **Related:**
@@ -308,10 +308,10 @@ cover both conditional/partial transfers and precise singleton moves.
 
 ## Assignment overwrite contracts and operations on invalidated pointers
 
--   **Status:** `open` _(default is no method calls on a parameter with an
+-   **Status:** open _(default is no method calls on a parameter with an
     invalidated place parameter; reusing `unused` on `self` was rejected on
     2026-10-22; individual methods will definitely have a way to opt in, while
-    what that mechanism looks like remains `open`)_
+    what that mechanism looks like remains open)_
 -   **Units:** [safety_30](../units/safety_30_points-to_and_aliasing.md),
     [safety_39](../units/safety_39_ownership.md),
     [safety_40](../units/safety_40_catalog.md),
@@ -394,11 +394,11 @@ always destroy). There will definitely be a way for individual methods (such as
 destructors or assignment) to opt into being called on a parameter that has a
 place parameter that has been invalidated, while what that looks like (such as
 `[[ignores(^A)]]` and `[[overwrites(^self, ^A)]]` from `safety_30` and
-`safety_40`, an `out` parameter, or `MaybeInvalid(T)`) remains `open`.
+`safety_40`, an `out` parameter, or `MaybeInvalid(T)`) remains open.
 
 ## Alternative return paths, error returns, and per-branch effects
 
--   **Status:** `open` _(2026-04-15 noted benefits to distinguishing alternative
+-   **Status:** open _(2026-04-15 noted benefits to distinguishing alternative
     returns by name/designator instead of type and considered special
     error-return syntax distinct from Swift's `throws`; 2026-04-21 confirmed
     functions need multiple return paths with different effects)_
@@ -457,7 +457,7 @@ discussion (attendees: `chandlerc`, `josh11b`, `zygoloid`, discussing
 
 ### Decision and rationale
 
-Remains `open`. On
+Remains open. On
 [2026-04-21](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.h6lecvcwu214#heading=h.vaovg883ycdl)
 (attendees: `josh11b`, `danakj`), `TryAcquireLock` confirmed that functions need
 multiple return paths with different effects so callers can branch to know which
@@ -476,7 +476,7 @@ registers across function boundaries.)
 
 ## Runtime semantics of invalidated pointers (poison and comparison)
 
--   **Status:** `decided` _(clear consensus on 2026-03-31: invalidated pointers
+-   **Status:** decided _(clear consensus on 2026-03-31: invalidated pointers
     become LLVM `poison`; comparison with an invalid pointer is not UB, while
     control flow on the resulting boolean is UB)_
 -   **Units:** [safety_39](../units/safety_39_ownership.md),
@@ -530,7 +530,7 @@ becoming LLVM `poison` so using them cannot trigger UB.
 
 ## Ordering of user-supplied effects and implied return effects
 
--   **Status:** `decided` _(Resolution on 2025-11-04)_
+-   **Status:** decided _(Resolution on 2025-11-04)_
 -   **Units:** [safety_40](../units/safety_40_catalog.md),
     [safety_39](../units/safety_39_ownership.md)
 -   **Related:**
@@ -583,20 +583,20 @@ that occur upon function return (such as destroying `var` parameters).
 -   Generic (place-parameterized) effect parameters versus concrete-place `call`
     constraints: see
     [erasure_and_polymorphism.md#generic-place-parameterized-effect-parameters-versus-concrete-place-call-constraints](erasure_and_polymorphism.md#generic-place-parameterized-effect-parameters-versus-concrete-place-call-constraints).
--   Syntax for generic and restricted effect parameters (`decided` for `E(^y)`
+-   Syntax for generic and restricted effect parameters (decided for `E(^y)`
     parameter placement per
     [2026-11-19](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.uvyw2c4zrz9e#heading=h.lidlepusgssk)
     and
     [2026-11-24](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.uvyw2c4zrz9e#heading=h.cackn5dja60k);
-    type, application keyword, and exclusion spellings `open`): see
+    type, application keyword, and exclusion spellings open): see
     [erasure_and_polymorphism.md#syntax-for-generic-and-restricted-effect-parameters](erasure_and_polymorphism.md#syntax-for-generic-and-restricted-effect-parameters).
--   Associated effects on interfaces and generic move invalidation (`open`):
+-   Associated effects on interfaces and generic move invalidation (open):
     see
     [erasure_and_polymorphism.md#associated-effects-on-interfaces-and-generic-move-invalidation](erasure_and_polymorphism.md#associated-effects-on-interfaces-and-generic-move-invalidation).
 -   Definite destruction effect (`destroy` versus `invalidate`) in permissive
     mode: see
     [cpp_interop_and_permissive_mode.md#definite-destruction-effect-destroy-versus-invalidate-in-permissive-mode](cpp_interop_and_permissive_mode.md#definite-destruction-effect-destroy-versus-invalidate-in-permissive-mode).
--   Effects versus types for lifetime-scoped safety properties (`decided`
+-   Effects versus types for lifetime-scoped safety properties (decided
     principle per
     [2026-12-04](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.6un82re27krq#heading=h.u4ps3cecezvt)):
     see

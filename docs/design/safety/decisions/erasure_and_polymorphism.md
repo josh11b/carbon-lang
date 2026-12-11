@@ -8,7 +8,7 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
 ## Tracking captures across type erasure (`BaseTask(^A)` versus `.derived` effects)
 
--   **Status:** `proposed (#8118)`
+-   **Status:** proposed (#8118)
 -   **Units:** [safety_11](../units/safety_11_type_erasure.md)
 -   **Related:**
     [proposal #8118](/proposals/p008118-memory-safety-intro.md#safety-effects-model-with-flow-sensitive-checking)
@@ -51,7 +51,7 @@ pointers in the contained type can reference which places.
 
 ## `template` effects for generic interfaces
 
--   **Status:** `proposed (#8118)`
+-   **Status:** proposed (#8118)
 -   **Units:** [safety_14](../units/safety_14_interface_effects.md)
 -   **Related:**
     [proposal #8118](/proposals/p008118-memory-safety-intro.md#safety-effects-model-with-flow-sensitive-checking)
@@ -89,7 +89,7 @@ the hybrid model (type capabilities + `const` + ownership).
 
 ## `call` effects and effect-restriction hierarchy
 
--   **Status:** `proposed (#8118)`
+-   **Status:** proposed (#8118)
 -   **Units:** [safety_21](../units/safety_21_call_effect.md)
 -   **Related:**
     [2025-11-13 open discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.1ji9ixn9bbnn#bookmark=id.uqtvftutheaq),
@@ -133,8 +133,8 @@ interface (`SecretCopy`) allowing a generic function to copy `i` and call
 
 ## Erasing place-set parameters before lowering versus `checked-generic` specialization
 
--   **Status:** `proposed (#8118)` _(erasure decided; `const` specialization
-    remains `open`)_
+-   **Status:** proposed (#8118) _(erasure decided; `const` specialization
+    remains open)_
 -   **Units:** [safety_47](../units/safety_47_separate_compilation.md),
     [safety_44](../units/safety_44_calling_cpp.md),
     [safety_33](../units/safety_33_place_set_parameter_declarations.md),
@@ -255,8 +255,8 @@ Carbon).
 
 ## Effect propagation for higher-order functions (effect parameters versus `apply_effect`)
 
--   **Status:** `decided` _(mechanism proposed in `safety_53`; concrete syntax,
-    ambiguous deduction, and lambda effect inference remain `open`)_
+-   **Status:** decided _(mechanism proposed in `safety_53`; concrete syntax,
+    ambiguous deduction, and lambda effect inference remain open)_
 -   **Units:** [safety_53](../units/safety_53_higher-order_functions.md)
 -   **Related:**
     [#call-effects-and-effect-restriction-hierarchy](#call-effects-and-effect-restriction-hierarchy),
@@ -363,8 +363,8 @@ required disjoint from the invalidated place set.)
 
 ## Generic (place-parameterized) effect parameters versus concrete-place `call` constraints
 
--   **Status:** `decided` _(stated as "likely need" in `safety_53`; optional
-    typed place parameters remain `open`)_
+-   **Status:** decided _(stated as "likely need" in `safety_53`; optional
+    typed place parameters remain open)_
 -   **Units:** [safety_30](../units/safety_30_points-to_and_aliasing.md),
     [safety_53](../units/safety_53_higher-order_functions.md)
 -   **Related:**
@@ -458,9 +458,9 @@ likely important (for example, to access members of those places).
 
 ## Syntax for generic and restricted effect parameters
 
--   **Status:** `decided` _(`E(^y)` before `:` for parameter placement; exact
+-   **Status:** decided _(`E(^y)` before `:` for parameter placement; exact
     effect type spelling, application keyword, and exclusion syntax remain
-    `open`)_
+    open)_
 -   **Units:** [safety_53](../units/safety_53_higher-order_functions.md),
     [safety_41](../units/safety_41_effect_syntax.md)
 -   **Related:**
@@ -570,7 +570,7 @@ on `let`/`var` statements (discussed on `2026-11-24`) — are out of scope of th
 decision, as are broader declaration forms sketched on `2026-11-19`
 (`let effect E(^s): Core.Effect;` and `let class C(T: type);`).
 
-Remaining `open` sub-questions:
+Remaining open sub-questions:
 
 -   Exact effect type spelling (`Core.Effect` versus `effect`).
 -   Exact effect-application keyword (`effect(E)` versus `with_effect(E)`).
@@ -579,7 +579,7 @@ Remaining `open` sub-questions:
 
 ## Associated effects on interfaces and generic move invalidation
 
--   **Status:** `open` _(associated effects proposed as an opt-in extension in
+-   **Status:** open _(associated effects proposed as an opt-in extension in
     `safety_53`; generic `Core.Move` invalidation has two open options)_
 -   **Units:** [safety_53](../units/safety_53_higher-order_functions.md),
     [safety_14](../units/safety_14_interface_effects.md)
@@ -635,7 +635,7 @@ enabled by effect parameters (interfaces may still use `unknown` or
 
 ## Place-set parameters on base classes and `dyn` interfaces
 
--   **Status:** `open` _(exploratory `FIXME` sketch in `safety_36`)_
+-   **Status:** open _(exploratory `FIXME` sketch in `safety_36`)_
 -   **Units:** [safety_36](../units/safety_36_inheritance.md),
     [safety_11](../units/safety_11_type_erasure.md)
 -   **Related:**
