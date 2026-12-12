@@ -204,8 +204,8 @@ Slide contains some lies:
 
 -   Name of the class is actually `Core.Buf`, but Carbon provides the keyword
     `buf` as an alias shortcut.
--   `buf` doesn't directly own the memory of its elements, it contains a
-    `HeapArray` member.
+-   `buf` doesn't directly use `HeapArray` in practice — it uses raw
+    uninitialized storage for spare capacity.
 -   The `buf` class has more methods and fields than listed
 -   Our eventual `buf` class will likely use the small-size optimization, making
     it `may_overlap owned` instead.

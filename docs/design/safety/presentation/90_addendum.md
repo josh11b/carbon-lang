@@ -150,8 +150,8 @@ pointers of the Ante-inspired model.
 ### `const`
 
 -   Means: restricting permission to mutate through this path
--   Const in Carbon is on places (and therefore pointers and references), not
-    types
+-   Const in Carbon is on place sets (and therefore pointers and references),
+    not types
 -   Const ≠ immutability
     -   Arises naturally from non-exclusive pointers: if pointer `p` can point
         to `x` or `y`, and `x` is immutable, can't change through `p`, but a
