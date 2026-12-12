@@ -91,6 +91,7 @@ at a time) from a container that can hold multiple members at once.
     [safety_summit_2025_07](../units/safety_summit_2025_07.md)
 -   **Related:**
     [README: Compile-time enforcement](../README.md#compile-time-enforcement),
+    [2025-11-03 memory safety discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.1ji9ixn9bbnn#heading=h.qeqr45nxfm7q),
     [2026-02-18 open discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.rqzlfn8r9nep#heading=h.ve4fx5rzox4a),
     [`#naming` on Discord](https://discord.com/channels/655572317891461132/963846118964350976/1484974247917916350)
 
@@ -121,6 +122,14 @@ set of runtime object locations.
     -   **Pluses:** Avoids the repeated "s" sound / sounding like "play set"
         (`safety_42`).
     -   **Minuses:** Not recorded in `safety_42`.
+4.  **"region"** (`2025-11-03`, attendees: `burakemir`, `danakj`, `josh11b`)
+    -   Raised as a candidate replacement for "alias set", citing both
+        Tofte–Talpin region-based memory management and more recent papers using
+        "regions" loosely for "groups of objects".
+    -   **Pluses:** Established literature term for groups of objects
+        (`2025-11-03`).
+    -   **Minuses:** Used inconsistently across the literature; attendees
+        deferred renaming until semantics were pinned down (`2025-11-03`).
 
 ### Decision and rationale
 
@@ -138,27 +147,70 @@ sets, the place part, and the mutability aspect (`safety_33`).
 -   **Status:** decided _(2025-12-04)_
 -   **Units:**
     [safety_28](../units/safety_28_type_equality_and_place_sets.md)
+-   **Related:**
+    [2025-12-01 memory safety discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.6k7rnspkx3mh#heading=h.r4he4drtdgtx),
+    [2025-12-02 memory safety discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.6k7rnspkx3mh#heading=h.ss4ddytvtu1v),
+    [2025-12-03 memory safety discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.6k7rnspkx3mh#heading=h.zfoeypvogeq)
 
 ### Problem
 
 Whether place-set parameters should be part of types (affecting type equality)
-or live as an annotation / higher layer on top of types.
+or live as an annotation / higher layer on top of types (such as expression
+forms, `impl`-body effects, or facet/refinement types), and how local variables
+infer place-set arguments when passed to constrained generics.
 
 ### Options considered
 
 1.  **Place sets are part of types (`C(^A) != C(^B)` when `^A != ^B`)**
-    (`safety_28`)
+    (`safety_28`, `2025-12-01`, `2025-12-02`)
     -   Preserves canonical constant-id type equality; friction is mitigated by
         local expansion on calls and union-deduction (including
         `DeduceSame[T: type](_: T, _: T)` deducing `T = ^(A, B) i32*`, subject
         to invariance rules in
         [safety_30](../units/safety_30_points-to_and_aliasing.md) and
         [safety_33](../units/safety_33_place_set_parameter_declarations.md)).
-    -   **Pluses:** Needed to replace the `call` effect in generics.
-    -   **Minuses:** Concern about friction as types become unwieldy.
-2.  **Place sets as an annotation / higher layer on top of types**
-    (`safety_28`)
-    -   **Pluses / Minuses:** Not separately recorded in `safety_28`.
+    -   **Pluses:** Needed to replace the `call` effect in generics
+        (`safety_28`); when a generic interface method returns `Self` (such as
+        `interface J(T: type) { fn F(self) -> Self; }`), knowing return type
+        equals input type preserves place sets without extra constraints
+        (`2025-12-02`).
+    -   **Minuses:** Concern about friction as types become unwieldy
+        (`safety_28`, `2025-12-03`).
+2.  **Place sets in expression forms, `impl` effects, or facet/refinement types
+    on top of types** (`safety_28`, `2025-12-01`, `2025-12-02`, `2025-12-03`)
+    -   `2025-12-01` explored putting place-set values in expression forms
+        (using form conversion `A1'` rather than type conversion); `2025-12-02`
+        examined declaring place-set effects inside `impl` bodies (not used for
+        `impl` lookup); `2025-12-03` explored associated compile-time place-set
+        fields and refinement types (unifying `const`, `partial`,
+        `MaybeUnformed`, and place-set constraints).
+    -   **Pluses:** Keeps the declared type simple (such as `Pair`), decouples
+        type checking from place-set checking (toolchain already has one form
+        per expression, `2025-12-01`); matches the ergonomic pressure hierarchy
+        where brevity matters most on types, less on constraints, and least on
+        `impl`s, avoiding multiplying types (`chandlerc`, `2025-12-03`).
+    -   **Minuses:** Prevents specializing on place sets unless explicitly
+        parameterized (`2025-12-01`); under `impl`-body effects, generic calls
+        like `p.(J(T).F)()` have unknown place-set effects and must
+        conservatively smoosh place sets unless callers write explicit `where`
+        effect constraints (`2025-12-02`); place sets cannot be both
+        flow-sensitive and an input to type checking (`2025-12-01`).
+
+**Local place-set inference options (`2025-12-01`, attendees: `chandlerc`,
+`josh11b`, `zygoloid`):** When calling `G[T: I](x)` on
+`var x: Pair = {.p = &p, .q = &q}` where `impl` requires `Pair|^X, ^X|`:
+
+-   **`A1` / `A1'`:** Infer `|^p, ^q|` and implicitly widen/convert at the call
+    (`A1` type conversion; `A1'` form conversion).
+-   **`A2`:** Infer `|^p, ^q|` and reject the call unless `x` is explicitly
+    cast.
+-   **`B1` (rejected):** Retroactively infer `|^p + ^q, ^p + ^q|` at `x`'s
+    declaration using knowledge of future statements — rejected as a violation
+    of information accumulation.
+-   **`B2` / `B3`:** Flow-sensitively change `x`'s type (`B2`) or widen the
+    contents of its place-set arguments (`B3`) at the call.
+-   **`C` (rejected):** Require explicit place-set arguments on local `var x` —
+    rejected as too verbose.
 
 ### Decision and rationale
 
@@ -245,9 +297,11 @@ type-system decisions; option 2 was not adopted.
     [safety_31](../units/safety_31_const_and_mutable.md),
     [safety_55](../units/safety_55_globals.md)
 -   **Related:**
+    [2026-01-06 to 2026-01-07 discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.1j0j60hx0kfg),
+    [2026-01-29 memory safety discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.ud1ozxda9n7s),
     [2026-03-30 discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.avj550ies5c),
     [2026-05-26 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.3ifnhz83n73d#heading=h.zo1oeawdwpd),
-    [2026-01-06 to 2026-01-07 discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.1j0j60hx0kfg)
+    [2026-10-22 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.agbavytkv95s#heading=h.9eptfv44ad5)
 
 ### Problem
 
@@ -274,15 +328,34 @@ a loop).
     -   **Pluses:** Lets a class's public API appear first without referencing
         private implementation details (enabling the ordering style: public
         place sets/fields, public methods, private place sets/fields, private
-        methods); allows pointer fields to reference later fields; allows
-        forward-declaring a local place set in a function body so pointers can
-        be declared without relying on flow-sensitive place sets.
-    -   **Minuses:** Not separately recorded in `safety_46`.
+        methods); keeps public place-set names opaque and distinct from private
+        field names so implementation details can change (`2026-03-30`); allows
+        pointer fields to reference later fields; allows forward-declaring a
+        local place set in a function body so pointers can be declared without
+        relying on flow-sensitive place sets.
+    -   **Minuses / open syntax note:** On `2026-10-22` (`josh11b`, `danakj`),
+        noted that forward-declaring a place set and later adding members
+        expresses a "contains" relationship rather than `alias`'s "equals"
+        relationship, leaving room for a more uniform syntax between attaching
+        fields and attaching `owned` place sets.
 3.  **Inline `alias ^fields = ...` before referenced fields, evaluating its
     right-hand side at the class's `}` (like a method body)** (`safety_31`)
     -   **Pluses:** Allows `alias ^fields =` to precede referenced fields.
     -   **Minuses:** Types are known only later, preventing `^fields.foo` in
         method signatures (`safety_31`).
+
+**Public-only place sets in public signatures (`2026-01-29`, `2026-03-30`):**
+
+-   `2026-01-29` (`josh11b`, `danakj`) considered allowing public methods to
+    return private place sets (by analogy to returning the value of a private
+    field, which a caller can bind to a variable without naming the private
+    field, `danakj`), noting that a public name is still needed once a caller
+    stores the returned pointer in a field of another type that references the
+    containing type (`josh11b`).
+-   `2026-03-30` (`danakj`, `josh11b`) concluded that public methods should only
+    reference public place-set names in effects and returns because callers need
+    to repeat those place-set names when repeating effects or return signatures,
+    and public place sets should stay opaque so private field names can change.
 
 ### Decision and rationale
 
@@ -381,6 +454,8 @@ as future relaxations if experience deems them necessary.
 -   **Units:**
     [safety_35](../units/safety_35_place_set_associated_constants.md),
     [safety_33b](../units/safety_33b_place_sets_in_returns.md)
+-   **Related:**
+    [2026-02-19 open discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.rqzlfn8r9nep#heading=h.squfca8sksm0)
 
 ### Problem
 
@@ -399,7 +474,13 @@ are erased.
         `^self.owned.any`, and `^self.erased_external.any`.
     -   **Pluses:** Ensures generic return checking (`safety_33b`) is sound.
     -   **Minuses / open points:** Modifier placement (`const` / `mutable`) is
-        open in `safety_33`; `safety_35` remains marked `FIXME`.
+        open in `safety_33`; `safety_35` remains marked `FIXME`. On `2026-02-19`
+        (citing `#safety` discussion of base classes), attendees contrasted this
+        with Rust (which puts lifetimes only in interface parameters rather than
+        associated constants) and asked whether associated place-set constants
+        affect `dyn` / trait-object compatibility, noting that Rust's `dyn`
+        compatibility requires no unset associated constants (so likely not a
+        problem, though worth verifying).
 
 ### Decision and rationale
 
@@ -415,6 +496,7 @@ Draft design in `safety_35` (containment in `^self.any` is required by
     [safety_30](../units/safety_30_points-to_and_aliasing.md),
     [safety_24](../units/safety_24_reducing_effects.md)
 -   **Related:**
+    [2025-12-01 memory safety discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.6k7rnspkx3mh#heading=h.r4he4drtdgtx),
     [2026-01-07 open discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.7q4mbviescdu),
     [2026-01-08 open discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.xq8k1d4m1jyk),
     [2026-01-12 open discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.vk6mryk88drq),
@@ -429,13 +511,17 @@ placeholder `|`...`|` pipe and `^A + ^B` notation introduced in `safety_24` and
 
 ### Options considered
 
-1.  **`|`...`|` pipe syntax and `^A + ^B` unions** (`safety_24`, `safety_30`)
+1.  **`|`...`|` pipe syntax and `^A + ^B` unions** (`safety_24`, `safety_30`;
+    rejected)
     -   **Pluses:** Visually separates place-set arguments and parameters (good
         for exposition) and allows them to be optional (`safety_32`).
-    -   **Minuses:** Had not gained favor from leads (`safety_32`).
+    -   **Minuses:** Had not gained favor from leads (`safety_32`); does not
+        nest well (for example, a slice of a slice associates much more clearly
+        inside parentheses, `chandlerc`, `2026-01-12`); `MyType|^A|` without a
+        space precludes an infix `|` operator (`2025-12-01`).
 2.  **`const` West prefix syntax (`[const] [^<expr>] [<type>] *`,
     `[const] [^<expr>] ref`, `-> [^<expr>] val`) and `^(A, B)` tuple unions**
-    (`safety_32`, `2026-01-20` discussion)
+    (`safety_32`, `2026-01-08`, `2026-01-20`; adopted)
     -   Place-set names share the scope's single namespace (`^A` introduces a
         notional object `A`), and `^` is a prefix operator over ordinary
         expressions (so `^(A, B)` is an ordinary tuple expression of notional
@@ -444,14 +530,62 @@ placeholder `|`...`|` pipe and `^A + ^B` notation introduced in `safety_24` and
     -   Type compatibility for `^A T` / `^A ref x: T` allows same type, adapter
         conversions, derived-to-base plus adapter, or base-to-derived plus
         adapter (rejecting unrelated types or sibling derived types).
-    -   **Pluses:** Separates safety annotations from the rest of the type;
-        concise (minimal extra punctuation); `const ref` matches verbal "const
-        reference"; looks largely like C++ (and C++ "`const` West" when place
-        sets are omitted).
+    -   **Pluses:** Separates safety annotations from the rest of the type (so
+        skipping them leaves `i32*` together, `2026-01-08`); concise (minimal
+        extra punctuation; `chandlerc` liked omitting the space in `const^A` on
+        `2026-01-08`); `const ref` matches verbal "const reference"; looks
+        largely like C++ (and C++ "`const` West" when place sets are omitted).
     -   **Minuses / constraints:** Safety tokens must be lexically distinguished
         from adjacent type expressions (preventing `^A + ^B` due to `+`);
         requires replacing `^` for binary negation (bit-flip) and likely
         bit-xor.
+3.  **`<type> <place-set> *` (`x: i32 const ^A*`, `ref x: i32 const ^A`)**
+    (`2026-01-08`, attendees: `josh11b`, `zygoloid`, `chandlerc`; initially
+    preferred by `zygoloid`; not adopted)
+    -   **Pluses:** `const` stays next to the non-mutable type; unambiguous
+        without parentheses; place sets can be omitted unambiguously; taking the
+        address of `ref x` just appends `*`.
+    -   **Minuses:** `*` is hard to find (separated from the type by safety
+        annotations); on `ref`, the place set is maximally far from `ref`
+        (unlike next to `*`); needs an optional space between `^X` and `*`.
+4.  **`<type> * <place-set>` (`x: i32* const ^A`,
+    `ref x: (i32* const ^A) ^B`)** (`2026-01-07`, `2026-01-08`; not adopted)
+    -   **Minuses:** Reads as if the pointer itself is `const`; `ref x: i32* ^A`
+        is ambiguous when one place set is omitted (parenthesizing `i32*` should
+        not change meaning for a postfix modifier unless `*` changes between
+        binary and unary).
+5.  **`ref <place-set> x:` paired with `<type> <place-set> *` or
+    `<type> * <place-set>`** (`2026-01-08`; not adopted)
+    -   **Pluses:** Avoids option 4's `ref`-of-pointer omission ambiguity and
+        option 3's separated `*`.
+    -   **Minuses:** Larger edit distance when switching between a pointer
+        parameter and a `ref` parameter.
+6.  **Prefix `* <place-set> <type>` (`x: * const ^A i32`, with `ref` place set
+    after `:` or after `ref`)** (`2026-01-08`; not adopted)
+    -   **Pluses:** Unambiguous without parentheses and allows unambiguous
+        omission; small edit distance between `ref` and pointer bindings.
+    -   **Minuses:** Likely too different from C++; puts safety annotations
+        earlier in declarations than desired.
+7.  **`<place-set> const <type>*` (`x: ^A const i32*`, `^A const ref x: i32`)**
+    (`2026-01-08`; not adopted)
+    -   **Pluses:** Skips directly to "`const` West" C++ when ignoring `^A`.
+    -   **Minuses:** Uses one extra space compared to `const^A`.
+
+**Other rejected syntax sub-options (`2025-12-01`, `2026-01-07`,
+`2026-01-08`):**
+
+-   **`'` sigil instead of `^` (`2026-01-08`):** Rejected because multiple place
+    sets in a row would be ambiguous with character literals.
+-   **`*`-slot placeholder syntax (`2026-01-07`):** Explicitly rejected forms
+    such as `slice(slice(i32, *), *)` and
+    `ref p: (i32*, slice(i32, *)) const ^A(^B, ^D)` (as well as trailing stacked
+    annotations like `i32** ^A ^B` or `i32** @ ^A ^B` sketched on `2025-12-01`
+    and `2026-01-07`).
+-   **`const` inside unions (`ref |(const ^A) + (const ^B)|` / `^const(A)`
+    versus `const` outside the place set, `2026-01-07`):** Preferred separating
+    `const` from the place set so unions do not have to repeat the qualifier on
+    every member (noting also that qualifiers depend on form category: `val`
+    does not take `const` or `unformed`).
 
 ### Decision and rationale
 
@@ -480,7 +614,9 @@ discussions).
     [safety_42](../units/safety_42_place_terminology.md)
 -   **Related:**
     [2026-01-20 open discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.t0arjrn0n81z),
-    [2026-02-04 open discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.rqzlfn8r9nep#heading=h.gly3hpj8zb4o)
+    [2026-02-04 open discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.rqzlfn8r9nep#heading=h.gly3hpj8zb4o),
+    [2026-02-10 memory safety discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.rqzlfn8r9nep#heading=h.b1zq5ir8exkn),
+    [2026-02-19 open discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.rqzlfn8r9nep#heading=h.squfca8sksm0)
 
 ### Problem
 
@@ -523,20 +659,31 @@ place set (for example, calling `fn F(const ref x: i32, ref y: i32)` with one
         overlap non-mutable); `var` parameters enter `^default` (disjoint from
         all other parameter place sets).
     -   **Pluses:** Eliminates `^mutable_default` and `maybe_const` syntax;
-        adding `^A` across parameters and returns preserves meaning.
-    -   **Minuses:** Not separately enumerated in `safety_33`.
+        adding `^A` across parameters and returns preserves meaning
+        (`2026-02-04`); the extra indirection (`^x ref x` with `^x <= ^default`
+        rather than `^default ref x`) lets invalidating `^x` directly imply
+        invalidating containing place sets without necessarily invalidating
+        other members of `^default`, and provides concrete names (`^A.B`, `^*p`)
+        for diagnostics (`2026-02-10`).
+    -   **Minuses:** In mixed-mutability signatures such as
+        `fn Tricky(ref self, const ref rhs: Self) -> ref i32`, unannotated
+        `-> ref` being const-preserving over `^(self, rhs)` rather than always
+        mutable can be slightly surprising (callers write `-> ^self ref i32`
+        when always-mutable is desired, `2026-02-04`).
 
 ### Decision and rationale
 
 Adopted option 4 (`2026-02-04` discussion, `safety_33`). This also superseded
 earlier `safety_30` wording that gave value bindings a separate default place
-set disjoint from `^default` (`val` parameters are now included in `^default`,
-disjoint from mutable parameters and allowed to overlap non-mutable parameters
-in `^default`, while excluded from `ref` returns per `safety_33b`). On
-`2026-03-26`, `safety_33b`, `safety_40`, and `safety_42` also removed earlier
-separate `^var`, `^val`, and undecided `^ref` place-set names once `^default`
-covered `var`, `val`, `ref`, and unannotated external place-set parameters
-together.
+set disjoint from `^default` (as well as a `2026-02-10` sketch keeping value
+parameters in a separate `^value` overlapping non-mutable `^default` with `val`
+returns defaulting to `^(value, default)`, and a `2026-02-19` note excluding
+`var` parameters from `^default` because a `var` cannot be returned): `val` and
+`var` parameters now enter `^default` while being excluded from `ref` returns
+per `safety_33b`. On `2026-03-26`, `safety_33b`, `safety_40`, and `safety_42`
+also removed earlier separate `^var`, `^val`, and undecided `^ref` place-set
+names once `^default` covered `var`, `val`, `ref`, and unannotated external
+place-set parameters together.
 
 ## Packaging type with place-set parameters and pointer parameter mutability
 
@@ -545,8 +692,13 @@ together.
     [safety_33](../units/safety_33_place_set_parameter_declarations.md),
     [safety_34](../units/safety_34_place_set_shortcuts.md)
 -   **Related:**
+    [2025-12-03 memory safety discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.6k7rnspkx3mh#heading=h.zfoeypvogeq),
+    [2026-01-29 open discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.6jfwdp24l4a1),
+    [2026-01-29 memory safety discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.ud1ozxda9n7s),
     [2026-02-03 open discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.rqzlfn8r9nep#heading=h.adg134w8kduj),
-    [2026-02-04 open discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.rqzlfn8r9nep#heading=h.gly3hpj8zb4o)
+    [2026-02-04 open discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.rqzlfn8r9nep#heading=h.gly3hpj8zb4o),
+    [2026-02-05 open discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.rqzlfn8r9nep#heading=h.y2sjogske4tx),
+    [2026-02-05 memory safety discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.rqzlfn8r9nep#heading=h.2crkw4sb2a6i)
 
 ### Problem
 
@@ -558,14 +710,35 @@ together.
 
 ### Options considered
 
-**Packaging type with place-set parameter (`safety_33`):**
+**Packaging type with place-set parameter (`2026-01-29`, `safety_33`):**
 
--   Explicit in `(...)`, deduced in `[...]`; default mutability of the parameter
-    is `maybe_const` (no mutation in body); omitted / type-only arguments
-    default to `mutable` unless the parameter is `const`.
--   **Pluses (`safety_33`):** Commonly specified together; avoids positional
-    ambiguity when omitting parts; keeps multiple pointer/type pairs aligned
-    (analogy to `std::span`).
+1.  **Separate type and place-set parameters (`class Slice(T: type, ^A: T)`)**
+    (`2026-01-29`, not adopted)
+    -   **Minuses:** Ambiguous parameter order when a class takes multiple
+        type/place-set pairs; putting place sets last does not match pointer
+        syntax (`josh11b`, `2026-01-29`).
+2.  **Form parameter instead of two parameters** (`geoffromer`, `2026-01-29`,
+    not adopted)
+    -   **Minuses:** Callers do not always want to specify a type when
+        specifying a place set (`josh11b`, `2026-01-29`).
+3.  **`AliasSetOf(T)` wrapper (`^A: AliasSetOf(T)`)** (`2026-01-29`, not
+    adopted)
+    -   **Minuses:** Too verbose (`2026-01-29`), leading to the shorter `of`
+        operator.
+4.  **Packaged typed place set (`^A [const | mutable] [of T]`)** (`2026-01-29`,
+    `safety_33`, adopted)
+    -   Explicit in `(...)`, deduced in `[...]`; default mutability of the
+        parameter is `maybe_const` (no mutation in body); omitted / type-only
+        arguments default to `mutable` unless the parameter is `const`.
+    -   **Pluses (`2026-01-29`, `safety_33`):** Commonly specified together;
+        avoids positional ambiguity when omitting parts (letting callers omit
+        the place set and write only the type like C++); matches pointer syntax
+        and keeps multiple pointer/type pairs aligned (analogy to `std::span`).
+    -   **Minuses (`2026-01-29`):** Generic-forwarding risk (`chandlerc`) —
+        passing a packaged type/place-set argument from a generic straight into
+        `Slice` looks easy even when unlikely to be right, whereas generic
+        forwarding benefits from singular and non-singular things looking
+        distinct.
 
 **Unannotated `[^A]` on function pointer parameters (`safety_33` versus
 `safety_34`):**
@@ -605,16 +778,78 @@ const-preserving signatures write `const` uniformly on the input (`p: const ^A*
 `^<id1> of <id2>: <constraint>` versus separate `[<id2>: <constraint>]`;
 modifier ordering (`[const | mutable] ^<id>` versus `^<id> [const | mutable]`
 versus `^<id> [of T] [const | mutable]` — `safety_33` originally placed
-`[const | mutable]` before `^<id>`, then moved it after `^<id>` to distinguish
-it from casting to `const` using `const ^<id>`); omitting parens for `str`;
-explicit default placeholder and struct-pattern parameter syntax (`{^A ...}`
-versus `^{A ...}`).
+`[const | mutable]` before `^<id>`, then moved it after `^<id>` on `2026-02-04`
+to distinguish a declaration from casting to `const` with the `const ^<id>`
+operator); omitting `()` for types whose only parameter is a place set such as
+`str` or `fn F(c: C)` (recursively defaulting omitted place sets to `^default`
+in signatures, `2026-01-29`, `2026-02-05`); explicit spelling for local
+flow-sensitive defaults (`^flowsensitive` or numbered `^~1`, `^~2` where `~`
+means flow-sensitive, `danakj`, `2026-02-05`, so callers can specify a later
+parameter while keeping independent defaults for earlier ones); and named /
+struct-pattern parameter syntax (`{^A ...}` versus `^{A ...}` — `2025-12-03`
+noted naming lets callers mention only a subset and lets types add place sets as
+they evolve).
 
 -   **Open question (`safety_31`):** `CallsCallbackThatCanMutate`
     (`fn CallsCallbackThatCanMutate[T: type, ^A,
     FT: call(^A T*)](p: ^A T*, f: FT)`) wants mutability polymorphism for a
     single callback-forwarding function, which does not directly map to Model B
     pointer parameters.
+
+## Always-`const` `str` versus `maybe_const` `slice`
+
+-   **Status:** decided _(strong inclination on 2026-01-29; reflected in
+    `safety_33` and `safety_34`)_
+-   **Units:**
+    [safety_33](../units/safety_33_place_set_parameter_declarations.md),
+    [safety_34](../units/safety_34_place_set_shortcuts.md)
+-   **Related:**
+    [2026-01-29 open discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.6jfwdp24l4a1),
+    [2026-02-02 a open discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.rqzlfn8r9nep#heading=h.wpmfcwjutvne),
+    [2026-02-04 open discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.rqzlfn8r9nep#heading=h.gly3hpj8zb4o)
+
+### Problem
+
+Whether `str` (`Core.Str`) and `slice` (`Core.Slice`) should share the same
+mutability policy on their place-set parameter, or whether `str` should be
+always-`const` while `slice` is `maybe_const` (defaulting to mutable when
+unannotated).
+
+### Options considered
+
+Recorded on
+[2026-01-29](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.6jfwdp24l4a1)
+(attendees: `josh11b`, `chandlerc`, `geoffromer`, `jonmeow`, `dwblaikie`,
+`danakj`) and
+[2026-02-04](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.rqzlfn8r9nep#heading=h.gly3hpj8zb4o):
+
+1.  **Treat `str` and `slice` uniformly (both `maybe_const` or both defaulting
+    to `const`)** (not adopted)
+    -   **Pluses:** One uniform default across both view types (`2026-02-02 a`
+        noted context sensitivity when defaults differ).
+    -   **Minuses:** Defaulting `slice` to `const` adds friction when migrating
+        from C++ (where mutable slices are common because Carbon uses values for
+        immutable cases, `2026-01-29`); defaulting `str` to mutable conflicts
+        with string literals and typical string usage (`2026-01-29`).
+2.  **Make `str` always-`const` (`^A const of char`) while `slice` is
+    `maybe_const` (`^A of T`, defaulting to mutable when unannotated)**
+    (adopted; `2026-01-29` also noted having no default for `slice` as
+    reasonable)
+    -   **Pluses:** Strings are `const` far more often than other types —
+        `std::string_view` and all its predecessors are `const`-only with little
+        friction, while mutable callers use `slice`/`span` (needing only a
+        convenient conversion to `str`, `chandlerc`, `2026-01-29`);
+        `View(char) == View(const char)` while
+        `Slice(char) != Slice(const char)` (`2026-02-04`).
+    -   **Minuses:** Different mutability defaults between `str` and `slice`
+        (`2026-02-02 a`).
+
+### Decision and rationale
+
+Adopted option 2 (`2026-01-29`, `2026-02-04`, `safety_33`, `safety_34`): `str`
+is always-`const` while `slice` is `maybe_const` (defaulting to mutable when
+unannotated), matching C++ experience with `std::string_view` versus mutable
+`span` and Carbon's use of values for immutable cases.
 
 ## Untyped place sets as `VoidBase` in pointer types
 
@@ -669,6 +904,9 @@ while still diagnosing accidental mistakes when dereferenced.
 -   **Units:**
     [safety_33](../units/safety_33_place_set_parameter_declarations.md),
     [safety_30](../units/safety_30_points-to_and_aliasing.md)
+-   **Related:**
+    [2026-02-05 open discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.rqzlfn8r9nep#heading=h.y2sjogske4tx),
+    [2026-07-14 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.k8f9m2vciixb#heading=h.5ezdqvkkw0kl)
 
 ### Problem
 
@@ -677,10 +915,23 @@ parameters are resolved from constraints, and where overlap constraints live.
 
 ### Options considered
 
--   **Variance (`safety_33`):** Only pointer types are variant (when an implicit
-    cast is legal); non-pointer parameterized types (`C(^A)`), `ref` bindings,
-    and pointer-to-pointer positions are invariant (future work: user-defined
-    variance).
+-   **Variance (`safety_33`, `2026-02-05`, `2026-07-14`):** Only pointer types
+    are variant (when an implicit cast is legal); non-pointer parameterized
+    types (`C(^A)`), `ref` bindings, and pointer-to-pointer positions are
+    invariant (future work: user-defined variance).
+    -   **Invariance-first rationale (`2026-07-14`, `danakj`, `josh11b`):**
+        Starting with invariance is definitely sound; variance can be added
+        later for expressivity subject to ergonomic considerations, and
+        grounding place sets in sets of places with clear subsetting
+        relationships is expected to simplify lifetime/variance rules in the
+        type system.
+    -   **Covariance / contravariance note (`2026-02-05`):** Place sets are
+        covariant and contravariant in the same way as types (for example,
+        pointer to `const` pointer preserves variance, while pointer to mutable
+        pointer makes the inner pointer invariant); Carbon currently supports
+        callers passing a smaller place set (covariance), with no syntax or
+        feature yet for contravariance (accepting a superset, such as a place
+        set representing an output/return position).
 -   **Unions of deduced place sets in parameters (`safety_33`):** Equality
     constraints determine invariant deduced parameters; otherwise the union of
     containment constraints (minimal set). Unions of more than one deduced place
@@ -747,10 +998,19 @@ above):
             reference parameters.
         -   Broader returns than strictly required give callees freedom to
             evolve implementations without changing callers.
+        -   Promotes inside-out permissive-to-strict migration (callees /
+            call-graph leaves first, so functions do not have to be revisited,
+            letting many bodies turn on strict mode without updating contracts,
+            `danakj`, `2026-03-12` (a)), avoids dishonest permissive APIs
+            (`danakj`, `2026-03-12` (a)), and lets permissive functions return
+            results of strict annotated callees without failing type checking
+            (`zygoloid`, `2026-03-12` (b)).
     -   **Minuses:**
         -   Problems caused by broad defaults surface as caller failures and
-            are not detected when checking the callee's definition. Accepted as
-            necessary because the goal is not the strictest contract from the
+            are not detected when checking the callee's definition (and can
+            require updating an API's signature incrementally as different
+            strict callers hit aliasing conflicts, `2026-03-12` (a)). Accepted
+            as necessary because the goal is not the strictest contract from the
             definition, but something in between what the callers and callees
             require, hoping the extra steps from discovering that a broad
             return does not work for some callers are offset by cases where the
@@ -761,6 +1021,9 @@ above):
             destroyed, whether or not the temporary was referenced by the
             return, rejecting code that works in C++ when moved to Carbon
             (workaround: allow the code for callers in permissive Carbon mode).
+        -   Turning off caller-side checks in permissive mode prevents detecting
+            regressions after adding safety annotations (shared with narrow
+            defaults, `2026-03-12` (b)).
         -   Still may not model everything a return could reference (for
             example, globals), so even the broad default could be misleading.
 2.  **`^any` as default** (`safety_33b`)
@@ -798,6 +1061,12 @@ above):
         -   Targets the strongest contract rather than a broader contract that
             allows freedom to evolve the implementation (unlike the broad
             default, which sometimes needs no override at all).
+        -   Promotes outside-in migration (callers before callees) and dishonest
+            permissive APIs whose bodies lie about their returns, making strict
+            callers hit unexpected memory-safety failures (`danakj`,
+            `2026-03-12` (a)); disabling callee-side checks in permissive mode
+            also prevents detecting regressions after adding safety annotations
+            (`2026-03-12` (b)).
 4.  **Mixed broad-callee / narrow-caller default for C++ and permissive
     Carbon** (proposed by `zygoloid` on
     [2026-03-12 (b)](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.1dvbbrp5a6t3);
@@ -846,6 +1115,12 @@ above):
         actually merit greater scrutiny. _(Contrast `safety_52`'s later
         `^unsafe` for `Box.Leak`; see
         [ownership.md#boxleak-and-converting-unsafe-place-sets](ownership.md#boxleak-and-converting-unsafe-place-sets).)_
+    -   **Variant (`^unsafe(any)`, `2026-03-06`):** Considered defaulting C++
+        returns to `^unsafe(any)` — like `^any`, except invalidations require
+        `unsafe` to override rather than forbidding use outright (not needed in
+        permissive mode). Noted that invalidated places may already be
+        accessible with `unsafe`, and `any` can still be a lie if unobservable
+        C++ state invalidates the pointer, making all uses unsafe regardless.
 7.  **`^volatile` default for C++ and permissive Carbon** (idea raised by
     `chandlerc` on
     [2026-03-06](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.ueff6xpzowqe);
@@ -871,7 +1146,11 @@ above):
         defaults, retaining most of the benefit of compiler enforcement on the
         transition; usable not infrequently (based on Rust's experience with
         real code); matches Rust.
-    -   **Minuses:** Semantic discontinuity from functions in C++.
+    -   **Minuses:** Semantic discontinuity from functions in C++; because
+        Carbon place sets are more fine-grained than Rust lifetimes (for
+        example, distinguishing different fields with the same lifetime), even
+        single-input functions often have a more specific output place set than
+        `^self_or_solo.any` (`2026-03-03`).
 
 ### Decision and rationale
 
@@ -1011,7 +1290,9 @@ pointers to private globals from an `impl` file (beyond `const ^eternal` in
     [safety_33](../units/safety_33_place_set_parameter_declarations.md),
     [safety_30](../units/safety_30_points-to_and_aliasing.md)
 -   **Related:**
+    [2026-01-06 to 2026-01-07 discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.1j0j60hx0kfg),
     [2026-01-20 open discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.t0arjrn0n81z),
+    [2026-02-02 a open discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.rqzlfn8r9nep#heading=h.wpmfcwjutvne),
     [2026-02-03 memory safety syntax discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.rqzlfn8r9nep#heading=h.adg134w8kduj),
     [2026-02-04 memory safety syntax discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.rqzlfn8r9nep#heading=h.gly3hpj8zb4o),
     [2026-02-23 open discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.rqzlfn8r9nep#heading=h.oj25mux4jt2e),
@@ -1049,6 +1330,19 @@ file, `safety_34`).
         have a single consistent type across the signature (rejecting both
         `^X ref a: C, ^X.y ref e: E, ^X ref b: D` and
         `^X ref a: C, ^X ref b: D, ^X.y ref e: E`).
+    -   **Explicit-only `^A` for const-generic functions (rejected,
+        `2026-02-02 a`, attendees: `josh11b`, `dwblaikie`, `chandlerc`,
+        `geoffromer`):** Considered making implicitly introduced place sets
+        non-generic so const-generic functions would require an explicit `[^A]`
+        declaration (`chandlerc`); not adopted because it conflicted with
+        keeping safety annotations concise (`josh11b`), and `2026-02-04` made
+        implicit `^A` equivalent to `[^A]` (const-preserving).
+    -   **`^A` disjoint from `^default` (`2026-02-23`, attendees: `josh11b`,
+        `zygoloid`, `chandlerc`):** Considered letting an explicitly named `^A`
+        overlap `^default` (for parameters or default returns) to reduce the
+        need for `^any`, and rejected it: "once you start being explicit, you
+        have to finish by being explicit" (`chandlerc`), aligning syntactic
+        additions with narrowing from maximum overlap toward safety (`josh11b`).
     -   **Scope within type expressions (open, `2026-11-19`, attendees:
         `chandlerc`, `josh11b`):** Whether an implicitly introduced place set in
         a type expression is scoped to the whole function signature (as in
@@ -1072,19 +1366,28 @@ file, `safety_34`).
     -   **Pluses of `^`:** No invented name; avoids two names for the same
         object; being disjoint is visible without checking whether `^X` repeats.
         Trailing space disambiguates `p: ^ C*` from `p: ^C*`.
-    -   **Return inclusion sub-decision:** On `2026-02-23`, leads initially
-        leaned toward excluding `^` from default returns; `safety_34` later
+    -   **Return inclusion sub-decision:** On `2026-02-23`, `zygoloid` and
+        `chandlerc` initially leaned toward excluding `^` from default returns
+        as a simpler story to explain (while `josh11b` noted including it covers
+        more use cases by distinguishing `^` from `^A`); `safety_34` later
         decided `^` stays **included** in `^default` for returns (matching
         `presentation/21_aliasing_again.md`) because using `^` to exclude
         parameters from returns was unclear in examples.
 3.  **`^any` in parameters** (chosen over `^_` on `2026-02-23`) versus unused
     `^S` with `[[may_overlap(^C, ^S)]]` (extra boilerplate) or `^default`
     (overly restrictive because it disallows overlap with `^C`):
+    -   **Why `^any` over `^_` (`2026-02-23`):** Other uses of `_` mean "unused"
+        and remain valid for callers if replaced by a fresh unused name, whereas
+        `^any` means "may overlap anything" (the opposite of a fresh disjoint
+        name). Caveat noted: the name `^any` can be misleading in cases where it
+        excludes something (such as `val` places in `ref` returns).
     -   `^any` may overlap parameters marked `^` (excluding `^` compromises the
         accuracy of the name "any" and yields confusing returns).
 4.  **`^X` shorthand for `^self.X` in `class` scope**
     ([2026-01-06 to -07 discussions](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.1j0j60hx0kfg)):
-    member names have no standalone meaning without an instance.
+    member names are already in scope inside the class, have no standalone
+    meaning without an instance, and writing `self.` is more burdensome in
+    signatures than in function bodies.
 
 ### Decision and rationale
 
