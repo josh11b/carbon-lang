@@ -28,15 +28,16 @@ that the object's type names. Converting to a base class or a `dyn` type
 replaces the concrete type with a more general one, so the base class or `dyn`
 type must itself carry place-set parameters covering every external place set a
 derived or implementing type can point to. Maintaining this uniform
-type-erasure invariant keeps return place-set tracking, separate-compilation
-invalidation, and cross-thread send checking sound without inspecting derived
-classes, while derived classes without external pointers can still extend
-unparameterized base classes with no extra annotations. This document specifies
-how [base classes](/docs/design/classes.md#inheritance) declare those
-parameters, how [virtual methods](/docs/design/classes.md#virtual-methods)
-declare [safety effects](safety_effects.md) that bound every override, and how
-`unsafe extend base` supports base classes that cannot be parameterized (such as
-C++ base classes).
+[type-erasure](type_erasure.md) invariant keeps return place-set tracking,
+separate-compilation invalidation, and cross-thread send checking sound without
+inspecting derived classes, while derived classes without external pointers can
+still extend unparameterized base classes with no extra annotations. This
+document specifies how [base classes](/docs/design/classes.md#inheritance)
+declare those parameters, how
+[virtual methods](/docs/design/classes.md#virtual-methods) declare
+[safety effects](safety_effects.md) that bound every override, and how `unsafe
+extend base` supports base classes that cannot be parameterized (such as C++
+base classes).
 
 ## The type-erasure problem
 

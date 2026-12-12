@@ -14,8 +14,6 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 -   [Erasing safety annotations before lowering](#erasing-safety-annotations-before-lowering)
 -   [Overloading and `impl` selection](#overloading-and-impl-selection)
 -   [Separate compilation and invalidation](#separate-compilation-and-invalidation)
--   [Checked generics and type erasure](#checked-generics-and-type-erasure)
--   [Future work](#future-work)
 -   [Alternatives considered](#alternatives-considered)
 -   [References](#references)
 
@@ -29,7 +27,10 @@ lowering, so they never change a function's ABI and a function or type is
 lowered once regardless of how many place-set arguments it is checked against.
 Lowering also never relies on the aliasing or exclusivity facts that safety
 annotations establish, so unsafe or unannotated C++ code that breaks those facts
-cannot introduce new undefined behavior.
+cannot introduce new undefined behavior. This document covers erasing safety
+annotations before lowering; for how safety interacts with type erasure in
+checked generics, base classes, and `dyn` interfaces, see
+[type erasure](type_erasure.md).
 
 ## Erasing safety annotations before lowering
 
@@ -92,32 +93,6 @@ invalidated.
 Cross-thread sends work the same way: checking inspects the place-set parameters
 in a type's signature rather than its private fields (see
 [cross-thread safety](multiple_ownership.md#cross-thread-safety-and-corearc)).
-
-## Checked generics and type erasure
-
-Carbon uses "erasure" in two distinct senses: erasing safety annotations before
-lowering (above), and
-[type erasure](/docs/design/generics/terminology.md#type-erasure) in checked
-generics, where the body of a generic function sees only the interface
-constraints of a symbolic type parameter `T` rather than its concrete
-definition.
-
-When a non-generic caller instantiates a generic type such as `Core.Box` or
-`Core.Buf`, checking tracks the concrete type's place sets as if the generic
-were monomorphized: each pointer stored inside the concrete instantiation keeps
-its exact place set. Inside the body of a checked generic function, by contrast,
-the signature hides the concrete external place sets of a symbolic parameter
-`x: T` and groups them under
-[`^x.erased_external`](places.md#xerased_external-and-xany) (which is included
-in `^x.any`). Base classes and `dyn` interfaces follow the same capture-tracking
-rule by requiring explicit place-set parameters on the base or `dyn` type (see
-[inheritance and dynamic polymorphism](inheritance.md)).
-
-## Future work
-
--   _Type-erased value containers (`Any`)._ Designing a container analogous to
-    C++'s `std::any` that erases both the concrete type and any external place
-    sets it contains requires further design.
 
 ## Alternatives considered
 

@@ -301,6 +301,8 @@ documented in greater detail:
     compiler's analysis to have greater precision.
 -   _[Erasure](erasure.md)_ of safety information before lowering allows
     separate compilation and interop with unsafe code including C++.
+-   _[Type erasure](type_erasure.md)_ preserves place-set tracking across
+    checked generics and future type-erased containers.
 -   _[Inheritance and dynamic polymorphism](inheritance.md)_ extend place sets
     and safety effects to base classes, virtual methods, and `dyn` interfaces.
 -   _[Higher-order functions](higher_order_functions.md)_ propagate and

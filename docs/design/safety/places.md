@@ -530,10 +530,11 @@ fn F[^A, T: I](ref s: Core.Slice(^A i32), t: T, b: Core.Box(T))
 
 Here `^s` is the object itself, `^s.fields` is its fields, `^b.owned` (`^b.Elt`)
 is what `b` owns, and `^A` names `s`'s external place set. For the symbolic type
-`T`, however, generic type erasure hides any external place-set parameters of
-the concrete argument. We therefore introduce placeholder syntax
-`^t.erased_external` for the union of erased external place sets on places whose
-root type is symbolic (such as `^t`, `^b.Elt`, or `^b.owned`).
+`T`, however, [generic type erasure](type_erasure.md#checked-generics) hides any
+external place-set parameters of the concrete argument. We therefore introduce
+placeholder syntax `^t.erased_external` for the union of erased external place
+sets on places whose root type is symbolic (such as `^t`, `^b.Elt`, or
+`^b.owned`).
 
 `^x.any` is the recursive union of:
 

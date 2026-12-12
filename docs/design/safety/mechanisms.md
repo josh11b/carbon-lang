@@ -231,6 +231,9 @@ The remaining compile-time mechanism documents cover each piece of this model:
 -   [Erasure](erasure.md) explains how erasing safety annotations before
     lowering preserves separate compilation, ABI compatibility, and C++
     interoperability.
+-   [Type erasure](type_erasure.md) explains how checked generics preserve
+    concrete place-set tracking for callers while summarizing erased external
+    place sets inside generic bodies.
 -   [Inheritance and dynamic polymorphism](inheritance.md) extend place sets and
     safety effects to base classes, virtual methods, and `dyn` interfaces.
 -   [Higher-order functions](higher_order_functions.md) cover `Core.Effect`,
