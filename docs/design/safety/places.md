@@ -531,10 +531,13 @@ fn F[^A, T: I](ref s: Core.Slice(^A i32), t: T, b: Core.Box(T))
 Here `^s` is the object itself, `^s.fields` is its fields, `^b.owned` (`^b.Elt`)
 is what `b` owns, and `^A` names `s`'s external place set. For the symbolic type
 `T`, however, [generic type erasure](type_erasure.md#checked-generics) hides any
-external place-set parameters of the concrete argument. We therefore introduce
+external place-set parameters of the concrete argument, and an untyped place set
+(such as [`Core.Rc`](multiple_ownership.md#corerc)'s `^Q`) likewise does not
+name the external place sets of objects placed in it. We therefore introduce
 placeholder syntax `^t.erased_external` for the union of erased external place
 sets on places whose root type is symbolic (such as `^t`, `^b.Elt`, or
-`^b.owned`).
+`^b.owned`), and for all external place sets of places in an untyped place set
+`^A`.
 
 `^x.any` is the recursive union of:
 
@@ -543,10 +546,11 @@ sets on places whose root type is symbolic (such as `^t`, `^b.Elt`, or
 -   `^x.owned.any`, and
 -   `^x.erased_external.any`.
 
-Explicitly named external place sets of concrete types stay out of `^x.any`
-because they already have names, while `^x.erased_external` is included so
-checked generic code can return pointers obtained from interface methods (for
-inheritance in `^x.any`, see
+Explicitly named external place sets of concrete typed places stay out of
+`^x.any` because they already have names, while `^x.erased_external` is included
+so checked generic code can return pointers obtained from interface methods and
+operations such as `Core.Rc`'s `invalidate(^Q.any)` cover external owners
+mutated by a payload's destructor (for inheritance in `^x.any`, see
 [inheritance and dynamic polymorphism](inheritance.md#virtual-method-safety-effects)):
 
 ```carbon
@@ -563,9 +567,6 @@ impl Core.Slice(^A of i32) as I {
   fn Get(self) -> ^self.B i32* { return self.ptr; }
 }
 ```
-
-> **Open question:** Should `^A.erased_external` include all external place sets
-> when `^A` is untyped?
 
 ### `^default.any` and return exclusions
 

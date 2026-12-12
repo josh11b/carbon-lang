@@ -34,12 +34,12 @@ pointer into a common `abstract` owning place set and encapsulating
 reference-count coordination behind a safe API. Copying a `Core.Rc` copies only
 the pointer and increments the reference count, so copying and value-acquisition
 borrows are shallow. Destroying any `Core.Rc` emits `invalidate` on the common
-place set to invalidate unowned references while leaving surviving `Core.Rc`
-objects valid. Carbon provides `Core.Rc` and `Core.Arc` for shared-lifetime
-patterns and C++ migration while encouraging
-[single ownership](single_ownership.md) by default, because reference counting
-does not scale well across many server cores (even where mobile CPUs hide its
-latency with speculative execution).
+place set and everything its payload transitively owns, invalidating unowned
+references while leaving surviving `Core.Rc` objects valid. Carbon provides
+`Core.Rc` and `Core.Arc` for shared-lifetime patterns and C++ migration while
+encouraging [single ownership](single_ownership.md) by default, because
+reference counting does not scale well across many server cores (even where
+mobile CPUs hide its latency with speculative execution).
 
 ## How multiple ownership differs from single ownership
 
@@ -124,9 +124,10 @@ class Core.Rc(
   }
 
   impl as Core.Destroy {
-    // Invalidates unowned references returned by `Deref`, but not `self.data`
-    // in surviving `Core.Rc` objects because `^Q` is `owned`.
-    fn Op(ref self) invalidate(^Q) {
+    // Invalidates unowned references returned by `Deref` and anything `T`
+    // transitively owns, but not `self.data` in surviving `Core.Rc` objects
+    // because `^Q` is `owned`.
+    fn Op(ref self) invalidate(^Q.any) {
       self.data->refs -= 1;
       if (self.data->refs == 0) {
         unsafe Allocator.Delete(self.data);
@@ -188,11 +189,15 @@ Marking a class place-set parameter `unsafe disjoint owned` grants two
 capabilities:
 
 -   The class treats the parameter place set as owned, allowing `Core.Destroy`
-    to emit `invalidate(^Q)`.
--   Invalidating `^Q` leaves class fields typed with `^Q` valid. When every
-    field in a class uses only `owned` place sets, `^self.any` stays valid until
-    `^self` itself is invalidated. Destroying one `Core.Rc` can therefore emit
-    `invalidate(^Q)` to invalidate unowned references without invalidating
+    to emit `invalidate(^Q.any)` so destroying `T` also invalidates
+    `disjoint owned` storage owned by `T` and external owners mutated by `T`'s
+    destructor (through untyped `^Q.erased_external`; see
+    [`^x.erased_external` and `^x.any`](places.md#xerased_external-and-xany)).
+-   Invalidating `^Q` (including through `invalidate(^Q.any)`) leaves class
+    fields typed with `^Q` valid. When every field in a class uses only `owned`
+    place sets, `^self.any` stays valid until `^self` itself is invalidated.
+    Destroying one `Core.Rc` can therefore emit `invalidate(^Q.any)` to
+    invalidate unowned references into `^Q.any` without invalidating
     `self.data` in surviving `Core.Rc` objects.
 
 Because multiple objects share an `unsafe disjoint owned` place set, misusing it
@@ -230,7 +235,7 @@ fn WithClass(var r: Core.Rc(Frog)) -> i32 {
   var q: Core.Rc(Frog) = r;  // Copies `r`, incrementing `refs`.
   return q->GetWobble();
   // Destroying `q` and `r` decrements `refs` and emits
-  // `invalidate(^DefaultRcPlaceSet)`.
+  // `invalidate(^DefaultRcPlaceSet.any)`.
 }
 
 fn F() -> bool {
@@ -289,8 +294,8 @@ Cyclic `Core.Rc` graphs built solely through `abstract` place sets (such as
 and leak memory as accepted in
 [ownership cycles and memory leaks](ownership.md#ownership-cycles-and-memory-leaks).
 In those graphs, `r->Foo()` passes `self` in `^Q`, so destroying a `Core.Rc`
-inside `Foo()` emits `invalidate(^Q)` and invalidates `self`; overlap checking
-therefore prevents use-after-free without forbidding cycles.
+inside `Foo()` emits `invalidate(^Q.any)` and invalidates `self`; overlap
+checking therefore prevents use-after-free without forbidding cycles.
 
 ## Future work
 

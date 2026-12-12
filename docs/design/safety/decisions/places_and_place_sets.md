@@ -1203,10 +1203,12 @@ open question in `safety_44` on whether C++ returns should assume no overlap in
 -   **Status:** decided _(open sub-questions noted below)_
 -   **Units:**
     [safety_33b](../units/safety_33b_place_sets_in_returns.md),
-    [safety_32](../units/safety_32_place_set_argument_syntax.md)
+    [safety_32](../units/safety_32_place_set_argument_syntax.md),
+    [safety_52](../units/safety_52_rc_ref-counted_ownership.md)
 -   **Related:**
     [2026-02-04 memory safety syntax discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.rqzlfn8r9nep#heading=h.gly3hpj8zb4o),
-    [2026-02-23 memory safety syntax discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.rqzlfn8r9nep#heading=h.oj25mux4jt2e)
+    [2026-02-23 memory safety syntax discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.rqzlfn8r9nep#heading=h.oj25mux4jt2e),
+    [ownership.md#corerc-and-corearc-destruction-invalidating-qany](ownership.md#corerc-and-corearc-destruction-invalidating-qany)
 
 ### Problem
 
@@ -1221,8 +1223,20 @@ returns, and how returns determine `const` versus const-preserving mutability.
 -   **`^x.erased_external` (placeholder syntax) and recursive `^x.any`:**
     `^x.any` is the union of `^x`, `^x.fields.any`, `^x.owned.any`, and
     `^x.erased_external.any` (where `erased_external` applies to places whose
-    root type is symbolic), enabling sound generic checking paired with
-    `safety_35`'s associated-constant containment rule.
+    root type is symbolic as well as untyped place sets `^A`, including all
+    external place sets of places in an untyped `^A`), enabling sound generic
+    checking paired with `safety_35`'s associated-constant containment rule and
+    sound recursive invalidation on untyped place sets such as `Core.Rc`'s and
+    `Core.Arc`'s `^Q`.
+    -   **Untyped `^A.erased_external`:** Including all external place sets of
+        places in an untyped place set `^A` is required so `Core.Rc` and
+        `Core.Arc`'s `invalidate(^Q.any)` covers external owners mutated by a
+        payload's destructor (such as `T` holding `^buf Core.Buf(i32)*` and
+        calling `self.buf->Clear()` on destruction; see
+        [ownership.md#corerc-and-corearc-destruction-invalidating-qany](ownership.md#corerc-and-corearc-destruction-invalidating-qany)).
+        Excluding external place sets from untyped `^A.erased_external` would
+        leave `invalidate(^Q.any)` unsound for that case unless `Core.Destroy`
+        separately used a typed projection such as `^Q.(as T).any`.
 -   **Return exclusion rules:** `ref` and type-parameter returns — including
     `-> ^any ref` (`2026-02-23`, attendees: `josh11b`, `zygoloid`, `chandlerc`)
     — exclude `val` (no addresses) and `var` (destroyed at end of function)
@@ -1260,13 +1274,17 @@ returns, and how returns determine `const` versus const-preserving mutability.
 
 ### Decision and rationale
 
-Adopted the rules above (`safety_33b`). **Open sub-questions:** whether
-`^A.erased_external` includes all external place sets when `^A` is untyped;
-whether pointers and other types (or variant versus invariant positions) differ
-for return exclusions; whether explicit `const` on a `val` return should be
-invalid (`safety_32` states it should not be written); naming return place sets
-for effects (`^return` from `safety_39` versus return-only deduced place sets);
-and undecided `^eternal` (and whether `const ^any` includes `^eternal`).
+Adopted the rules above (`safety_33b`), resolving the untyped
+`^A.erased_external` question so `^A.erased_external` includes all external
+place sets of places in an untyped place set `^A` (needed for soundness of
+`invalidate(^Q.any)` on `Core.Rc` and `Core.Arc`; see
+[ownership.md#corerc-and-corearc-destruction-invalidating-qany](ownership.md#corerc-and-corearc-destruction-invalidating-qany)).
+**Open sub-questions:** whether pointers and other types (or variant versus
+invariant positions) differ for return exclusions; whether explicit `const` on a
+`val` return should be invalid (`safety_32` states it should not be written);
+naming return place sets for effects (`^return` from `safety_39` versus
+return-only deduced place sets); and undecided `^eternal` (and whether
+`const ^any` includes `^eternal`).
 
 ## Existential return place sets for disjoint subsets
 

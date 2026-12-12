@@ -76,7 +76,8 @@ Members
     [39](https://docs.google.com/document/d/144k9aoV7ABxcbJChjsuIwt7iRA5Jt-NIwpeW57de2xc/edit?tab=t.0#heading=h.r4p9ajv1uxy9)).
     This may or may not overlap `^A` and `^A.fields`.
 -   `^A.erased_external`: union of external place-set arguments erased by
-    generics on places whose root type is symbolic (placeholder syntax); see
+    generics on places whose root type is symbolic, or all external place sets
+    of places in `^A` when `^A` is untyped (placeholder syntax); see
     [safety unit 33b](https://docs.google.com/document/d/1Yflg3Mi59lnrM4YaFexdRI1qAbndOChRr8TTLQdXvis/edit?tab=t.0#heading=h.twhilwkuv2j1)
     and
     [decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#erased_external-recursive-any-and-return-mutability-rules).

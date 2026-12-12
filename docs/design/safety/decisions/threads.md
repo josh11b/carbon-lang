@@ -581,7 +581,7 @@ When an unowned reference or pointer is captured into an unstructured thread
 (`CreateThread`), what prevents the origin thread from subsequently destroying
 the underlying local variable or invalidating an owned subobject (such as
 `^b.Elts`) while the child thread still uses it — and how does that interact
-with `Arc.Destroy` running `invalidate(^Q)` on `Arc`'s `owned` place set
+with `Arc.Destroy` running `invalidate(^Q.any)` on `Arc`'s `owned` place set
 while `Arc`'s `data` pointer and `Deref` reference use `shared ^Q`?
 
 ### Options considered

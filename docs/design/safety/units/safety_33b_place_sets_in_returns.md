@@ -65,13 +65,15 @@ referenced directly as an input since they are erased by generics.
 `erased_external` can be appended to any place set expression that contains
 places whose root type is symbolic (that is, the name of a symbolic binding
 like `T: I`, not a concrete type or a type with a symbolic parameter like
-`buf(T)`). This includes `^t` in the example, but also `^b.Elt` or `^b.owned`.
+`buf(T)`), as well as any untyped place set `^A`. This includes `^t` in the
+example, `^b.Elt`, `^b.owned`, and untyped place sets such as `Core.Rc`'s `^Q`.
+When `^A` is untyped, `^A.erased_external` includes all external place sets of
+places in `^A`, which ensures `invalidate(^Q.any)` on `Core.Rc` and `Core.Arc`
+covers external owners mutated by `T`'s destructor (see
+[decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#erased_external-recursive-any-and-return-mutability-rules)
+and
+[decisions/ownership.md](../decisions/ownership.md#corerc-and-corearc-destruction-invalidating-qany)).
 Unlike other external place sets, `erased_external` is included in `^t.any`.
-
-&nbsp;
-
-**QUESTION:** Should `^A.erased_external` include all external place sets if
-`^A` is untyped?
 
 ### **^x.any**
 

@@ -52,8 +52,8 @@ class Rc(T: type, abstract unsafe disjoint owned ^A = ^DefaultRcPlaceSet) {
   // Per safety_52 (see decisions/ownership.md#cross-thread-sharing-of-rc-versus-arc),
   // sending `Rc` across threads triggers `shared` on `Rc`'s `^A` parameter
   // (invalidating non-`shared` `data` fields in other `Rc` objects) and runs
-  // `Destroy` effects on the origin thread (invalidating external pointers
-  // overlapping `^A`).
+  // `Destroy` effects on the origin thread (invalidating external pointers and
+  // non-copying values overlapping `^A.any`).
   private var data: ^A Data*;
 
   fn Make(var t: T) -> Self {
@@ -66,9 +66,10 @@ class Rc(T: type, abstract unsafe disjoint owned ^A = ^DefaultRcPlaceSet) {
   }
 
   impl as Destroy {
-    // Must invalidate the output of `Deref` but not `^self.data`.
+    // Must invalidate the output of `Deref` (and anything `T` transitively
+    // owns or mutates on destruction) but not `^self.data`.
     // Decrements `refs` and deletes `data` if `refs` goes to 0.
-    fn Op(ref self: partial Self) invalidate(^A);
+    fn Op(ref self: partial Self) invalidate(^A.any);
   }
 
   impl as Deref {

@@ -722,7 +722,7 @@ class Arc(T: type,
   private var data: shared ^A Data*;
 
   impl as Destroy {
-    fn Op(ref self: partial Self) invalidate(^A);
+    fn Op(ref self: partial Self) invalidate(^A.any);
   }
 
   impl as Deref {
@@ -734,7 +734,8 @@ class Arc(T: type,
 
 _(Authoritative `Rc`/`Arc` specification is in
 [safety unit 52](safety_52_rc_ref-counted_ownership.md); see
-[decisions/ownership.md](../decisions/ownership.md#shared-ownership-with-abstract-and-unsafe-owned-place-set-parameters)
+[decisions/ownership.md](../decisions/ownership.md#shared-ownership-with-abstract-and-unsafe-owned-place-set-parameters),
+[decisions/ownership.md](../decisions/ownership.md#corerc-and-corearc-destruction-invalidating-qany),
 and
 [decisions/threads.md](../decisions/threads.md#lifetime-and-invalidation-of-shared-places-in-unstructured-threads).)_
 
@@ -794,9 +795,10 @@ Sending Rc across threads _shares_ the place of its `Data` (applying the
 [decisions/ownership.md](../decisions/ownership.md#cross-thread-sharing-of-rc-versus-arc)),
 which invalidates any existing (non-`shared`) place sets overlapping `^A`,
 including the `data` pointer member of any other `Rc` with an overlapping place
-set (even though `^A` is `owned`), as well as external pointers overlapping
-`^A`. Then any subsequent use or destruction of an invalidated `Rc` on the
-origin thread is an error since its `data` pointer is invalidated.
+set (even though `^A` is `owned`), as well as external pointers and non-copying
+values overlapping `^A.any`. Then any subsequent use or destruction of an
+invalidated `Rc` on the origin thread is an error since its `data` pointer is
+invalidated.
 
 &nbsp;
 
@@ -811,7 +813,7 @@ class Rc(T: type, abstract unsafe disjoint owned ^A = ^DefaultRcPlaceSet) {
   private var data: ^A Data*;
 
   impl as Destroy {
-    fn Op(ref self: partial Self) invalidate(^A);
+    fn Op(ref self: partial Self) invalidate(^A.any);
   }
 
   impl as Deref {
@@ -822,7 +824,8 @@ class Rc(T: type, abstract unsafe disjoint owned ^A = ^DefaultRcPlaceSet) {
 
 fn F(var r: Rc(i32)) {
   // Triggers `shared` on `^A` (invalidating `r.data` on the origin thread)
-  // and `Destroy` effects (invalidating external pointers overlapping `^A`).
+  // and `Destroy` effects (invalidating external pointers and non-copying
+  // values overlapping `^A.any`).
   CreateThread(fn[var rcopy = r] => H(~rcopy));
   // Error: using or destroying `r` after sending `rcopy` is invalid because
   // `r.data` was invalidated.
@@ -830,7 +833,8 @@ fn F(var r: Rc(i32)) {
 
 fn G(var r: Rc(i32)) {
   // Moving `r` across threads invalidates any other `Rc` sharing `^A` and
-  // external pointers overlapping `^A` on the origin thread.
+  // external pointers and non-copying values overlapping `^A.any` on the
+  // origin thread.
   CreateThread(fn[~r] => H(~r));
 }
 ```

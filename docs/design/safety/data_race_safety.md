@@ -522,8 +522,9 @@ sending a `Core.Rc` across threads has two effects on the origin thread:
     default `Core.Rc` objects, sending one invalidates every other
     `^DefaultRcPlaceSet` object on that thread, so any subsequent use or
     destruction of a surviving `Core.Rc` sharing `^Q` is rejected.
--   It applies `Core.Rc`'s `Core.Destroy` effect (`invalidate(^Q)`),
-    invalidating every unowned pointer overlapping `^Q`.
+-   It applies `Core.Rc`'s `Core.Destroy` effect (`invalidate(^Q.any)`),
+    invalidating every unowned pointer and non-copying value overlapping
+    `^Q.any`.
 
 ```carbon
 fn WorkOnRc(var r: Core.Rc(i32));
@@ -531,7 +532,7 @@ fn WorkOnRc(var r: Core.Rc(i32));
 fn SendRcCopy() {
   var r: Core.Rc(i32) = .Make(1);
   // Applies `shared(^DefaultRcPlaceSet)` (invalidating `r.data`) and
-  // `invalidate(^DefaultRcPlaceSet)`.
+  // `invalidate(^DefaultRcPlaceSet.any)`.
   CreateThread(fn [var rcopy: auto = r] => WorkOnRc(~rcopy));
   // ❌ Error: destroying `r` at scope exit fails because `r.data` is invalid.
 }
@@ -569,18 +570,18 @@ class Core.Arc(
     var refs: Core.AtomicInt(32);
   }
   private var data: shared ^Q Data*;
-  // `Make`, `Core.Destroy` (`invalidate(^Q)`), `Core.Deref`
+  // `Make`, `Core.Destroy` (`invalidate(^Q.any)`), `Core.Deref`
   // (`-> shared ^Q ref T`), and `Core.Copy` (atomic increment) mirror
   // `Core.Rc`.
 }
 ```
 
 Moving a `Core.Arc` across threads applies `Core.Arc`'s `Core.Destroy` effect
-(`invalidate(^Q)`) on the origin thread, invalidating unowned pointers
-overlapping `^Q` while leaving surviving `Core.Arc` handles valid and
-destroyable. Capturing an unowned reference from `Core.Arc`'s `Core.Deref` or
-an unowned `shared` parameter inside the payload still emits `shared` as
-described in
+(`invalidate(^Q.any)`) on the origin thread, invalidating unowned pointers and
+non-copying values overlapping `^Q.any` while leaving surviving `Core.Arc`
+handles valid and destroyable. Capturing an unowned reference from `Core.Arc`'s
+`Core.Deref` or an unowned `shared` parameter inside the payload still emits
+`shared` as described in
 [`shared` place sets versus the `shared` effect](#shared-place-sets-versus-the-shared-effect).
 Because `Core.Arc`'s `Core.Deref` returns `shared ref T`, `Core.Arc(i32)` allows
 concurrent reads while mutation requires interior mutability such as a

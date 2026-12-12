@@ -264,7 +264,7 @@ owning the `Rc` requires naming a place that does not yet exist at its
 declaration — preserved by forbidding cyclic forward-declared place sets in
 [places_and_place_sets.md#acyclicity-of-forward-declared-place-sets](places_and_place_sets.md#acyclicity-of-forward-declared-place-sets).
 Cyclic `Rc` graphs built using an `abstract` place set are instead protected
-from use-after-free during `r->Foo()` by `Rc`'s `invalidate(^Q)` effect
+from use-after-free during `r->Foo()` by `Rc`'s `invalidate(^Q.any)` effect
 together with non-overlap checking.)
 
 **Role of reference counting (`2025-12-04`, `danakj`, `josh11b`, `Evan Ovadia`,
@@ -273,6 +273,85 @@ reference-counting latency with speculative execution, reference counting does
 not scale to many server cores (where highest-performance C++ server workloads
 use `unique_ptr` plus raw pointers). Accordingly, Carbon supports `Rc`/`Arc`
 while encouraging non-reference-counted ownership approaches.
+
+## `Core.Rc` and `Core.Arc` destruction invalidating `^Q.any`
+
+-   **Status:** decided
+-   **Units:** [safety_52](../units/safety_52_rc_ref-counted_ownership.md),
+    [safety_43](../units/safety_43_unstructured_threads_pt_2.md),
+    [safety_51](../units/safety_51_example_apis.md),
+    [safety_33b](../units/safety_33b_place_sets_in_returns.md)
+-   **Related:**
+    [#shared-ownership-with-abstract-and-unsafe-owned-place-set-parameters](#shared-ownership-with-abstract-and-unsafe-owned-place-set-parameters),
+    [#cross-thread-sharing-of-rc-versus-arc](#cross-thread-sharing-of-rc-versus-arc),
+    [places_and_place_sets.md#erased_external-recursive-any-and-return-mutability-rules](places_and_place_sets.md#erased_external-recursive-any-and-return-mutability-rules)
+
+### Problem
+
+When destroying a `Core.Rc(T, ^Q)` or `Core.Arc(T, ^Q)` drops `refs` to zero,
+`Allocator.Delete(self.data)` invokes `T`'s destructor. Should `Core.Destroy`
+emit `invalidate(^Q)` or `invalidate(^Q.any)`?
+
+### Options considered
+
+1.  **`invalidate(^Q)`** (original `safety_52`, `safety_43`, and `safety_51`;
+    rejected)
+    -   **Pluses:** Invalidates unowned references into `^Q`, `^Q.fields`, and
+        `may_overlap owned` members of `T` without expanding into `^Q.owned` or
+        `^Q.erased_external`.
+    -   **Minuses:** Unsound -- allows unchecked use-after-free in safe strict
+        Carbon in three cases:
+        1.  _`Core.Rc` holding a `disjoint owned` owner:_ Given
+            `Core.Rc(Core.Buf(i32))`, `Core.Rc(Core.Box(i32))`, or nested
+            `Core.Rc(Core.Rc(i32, abstract ^G2), abstract ^G1)`, an unowned
+            pointer into the inner owned storage (such as `&r->Ref(0)` with
+            place set `^DefaultRcPlaceSet.Elts`, or `&(**outer)` with place set
+            `^G2`) does not overlap `^Q`. Destroying the last `Core.Rc` frees
+            that inner storage without invalidating the pointer.
+        2.  _`Core.Arc` holding a `disjoint owned` owner:_ For a non-copying
+            type `D` (`value_rep = const ref`) and
+            `var a: Core.Arc(Core.Buf(D))`, `let v: D = a->Val(0);` binds a
+            non-copying value referencing `^DefaultArcPlaceSet.Elts`. Destroying
+            `a` (or moving `~a` across threads, which applies `Core.Arc`'s
+            `Core.Destroy` effect on the origin thread) can free
+            `^DefaultArcPlaceSet.Elts` while `v` remains valid, because
+            `Core.Destroy` takes `ref self` on `^a` rather than mutating
+            `^DefaultArcPlaceSet.Elts` and `invalidate(^Q)` does not overlap
+            `^DefaultArcPlaceSet.Elts`.
+        3.  _`T`'s destructor mutating an external owner:_ If `T` holds a
+            mutable pointer `^buf Core.Buf(i32)*` whose destructor calls
+            `self.buf->Clear()`, destroying `Core.Rc(T)` (or single-threaded
+            `Core.Arc(T)`) invalidates `^buf.Elts.any`, which bare
+            `invalidate(^Q)` misses.
+2.  **`invalidate(^Q.any)`** (adopted)
+    -   `^Q.any` expands recursively to `^Q`, `^Q.fields.any`, `^Q.owned.any`,
+        and `^Q.erased_external.any` (with untyped `^Q.erased_external`
+        including all external place sets of places in `^Q`; see
+        [places_and_place_sets.md#erased_external-recursive-any-and-return-mutability-rules](places_and_place_sets.md#erased_external-recursive-any-and-return-mutability-rules)).
+    -   **Pluses:** Sound across all three cases above and consistent with
+        element/object destruction elsewhere (`Core.Buf.Clear`,
+        `HeapArray.Realloc`, `Core.Box`, and scope exit all emit `.any`).
+        Leaves surviving `Core.Rc` and `Core.Arc` handles valid (because `^Q` is
+        `unsafe owned`), leaves unrelated locals and single owners unaffected
+        (because `^Q` is `abstract`), and still filters invalidation by
+        `^any.mutable.owned` (so unowned element pointers such as
+        `Cursor(^b.Elts)` inside `T` do not falsely invalidate `^b.Elts`).
+    -   **Minuses:** Broadly invalidates `^DefaultRcPlaceSet.any` /
+        `^DefaultArcPlaceSet.any` across handles sharing the default `abstract`
+        place set (developers needing isolation pass a custom `abstract` place
+        set; type-filtered `^Q.(as T).any` was noted as a narrower option if
+        untyped `^A.erased_external` had not included all external place sets or
+        if finer per-type precision were later desired).
+
+### Decision and rationale
+
+Adopted option 2 (`invalidate(^Q.any)`), because bare `invalidate(^Q)` permits
+unchecked use-after-free for `disjoint owned` payloads and external-owner
+destructors. Paired with resolving untyped `^A.erased_external` in
+[places_and_place_sets.md#erased_external-recursive-any-and-return-mutability-rules](places_and_place_sets.md#erased_external-recursive-any-and-return-mutability-rules)
+to include all external place sets of places in `^A`, `invalidate(^Q.any)`
+handles all three cases soundly without invalidating surviving `Core.Rc` or
+`Core.Arc` handles.
 
 ## Arena-backed `Rc` combining owning and non-owning place sets
 
@@ -461,19 +540,21 @@ how `Arc` enables safe cross-thread sharing.
         `private var data: ^Q Data*;`, `Deref -> ^Q ref T`): because `^Q` is
         `owned` without `shared`, sending `Rc` across threads applies `shared`
         to `^Q` (invalidating non-`shared` `data` fields in sibling `Rc` objects
-        even though `^Q` is `owned`) and runs `Destroy` effects on the origin
-        thread (invalidating external pointers overlapping `^Q`).
-    -   For `Arc` (`abstract shared unsafe disjoint owned ^Q =
-        ^DefaultArcPlaceSet`, `private var data: shared ^Q Data*;`, atomic
-        `refs`, `Deref -> shared ^Q ref T`): because `^Q` is `shared owned`,
-        moving an `Arc` across threads does not emit a `shared` effect on `^Q`
-        itself (leaving `Arc`'s place invalidatable on destruction) and runs
-        `Destroy` effects (`invalidate(^Q)`), invalidating raw pointers
-        outside `Arc` overlapping `^Q` with no side effects on other `Arc`
-        objects. Capturing an unowned reference from `Arc.Deref` (or an unowned
-        `shared` place-set parameter inside `T`) into `CreateThread` still emits
-        the unstructured `shared` effect on that place, rejecting subsequent
-        `Arc` destruction (see
+        even though `^Q` is `owned`) and runs `Destroy` effects
+        (`invalidate(^Q.any)`) on the origin thread (invalidating external
+        pointers and non-copying values overlapping `^Q.any`).
+    -   For `Arc`
+        (`abstract shared unsafe disjoint owned ^Q = ^DefaultArcPlaceSet`,
+        `private var data: shared ^Q Data*;`, atomic `refs`,
+        `Deref -> shared ^Q ref T`): because `^Q` is `shared owned`, moving an
+        `Arc` across threads does not emit a `shared` effect on `^Q` itself
+        (leaving `Arc`'s place invalidatable on destruction) and runs `Destroy`
+        effects (`invalidate(^Q.any)`), invalidating raw pointers and
+        non-copying values outside `Arc` overlapping `^Q.any` with no side
+        effects on other `Arc` objects. Capturing an unowned reference from
+        `Arc.Deref` (or an unowned `shared` place-set parameter inside `T`) into
+        `CreateThread` still emits the unstructured `shared` effect on that
+        place, rejecting subsequent `Arc` destruction (see
         [threads.md#lifetime-and-invalidation-of-shared-places-in-unstructured-threads](threads.md#lifetime-and-invalidation-of-shared-places-in-unstructured-threads)).
     -   **Pluses:** Prevents creating concurrent copies of `Rc` across threads
         using the same `shared` mechanism as `Box`, respects separate
