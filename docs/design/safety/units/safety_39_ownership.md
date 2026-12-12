@@ -729,7 +729,7 @@ ownership without declaring `owned`, and narrowing the adapter-typed place set
 using `.(as T)`.
 
 ```carbon
-class RingBuffer(T: HasUnformed & Move & ...) {
+class RingBuffer(T: Core.UnformedInit & Move & ...) {
   // Invariant: capacity is fixed at `alloc.Size()`; the `size` elements
   // starting at `head` (modulo `alloc.Size()`) are formed, and the remaining
   // elements are unformed.

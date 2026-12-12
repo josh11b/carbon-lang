@@ -304,7 +304,8 @@ Unrelated types and distinct derived types of a common base are rejected.
 
 The subset operator `^A.(as T)` selects the places in `^A` that have type `T` or
 can convert to `T` under these rules, yielding a place set of type `T`. It works
-for adapter narrowing (such as `^alloc.Elts.(as T)` for `MaybeUnformed(T)`),
+for adapter narrowing (such as `^alloc.Elts.(as T)` for
+[`Core.MaybeUnformed(T)`](initialization.md#coremaybeunformedt-and-adapter-conversions)),
 widening to `Core.CppCompat.VoidBase` to drop a specific element type (as in
 arenas), and dynamic downcasts from a base class or `dyn` interface (see
 [inheritance and dynamic polymorphism](inheritance.md#dyn-interfaces-and-dynamic-casts)).

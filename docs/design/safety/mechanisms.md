@@ -113,15 +113,15 @@ We bridge local flow-sensitive state and static types using two patterns (whose
     erased before lowering.
 2.  _Conversion between two types._ Local flow-sensitive state determines
     whether an object must convert between a restrictive type (such as `T`,
-    definitely initialized) and an uncertain type (such as `MaybeUnformed(T)`, a
-    placeholder name for a maybe-unformed wrapper type in
-    [initialization safety](initialization.md)). If a local variable of static
-    type `T` is not known to be initialized when passed to a function, it must
-    convert to `MaybeUnformed(T)`. Conversely, when flow-sensitive state proves
-    a `MaybeUnformed(T)` variable is initialized, it may convert implicitly to
-    `T`. Encoding the state into static types keeps `impl` lookup and checked
-    generics sound without describing transitive behavior in effects or building
-    a parallel generic type system.
+    definitely initialized) and an uncertain type (such as
+    [`Core.MaybeUnformed(T)`](initialization.md#coremaybeunformedt-and-adapter-conversions)
+    in [initialization safety](initialization.md)). If a local variable of
+    static type `T` is not known to be initialized when passed to a function, it
+    must convert to `Core.MaybeUnformed(T)`. Conversely, when flow-sensitive
+    state proves a `Core.MaybeUnformed(T)` variable is initialized, it may
+    convert implicitly to `T`. Encoding the state into static types keeps `impl`
+    lookup and checked generics sound without describing transitive behavior in
+    effects or building a parallel generic type system.
 
 Some safety properties combine static capabilities with flow-sensitive tracking.
 In [mutability, const, and value acquisition](mutability.md), `const` is a
@@ -133,7 +133,7 @@ value bindings are tracked flow-sensitively.
 A _type capability_ or _place capability_ is a compile-time permission attached
 to a type or a place set that restricts which operations are valid on an object
 (for example, `const` versus `mutable`, `shared`, or initialized `T` versus
-`MaybeUnformed(T)`). Mutability capabilities are detailed in
+`Core.MaybeUnformed(T)`). Mutability capabilities are detailed in
 [mutability, const, and value acquisition](mutability.md), initialization
 capabilities in [initialization safety](initialization.md), and thread-sharing
 capabilities in [data-race safety](data_race_safety.md).

@@ -244,11 +244,13 @@ invalidates the innermost `Elts` invalidates `cursor`.
 
 ## Heap allocation primitives and containers
 
-Across Carbon's container APIs, the key distinction in invalidation effects is
-relocation versus destruction: growing a buffer moves elements without
-destroying them and therefore emits `invalidate(^Elts)` (leaving `disjoint
-owned` data owned by elements valid), whereas shrinking or clearing destroys
-elements and emits `invalidate(^Elts.any)`.
+Across Carbon's container APIs, invalidation effects distinguish relocation,
+ownership transfer, and destruction: growing a buffer moves elements without
+destroying them and emits `invalidate(^Elts)` (leaving `disjoint owned` data
+owned by elements valid), popping an element transfers its ownership out with
+`invalidate(^Elts) mix(^Elts.owned, ^return.owned)`, and operations that destroy
+elements (such as clearing or shrinking by reallocation) emit
+`invalidate(^Elts.any)`.
 
 ### `UnsafeAlloc` and `HeapArray`
 
@@ -317,15 +319,16 @@ class HeapArray(T: type) {
 
 ### `Core.Buf`
 
-`Core.Buf(T)` (Carbon's analog of C++'s `std::vector`) separates `size` from
-`capacity`. On growth, `Core.Buf(T)` allocates raw uninitialized storage even
-when `T` has an unformed state -- keeping unused tail capacity in virtual
-address space without increasing resident memory, and supporting element types
-both with and without an unformed state -- and applies unformed or hardening
-initialization conditionally (using specialization) only when shrinking. The
-listing below omits small-buffer optimization and the internal raw-storage
-representation; with small-buffer optimization, `^Elts` would overlap inline
-storage and be declared `may_overlap owned` instead of `disjoint owned`.
+`Core.Buf(T)` (Carbon's analog of C++'s `std::vector`, with `buf` planned as a
+keyword alias) separates `size` from `capacity`. On growth, `Core.Buf(T)`
+allocates raw uninitialized storage even when `T` has an unformed state --
+keeping unused tail capacity in virtual address space without increasing
+resident memory, and supporting element types both with and without an unformed
+state -- and applies unformed or hardening initialization conditionally (using
+specialization) only when shrinking. The listing below omits small-buffer
+optimization and the internal raw-storage representation; with small-buffer
+optimization, `^Elts` would overlap inline storage and be declared `may_overlap
+owned` instead of `disjoint owned`.
 
 ```carbon
 class Core.Buf(T: Core.Move) {
@@ -390,8 +393,9 @@ class Matrix(T: type) {
 ```
 
 `RingBuffer(T)` is a fixed-capacity circular buffer built on
-`HeapArray(MaybeUnformed(T))` (placeholder name for a maybe-unformed wrapper
-type, requiring `T: HasUnformed & Core.Move`). Unlike `Core.Buf`'s uninitialized
+`HeapArray(Core.MaybeUnformed(T))` (using
+[`Core.MaybeUnformed(T)`](initialization.md#coremaybeunformedt-and-adapter-conversions)
+with `T: Core.UnformedInit & Core.Move`). Unlike `Core.Buf`'s uninitialized
 growth tail, upfront initialization to unformed is acceptable for a bounded
 ring buffer, and `alias ^Elts = ^alloc.Elts.(as T);` narrows the public place
 set to `T`. Because `RingBuffer` never reallocates, `PushBack` causes no

@@ -55,7 +55,7 @@ static type -> impl selection -> flow-sensitive state
 
 The flow-check pass tracks a small set of local properties whose flow-sensitive
 state has no source-level name: initialization state (`T` versus
-`MaybeUnformed(T)`), omitted place-set arguments on local variables, active
+`Core.MaybeUnformed(T)`), omitted place-set arguments on local variables, active
 immutable borrows, `shared` state on local unnamed place sets, and held locks.
 
 ```carbon
@@ -112,8 +112,9 @@ flow sensitivity or unavailable when called from C++ (see
 Other safety properties use a pair of static types: a _restrictive_ type that
 asserts a property holds and therefore allows more operations (such as `T` for a
 definitely initialized object), and an _uncertain_ type that permits the
-property to fail (such as `MaybeUnformed(T)` in
-[initialization safety](initialization.md)).
+property to fail (such as
+[`Core.MaybeUnformed(T)`](initialization.md#coremaybeunformedt-and-adapter-conversions)
+in [initialization safety](initialization.md)).
 
 Unlike types with an optional component, local variables unconditionally track
 flow-sensitive state for these two-type properties:
@@ -121,7 +122,7 @@ flow-sensitive state for these two-type properties:
 -   Converting from the restrictive type to the uncertain type is always valid.
     When a local variable has the restrictive static type (`T`) but its
     flow-sensitive state is uncertain, any call observing it must convert it to
-    the uncertain type (`MaybeUnformed(T)`).
+    the uncertain type (`Core.MaybeUnformed(T)`).
 -   Converting from the uncertain type to the restrictive type is allowed
     implicitly (though not required) when flow-sensitive state proves the
     restriction holds. Otherwise, that conversion is unsafe unless guarded by a
@@ -134,10 +135,10 @@ flow-sensitive state for these two-type properties:
 `impl` lookup uses only static types:
 
 -   A query with the restrictive type (`T`) can match an `impl` for either the
-    restrictive type or the uncertain type (`MaybeUnformed(T)`).
--   A query with the uncertain type (`MaybeUnformed(T)`) matches only `impl`s
-    for the uncertain type, giving developers a way to pick the uncertain
-    overload when both exist.
+    restrictive type or the uncertain type (`Core.MaybeUnformed(T)`).
+-   A query with the uncertain type (`Core.MaybeUnformed(T)`) matches only
+    `impl`s for the uncertain type, giving developers a way to pick the
+    uncertain overload when both exist.
 
 No explicit cast is needed when flow-sensitive state matches the static type or
 when only an uncertain `impl` exists:
@@ -173,7 +174,7 @@ uncertain type:
 
 ```carbon
 interface Process {
-  fn Start(ref self: MaybeUnformed(Self)) init(^self);
+  fn Start(ref self: Core.MaybeUnformed(Self)) init(^self);
   fn Step(ref self);
   fn Done(self) -> bool;
 }
@@ -184,7 +185,7 @@ class MyProcess {
 
 fn Run() {
   var p: MyProcess;  // Starts unformed.
-  // Converts `p` to `MaybeUnformed(MyProcess)` and applies `init(^self)`.
+  // Converts `p` to `Core.MaybeUnformed(MyProcess)` and applies `init(^self)`.
   p.Start();
   p.Step();          // ✅ `p` is now definitely initialized.
 }
