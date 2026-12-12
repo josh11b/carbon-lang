@@ -680,11 +680,13 @@ enabled by effect parameters (interfaces may still use `unknown` or
 
 ## Place-set parameters on base classes and `dyn` interfaces
 
--   **Status:** open _(exploratory `FIXME` sketch in `safety_36`)_
+-   **Status:** decided _(core model in `safety_36`; five follow-up questions
+    remain open)_
 -   **Units:** [safety_36](../units/safety_36_inheritance.md),
     [safety_11](../units/safety_11_type_erasure.md)
 -   **Related:**
-    [#tracking-captures-across-type-erasure-basetaska-versus-derived-effects](#tracking-captures-across-type-erasure-basetaska-versus-derived-effects)
+    [#tracking-captures-across-type-erasure-basetaska-versus-derived-effects](#tracking-captures-across-type-erasure-basetaska-versus-derived-effects),
+    [24_erased.md](../presentation/24_erased.md#type-erasure-in-inheritance-effects)
 
 ### Problem
 
@@ -694,26 +696,48 @@ object fall within the union of the class's external place-set parameters.
 
 ### Options considered
 
-`safety_36` sketches two cases for a derived class `D(^X, ^Y, ^Z)` extending a
-base class `B`:
+`safety_36` defines two cases for a derived class referencing external place
+sets (whether by way of its own place-set parameters `D(^X, ^Y, ^Z)` or
+enclosing places captured directly by a local derived class as in `safety_11`)
+extending a base class `B`:
 
 1.  **Safe base class with encompassing place-set parameter
     (`base class B(^W) {}`, `extend base: B(^(X, Y, Z));`)**
-    -   Forbids `extend base: B;` when `B` lacks a place-set parameter covering
-        `^X`, `^Y`, `^Z`.
+    -   Forbids safe `extend base: B;` when `B` lacks place-set parameters
+        covering all external places referenced by `D` (a derived class with no
+        external places may safely extend an unparameterized `base class B {}`).
     -   **Pluses:** Preserves the external place-set invariant required by
         `safety_33b`.
     -   **Minuses:** Not separately recorded in `safety_36`.
 2.  **Unsafe escape hatch (`unsafe extend base: B;`)**
-    -   Allows extending an unparameterized base class, making derived-to-base
-        conversion from `D` to `B` unsafe.
-    -   **Pluses:** Noted as particularly useful for extending C++ base classes
-        in Carbon.
-    -   **Minuses:** Conversion from `D` to `B` is unsafe.
+    -   Allows extending an unparameterized base class with `unsafe`.
+    -   **Pluses:** Particularly useful for extending C++ base classes in
+        Carbon.
+    -   **Minuses:** Requires `unsafe` (exact placement on derived-to-base
+        conversions remains open).
 
-For `dyn <interface>`, `safety_36` suggests `dyn` itself taking a place-set
-parameter encompassing the union of external place sets of any converted type.
+For `dyn <interface>`, `safety_36` adopts the same model: `dyn` takes a
+place-set parameter encompassing the union of external place sets of any
+concrete type converted to that `dyn` type. Base `virtual` methods must declare
+safety effects encompassing all derived `override` implementations (using
+`unknown` when unbounded).
 
 ### Decision and rationale
 
-Tentative / open in `safety_36` (still marked `FIXME: How does it work?`).
+Adopted the core inheritance and `dyn` model in `safety_36` (encompassing base
+and `dyn` place-set parameters, `unknown`/bounded virtual method effects, and
+`unsafe extend base` for unparameterized/C++ bases). Five follow-up questions
+remain open in [safety_36](../units/safety_36_inheritance.md#open-questions):
+
+1.  How `const`, `maybe_const`, `mutable`, and `shared` on `B(^W)` constrain
+    derived fields and `override` methods.
+2.  How `^b.any`, `^b.owned`, `^b.fields`, and virtual `Destroy` cover derived
+    classes' owned members and fields.
+3.  Whether `unsafe` is required only on `unsafe extend base: B;`, on every
+    derived-to-base conversion, or both (and permissive versus strict C++ base
+    class interaction).
+4.  Exact variance rules for place-set widening (`^X <= ^W`) on derived-to-base
+    conversions, virtual override subtyping, and `^A.(as D)` dynamic downcasts.
+5.  Concrete `dyn <interface>` syntax (pending Carbon's general `dyn` design)
+    and interaction with interface associated place-set constants
+    (`safety_35`).

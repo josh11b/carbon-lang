@@ -181,7 +181,7 @@ place-set parameters.
     -   **Pluses:** Allows reassignment; low cost if overloading on
         flow-sensitive state is rare.
     -   **Minuses:** Does not feed place-set information into `impl` selection.
-3.  **Two spellings of `auto` (placeholder `auto |auto|`)** (`safety_29`)
+3.  **Two spellings of `auto`** (syntax undecided; `safety_29`)
     -   **Pluses:** Avoids dual meaning depending on prior code; diagnoses when
         no static place set exists; keeps `auto` usable for unwritable types
         without forcing static state.
