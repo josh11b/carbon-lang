@@ -30,19 +30,26 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 Single ownership is Carbon's default ownership discipline: each owned allocation
 has one owner, copying a single owner (when supported) is deep, and value
 acquisition creates a deep immutable borrow (see [ownership](ownership.md)).
-When ownership moves from one single owner to another without destroying the
-owned allocation, `mix` and `move` [safety effects](safety_effects.md) let
-unowned pointers into `disjoint owned` data survive the transfer. Standard
-containers and arenas layer safe APIs over primitive single-owning allocations
-(`Core.Box` and `UnsafeAlloc`).
+Single ownership enforces temporal safety at compile time with no runtime
+reference-counting or garbage-collection overhead, scaling across many server
+cores like high-performance C++ code built on `std::unique_ptr` and raw
+pointers, while keeping non-exclusive mutable pointers available. When ownership
+moves from one single owner to another without destroying the owned allocation,
+`mix` and `move` [safety effects](safety_effects.md) keep unowned pointers into
+`disjoint owned` data valid across the transfer. Standard containers and arenas
+layer safe APIs over primitive single-owning allocations (`Core.Box` and
+`UnsafeAlloc`).
 
 ## Ownership transfer (`mix` and `move`)
 
 Moving a single-owning object (such as swapping two `Core.Box(i32)` objects or
 popping a `Core.Box(i32)` out of a `Core.Buf`) transfers ownership of heap
-allocations without changing their addresses. Carbon provides `mix` and `move`
-effects so callers can keep pointers into transferred allocations valid instead
-of treating every transfer as an invalidation.
+allocations without changing their addresses. Carbon provides both `mix` and
+`move` effects so callers can keep pointers into transferred allocations valid:
+`mix` supports conditional, partial, and cyclic transfers without requiring
+every place to move, while `move` gives exact flow-sensitive tracking for
+unconditional singleton transfers and lets pointers survive moves out of
+destroyed `var` parameters.
 
 ### Conditional transfer with `mix`
 
@@ -184,8 +191,9 @@ fn MaybeSwap(ref b1: Core.Box(i32), ref b2: Core.Box(i32), s: bool)
 
 > **Open question:** Should the standard library provide ownership-transfer
 > helpers beyond assignment (analogous to Rust's `mem::replace`, `Option::take`,
-> and `swap`) so recursive structures such as linked lists can transfer
-> ownership without temporarily violating invariants?
+> and `swap`) so recursive structures such as linked lists make it clearer that
+> the number of owners stays constant and avoid temporarily violating
+> invariants?
 
 ## Self-referential owning types
 
@@ -277,7 +285,8 @@ class UnsafeAlloc(T: type) {
 `HeapArray(T)` wraps `UnsafeAlloc(T)` together with an inline `size` field to
 keep the size in sync, delegates ownership through `alias ^Elts = ^alloc.Elts;`
 without declaring a new `owned` place set, and discharges `UnsafeAlloc`'s
-`unsafe` preconditions:
+`unsafe` preconditions (serving both fixed-size heap arrays and upfront-
+initialized containers):
 
 ```carbon
 class HeapArray(T: type) {
@@ -311,12 +320,12 @@ class HeapArray(T: type) {
 `Core.Buf(T)` (Carbon's analog of C++'s `std::vector`) separates `size` from
 `capacity`. On growth, `Core.Buf(T)` allocates raw uninitialized storage even
 when `T` has an unformed state -- keeping unused tail capacity in virtual
-address space without increasing resident memory -- and applies unformed or
-hardening initialization conditionally (using specialization) only when
-shrinking. The listing below omits small-buffer optimization and the internal
-raw-storage representation; with small-buffer optimization, `^Elts` would
-overlap inline storage and be declared `may_overlap owned` instead of
-`disjoint owned`.
+address space without increasing resident memory, and supporting element types
+both with and without an unformed state -- and applies unformed or hardening
+initialization conditionally (using specialization) only when shrinking. The
+listing below omits small-buffer optimization and the internal raw-storage
+representation; with small-buffer optimization, `^Elts` would overlap inline
+storage and be declared `may_overlap owned` instead of `disjoint owned`.
 
 ```carbon
 class Core.Buf(T: Core.Move) {
@@ -335,7 +344,8 @@ class Core.Buf(T: Core.Move) {
   fn PushBack(ref self, x: T) invalidate(^Elts);
   fn Reserve(ref self, capacity: i32) invalidate(^Elts);
 
-  // Crashes if `self.Size() == self.Capacity()`; no invalidation.
+  // Avoids invalidation when callers know capacity is sufficient; crashes if
+  // `self.Size() == self.Capacity()`.
   fn PushBackWithinCapacity(ref self, x: T);
 
   fn PopBack(ref self) -> T
@@ -356,8 +366,9 @@ class Core.Buf(T: Core.Move) {
 
 Containers whose entire allocation is initialized upfront can build safely on
 `HeapArray` without `unsafe` or new `owned` declarations. `Matrix(T)` keeps
-every cell initialized (`alloc.Size() == rows * cols`) and exposes
-`alias ^Elts = ^alloc.Elts;`:
+every cell initialized (`alloc.Size() == rows * cols`), exposes
+`alias ^Elts = ^alloc.Elts;`, and calls `HeapArray.Grow` in `GrowRows` so
+pointers to nested owned data (`^Elts.any`) survive adding rows:
 
 ```carbon
 class Matrix(T: type) {

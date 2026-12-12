@@ -62,12 +62,15 @@ the inner function rather than the enclosing one (for example, in
 `fn MakeCallback() -> fn() invalidate(^A)`, `invalidate(^A)` belongs to the
 returned function type).
 
-Effects come after the return type for three reasons. They refer to names the
-declaration introduces, such as parameters. An ownership-transfer effect that
-mentions [`^return`](places.md#return) needs the return type. And effects
-introduce no names that the rest of the declaration could need. Putting effects
-on trailing lines also keeps changes to a function's type signature separate
-from changes to its effects in diffs and makes both easier to scan.
+Effects follow the return type because they refer to names the declaration
+introduces (such as parameters), ownership-transfer effects mentioning
+[`^return`](places.md#return) need the return type, and effects introduce no
+names that the rest of the declaration could use. Giving each effect its own
+trailing keyword avoids extra wrapper punctuation or an introducer keyword and
+preserves attribute syntax space (`[[...]]`) for C++ attributes. Placing effects
+on trailing lines reduces clutter on the type signature, speeds up scanning for
+both the return type and the effects, and keeps type-signature diffs separate
+from effect diffs.
 
 > **Open questions:** Should effect keywords use imperative or third-person
 > spellings (for example, `invalidate` versus `invalidates`, and `move_from`
@@ -81,7 +84,11 @@ from changes to its effects in diffs and makes both easier to scan.
 Writing multiple effects `X Y` applies both `X` and `Y`. All user-supplied
 effects on a declaration are unordered with respect to one another, and all of
 them take effect _before_ implied return effects such as destroying `var`
-parameters when the call finishes.
+parameters when the call finishes. Keeping written effects unordered avoids
+order-dependent signatures, while running them before implied return effects
+lets ownership transfers such as `move(^b, ^return)` move owned data out before
+`var` parameters are destroyed, making consuming, moving, and cloning signatures
+more uniform.
 
 Effects form a subsumption hierarchy in which a broader effect can replace a
 narrower one at a loss of precision:
@@ -155,8 +162,10 @@ effects. All of these spellings (`Core.Effect`, `effect(E)`, and
 
 Several safety annotations express input preconditions, declaration modifiers,
 or contracts on objects with invalidated pointers rather than return-time
-effects. They stay separate from the trailing effect list and cannot vary across
-alternative return paths.
+effects. Keeping them separate from the trailing effect list keeps input
+preconditions distinct from return effects (which can vary across alternative
+return paths), and placing overlap constraints after parameters lets them
+reference parameter-named place sets without cluttering the parameter list.
 
 ### Input constraints and declaration modifiers
 

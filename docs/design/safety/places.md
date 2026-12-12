@@ -156,7 +156,10 @@ var p: ^o.owned i32* = o.GetPtr();
 Carbon's constant evaluation model represents each type as a canonical constant
 ID and checks type equality by comparing IDs. Place-set parameters are part of a
 type, so distinct place sets produce distinct types: when `^A` and `^B` differ,
-`C(^A)` and `C(^B)` are different types.
+`C(^A)` and `C(^B)` are different types. Integrating place sets directly into
+types lets checked generics preserve place-set relationships automatically --
+for example, when an interface method returns `Self`, type equality preserves
+input place sets in the return without extra constraints.
 
 Any class that holds unowned pointers declares at least one explicit place-set
 parameter in `(...)`, such as `class C(^A)` or `class C(T: type, ^A)`. A
@@ -266,7 +269,12 @@ An untyped place set such as `^A` behaves like a typed place set of type
 `Core.CppCompat.VoidBase` (the base class of all object types), except that
 `VoidBase` cannot deduce a type parameter. Both `^A*` and `const ^A*` are
 therefore valid pointers to `Core.CppCompat.VoidBase` (analogous to `void*` in
-C++ and diagnosed if dereferenced without a cast).
+C++). Allowing `^A*` supports type-erased pointers and maintains orthogonality
+(following Carbon's
+[goal](/docs/project/goals.md#code-that-is-easy-to-read-understand-and-write) of
+encouraging appropriate usage rather than adding arbitrary restrictions), while
+accidental omission of a pointee type is still diagnosed on dereference or type
+mismatch.
 
 Combining these rules:
 
@@ -384,6 +392,12 @@ class Str(^Elt const of char) {
 class View(^Elt const of T: type);
 ```
 
+`Str` is always `const` because strings are immutable in the vast majority of
+code (matching C++ experience with `std::string_view`), whereas `Slice` is
+`maybe_const` and defaults to mutable so mutable views work smoothly when
+migrating from C++ (matching C++ `std::span`, while Carbon already uses values
+for immutable cases).
+
 In contexts with a default place set, an explicit place-set argument is optional
 when every later parameter is optional and the argument need not supply a type:
 
@@ -411,7 +425,10 @@ mutability of the named place set. In pointer parameters of a function
 (`p: [const] [^A] T*`), mutability instead mirrors `ref` parameters through
 `^*p <= ^A`: `p: ^A T*` requires `^*p` to be `mutable`, while `p: const ^A T*`
 makes `^*p` `maybe_const` so returning `-> ^A T*` preserves the caller's
-mutability.
+mutability. Matching `ref` parameters keeps `p: i32*` and `p: const i32*`
+consistent with `ref` bindings, preserves a signature's meaning when adding
+`^A`, and lets implicit introduction handle mutable and mixed `const`/mutable
+pointer parameters uniformly.
 
 ```carbon
 // `T` deduced as `i32`; `^Elt` is `const ^A.(as i32)`.
@@ -444,7 +461,12 @@ For `ref x: C`, `^x` is a singleton place (`|^x| == 1` even when bound to `*p`
 for a multi-place pointer `p: ^A C*`). Prefixing `ref` with `const` makes `^x`
 `maybe_const`. Prefixing with `^A` constrains `^x <= ^A` (otherwise
 `^x <= ^default`). If `^A` is declared `const`, `^x` is `const` (overriding
-`maybe_const`); otherwise, omitting `const` makes `^x` `mutable`.
+`maybe_const`); otherwise, omitting `const` makes `^x` `mutable`. Using a single
+`^default` with per-binding subset constraints (`^x <= ^default` or `^x <= ^A`)
+keeps mixed `const` and mutable parameters uniform, preserves meaning when
+naming `^A` across parameters and returns, lets invalidating `^x` propagate to
+containing place sets without invalidating unrelated members of `^default`, and
+gives diagnostics concrete place names (`^x`, `^*p`, `^A.B`).
 
 ```carbon
 fn F1(ref x: C);                      // `^x <= ^default`, `^x` mutable
@@ -551,9 +573,25 @@ In strict and permissive Carbon, unannotated return place sets default to
 reference and pointer returns diverge from Carbon because C++ is not
 const-preserving and excludes `const` parameters.) `^default` collects unnamed
 parameter place sets; giving a parameter an explicit name removes it from
-`^default` so every use of that place set is explicit. An unannotated return is
-an error when no parameter contributes to `^default` (for example,
-`fn ReturnDangling() -> i32*;`).
+`^default` so syntactic additions narrow overlap step by step and every use of a
+named place set stays explicit. An unannotated return is an error when no
+parameter contributes to `^default` (for example, `fn ReturnDangling() ->
+i32*;`).
+
+Using `^default.any` uniformly as the return default has several benefits:
+
+-   Mode consistency across strict Carbon, permissive Carbon, and C++ keeps
+    context sensitivity low and matches C++ intuition that returns may reference
+    parameters.
+-   The broad default is often usable without overrides, cutting annotation
+    verbosity on common signatures (see
+    [Comparison with Rust lifetime elision](#comparison-with-rust-lifetime-elision)).
+-   Returning a broader place set than strictly necessary gives callees room to
+    evolve implementations without breaking callers.
+-   During migration from permissive to strict Carbon, it supports migrating
+    callees from the leaves of the call graph outward without rewriting
+    contracts, keeps permissive APIs honest about their returns, and lets
+    permissive functions forward results from strict annotated callees.
 
 For `ref` returns and place-set arguments in returned types, `^default.any`
 excludes the places of value parameters (which lack addresses) and `var`
@@ -641,8 +679,10 @@ sets, including parameters given explicit names to control aliasing. That lets a
 signature name parameters separately for overlap control while still allowing
 the return to reference any of them. `-> ^any ref` follows the same exclusion
 rule as `^default.any`: it excludes value parameter places `^x` while keeping
-`^x.erased_external.any` (unsafe code returning a reference to a value parameter
-must write something explicit such as `^(any, x)`).
+`^x.erased_external.any`, so callers passing a value disjoint from `ref`
+parameters can rely on a `ref` return not referencing that value without
+annotating value parameters (unsafe code returning a reference to a value
+parameter must write something explicit such as `^(any, x)`).
 
 #### `^eternal`
 
@@ -723,10 +763,12 @@ Two anonymous forms adjust parameter aliasing without introducing a name:
 
 -   Bare `^` followed by a required space acts like a fresh place-set parameter
     that is deeply disjoint from all other parameters (`^y.any` disjoint from
-    others), while staying in `^default` for return aliasing. The space
-    disambiguates `p: ^ C*` (disjoint pointer to `C`) from `p: ^C*` (pointer
-    with named place set `^C`). Bare `^` may also appear on value parameters for
-    deep non-overlap.
+    others), while staying in `^default` for return aliasing. It avoids
+    inventing a throwaway name or creating two names for one object, and makes
+    non-overlap immediately visible without checking whether a name repeats. The
+    space disambiguates `p: ^ C*` (disjoint pointer to `C`) from `p: ^C*`
+    (pointer with named place set `^C`). Bare `^` may also appear on value
+    parameters for deep non-overlap.
 -   `^any` accepts any place set with compatible mutability, overlapping even
     parameters marked `^`. On a mutable `ref` binding, `^any` excludes value
     places just as other `ref` bindings do. It is useful when a parameter holds
@@ -757,7 +799,10 @@ fn FromWork(work: Work(^C, ^any)) -> PendingWork(^C) {
 
 Inside a `class` scope where a current instance is unambiguous (such as a method
 signature or field declaration), `^X` is shorthand for `^self.X` when `X` names
-a field or member place set of the class:
+a field or member place set of the class. Because member names are already in
+scope inside a class and have no standalone meaning without an instance, this
+shorthand removes repetitive `self.` prefixes from signatures and field
+declarations:
 
 ```carbon
 class C {
@@ -872,11 +917,14 @@ class C {
 }
 ```
 
-Public methods may mention only public place sets. Forward declarations let a
-class present its public API before private implementation details (enabling a
-style rule of public place sets and fields, public methods, private place sets
-and fields, then private methods). They also let an earlier field point to a
-later field without constraining field layout:
+Public methods may mention only public place sets, because callers must be able
+to repeat those place-set names in their own return types and effects, and
+opaque public names let private field names and implementation details change
+without breaking callers. Forward declarations let a class present its public
+API before private implementation details (enabling a style rule of public place
+sets and fields, public methods, private place sets and fields, then private
+methods). They also let an earlier field point to a later field without
+constraining field layout:
 
 ```carbon
 class D {
@@ -916,12 +964,19 @@ pointers such as `Core.Optional(Core.Rc(C(^P)))` and `Core.Buf(C(^B))` (see
 [multiple ownership](multiple_ownership.md#smart-pointer-destruction-cycles)),
 forward-declared place sets obey an _acyclicity restriction_: a variable or
 field cannot join a forward-declared place set that appears directly or
-transitively in its own type.
+transitively in its own type. This avoids mid-reallocation and mid-destruction
+reentrancy hazards (such as a container element's `Move` or `Destroy`
+dereferencing back into the container) while preserving public-before-private
+API ordering, field layout, local pointers before loops, small-buffer
+optimization, forward-declared globals, and heap graphs built with `abstract`
+place sets. Starting from the most restrictive safe rule leaves room to relax it
+later if experience shows a need.
 
 ### Local forward declarations
 
 The same syntax works inside a function body when a local pointer needs an
-explicit static place set before all of its targets exist:
+explicit static place set before all of its targets exist, without relying on
+flow-sensitive place sets:
 
 ```carbon
 fn F() {
@@ -957,7 +1012,9 @@ A loop over a recursive data structure can visit an unbounded chain of places
 (`^*n`, `^*n.A`, `^*n.A.A`, and so on). While we may not recommend implementing
 linked lists this way, developers can write such code and the compiler must
 handle it. Carbon computes a finite fixed point automatically using the
-prefix/suffix form `^A.B.any.(as C).M`:
+prefix/suffix form `^A.B.any.(as C).M`, preserving both the entry-path prefix
+and the trailing typed member for precision while staying simple and predictable
+for developers to understand:
 
 -   The prefix (`^A.B`, possibly multi-component) comes from the path on loop
     entry.

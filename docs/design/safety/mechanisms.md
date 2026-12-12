@@ -11,6 +11,7 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 ## Table of contents
 
 -   [Overview](#overview)
+-   [Goals](#goals)
 -   [The hybrid model](#the-hybrid-model)
     -   [Types with an optional component and two-type conversions](#types-with-an-optional-component-and-two-type-conversions)
 -   [Type capabilities and safety effects](#type-capabilities-and-safety-effects)
@@ -54,6 +55,25 @@ fn UpdateFirst(ref items: Core.Buf(i32)) {
 }
 ```
 
+## Goals
+
+Carbon's compile-time safety mechanisms are designed around these goals:
+
+-   Enforcing type, temporal, data-race, and immutable-borrow safety at compile
+    time delivers high performance without a runtime garbage collector or
+    mandatory reference counting.
+-   Restricting exclusivity to single ownership rather than mutable pointer
+    types supports non-exclusive mutable pointers without multiplying
+    incompatible pointer kinds, while flow sensitivity increases precision so
+    more existing C++ code patterns check safely during migration.
+-   Writing safety contracts directly in source code keeps them compiler-checked
+    and up to date (unlike comments) and provides guardrails for AI-generated
+    code.
+-   Erasing safety annotations before lowering preserves separate compilation
+    and ABI compatibility, and code generation avoids assuming non-local
+    aliasing or exclusivity invariants that unsafe or unannotated C++ code could
+    violate.
+
 ## The hybrid model
 
 Within a single function body, the compiler tracks a small amount of per-object
@@ -86,9 +106,11 @@ We bridge local flow-sensitive state and static types using two patterns (whose
     local variables inside a function body but specify on class fields and
     default in function signatures. Checking runs in two passes: the typecheck
     pass leaves omitted local arguments unknown during `impl` selection, and the
-    flow-check pass computes and validates the flow-sensitive state. Unlike
-    ordinary generic parameters, these optional components carry contextual
-    defaults and are erased before lowering.
+    flow-check pass computes and validates the flow-sensitive state. Omitting
+    these components locally keeps function bodies concise while reifying the
+    required state across function boundaries. Unlike ordinary generic
+    parameters, these optional components carry contextual defaults and are
+    erased before lowering.
 2.  _Conversion between two types._ Local flow-sensitive state determines
     whether an object must convert between a restrictive type (such as `T`,
     definitely initialized) and an uncertain type (such as `MaybeUnformed(T)`, a
@@ -117,7 +139,19 @@ capabilities in [initialization safety](initialization.md), and thread-sharing
 capabilities in [data-race safety](data_race_safety.md).
 
 For each safety property, the hybrid model leaves design freedom to choose type
-capabilities, safety effects, or a combination of both.
+capabilities, safety effects, or a combination of both. Two key pairings keep
+contracts small and composable across generics:
+
+-   Modeling mutability with `const` capabilities keeps the effect catalog
+    small, shrinks API contracts, and lets callers of a generic API bound what
+    that API can do through the types they pass.
+-   Modeling lifetime responsibility with [ownership](ownership.md) divides
+    responsibility across specific owners and helps the compiler prove places
+    cannot overlap, limiting invalidations.
+
+Together, both mechanisms gate invalidation on write access to an owner: callers
+can limit a generic API by passing `const` data or, when mutation is needed
+without resizing, a non-owning view type such as `Core.Slice(T)`.
 
 ### When to use safety effects
 

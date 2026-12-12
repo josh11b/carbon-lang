@@ -24,7 +24,10 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 ## Overview
 
 In safe code in [strict Carbon](README.md#safety-modes), every object either has
-an owner responsible for its lifetime or is leaked and never deallocated. Carbon
+an owner responsible for its lifetime or is leaked and never deallocated.
+Ownership divides lifetime responsibility across specific owners -- instead of
+allowing any function to invalidate arbitrary memory -- and helps the compiler
+prove that owned places cannot overlap, limiting invalidations. Carbon
 distinguishes subobject containment from ownership: fields share fate with their
 enclosing object, whereas owned data has a decoupled lifetime.
 [Single ownership](single_ownership.md) and
@@ -35,9 +38,13 @@ few foundational owning types step outside this tracking.
 
 ## Owners, subobjects, and copy depth
 
-Carbon models ownership through owning types and scopes rather than arbitrary
-place-set annotations. We reserve _ownership_ for cases where lifetimes are
-decoupled from the enclosing object:
+Carbon models ownership through distinct owning types and scopes. Encoding
+ownership in types makes ownership transfer explicit in function signatures
+(distinguishing move-only owning operations such as `PopBack` from copyable
+non-owning accessors such as `PeekBack`) and lets containers hold internal
+non-owning pointers alongside owning pointers without confusing which pointers
+manage lifetime. We reserve _ownership_ for cases where lifetimes are decoupled
+from the enclosing object:
 
 -   A function scope owns its local `var` bindings and ends their lifetimes on
     scope exit.
@@ -100,13 +107,18 @@ sets can expose it without `unsafe`, either through an `alias` (such as
 `alias ^Elts = ^alloc.Elts;`) or by forward-declaring
 `disjoint owned ^Elts of T;` or `may_overlap owned ^Elts of T;` (see
 [forward-declaring owning place sets](places.md#forward-declaring-owning-place-sets)).
-Putting `disjoint` or `may_overlap` in the forward declaration makes non-overlap
-part of the class's public API contract rather than a private implementation
-detail.
+Keeping composite owning place sets safe lets user-defined wrapper containers
+stay in safe code, and putting `disjoint` or `may_overlap` in the forward
+declaration makes existence, type, and non-overlap part of the class's public
+API contract rather than private implementation details.
 
 For any place set `^A`, `^A.owned` denotes all place sets owned by `^A` or by
-`^A.fields`, including private owned place sets. For `may_overlap owned`
-members, `^A.owned` may overlap `^A` and `^A.fields`.
+`^A.fields`, including private owned place sets. Including private owned place
+sets ensures private references to owned data (such as inside a method accessing
+another instance of the same class) are still invalidated, and lets signatures
+such as assignment `impl`s name `^self.owned` stably without changing whenever a
+class adds a new owning field. For `may_overlap owned` members, `^A.owned` may
+overlap `^A` and `^A.fields`.
 
 > **Open questions:** What syntax should attach underlying fields' owning place
 > sets to a forward-declared owning place set? For rare foundational owning
@@ -139,11 +151,12 @@ p = &x.Ref(0);  // ✅ The owner hands out a valid pointer again.
 `invalidate(^A)` applies only to places in `^A` that also match
 [`^any`](places.md#any)`.`[`mutable`](places.md#terminology)`.owned`, and also
 invalidates any place overlapping an invalidated place (such as a subobject). It
-invalidates only unowned pointers and references -- never owning pointers -- and
-it does not apply to the return value of the function emitting the effect. It
-acts at the call, not permanently on the type: `p` has the same type before and
-after `PushBack`, and obtaining a fresh pointer from `x` yields a valid pointer
-even after conservative invalidation. Under
+invalidates only unowned pointers and references -- never owning pointers, so
+owners stay valid and can always run their destructors -- and it does not apply
+to the return value of the function emitting the effect. It acts at the call,
+not permanently on the type: `p` has the same type before and after `PushBack`,
+and obtaining a fresh pointer from `x` yields a valid pointer even after
+conservative invalidation. Under
 [separate compilation](erasure.md#separate-compilation-and-invalidation),
 invalidating `^A` invalidates every existing object whose type carries an
 external place-set argument overlapping `^A`, even if the pointer field is
@@ -154,13 +167,18 @@ actually frees or invalidates an allocation can cause undefined behavior on
 later use. In LLVM terms, pointers whose allocation is actually freed become
 LLVM `poison` (`poison` itself is not undefined behavior): comparing an
 invalidated pointer does not cause undefined behavior, whereas control flow on
-the resulting boolean does. A quarantine allocator that keeps freed addresses
+the resulting boolean does. This model lets the optimizer move pointer
+comparisons across function calls such as `abort()` while still enabling
+replacement optimizations. A quarantine allocator that keeps freed addresses
 valid prevents undefined behavior on pointers derived from it and requires
 lowering not to turn freed pointers from that allocator into `poison`.
 
 Relocating an object `x` (for example, when growing a `Core.Buf` containing `x`)
 invalidates `^x`, `^x.fields`, and any `may_overlap owned` data (such as sum
-types or inline small-buffer storage). Owned data in `^x.owned` that is
+types or inline small-buffer storage). Defining `^x` to cover everything
+invalidated by relocating `x` (allowing `^x.fields` and `^x.owned` to overlap
+for `may_overlap owned` members) handles inline owned storage uniformly without
+introducing a separate place-set category. Owned data in `^x.owned` that is
 `disjoint owned` stays valid at its existing address unless `x` is destroyed.
 
 Callers have two ways to stop a callee or generic function from invalidating
@@ -171,7 +189,10 @@ type (`Core.Buf(T)`).
 ## Ownership cycles and memory leaks
 
 For now, Carbon enforces unique ownership without forbidding ownership cycles
-and accepts memory leaks as memory-safe (like Rust).
+and accepts memory leaks as memory-safe (like Rust). Enforcing unique ownership
+alone is sufficient to prevent double-free, and avoids rejecting safe
+overlapping ownership transfers on recursive single-owning types (such as
+swapping sibling elements of a recursive container).
 
 Suppose `A` owns `B`, `B` owns `C`, and `C` owns `A`. Destroying `A` cannot free
 anything twice. If `A`'s destructor clears its owning field before releasing
@@ -211,14 +232,16 @@ step outside invalidation tracking. It has three properties:
     the developer takes responsibility for invalidating the target place set
     when the allocation is freed).
 -   An `^unsafe` place set can be unioned only with `^unsafe`, avoiding
-    partially non-invalidatable place sets.
+    partially non-invalidatable place sets and keeping the type system simpler.
 
 `Core.Box.Leak()` safely relinquishes ownership and returns an owning
-`^unsafe T*`. Using that pointer soundly requires either leaving the memory
-leaked or encapsulating it behind a safe API: attaching it to a tracked owning
-place set with `unsafe as` and invalidating that place set when freeing the
-memory through an `unsafe` allocator API (as `Core.Rc` does in
-[multiple ownership](multiple_ownership.md#corerc)).
+`^unsafe T*`. Keeping `Leak()` safe puts `unsafe` narrowly at the actual
+soundness boundaries: attaching `^unsafe` to a tracked owning place set with
+`unsafe as` (where the compiler cannot verify matching invalidation on
+destruction) and freeing the memory through an `unsafe` allocator API (as
+`Core.Rc` does in [multiple ownership](multiple_ownership.md#corerc)). Using the
+returned pointer soundly requires either leaving the memory leaked or
+encapsulating both steps behind a safe API.
 
 > **Open question:** Dereferencing a mutable `^unsafe T*` (such as
 > `^unsafe Core.Buf(i32)*`) can mutate and invalidate owned subobjects

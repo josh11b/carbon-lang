@@ -87,12 +87,13 @@ F(p, p);  // ✅ Both parameters use `^default`.
 ```
 
 Two use cases motivate a default that allows maximum aliasing. For C++
-interoperability, Carbon should accept any call to a C++ function that a C++
-caller could make. For migration from unsafe code, the compiler reports in the
-function's definition exactly which aliasing that definition cannot safely
-permit; adding only those constraints gives the function the widest contract its
-definition can accept, whereas a stricter default would make contracts
-artificially narrow.
+interoperability, Carbon accepts any call to a C++ function that a C++ caller
+could make, and allowing aliasing by default lets correct C++ code run without
+undefined behavior from assumed non-aliasing (whereas Rust assumes non-aliasing
+by default and requires `UnsafeCell` to opt out). For migration from unsafe
+code, the compiler reports in the function's definition exactly which aliasing
+that definition cannot safely permit; adding only those constraints gives the
+function the widest contract its definition can accept.
 
 By default, `^A` and `^B` may overlap if one contains the other or both belong
 to a common place set `^C` (including `^default`). The main exception is value
@@ -109,12 +110,17 @@ Distinct place-set parameters (`^A` and `^B`) and
 [bare `^`](places.md#disjoint--and-overlapping-any-in-parameters) require _deep_
 non-overlap: `^A.any` is disjoint from `^B.any`, covering fields, `owned` place
 sets, and [`erased_external`](places.md#xerased_external-and-xany) place sets
-while excluding separately named external place sets.
+while excluding separately named external place sets. Defaulting parameter
+markings to deep non-overlap matches developers' usual intent and keeps common
+deep-exclusion signatures (including `^ f: FT` on value parameters) concise.
 
 In contrast, an explicit `[[disjoint(^A, ^B)]]` constraint asserts _shallow_
 non-overlap between `^A` and `^B` themselves. Write
 `[[disjoint(^A.any, ^B.any)]]` when a signature needs deep non-overlap between
-two place sets that would otherwise overlap.
+two place sets that would otherwise overlap. Keeping explicit `[[disjoint]]`
+shallow ensures the fallback annotation used when shorthand parameter markings
+are not expressive enough can still express every relationship, including
+shallow non-overlap.
 
 ### Overlap constraints
 
@@ -123,9 +129,9 @@ separate from trailing [safety effects](safety_effects.md)) override the
 aliasing defaults:
 
 -   `[[may_overlap(^A, ^B)]]` allows `^A` and `^B` to overlap while keeping
-    their place sets separate in the signature (so a function can preserve
-    distinct return place sets whether or not the caller passes aliasing
-    arguments).
+    their place sets separate in the signature, so one generic type or function
+    handles both overlapping and disjoint callers (preserving distinct return
+    place sets without duplicating APIs or forcing widening casts).
 -   `[[disjoint(^A, ^B)]]` requires `^A` and `^B` to be shallowly disjoint, so
     the callee can mutate one without affecting the other.
 -   `[[^A <= ^B]]` requires `^A` to be a subset of `^B`, so `^A` may overlap
@@ -159,7 +165,11 @@ p2 as ^p1 (^(a, b) T*)*;
 For now, only pointer types are _variant_ (covariant) in their place-set
 parameter, and only where an implicit cast on the pointer type is legal. Mutable
 `ref` parameters, inner place sets of pointer-to-pointer types, and non-pointer
-parameterized types (`C(^A)`) are _invariant_:
+parameterized types (`C(^A)`) are _invariant_. Starting with invariance
+guarantees soundness from the outset while leaving user-defined variance open to
+add later where expressivity warrants it; grounding place sets in sets with
+explicit subset relationships keeps variance rules straightforward to reason
+about.
 
 ```carbon
 fn F1(p: ^A i32*);             // variant
@@ -227,7 +237,8 @@ After the compiler visits all parameters, any remaining _at least_ parameters
 become _fixed_, and the compiler validates every statically checkable constraint
 (such as overlap on known portions of `[[disjoint(^X, ^Y)]]`). Multiple
 arguments can contribute to one deduced place-set parameter in a single pass
-without iterating to a fixed point.
+without iterating to a fixed point, preserving the structure and compile-time
+efficiency of Carbon's type deduction.
 
 ```carbon
 var a: i32 = 1;
@@ -381,7 +392,9 @@ For implicit conversions whose result carries a place set (such as
 reference is part of its [extended type](/docs/design/values.md#extended-types)
 rather than its type. `ImplicitAs` therefore takes the target type as input and
 produces the extended return type (including its place set) as an associated
-output, letting flow-sensitive place-set inference work on the converted result.
+output, handling both explicit target place sets
+(`let ^(n, m) ref r: i32 = {} as C;`) and flow-sensitive place-set inference
+(`let ref s: i32 = {} as C;`) uniformly.
 
 ## Assignment rules
 
@@ -390,7 +403,8 @@ output, letting flow-sensitive place-set inference work on the converted result.
 An assignment `dst = src` between pointers is valid when the static place set of
 `dst` contains the static place set of `src`. Rust uses the same rule in terms
 of lifetimes: `dst = src` requires `src` to live at least as long as `dst`. This
-rule needs no safety effect on assignment. Its cost is that the enclosing
+rule needs no safety effect on assignment, keeping the effect catalog smaller
+and signatures simpler. Its cost is that the enclosing
 signature must already allow `dst` and `src` to overlap, so a signature cannot
 state that `dst` and `src` are disjoint before a call and may alias afterward.
 

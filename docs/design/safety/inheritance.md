@@ -27,10 +27,14 @@ Every unowned pointer reachable inside an object must point into a place set
 that the object's type names. Converting to a base class or a `dyn` type
 replaces the concrete type with a more general one, so the base class or `dyn`
 type must itself carry place-set parameters covering every external place set a
-derived or implementing type can point to. This document specifies how
-[base classes](/docs/design/classes.md#inheritance) declare those parameters,
-how [virtual methods](/docs/design/classes.md#virtual-methods) declare
-[safety effects](safety_effects.md) that bound every override, and how
+derived or implementing type can point to. Maintaining this uniform
+type-erasure invariant keeps return place-set tracking, separate-compilation
+invalidation, and cross-thread send checking sound without inspecting derived
+classes, while derived classes without external pointers can still extend
+unparameterized base classes with no extra annotations. This document specifies
+how [base classes](/docs/design/classes.md#inheritance) declare those
+parameters, how [virtual methods](/docs/design/classes.md#virtual-methods)
+declare [safety effects](safety_effects.md) that bound every override, and how
 `unsafe extend base` supports base classes that cannot be parameterized (such as
 C++ base classes).
 
@@ -176,8 +180,9 @@ class D(^X, ^Y, ^Z) {
 ### `unsafe extend base`
 
 When a derived class with external place sets must extend a base class that
-cannot be parameterized -- particularly a C++ base class imported into Carbon --
-we provide an `unsafe` escape hatch:
+cannot be parameterized -- particularly an imported C++ base class, allowing
+incremental C++ migration without rewriting the C++ hierarchy -- we provide an
+`unsafe` escape hatch:
 
 ```carbon
 // Imported unparameterized C++ base class:
@@ -198,8 +203,11 @@ declaration must list every effect an override can have. An `override` may
 declare a narrower effect list (for example, `D.F` above has no effects, which
 is narrower than `B.F`'s
 [`unknown`](safety_effects.md#the-unknown-effect) effect). When derived effects
-cannot be bounded, the base declaration uses `unknown`. Interface methods called
-from checked generics follow the same rule (see
+cannot be bounded, the base declaration uses `unknown`. Even with `unknown`,
+invalidation remains bounded by `const` capabilities and ownership
+(`invalidate(^any.mutable.owned)`), so callers preserve precision by passing
+`const` data or non-owning view types. Interface methods called from checked
+generics follow the same rule (see
 [interface and implementation matching](safety_effects.md#interface-and-implementation-matching)).
 
 > **Open question:** What are the exact override checking rules for virtual

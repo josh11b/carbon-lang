@@ -129,12 +129,14 @@ fn CallsFixedGeneric() {
 }
 ```
 
-> **Open question:** Carbon restricts mutation using
-> [place capabilities](mechanisms.md#type-capabilities-and-safety-effects)
-> rather than write effects. What constraint should let a function state that
-> places transitively reachable from a callback `f` overlap a borrowed place set
-> `^X` only in `const` places? (Mutations through arguments passed to `f` are
-> already controlled by parameter types in `f`'s `call` facet type.)
+> **Open question:** Because Carbon governs mutation through
+> [place capabilities](mechanisms.md#type-capabilities-and-safety-effects) and
+> immutable borrows (keeping mutation out of the effect catalog so callers can
+> bound what a callback mutates through types), what constraint should let a
+> function state that places transitively reachable from a callback `f` overlap
+> a borrowed place set `^X` only in `const` places? (Mutations through arguments
+> passed to `f` are already controlled by parameter types in `f`'s `call` facet
+> type.)
 
 ## Effect propagation with `Core.Effect`
 
@@ -173,8 +175,10 @@ effects are part of its
 [extended return type](/docs/design/values.md#function-calls-and-returns), which
 is an associated constant of `Core.Call`, so `E` can be deduced from the
 callback like any other associated constant. The higher-order function then
-lists `effect(E)` among its own effects, giving its caller exactly the
-callback's effects:
+lists `effect(E)` among its own effects, scaling its effects with the callback's
+effects for both expressivity (accepting callbacks with diverse effects) and
+precision (emitting no unnecessary invalidations when a callback has empty or
+narrower effects):
 
 ```carbon
 class Core.Buf(T: type) {
@@ -342,11 +346,15 @@ rejects `UseAfterInvalidate` at the call site.
 
 Callbacks taking `ref` parameters (such as `fn ClearBuf(ref b: Core.Buf(i32))
 invalidate(^b.Elts)`) have effects that depend on the place passed to the `ref`
-parameter. Carbon forbids `forall` inside facet types because of specialization,
-and nothing can be specialized on an erased place-set parameter (see
-[erasure](erasure.md)); `call` constraints on `ref` parameters therefore admit
-free place-set parameters paired with _generic_ (place-parameterized) effect
-parameters `E(^y)`:
+parameter. Carbon forbids `forall` inside facet types because unseen
+specializations could vary associated constants checked by `where` clauses;
+because place-set parameters are erased before lowering (see
+[erasure](erasure.md)), nothing can specialize on them, so `call` constraints on
+`ref` parameters admit free place-set parameters paired with _generic_
+(place-parameterized) effect parameters `E(^y)`. This preserves the natural free
+place parameters of `ref`-taking callbacks (allowing them to apply to any place
+rather than one fixed caller-visible place) and supports invoking callbacks on
+unnamable local variables with `E(^none)`:
 
 ```carbon
 class Core.Buf(T: type) {
@@ -431,20 +439,25 @@ compiler treats that transfer conservatively as an invalidation.
 ### Declaration placement and typed place-set parameters
 
 Place-set parameters on a generic effect go in the name declaration before `:`
-(`E(^y): ...`), which generalizes to generic associated types, generic
-associated constants, and parameterized `alias` declarations, and matches
-Carbon's name-path approach to redeclarations. `call` constraints apply effect
-parameters with the same keyword as trailing function effects. Excluded effects
-go on the effect parameter's type, whereas included effects go on the function's
-return.
+(`E(^y): ...`). Declaring `E` as a generic with named inputs lets exclusion
+constraints refer to those inputs by name and lets the compiler deduce through
+`E` like any other generic; the syntax also generalizes to generic associated
+types, generic associated constants, and parameterized `alias` declarations, and
+matches Carbon's name-path approach to redeclarations. `call` constraints apply
+effect parameters with the same keyword as trailing function effects so `call`
+constraints mirror function declarations as closely as practical. Excluded
+effects go on the effect parameter's type, whereas included effects go on the
+function's return.
 
 > **Open questions:** What final spellings should we use for the effect type
 > (`Core.Effect` versus `effect`), effect application (`effect(E)` versus
 > `with_effect(E)`), and excluded effects (`- invalidate(...)` versus `/` versus
 > `no invalidate(...)`)? Should effect place-set parameters also allow optional
-> types? Omitting types keeps local higher-order signatures concise, while typed
-> place-set parameters are likely useful for effect literals and associated
-> effects that access members of those places.
+> types? Untyped place parameters gain their types automatically through effect
+> deduction (like untyped positional lambda parameters), keeping local
+> higher-order signatures concise, while optional typed place-set parameters are
+> likely useful for effect literals and associated effects that access members
+> of those places.
 
 ## Effect deduction
 
@@ -479,7 +492,8 @@ FT: call(ref x: Core.Buf(T), ref y: Core.Buf(T)) effect(E(^x, ^x.Elts, ^y)) &
     call(ref a: T, ref b: Core.Buf(T)) effect(E(^b, ^a, ^b))
 ```
 
-> **Open question:** Should the compiler resolve ambiguous multi-use effect
+> **Open question:** Automatic effect deduction is much friendlier to
+> developers, so should the compiler resolve ambiguous multi-use effect
 > deductions automatically using tie-breakers (such as preferring specific
 > parameters over `^any`), or keep deduction simple and add syntax for
 > developers to specify `E` explicitly?

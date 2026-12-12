@@ -27,8 +27,10 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 Inside a function body, a local variable declaration may omit some safety
 annotations, such as a pointer's place set. The compiler tracks that
 flow-sensitive state itself, and its value can change from one program point to
-the next. The compiler computes and checks this state in a second pass after
-typechecking so `impl` selection sees only static types.
+the next. This keeps local code concise and raises precision across branches and
+loops so more safe code checks without extra annotations. The compiler computes
+and checks this state in a second pass after typechecking so `impl` selection
+sees only static types.
 
 ## Two-pass checking
 
@@ -38,9 +40,11 @@ passes:
 
 1.  The _typecheck pass_ resolves types, static place sets, and `impl`
     selections using only static information written in source.
-2.  The _flow-check pass_ runs after typechecking finishes for the function body
-    to compute and verify flow-sensitive state across branches, joins, and
-    loops, taking the `impl`s selected in the typecheck pass and their
+2.  The _flow-check pass_ runs right at the end of each function definition --
+    while the function's intermediate representation is still warm in CPU cache
+    and all information for complete flow analysis is available -- to compute
+    and verify flow-sensitive state across branches, joins, and loops, taking
+    the `impl`s selected in the typecheck pass and their
     [safety effects](safety_effects.md) as inputs.
 
 Information flows strictly in one direction:
@@ -85,10 +89,13 @@ If selecting a specific `impl` depends on an omitted static component, the
 developer writes an explicit cast specifying that component, and the flow-check
 pass verifies the cast.
 
-Keeping `impl` lookup independent of flow-sensitive state has four advantages:
+Keeping `impl` lookup independent of flow-sensitive state has several
+advantages:
 
 -   `impl` lookup depends only on static information present in source.
 -   There are no cyclic dependencies between flow analysis and `impl` selection.
+-   Checked generic code stays free of monomorphization failures because checked
+    generics verify against static types without flow sensitivity.
 -   Explicit casts verified in the flow-check pass give a straightforward
     fallback whenever selection needs static state that was omitted locally.
 -   The two-pass design could allow limited overloading on static optional

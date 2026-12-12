@@ -36,7 +36,11 @@ and encapsulating reference-count coordination behind a safe API. Copying a
 `Core.Rc` copies only the pointer and increments the reference count, so copying
 and value-acquisition borrows are shallow. Destroying any `Core.Rc` emits
 `invalidate` on the common place set to invalidate unowned references while
-leaving surviving `Core.Rc` objects valid.
+leaving surviving `Core.Rc` objects valid. Carbon provides `Core.Rc` and
+`Core.Arc` for shared-lifetime patterns and C++ migration while encouraging
+[single ownership](single_ownership.md) by default, because reference counting
+does not scale well across many server cores (even where mobile CPUs hide its
+latency with speculative execution).
 
 ## How multiple ownership differs from single ownership
 
@@ -93,8 +97,9 @@ objects belong to disjoint groups can tell the compiler by passing distinct
 
 `Core.Rc` provides single-threaded, non-intrusive reference-counted ownership of
 a heap-allocated `T`. Storing the reference count in a private `Data` wrapper
-rather than inside `T` lets `Core.Rc` use a non-atomic count and `Core.Arc` use
-an atomic count without changing `T`.
+keeps the choice of non-atomic (`Core.Rc`) versus atomic (`Core.Arc`) counting
+on the smart pointer type rather than coupling thread-sharing capability into
+`T`.
 
 The place-set parameter `^Q` is untyped and separate from `T` because `Core.Rc`
 uses `^Q` for both `Data*` and `T` references. In the listing below,
@@ -168,8 +173,15 @@ whereas `^(abstract A, B)` and `^A` are regular place sets. (Writing
 meant to point to a non-empty place set.)
 
 Requiring an `abstract` place set prevents callers from passing a local `var`'s
-place set to `Core.Rc`, so a `Core.Rc` cannot outlive a scoped `var` whose place
-set it shares or break non-overlap across recursive calls.
+place set to `Core.Rc`. That prevents a `Core.Rc` from outliving a scoped `var`
+whose place set it shares, keeps `Core.Rc` invalidations from invalidating
+pointers to an unrelated local variable, preserves the recursive-call invariant
+that distinct stack frames' locals do not overlap, and keeps returning a
+`Core.Rc` from an `auto`-returning function from exposing a local variable's
+place outside its scope. Because `abstract` place sets can be declared at file,
+function, or class scope (for example, `abstract ^node_places` on a `Graph`
+class), developers can still scope and partition multiple-ownership groups where
+needed.
 
 ### `unsafe owned` place-set parameters
 
@@ -185,8 +197,9 @@ capabilities:
     `self.data` in surviving `Core.Rc` objects.
 
 Because multiple objects share an `unsafe disjoint owned` place set, misusing it
-can cause double-frees or use-after-free. Smart pointers such as `Core.Rc`
-encapsulate the `unsafe` operations behind a safe API.
+can cause double-frees or use-after-free (for example, storing an arbitrary
+unowned `^Q` pointer as `self.data`). Smart pointers such as `Core.Rc`
+encapsulate coordinated multi-owner lifetime management behind a safe API.
 
 Adding `shared` (`abstract shared unsafe disjoint owned ^Q`, as on `Core.Arc`)
 further exempts `^Q` from receiving a `shared` effect when a `Core.Arc` is moved
@@ -235,17 +248,20 @@ fn F() -> bool {
 ## Cross-thread safety and `Core.Arc`
 
 An object is sent to another thread by, for example, capturing it in a lambda
-passed to `CreateThread` (see [data-race safety](data_race_safety.md)). The
-compiler checks the send against the place-set parameters of the object's type,
-not its private fields, and applies the effects of the object's `Core.Destroy`
-implementation on the origin thread as though the object had been destroyed
-there.
+passed to `CreateThread` (see [data-race safety](data_race_safety.md)). To
+preserve
+[separate compilation](erasure.md#separate-compilation-and-invalidation), the
+compiler checks the send against the place-set parameters of the object's type
+rather than its private fields, and applies the effects of the object's
+`Core.Destroy` implementation on the origin thread as though the object had been
+destroyed there.
 
 ### Preventing data races on `Core.Rc`
 
 `Core.Rc` uses a non-atomic reference count and is not thread-safe. Carbon
-prevents two threads from simultaneously holding copies of the same `Core.Rc`
-without needing a separate thread-safety interface:
+prevents two threads from simultaneously holding copies of the same `Core.Rc` by
+reusing the same `shared` place-set mechanism that governs `Core.Box` and other
+types:
 
 -   Because `Core.Rc` declares `^Q` without `shared`, sending a `Core.Rc` to
     another thread applies a `shared` effect to `^Q`.
