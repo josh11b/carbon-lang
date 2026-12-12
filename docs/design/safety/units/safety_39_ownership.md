@@ -41,15 +41,14 @@ Core ownership rules:
     -   [Safety unit 20](safety_20_examples_from_summit.md) summarizes the
         copy-depth and immutability rules.
 -   Heap allocation returns an owning type.
--   \[UPDATED 2026-03-26\] Owning types declare an owning place set in the class
-    body with `[disjoint | may_overlap] owned ^A of T;` (where `disjoint` or
-    `may_overlap` specifies whether the owned place set may include subobjects
-    of `self`, as with small-size optimization). A type exposing a public owning
-    place set backed by fields' owning place sets can declare — and
-    forward-declare — it without `unsafe` using `disjoint owned` or
-    `may_overlap owned` (concrete syntax for defining/attaching those fields'
-    owned place sets remains open; see
-    [safety unit 46](safety_46_place_set_members_of_types.md) and
+-   Owning types declare an owning place set in the class body with
+    `[disjoint | may_overlap] owned ^A of T;` (where `disjoint` or `may_overlap`
+    specifies whether the owned place set may include subobjects of `self`, as
+    with small-size optimization). A type exposing a public owning place set
+    backed by fields' owning place sets can declare — and forward-declare — it
+    without `unsafe` using `disjoint owned` or `may_overlap owned` (concrete
+    syntax for defining/attaching those fields' owned place sets remains open;
+    see [safety unit 46](safety_46_place_set_members_of_types.md) and
     [2026-10-22](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.agbavytkv95s#heading=h.9eptfv44ad5)).
     -   For foundational owning types (which are rare and inevitably involve
         `unsafe` in their implementations), whether `unsafe` belongs on the
@@ -155,7 +154,7 @@ Grammar and effects:
         [2026-03-31](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.jsl7woy9s50g)
         and
         [decisions/safety_effects.md](../decisions/safety_effects.md#runtime-semantics-of-invalidated-pointers-poison-and-comparison)).
--   \[UPDATED 2026-03-14\] `mix(^A)`: Ownership transfer between places in `^A`.
+-   `mix(^A)`: Ownership transfer between places in `^A`.
     -   Effect: For all pairs of places `a1.a2` and `b1.b2` in `^A` with
         compatible types, where `a1` and `b1` are mutable and own `a2` and
         `b2` respectively, we assume `a1` may have been mutated to point to
@@ -180,8 +179,8 @@ Grammar and effects:
         affects a superset of places (at a loss of precision).
     -   We could support a variadic form `mix(^A,` ... `, ^Z)` that was
         equivalent to `mix(^(A,` ... `Z))`.
--   \[UPDATED 2026-03-14\] `move(^A, ^B)`: Move everything in `^A` to `^B`,
-    transferring ownership of any members.
+-   `move(^A, ^B)`: Move everything in `^A` to `^B`, transferring ownership of
+    any members.
     -   Requirements: `^A` has to be mutable.
     -   Effect: for all places `a` in `^A`, and all owned members `x1`, ...,
         `xn` of `a`, there is some `b` in `^B` with the same type as `a`,
@@ -204,8 +203,6 @@ Grammar and effects:
     `invalidate(^any.mutable.owned)`.
 
 ### **Ownership transfer in detail**
-
-\[UPDATED 2026-03-14\]
 
 Here is a simple example of ownership transfer marked using the `mix` safety
 effect:

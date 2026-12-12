@@ -40,8 +40,6 @@ functions returning a `const ref`.
 
 &nbsp;
 
-\[UPDATE: 2026-04-27\]
-
 **QUESTION:** Perhaps all functions returning `const&` should treat `const&`
 parameters as `const ref`? _(See also
 [safety unit 44](safety_44_calling_cpp.md#returns), which raises the same open
