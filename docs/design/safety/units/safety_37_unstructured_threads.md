@@ -90,38 +90,3 @@ move only applies to `var` objects that contain some object for which move is
 not a copy (see also [safety unit 43](safety_43_unstructured_threads_pt_2.md)
 and
 [decisions/threads.md](../decisions/threads.md#default-unnamed-place-set-for-shared-place-sets)).
-
-### **Unowned pointer with allocated owned object**
-
-_(See
-[decisions/threads.md](../decisions/threads.md#moving-an-owned-object-with-an-unowned-pointer-across-threads).)_
-
-To summarize a potential expressivity carve-out: if ownership is moved with the
-pointer (and does not invalidate on move generally), then the invalidation can
-omit the pointer being moved with it.
-
-&nbsp;
-
-```carbon
-fn F(var b: Box(i32)) {
-  let ref p: i32 = b.GetRef();
-
-  // Moving `b` does not invalidate `p`. But moving `b` across threads does.
-  // Option: We may allow the copy of `p` captured with `~b` to not be
-  // invalidated since it's moving across threads too. Maybe this is too hard
-  // for arbitrary shapes, and it only works if they are grouped in a single
-  // object (like C below).
-  create_thread(fn[~b, ref p] => H(~b, ref p));
-
-  class C {
-    var b: Box(i32);
-    var p: ^b.owned*;
-  }
-  var c: C = {.b = ~b, .p = p};
-  // Moving `c` moves `b` which does not invalidate `c.p`. But moving `b`
-  // across threads does.
-  // Option: We may allow the `c.p` to not be invalidated since it's moving
-  // across threads too.
-  create_thread(fn[~c] => H(~c));
-}
-```

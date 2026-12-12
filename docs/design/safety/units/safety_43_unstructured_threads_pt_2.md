@@ -525,6 +525,42 @@ fn F(var b: Box(i32)) {
 }
 ```
 
+&nbsp;
+
+For now, moving a self-contained class that groups a `disjoint owned` allocation
+with an internal pointer into it (such as `DataAndCursor` in
+[safety unit 34](safety_34_place_set_shortcuts.md)) across threads is allowed,
+while capturing `~b` and an unowned `ref p` separately into a lambda is
+rejected (see
+[decisions/threads.md](../decisions/threads.md#moving-an-owned-object-with-an-unowned-pointer-across-threads)).
+The grouped class has no non-`shared` external place-set parameters, relocating
+it does not invalidate `disjoint owned` storage
+([safety unit 39](safety_39_ownership.md)), and `Destroy`-on-send
+([safety unit 52](safety_52_rc_ref-counted_ownership.md)) invalidates any
+remaining origin-thread aliases to `^c.b.owned` (and rejects the send if
+`^c.b.owned` was previously made `shared`):
+
+```carbon
+class BoxAndPtr {
+  var b: Box(i32);
+  var p: ^b.owned*;
+}
+
+fn G(var b: Box(i32)) {
+  let ref p: i32 = b.GetRef();
+
+  // Error: `ref p` captures a non-`shared` external place set (`^b.owned`),
+  // and moving `~b` across threads invalidates `^b.owned` on the origin thread.
+  CreateThread(fn[~b, ref p] => H(~b, ref p));
+
+  var c: BoxAndPtr = {.b = ~b, .p = &p};
+  // Allowed: `c` has no external place-set parameters; `c.b`'s `disjoint owned`
+  // storage survives relocation, and `Destroy`-on-send invalidates `p` and any
+  // other origin-thread aliases to `^c.b.owned`.
+  CreateThread(fn[~c] => H(~c));
+}
+```
+
 #### **Owned object not by way of allocation**
 
 to summarize moving an (unallocated) owned object across threads does not need

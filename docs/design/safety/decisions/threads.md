@@ -650,8 +650,10 @@ so existing `shared` references are also invalidated).
 
 ## Moving an owned object with an unowned pointer across threads
 
--   **Status:** open _(from `safety_37`; not revisited in `safety_43`)_
--   **Units:** [safety_37](../units/safety_37_unstructured_threads.md)
+-   **Status:** decided _(for now)_
+-   **Units:** [safety_43](../units/safety_43_unstructured_threads_pt_2.md),
+    [safety_37](../units/safety_37_unstructured_threads.md),
+    [safety_52](../units/safety_52_rc_ref-counted_ownership.md)
 
 ### Problem
 
@@ -661,23 +663,49 @@ owner should remain valid on the receiving thread.
 
 ### Options considered
 
-1.  **Always invalidate unowned pointers to the owned allocation on cross-thread
-    move** (`safety_37`, `safety_43`)
-    -   **Pluses:** Uniform invalidation rule preventing use-after-free and data
-        races.
-    -   **Minuses:** Rejects moving an owner and its internal pointer together.
-2.  **Expressivity carve-out keeping the pointer valid when moved with `~b`**
-    (`safety_37`, "Unowned pointer with allocated owned object")
-    -   Sub-options: allow arbitrary lambda captures (`fn[~b, ref p]`) versus
-        restricting to an owner and pointer grouped inside a single object
-        (`class C`).
-    -   **Pluses:** Preserves validity when ownership and pointer travel
-        together.
-    -   **Minuses:** `safety_37` notes arbitrary shapes may be too hard.
+1.  **Allow grouped self-referential objects (`class C`), reject separate lambda
+    captures (`fn[~b, ref p]`)** (`safety_37`, `safety_43`, `safety_52`)
+    -   **Pluses:** Follows directly from `safety_39`, `safety_43`, and
+        `safety_52` with no special-case thread rules or closure-type synthesis:
+        a movable class such as `class C { var b: Box(i32); var p: ^b.owned*; }`
+        (or `DataAndCursor` in `safety_34`) has no non-`shared` external
+        place-set parameters, `disjoint owned` storage survives relocation, and
+        `Destroy`-on-send (`invalidate(^c.b.owned)`) invalidates all
+        origin-thread aliases (and rejects if `^c.b.owned` was previously
+        `shared`). Inline (`^self.fields`) and `may_overlap owned`
+        self-references remain rejected at single-thread relocation, and
+        `Rc`/`Arc` still carry external `^Q`.
+    -   **Minuses:** Rejects ad-hoc
+        `CreateThread(fn[~b, ref p] => H(~b, ref p))`; callers must re-derive
+        `p`, pass an index, or wrap the owner and pointer in a class.
+2.  **Allow both grouped objects (`class C`) and self-referential lambda
+    captures (`fn[~b, ref p]`)** (`safety_37`, "Unowned pointer with allocated
+    owned object")
+    -   **Pluses:** Accepts `CreateThread(fn[~b, ref p] => H(~b, ref p))`
+        without a wrapper class (sound when the captured pointer's place set is
+        strictly contained in `disjoint owned` place sets of sibling
+        move-captures).
+    -   **Minuses:** Requires synthesizing self-referential closure types
+        (handling capture order, nested owners, and multi-owner unions), is
+        inconsistent with tuples, and `safety_37` notes arbitrary shapes may be
+        too hard.
+3.  **Forbid both (always reject moving an owner with an internal unowned
+    pointer across threads, even in `class C`)** (`safety_37`, `safety_43`)
+    -   **Pluses:** Uniformly prevents any non-`shared` unowned pointer from
+        crossing threads.
+    -   **Minuses:** Rejects sound `DataAndCursor`-style structs and conflicts
+        with `safety_52`'s separate-compilation rule that cross-thread sends
+        inspect external place-set parameters rather than private fields.
 
 ### Decision and rationale
 
-Not decided in `safety_37` (not revisited in `safety_43`).
+For now, adopt option 1 (`safety_43`): allow moving self-contained classes whose
+internal pointers reference only `disjoint owned` members of `self` (such as
+`class C` or `DataAndCursor`), and reject separate lambda captures
+(`fn[~b, ref p]`). This falls out of `safety_39`, `safety_43`, and `safety_52`
+with no special-case thread rules, while leaving self-referential closure
+synthesis (option 2) available as a backwards-compatible extension later if
+needed.
 
 ## Passing a mutable unowned pointer across threads
 
