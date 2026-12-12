@@ -36,6 +36,8 @@ interop is more straightforward.
     [safety_30](../units/safety_30_points-to_and_aliasing.md),
     [safety_33](../units/safety_33_place_set_parameter_declarations.md),
     [safety_34](../units/safety_34_place_set_shortcuts.md)
+-   **Related:**
+    [2026-03-10 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.uohs4zpoythf)
 
 ### Problem
 
@@ -49,8 +51,11 @@ default (no explicit alternative listed in that section):
 
 1.  **Unconstrained (may overlap) by default, with explicit `disjoint` and
     `covers` constraints**
-    -   **Pluses:** Not separately listed; expects the compiler to give a
-        diagnostic if constraints are needed by the function body.
+    -   **Pluses:** Expects the compiler to diagnose if constraints are needed
+        by the function body (`safety_summit_2025_07`); unlike Rust (where
+        `UnsafeCell` is special because Rust assumes non-aliasing by default and
+        reorders across references), Carbon allows aliasing by default so
+        correct C++ code works without undefined behavior (`2026-03-10`).
     -   **Minuses:** Not recorded in `safety_summit_2025_07`.
 
 ### Decision and rationale
@@ -225,27 +230,45 @@ if more verbose.
 
 -   **Status:** decided _(2025-12-17 discussion)_
 -   **Units:** [safety_30](../units/safety_30_points-to_and_aliasing.md)
+-   **Related:**
+    [2025-12-17 memory safety discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.6k7rnspkx3mh#heading=h.lqx19w3givd7)
 
 ### Problem
 
 How place-set deduction should work across pass 1 and pass 2 when invariant
-flow-sensitive place sets can grow.
+flow-sensitive place sets can grow, and whether invariant arguments update
+flow-sensitive state before or after checking a call.
 
 ### Options considered
 
-`safety_30` (2025-12-17 discussion) records the two-pass design without
-enumerating competing alternatives:
+Recorded in `safety_30` and the
+[2025-12-17 memory safety discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.6k7rnspkx3mh#heading=h.lqx19w3givd7)
+(attendees: `danakj`, `josh11b`):
 
--   Minimal expansion avoids spurious overlap violating `disjoint`.
--   Pass 1 accumulates across arguments without iterating to a fixed point.
--   Pass 2 reruns deduction whenever an invariant flow-sensitive place set
-    grows (skipping that is unsound).
+1.  **Update invariant flow-sensitive state only after the call (no
+    re-deduction)** (`2025-12-17`, rejected)
+    -   **Minuses:** Unsound when the same variable appears in multiple
+        arguments such as `F(p, ref q, p, ref q)` where `F` has
+        `may_overlap(^C, ^B), disjoint(^B, ^A)`: post-call update deduces
+        `^A = ^i`, `^B = ^j`, `^C = ^i + ^j` (missing that `ref b` and `ref d`
+        alias `q`), allowing `d = c` inside `F` to overwrite `b` with `c` and
+        then `b->Mutate()` to mutate `*a` during an active immutable borrow of
+        `^A` (`2025-12-17`).
+2.  **Minimal two-pass deduction with pre-call invariant updates and iterative
+    pass-2 re-deduction** (`safety_30`, `2025-12-17`, adopted)
+    -   Minimal expansion avoids spurious overlap violating `disjoint`; pass 1
+        accumulates across arguments without iterating to a fixed point; pass 2
+        updates invariant flow-sensitive place sets before the call and reruns
+        deduction whenever one grows (catching `^B = ^i + ^j` overlapping `^A`
+        in `F(p, ref q, p, ref q)`).
+    -   **Pluses:** Preserves soundness across aliased `ref` arguments while
+        keeping expansion minimal.
+    -   **Minuses:** Not separately recorded.
 
 ### Decision and rationale
 
-Adopted minimal two-pass deduction with iterative re-deduction in pass 2
-(`safety_30`, 2025-12-17 discussion) for the soundness and `disjoint` reasons
-recorded above.
+Adopted option 2 (`safety_30`, `2025-12-17`) for the soundness and `disjoint`
+reasons recorded above.
 
 ## Preferring specialized impl by way of widening versus blanket impl
 
@@ -255,6 +278,7 @@ recorded above.
     below)_
 -   **Units:** [safety_30](../units/safety_30_points-to_and_aliasing.md)
 -   **Related:** [flow_sensitivity.md](flow_sensitivity.md),
+    [2025-12-04 memory safety discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.6k7rnspkx3mh#heading=h.zee2vsspwf4l),
     [erasure_and_polymorphism.md#erasing-place-set-parameters-before-lowering-versus-checked-generic-specialization](erasure_and_polymorphism.md#erasing-place-set-parameters-before-lowering-versus-checked-generic-specialization)
 
 ### Problem
@@ -267,7 +291,17 @@ blanket `impl` could apply, which should `impl` selection prefer?
 1.  **Prefer specialized `impl` by way of implicit widening** (`safety_30`)
     -   **Pluses:** Unifies `impl` selection with function calls, which rewrite
         to `Call`.
-    -   **Minuses:** Not separately recorded in `safety_30`.
+    -   **Minuses:** Cross-library specialization counterexample
+        (`2025-12-04`, attendees: `danakj`, `josh11b`, `Evan Ovadia`, `MConst`,
+        `chandlerc`, `burakemir`): generic `G[U: type]` calls `F(p2, u)` using
+        blanket `impl Pair2 |^X, ^Y| as Change(U)` (deducing
+        `T = Pair2 |^a, ^b|`), while another library specializes
+        `impl Pair2 |^A, ^A| as Change(C)` swapping `.p` and `.q` and requiring
+        widening to `Pair2 |^a + ^b, ^a + ^b|`. Three paths noted on
+        `2025-12-04`: factoring place-set conversions into `impl` priority,
+        allowing monomorphization errors when specialization changes place sets
+        (viable but unpleasant), or forbidding `impl`s that cause place-set
+        conflicts.
 2.  **Prefer blanket `impl` without implicit conversion** (`safety_30`)
     -   **Pluses / Minuses:** Not separately listed in `safety_30`.
 

@@ -14,6 +14,8 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 -   **Related:**
     [ownership.md#type-based-ownership-versus-place-set-based-ownership](ownership.md#type-based-ownership-versus-place-set-based-ownership),
     [proposal #8118](/proposals/p008118-memory-safety-intro.md#safety-effects-model-with-flow-sensitive-checking),
+    [2025-12-03 memory safety discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.6k7rnspkx3mh#heading=h.zfoeypvogeq),
+    [2025-12-11 open discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.6k7rnspkx3mh#heading=h.u5u5rah7e90w),
     [`#safety` on 2025-12-11](https://discord.com/channels/655572317891461132/708431848715452476/1448710100922531944),
     [2025-12-15 open discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.6k7rnspkx3mh#heading=h.llulj3kbokk)
 
@@ -21,7 +23,13 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
 Whether safety effects and flow-sensitive state should participate in overload
 resolution and `impl` selection, or whether flow-sensitive checking should run
-as a second pass after static type checking.
+as a second pass after static type checking. On `2025-12-15` (`josh11b`,
+`zygoloid`), attendees observed a six-way incompatibility — not all of: (A)
+flow-sensitive local place-set type arguments, (B) implicit place-set
+conversions during calls, (C) `impl`s parameterized by constrained place sets,
+(D) `impl` selection depending on place sets, (E) deduction of place-set
+parameter values in calls, and (F) separate compilation of libraries where
+overlapping `impl`s cannot see each other can hold simultaneously.
 
 ### Options considered
 
@@ -38,6 +46,9 @@ as a second pass after static type checking.
         -   Allows overloading on safety properties without a hard restriction,
             avoiding slower compiles from complex interaction between `impl`
             selection and flow-sensitive state.
+        -   Avoids monomorphization failures of checked generic code, because
+            checked generics are verified against static types without flow
+            sensitivity (`2025-12-15`).
     -   **Minuses** (`safety_29`, "Rationale"):
         -   Increased friction (more required casts) when overloading on safety
             properties.
@@ -58,11 +69,17 @@ as a second pass after static type checking.
         depends on the other, so enforcing at lookup time could cause
         independently developed libraries to be incompatible.
 4.  **Forward-only approximation, asserting later refinements don't change
-    overload/`impl` selection** (`safety_29`, "Alternatives considered")
+    overload/`impl` selection** (`safety_29`, "Alternatives considered";
+    `2025-12-11`)
     -   **Pluses:** Not separately recorded in `safety_29`.
     -   **Minuses:** Extra work and inaccurate; requires an override (such as
         an explicit cast) when a later refinement changes the forward
-        approximation.
+        approximation; on `2025-12-11`, `danakj` gave a loop counterexample
+        where `c` starts with disjoint `^a, ^b` on iteration 1 (selecting
+        `impl C |^A, ^B| as Z`) before `G(ref c)` widens `c` to `^a+b, ^a+b`
+        (selecting `impl C |^A, ^A| as Z` on iteration 2), arguing that two
+        named functions are clearer than overloading on `disjoint` even for
+        Rust interop.
 5.  **Separate flow-sensitive and static-bound place-set parameters on
     pointers, using only the static bound in `impl` selection** (`safety_29`,
     "Alternatives considered")
@@ -134,7 +151,11 @@ against restrictive and uncertain `impl`s.
 
 Adopted option 1 (`safety_29`). **Open sub-choice:** automatically prioritize
 restrictive `impl`s versus requiring explicit `match_first` / `impl_priority`
-when both match.
+when both match. (On
+[2025-12-03](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.6k7rnspkx3mh#heading=h.zfoeypvogeq),
+attendees expressed a preference against silent overloading by omission,
+favoring `impl`s with place sets in the same positions, particularly inside an
+explicit `match_first`.)
 
 ## Type deduced by auto for locals with optional place-set parameters
 

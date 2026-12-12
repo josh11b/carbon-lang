@@ -119,7 +119,8 @@ reference types, and kept immutable borrows for value representations
 -   **Units:** [safety_31](../units/safety_31_const_and_mutable.md)
 -   **Related:**
     [2025-11-20 open discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.1ji9ixn9bbnn#heading=h.krdp35i2de3k),
-    [2026-01-05 discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.el6ev16yvd9v),
+    [2026-01-05 open discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.uil0r4f2r26l),
+    [2026-01-05 memory safety discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.el6ev16yvd9v),
     [2026-01-06 to 2026-01-07 discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.1j0j60hx0kfg),
     [2026-01-12 discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.8n9plkozvre9),
     open leads issue
@@ -184,9 +185,30 @@ operator).
         }
         ```
 
+        -   `2026-01-05` also noted interfaces that are logically non-mutating
+            while allowing implementations to perform hidden lazy caching (in
+            contrast to C++ `mutable`, which raises thread- and memory-safety
+            concerns).
+
+    -   **Sub-options considered (`2026-01-05`, `2026-01-06 to 2026-01-07`):**
+        -   Four choices for picking `Self` in `x.(I.F)` (`2026-01-05`): `x`'s
+            qualified type, `x`'s type with qualifiers stripped, chosen by the
+            interface `I`, or chosen by the method `F` based on its `self`
+            parameter.
+        -   Alternate `ConstI` extending `I` with `fn ConstF(const ref self)`
+            (`2026-01-06 to -07`): lets `T: I` accept non-mutating types and
+            lets generics require `ConstI`, but `T: I` still cannot accept
+            `const C`.
+        -   `UtypeIface[Self: utype]` preserving `const` by pairing a qualified
+            type with an unqualified witness (`2026-01-06 to -07`): rejected as
+            unsound because adding a mutating method (`fn Mutate(ref self)`) to
+            `UtypeIface` would let a generic mutate a `const C` object.
+
     -   **Minuses:**
         -   Every `impl` must consider whether it should be for the plain type,
-            the `const` type, or both.
+            the `const` type, or both, and including `const` in `impl`
+            signatures requires a separate witness for `const T` versus `T`
+            (`danakj`, `2026-01-05`).
 
         -   Implementing both lets `UseGet` select two different `impl`s of
             `x.Get()` for `T=C` versus `T=const C` despite value bindings not
@@ -235,6 +257,7 @@ additionally recorded initially not overloading on place-set properties — whil
 -   **Status:** decided _(2026-01-06 to 2026-01-07)_
 -   **Units:** [safety_31](../units/safety_31_const_and_mutable.md)
 -   **Related:** [flow_sensitivity.md](flow_sensitivity.md),
+    [2025-12-15 memory safety discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.6k7rnspkx3mh#heading=h.llulj3kbokk),
     [2026-01-06 to 2026-01-07 discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.1j0j60hx0kfg)
 
 ### Problem
@@ -245,19 +268,34 @@ borrow tracking.
 ### Options considered
 
 1.  **Two-type approach (`maybe_const`/`const` treated together as `const` for
-    flow sensitivity, plus `mutable`)** (`safety_31`)
+    flow sensitivity, plus `mutable`)** (`safety_31`, `2026-01-06 to -07`,
+    adopted)
     -   `mutable` places are restricted flow-sensitively during live immutable
         borrows.
     -   **Pluses:** Flow-sensitive information never casts away `const`, only
         restricts statically mutable places during immutable borrows so they
         may only be used `const`.
-    -   **Minuses:** Not separately recorded in `safety_31`.
+    -   **Minuses (`2026-01-06 to -07`):** May prematurely commit to the static
+        type when flow-sensitive state differs (for example,
+        `fn Id2[T: Core.Form](r:? T) ->? T` captures the static form rather than
+        flow-sensitive state, rejecting `Id2(*p)` during an immutable borrow;
+        developer workaround is a static cast to the flow type).
 2.  **Three-type optional approach ("always const", "always mutable since never
-    borrowed", "initially mutable, const when borrowed")** (`safety_31`)
-    -   **Pluses:** Not separately recorded in `safety_31`.
+    borrowed", "initially mutable, const when borrowed")** (`safety_31`,
+    `2025-12-15`, `2026-01-06 to -07`, not adopted)
+    -   **Pluses (`2025-12-15`):** A third variation for flow-sensitive state
+        lets lookup assume a flow-sensitive query matches the highest-priority
+        `impl` while keeping two static variations to select explicitly when
+        overloading on mutability.
     -   **Minuses:** Limited value distinguishing the last two; forces changing
         a declared mutable type when code changes to introduce an immutable
         borrow; extra complexity without corresponding benefit.
+3.  **Make borrowing disable all uses of a mutable pointer `p`** (`2025-12-15`,
+    rejected)
+    -   Treats mutability as part of `p`'s type so `p` cannot be used at all
+        while `x` is borrowed.
+    -   **Minuses:** Prevents using `p` to call functions that do not require
+        mutability while `x` is borrowed (`2025-12-15`).
 
 ### Decision and rationale
 
@@ -270,6 +308,7 @@ statically mutable places during borrows.
 -   **Status:** decided _(open specialization sub-question noted below)_
 -   **Units:** [safety_31](../units/safety_31_const_and_mutable.md)
 -   **Related:**
+    [2025-12-15 memory safety discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.6k7rnspkx3mh#heading=h.llulj3kbokk),
     [flow_sensitivity.md#overload-resolution-and-impl-selection-ignore-flow-sensitive-state](flow_sensitivity.md#overload-resolution-and-impl-selection-ignore-flow-sensitive-state),
     [erasure_and_polymorphism.md#erasing-place-set-parameters-before-lowering-versus-checked-generic-specialization](erasure_and_polymorphism.md#erasing-place-set-parameters-before-lowering-versus-checked-generic-specialization)
 
@@ -293,9 +332,12 @@ overloads or allowing callers to bypass class invariants.
         code duplication, and preserves fine-grained `const` without `2^n`
         versions for `n` fields.
     -   **Minuses:** Not separately recorded in `safety_31`.
-2.  **C++-style `const` overloading** (`safety_31`)
+2.  **C++-style `const` overloading** (`safety_31`, `2025-12-15`)
     -   **Pluses:** Not separately recorded in `safety_31`.
-    -   **Minuses:** Not separately recorded beyond the trade-offs in option 1.
+    -   **Minuses:** Beyond the trade-offs in option 1, `2025-12-15` noted that
+        the non-const-generic C++ use case — overloading on `const` in
+        copy-on-write types to decide whether to make a defensive copy — has
+        been considered a mistake.
 
 ### Decision and rationale
 
@@ -332,7 +374,9 @@ derived from or contain an input value.
     [safety_31](../units/safety_31_const_and_mutable.md)
 -   **Related:**
     [2026-11-19 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.uvyw2c4zrz9e#heading=h.gcf7yqjm4b14),
-    [2026-12-04 Ending safety effects](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.6un82re27krq#heading=h.u4ps3cecezvt)
+    [2026-12-04 Ending safety effects](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.6un82re27krq#heading=h.u4ps3cecezvt),
+    open leads issue
+    [#8149: First class immutable borrows](https://github.com/carbon-language/carbon-lang/issues/8149)
 
 ### Problem
 
@@ -476,7 +520,9 @@ remain open.
 -   **Status:** open
 -   **Units:** [safety_31](../units/safety_31_const_and_mutable.md),
     [safety_summit_2025_07](../units/safety_summit_2025_07.md)
--   **Related:** open leads issue
+-   **Related:**
+    [2026-01-12 discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.vk6mryk88drq),
+    open leads issue
     [#8149: First class immutable borrows](https://github.com/carbon-language/carbon-lang/issues/8149)
 
 ### Problem
@@ -500,7 +546,23 @@ Several `const` and immutable-borrow refinements remain open for follow-up.
         reference value representation).
     -   Returning immutable borrows without values (leads issue `#8149`).
     -   Templates observing `maybe_const` versus `const` and static versus
-        flow-sensitive mutability (`safety_31`).
+        flow-sensitive mutability (`safety_31`; on `2026-01-12`, `josh11b` and
+        `danakj` opposed letting templates observe that a `const` parameter is
+        actually mutable, and noted the trade-off between making flow-sensitive
+        live value bindings dependent on template instantiation versus
+        conservatively forbidding value bindings across template calls).
+    -   **Callback mutability alternatives (`2026-01-12`, attendees: `josh11b`,
+        `chandlerc`, `zygoloid`, `danakj`, `dwblaikie`):** For
+        `CallsCallback(p, f)`, distinguishing (1) neither mutates, (2) callee
+        mutates, and (3) callee does not mutate while callback might (`zygoloid`
+        wanted all three; `danakj` objected to bypassing `const` through a
+        callback). Candidate encodings considered: distinguishing
+        `^A: const_generic` versus `^A: really_const`; quantifying the
+        callback's place set (`FT: forall [^B: const] call(^B T*)`, where
+        `zygoloid` noted concern about template/existential interaction); or
+        distinguishing `call(const ^A T*)` (case 1) from `call(^A T*)` with
+        `^A: const` (case 3), matching `const ^A` for always-`const` returns
+        versus `^A` for const-preserving returns (`zygoloid`).
 
 ### Decision and rationale
 

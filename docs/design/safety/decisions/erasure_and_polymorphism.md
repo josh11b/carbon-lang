@@ -92,6 +92,7 @@ the hybrid model (type capabilities + `const` + ownership).
 -   **Status:** proposed (#8118)
 -   **Units:** [safety_21](../units/safety_21_call_effect.md)
 -   **Related:**
+    [2025-11-05 memory safety discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.1ji9ixn9bbnn#heading=h.ejnd4lzi66fn),
     [2025-11-13 open discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.1ji9ixn9bbnn#bookmark=id.uqtvftutheaq),
     [proposal #8118](/proposals/p008118-memory-safety-intro.md#safety-effects-model-with-flow-sensitive-checking)
 
@@ -120,6 +121,24 @@ allowed after the call (for example, calling two function arguments in
         -   Per proposal #8118, ended up reproducing much of a function's body
             in its signature, exposed implementation details like call
             ordering, or weakened definition checking and diagnostics.
+2.  **Unparameterized associated `Core.Effect` on interfaces** (`2025-11-05`,
+    `josh11b`, `zygoloid`; `2025-11-13`, `chandlerc`, `burakemir`)
+    -   Motivated on `2025-11-05` by a `"defer"` class invoking an arbitrary
+        closure on destruction (`interface Destroy { let E:! Core.Effect; fn
+        Op[ref self: Self]() [[with(E)]]; }`). On `2025-11-13`, `chandlerc`
+        favored modeling requirements as constrained associated effects on the
+        interface, and `burakemir` sketched expressing constraints on effects by
+        way of subtyping (`effect E with E(x, y, z) <= [[revoke(x)]]`).
+    -   **Pluses:** Expresses interface-method effects in the generic system
+        rather than copying call structure into `call` effects (`2025-11-05`,
+        `2025-11-13`).
+    -   **Minuses:** Because effects reference parameters, an unparameterized
+        `T.E` had no way to bind to a specific parameter (for example, in
+        `fn F2[T:! Destroy](ref a: T, ref b: T)`, whether `T.E` refers to `a`,
+        `b`, or both), prompting the `2025-11-05` pivot to
+        `calls(a.(Destroy.op)())`. (Later addressed in Model 3 by
+        place-parameterized associated effects; see
+        [#associated-effects-on-interfaces-and-generic-move-invalidation](#associated-effects-on-interfaces-and-generic-move-invalidation).)
 
 ### Decision and rationale
 
@@ -144,6 +163,8 @@ interface (`SecretCopy`) allowing a generic function to copy `i` and call
     [proposal #8118](/proposals/p008118-memory-safety-intro.md),
     [leads issue #6932](https://github.com/carbon-language/carbon-lang/issues/6932),
     [leads issue #6068](https://github.com/carbon-language/carbon-lang/issues/6068),
+    [2026-01-12 memory safety syntax discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.vk6mryk88drq),
+    [2026-02-05 open discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.rqzlfn8r9nep#heading=h.y2sjogske4tx),
     [2026-04-01 discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.h6lecvcwu214#heading=h.xibahqq1ut3),
     [`#safety` on 2026-04-03](https://discord.com/channels/655572317891461132/708431848715452476/1489655171066888284),
     [2026-09-24 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.8973cke7ijhm#heading=h.r29egi92kq6u)
@@ -172,6 +193,13 @@ specialization, such as `disjoint` versus `may_overlap` and `const`).
         -   Avoids code generation assuming non-local aliasing or exclusivity
             invariants that unsafe or unannotated C++ code could violate
             (`p008118`).
+        -   On `2026-01-12`, `zygoloid` noted modeling erased parameters as a
+            conversion (`^B -> ^A`) or marking parameters erased in lowering
+            with deduplication of interchangeable specifics, and `chandlerc`
+            noted that compile-time-only policy parameters (such as taint
+            tracking) would benefit from similar ergonomics; `2026-02-05`
+            similarly noted `impl` lookup can ignore place sets and validate
+            place-set arguments afterward based on variance.
     -   **Minuses:**
         -   Only static type information is available for `impl` selection:
             cannot select a `disjoint` specialization over `may_overlap` when
@@ -226,12 +254,19 @@ specialization, such as `disjoint` versus `may_overlap` and `const`).
         -   Allows specialization on `disjoint` versus `may_overlap` (and
             `const`), with a possible lint suggesting making a parameter
             generic when an erased `runtime` parameter misses a `disjoint` or
-            `const` specialization (`safety_47`, 2026-04-02 update).
+            `const` specialization (`safety_47`, 2026-04-02 update). Similarly,
+            `2026-01-12` (`zygoloid`, `chandlerc`) noted a substitution model
+            would allow templates to test place-set subset or overlap
+            relationships (for example, picking a slower overlap-safe algorithm
+            inside a template called from checked-generic code).
     -   **Minuses:**
         -   Concern linked in `#safety` on 2026-04-03 (details not copied into
             `safety_47`).
         -   Reverse C++ interop lacks place-set arguments for instantiation
-            (`safety_44`); increases specifics (`safety_47`).
+            (`safety_44`; `2026-04-01` considered supplying a sentinel value
+            such as `^unknown`, `^unsafe`, or `^Cpp` for C++ calls, but still
+            favored erasure for separate compilation and to avoid proliferating
+            specifics); increases specifics (`safety_47`).
 
 ### Decision and rationale
 
@@ -251,7 +286,9 @@ see related open
 **Open sub-question:** Whether to support specializing a function solely on
 whether a particular place set is `const` (`safety_47`; note `safety_44`
 records that `const` is the only place-set information present when C++ calls
-Carbon).
+Carbon, and `2026-04-01` noted combinatorics are more contained for `const`
+versus non-`const` than for `disjoint` versus `may_overlap`, possibly allowing
+an enumerable list of specializations).
 
 ## Effect propagation for higher-order functions (effect parameters versus `apply_effect`)
 
@@ -584,6 +621,8 @@ Remaining open sub-questions:
 -   **Units:** [safety_53](../units/safety_53_higher-order_functions.md),
     [safety_14](../units/safety_14_interface_effects.md)
 -   **Related:**
+    [2025-11-05 memory safety discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.1ji9ixn9bbnn#heading=h.ejnd4lzi66fn),
+    [2025-11-13 open discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.1ji9ixn9bbnn#bookmark=id.uqtvftutheaq),
     [2026-10-22 discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.agbavytkv95s#heading=h.9eptfv44ad5),
     [2026-11-05 discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?pli=1&tab=t.uvyw2c4zrz9e#heading=h.blybmhq0k9uu)
 
@@ -623,7 +662,13 @@ For generic `Core.Move` invalidation specifically (`safety_53`):
         enumerated in `safety_53`.
 3.  **Associated effect on `Core.Move` plus a disjoint constraint**
     -   Constrain the generic function so `Core.Move`'s associated effect is
-        disjoint from `^u.(I.F)()`.
+        disjoint from `^u.(I.F)()`. On `2026-11-05` (`josh11b`, `chandlerc`,
+        `danakj`), `where .E does not include invalidate(^.I1.any)` was noted as
+        a subtyping constraint on the type of `T.E`: without it, `var v = ~u`
+        has unknown effect `u.(Core.Move.E)`, conservatively checked as
+        `invalidate(^u.any)`, which invalidates `var p: U.I1 = u.F()` because
+        `u.F()`'s return is derived from its only argument `u` and thus bounded
+        by `^u.any`.
     -   **Pluses:** More freedom and precision.
     -   **Minuses:** More complicated contracts.
 

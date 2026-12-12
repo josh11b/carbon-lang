@@ -77,6 +77,66 @@ noted parenthetically in #6739).
 
 Open (not yet decided).
 
+## Types for which `MaybeUnformed(T)` is valid
+
+-   **Status:** open _(being decided in
+    [PR #7640](https://github.com/carbon-language/carbon-lang/pull/7640))_
+-   **Units:**
+    [safety_26](../units/safety_26_initialized_and_unformed_state.md),
+    [safety_39](../units/safety_39_ownership.md)
+-   **Related:**
+    [2026-10-22 open discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.agbavytkv95s#heading=h.239h5dr936m),
+    [PR #7640: Reworking unformed state, again](https://github.com/carbon-language/carbon-lang/pull/7640),
+    [ownership.md#raw-storage-versus-heaparray-of-maybeunformed-for-buf](ownership.md#raw-storage-versus-heaparray-of-maybeunformed-for-buf)
+
+### Problem
+
+Whether `MaybeUnformed(T)` should be valid for all types `T` or only types `T`
+that have an unformed state (and if valid for all `T`, whether it implements
+`UnformedInit` for all `T`).
+
+### Options considered
+
+Recorded in the
+[2026-10-22 open discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.agbavytkv95s#heading=h.239h5dr936m)
+(attendees: `geoffromer`, `lnihlen`, `chandlerc`, `dwblaikie`, `josh11b`,
+`danakj`):
+
+1.  **`MaybeUnformed(T)` valid for all `T` and implementing `UnformedInit` for
+    all `T`** (PR `#7640` draft)
+    -   **Pluses:** Allows writing generic code over `MaybeUnformed(T)` for all
+        `T`.
+    -   **Minuses:** Raises a destruction bug when `T` has a non-trivial
+        destructor and does not implement `IsUnformed` (destroying a value
+        created with `UnformedInit` must run `T`'s destructor); the motivating
+        `buf(T)` case for `HeapArray(MaybeUnformed(T))` was dropped in favor of
+        raw storage (`2026-10-22`; `josh11b` noted the current PR `#7640` option
+        does not appear to work).
+2.  **`MaybeUnformed(T)` valid only when `T` has an unformed state**
+    -   **Pluses:** Easiest option to start with and migrate from later if use
+        cases motivate relaxing it (`2026-10-22`).
+    -   **Minuses:** Generic code using `MaybeUnformed(T)` requires `T` to have
+        an unformed state.
+3.  **`MaybeUnformed(T)` always valid, implementing `UnformedInit` only when `T`
+    does**
+    -   **Pluses:** Allows `unsafe as T` for any `T` without creating unformed
+        values of types that lack an unformed state (`2026-10-22`).
+    -   **Minuses:** Supports `unsafe as T`, but nothing else for types without
+        `UnformedInit` (`2026-10-22`).
+
+Additional `2026-10-22` notes: attendees also briefly considered dedicated
+syntax rather than a parameterized type for idempotency (noting natural keywords
+suggest "definitely unformed" rather than "maybe unformed", and discussing
+`indeterminate` — a single word, though in C/C++ it describes objects rather
+than types and allows bit-masking with `0` to produce `0`, unlike poisoned
+uninitialized memory), and `josh11b` noted it was unclear how developers tell
+which checking tier (static, dynamic, or unsafe) applies.
+
+### Decision and rationale
+
+Open — being decided in
+[PR #7640](https://github.com/carbon-language/carbon-lang/pull/7640).
+
 ## Lock-free synchronization with an unformed object
 
 -   **Status:** open
@@ -109,7 +169,11 @@ Open (not yet decided).
     [safety_26](../units/safety_26_initialized_and_unformed_state.md),
     [safety_25](../units/safety_25_hybrid_flow-sensitive_and_fixed-by-types_permissions.md),
     [safety_40](../units/safety_40_catalog.md)
--   **Related:** [safety_effects.md](safety_effects.md)
+-   **Related:** [safety_effects.md](safety_effects.md),
+    [2025-12-08 open discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.6k7rnspkx3mh#heading=h.9jqqns7h6no7),
+    [2025-12-08 memory safety discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.6k7rnspkx3mh#heading=h.4cs329h7qmlx),
+    [2025-12-11 open discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.6k7rnspkx3mh#heading=h.u5u5rah7e90w),
+    [2026-11-19 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.uvyw2c4zrz9e#heading=h.gcf7yqjm4b14)
 
 ### Problem
 
@@ -119,9 +183,49 @@ parameter type is `MaybeUnformed(T)`.
 
 ### Options considered
 
--   **`init(^A)`** (may be conditional, for example on a success return) and
-    **`move_from(^A)`** (`safety_26`, `safety_40`).
--   No competing alternatives were separately enumerated.
+1.  **Explicit `init(^A)` and `move_from(^A)` effects** (`safety_26`,
+    `safety_40`, `2025-12-08` memory safety discussion, `danakj`, `josh11b`,
+    `burakemir`)
+    -   `init(^A)` requires the function to initialize `^A` (optionally
+        conditional, such as on a success return), increasing the caller's
+        capability; `move_from(^A)` permits the function to move from `^A` and
+        requires callers not to use it afterward as initialized.
+    -   **Pluses:** Factors initialization and move-from into functions without
+        assuming every `MaybeUnformed(T)` reference initializes its target, and
+        diagnoses unformed state when callers pass initialized `T` to a
+        `MaybeUnformed(T)` parameter (`2025-12-08`, `safety_26`).
+    -   **Minuses:** Not separately recorded beyond adding the two effects.
+2.  **Assume any function taking `ref MaybeUnformed(T)` initializes it**
+    (`2025-12-08` memory safety discussion, rejected)
+    -   **Pluses:** Avoids an explicit `init` effect.
+    -   **Minuses:** Untenable for types with conditionally unformed subobjects:
+        for example, a function taking `ref MaybeUnformed(ArrayOfSizeAtMost2)`
+        is not expected to initialize all elements of
+        `data: array(MaybeUnformed(i32), 2)` (`2025-12-08`).
+3.  **Require `unsafe` at calls converting `ref T -> ref MaybeUnformed(T)`
+    instead of a `move_from` effect** (`2025-12-08` memory safety discussion)
+    -   **Pluses:** Avoids a `move_from` effect on `MaybeUnformed(T)`
+        parameters.
+    -   **Minuses:** Requires `unsafe` at the call site whenever passing
+        initialized `ref T` to `ref MaybeUnformed(T)` (`2025-12-08`;
+        `safety_26` adopted `move_from` instead).
+4.  **Related representation question: unformed state in the form
+    (`unformed ref self: Self`) versus in the type
+    (`ref self: MaybeUnformed(Self)`)** (`2025-12-08` open discussion,
+    `2025-12-11`)
+    -   On `2025-12-08` (`josh11b`, `danakj`, `geoffromer`, `dwblaikie`),
+        attendees noted classes can have form parameters but not form fields,
+        and raised the concern that having separate assignment interfaces for
+        `MaybeUnformed(Self)` versus `Self` would mean the `MaybeUnformed`
+        overload almost never matches overload resolution because it requires a
+        conversion.
+    -   On `2025-12-11` (`jonmeow`, `geoffromer`, `danakj`, `dwblaikie`,
+        `josh11b`), attendees noted overloading assignment on initialized
+        `ref self: Self` versus `ref self: MaybeUnformed(Self)` could avoid
+        branching on whether the LHS is formed (and reuse buffers), and asked
+        whether `unformed ref self: Self` in the form would be better than in
+        the type, while observing it still does not avoid the question of
+        overloading on flow-sensitive state.
 
 ### Decision and rationale
 
@@ -130,10 +234,17 @@ pass initialized `T` by way of implicit adapter conversion
 (`T -> MaybeUnformed(T)`) and must know the argument may now be unformed
 (`safety_26`, `safety_40`).
 
-**Open sub-question (`safety_26`):** Whether calling `G(...)` while a `T` field
-is temporarily unformed is an error only when `G` has a parameter that can
-transitively reference the containing object, or for any call if global
-reachability is possible without `unsafe`.
+**Open sub-question (`safety_26`, `2025-12-08`):** Whether calling `G(...)`
+while a `T` field is temporarily unformed (as in `PairOfPointers` `Swap`) is an
+error only when `G` has a parameter that can transitively reference the
+containing object, or for any call if global reachability is possible without
+`unsafe`. Note that on
+[2026-11-19](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.uvyw2c4zrz9e#heading=h.gcf7yqjm4b14)
+(`josh11b`, `danakj`), globals in Carbon are automatically `shared`, and
+pointing a global pointer at an object produces a sharing effect and requires
+leaking and unsafely casting the pointer (`unsafe as`), so a non-`shared`
+object cannot become reachable through a global without `unsafe` (see
+[threads.md#shared-globals-global-pointers-and-unsafe-writes-to-shared-places](threads.md#shared-globals-global-pointers-and-unsafe-writes-to-shared-places)).
 
 ## Raw-storage initialization and double-initialization
 

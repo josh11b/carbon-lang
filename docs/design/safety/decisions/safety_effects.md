@@ -95,7 +95,10 @@ overlap a place set `^X` in `const` places (restricting the arguments passed to
 -   **Status:** proposed (#8118)
 -   **Units:**
     [safety_25](../units/safety_25_hybrid_flow-sensitive_and_fixed-by-types_permissions.md)
--   **Related:** [README: Temporal safety](../README.md#temporal-safety)
+-   **Related:** [README: Temporal safety](../README.md#temporal-safety),
+    [2026-01-30 memory safety discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.r75cnxg1msoc),
+    [2026-02-05 memory safety discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.rqzlfn8r9nep#heading=h.2crkw4sb2a6i),
+    [leads issue #8149](https://github.com/carbon-language/carbon-lang/issues/8149)
 
 ### Problem
 
@@ -108,10 +111,27 @@ indicating a value stays valid for the duration of its use.
 1.  **`invalidate` safety effect** (`safety_25`, `README.md`)
     -   **Pluses:** Fits `safety_25`'s observation that effects represent
         strictly _outputs_ updating caller flow-sensitive state that are
-        difficult to encapsulate in a return type.
-    -   **Minuses:** Not separately enumerated in `safety_25`.
+        difficult to encapsulate in a return type. On `2026-01-30`, `danakj`
+        argued that for APIs like Rust Linux kernel's `IdPool::find_unused_id`
+        (returning an `UnusedId` tied to a mutable `Bitvector`), invalidating
+        the returned `UnusedId` on any mutating method of `IdPool` is enough to
+        diagnose misuse (including destructor use) if `IdPool` is mutated while
+        `UnusedId` is still used.
+    -   **Minuses:** On `2026-01-30` (`burak`, `danakj`), `burak` noted that
+        invalidation and Rust-style exclusive borrows are incomparable rather
+        than one being strictly more expressive: `IdPool::find_unused_id` uses a
+        borrow that temporarily blocks mutating the bitvector until `UnusedId`
+        is no longer live, and `2026-02-05` (`danakj`, `josh11b`, `bqe`) noted
+        Carbon cannot directly express that temporary lock using immutable
+        borrows (values can be copied) or by invalidating the bitvector
+        (invalidation is permanent).
 2.  **Lifetime type capabilities (as in Rust)** (`safety_25`)
-    -   **Pluses / Minuses:** Not separately enumerated in `safety_25`.
+    -   **Pluses:** Expresses temporary borrow-until-dropped contracts such as
+        `IdPool::find_unused_id` where ending the returned handle unlocks the
+        borrowed container (`2026-01-30`, `2026-02-05`).
+    -   **Minuses:** Not separately enumerated in `safety_25` (see
+        [leads issue #8149](https://github.com/carbon-language/carbon-lang/issues/8149)
+        for related immutable-borrow trade-offs).
 
 ### Decision and rationale
 
@@ -133,9 +153,12 @@ types).
     [safety_30](../units/safety_30_points-to_and_aliasing.md)
 -   **Related:**
     [leads issue #7063](https://github.com/carbon-language/carbon-lang/issues/7063),
+    [2025-11-13 open discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.1ji9ixn9bbnn#bookmark=id.uqtvftutheaq),
+    [2025-11-20 memory safety discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.1ji9ixn9bbnn#heading=h.2u8rz5qkkl8t),
     [2026-03-19 open discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.bysljqnl8bol),
     [2026-04-15 memory safety syntax](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.h6lecvcwu214#heading=h.gkvlt02317b7),
     [2026-04-20 open discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.h6lecvcwu214#heading=h.4t01bksawn2p),
+    [2026-05-12 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.3ifnhz83n73d#heading=h.145y92gfgusv),
     [erasure_and_polymorphism.md#syntax-for-generic-and-restricted-effect-parameters](erasure_and_polymorphism.md#syntax-for-generic-and-restricted-effect-parameters)
 
 ### Problem
@@ -251,7 +274,17 @@ declarations.
     expression (noted as preferable on `2026-03-19`).
 -   **Effect keyword spellings:** `2026-04-15` wrote `invalidates(^XYZ)`, while
     `safety_40` and presentation slides (`15_invalidation.md`) write
-    `invalidate(^Elts)`.
+    `invalidate(^Elts)`; `2026-05-12` (`chandlerc`, `josh11b`, `danakj`) also
+    raised shortening long effect keywords such as `invalidate`.
+-   **Terminology ("safety effects" versus "function capabilities" / "capability
+    contracts"):** On `2025-11-13` and `2025-11-20`, `chandlerc` proposed
+    renaming safety effects to "function capabilities" or "capability contracts"
+    (fitting generic code better by describing subsets of capabilities a
+    function may use rather than exact actions, and avoiding tying Carbon to
+    existing effect-system literature so Carbon can define its own meanings),
+    while noting a tension with object capabilities versus ambient authority;
+    `danakj` similarly described effects as moving from type capabilities to
+    "function capabilities" (`2025-11-13`).
 
 ### Decision and rationale
 
@@ -261,9 +294,10 @@ notes with effects (`2026-04-15 memory safety syntax`, reviewed on `2026-04-20`,
 pending formal acceptance on `#7063`). `fn` consumes as far as it can (so
 effects on nested `fn`s attach to the inner function), effects appear on every
 declaration (`2026-03-19`), and `pre` stays separate from trailing effects.
-Whether overlap constraints get their own keyword or live in function-level
-`where` clauses (`2026-04-20`), indentation style, terse `=>` handling, and
-exact effect keyword spellings remain open.
+Whether overlap constraints get their own keyword (`danakj` leaned toward
+needing a separate keyword on `2026-04-20`) or live in function-level `where`
+clauses, indentation style, terse `=>` handling, and exact effect keyword
+spellings remain open.
 
 ## Ownership transfer effects (`mix` versus `move`)
 
@@ -317,6 +351,10 @@ cover both conditional/partial transfers and precise singleton moves.
     [safety_40](../units/safety_40_catalog.md),
     [safety_47](../units/safety_47_separate_compilation.md)
 -   **Related:**
+    [2025-11-24 memory safety discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.1ji9ixn9bbnn#heading=h.ebos4sja4bqe),
+    [2025-12-08 open discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.6k7rnspkx3mh#heading=h.9jqqns7h6no7),
+    [2025-12-08 memory safety discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.6k7rnspkx3mh#heading=h.4cs329h7qmlx),
+    [2026-03-31 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.jsl7woy9s50g),
     [2026-04-21 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.h6lecvcwu214#heading=h.vaovg883ycdl),
     [2026-10-22 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.agbavytkv95s#heading=h.9eptfv44ad5),
     [ownership.md#shared-ownership-with-abstract-and-unsafe-owned-place-set-parameters](ownership.md#shared-ownership-with-abstract-and-unsafe-owned-place-set-parameters)
@@ -325,7 +363,12 @@ cover both conditional/partial transfers and precise singleton moves.
 
 Normal `ref` invariance widens `^flow.*p` to `^(a, b)` on `Assign(ref p, &b)`
 (required for soundness if `Assign` is a no-op). Stronger contracts are needed
-to avoid widening or to allow overwriting an invalidated pointer. More broadly,
+to avoid widening or to allow overwriting an invalidated pointer — for example,
+holding a dangling dead pointer into a vector across `push_back` before
+reassigning it to a new element, or updating a local class holding both a string
+and a pointer into the vector where replacing the object must destroy the old
+string while the pointer field is invalid (`2026-03-31`, `chandlerc`, `josh11b`,
+`danakj`). More broadly,
 invalidation applies per-object at a moment in time without poisoning the type
 (so two objects of the same type `^b.Elts i32*` created before and after
 `b.PushBack(4)` have different validity) and invalidates any existing object
@@ -362,8 +405,11 @@ the
     -   **Minuses:** Not separately recorded.
 3.  **`out` parameter instead of `[[overwrites]]`** (`safety_40`)
     -   **Pluses / Minuses:** Not separately recorded.
-4.  **`MaybeInvalid(T)` type wrapper** (`safety_40`)
-    -   **Pluses:** Not separately recorded.
+4.  **`MaybeInvalid(T)` type wrapper** (`safety_40`, `2025-11-24`)
+    -   **Pluses:** Representing invalid pointers with a distinct type restricts
+        reading until assigned a valid value, and placing it next to the type
+        gives the flexibility to mark only a specific field as an invalid
+        pointer (`2025-11-24`, `burakemir`, `josh11b`, `danakj`).
     -   **Minuses:** `[[overwrites]]` better supports a type where only one
         pointer was invalidated (`safety_40`).
 5.  **Allow calling methods on invalidated `self` when `self` is marked
@@ -382,6 +428,29 @@ the
         calling methods on an object that do not dereference the invalidated
         field (including destructors of non-trivial wrappers holding an unowned
         pointer).
+7.  **Built-in non-overridable `=` paired with `Copy.CopyInPlace`**
+    (`2025-12-08`, `danakj`, `josh11b`, `geoffromer`, `dwblaikie`)
+    -   Modeled on Rust's built-in `=` and `Clone::clone_from`, letting built-in
+        `=` replace LHS flow-sensitive place sets while `CopyInPlace` allows
+        reusing `self`'s internal storage and mapping C++ `operator=(const T&)`;
+        also noted needing a `var` RHS overload for moves so `b1 = ~b2` moves
+        only a `Box`'s pointer even when `T` is large or non-assignable.
+    -   **Pluses:** Allows built-in `=` to shrink or replace implied LHS place
+        sets while supporting storage reuse.
+    -   **Minuses:** Questioned whether removing place sets is always sound if
+        `CopyInPlace` does nothing; out-parameters still would not shrink place
+        sets (`2025-12-08`).
+8.  **`Assign.Op` taking `ref self: MaybeUnformed(T*)` with
+    `initialize(^self)`** (`2025-12-08` memory safety, `danakj`, `josh11b`,
+    `burakemir`)
+    -   **Pluses:** Gives reading `self` before assignment increased scrutiny
+        and handles unformed `self`.
+    -   **Minuses:** An invalidated pointer is not equal to the unformed state
+        value; overwriting a non-`MaybeUnformed` pointer field to make it
+        unformed breaks class invariants, and for a class with non-trivial
+        destruction (such as `class C { var p: i32*; var b: Box(i32); }`),
+        calling `C`'s destructor to make `C` unformed is unsafe because the
+        destructor could use the invalidated pointer field (`2025-12-08`).
 
 ### Decision and rationale
 

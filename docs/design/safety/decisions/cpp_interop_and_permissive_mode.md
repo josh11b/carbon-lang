@@ -65,7 +65,15 @@ Adopted option 2 (`safety_45`), running the same checking computations in
 permissive mode as in strict mode (to determine types and flow-sensitive state)
 while recovering from strict-mode errors for: using invalidated pointers,
 calling C++ functions without following heuristic parameter aliasing
-restrictions, and calling Carbon functions with unsafe signatures.
+restrictions, and calling Carbon functions with unsafe signatures. Invalidation
+itself differs by set inclusion versus overlap (`2026-03-24` part 1, `josh11b`,
+`danakj`): permissive mode invalidates a pointer `p` only when the invalidated
+place set _contains the whole_ place set of `p` (allowing pointers that
+conditionally point to one valid and one invalid place), whereas strict mode
+invalidates `p` when the invalidated place set _overlaps any_ part of `p`'s
+place set. Calling unsafe C++ in permissive mode produces `^Cpp.any` (which is
+never invalidated) so permissive code can use those pointers without marking
+every call `unsafe` (`2026-03-24` part 1).
 
 **Open questions recorded in `safety_45`:**
 
@@ -81,6 +89,10 @@ restrictions, and calling Carbon functions with unsafe signatures.
 
 -   **Status:** decided
 -   **Units:** [safety_45](../units/safety_45_permissive_mode.md)
+-   **Related:**
+    [2026-03-16 open discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.lh3pl3n8x23f),
+    [2026-03-18 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.qfh4u2nj12x6),
+    [2026-03-24 memory safety part 1](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.oi9xrxykij96)
 
 ### Problem
 
@@ -90,21 +102,37 @@ checking.
 
 ### Options considered
 
-`safety_45` ("Safe signatures and unsafe returns") did not enumerate rejected
-alternatives; it specifies supporting three function categories:
+`safety_45` ("Safe signatures and unsafe returns") specifies supporting three
+function categories (allowing a single `unsafe return` in category 2 instead of
+marking every C++ call in the body, per `2026-03-24` part 1):
 
 1.  **Unsafe signature** — callers must mark calls `unsafe` ("the signature
     isn't accurate, but trust me this call is okay").
 2.  **Safe signature with an `unsafe` return statement** — marks that the
     signature is accurate even when the checker cannot prove it (for example, a
-    wrapper around a C++ function whose safety contract is unknown).
+    wrapper around a C++ function whose safety contract is unknown, or returning
+    a value involving `^Cpp.any` or conditional invalidation).
 3.  **Safe signature with compiler-validated return statement** — compiler
     checks that the return fulfills the contract while permissive mode still
     allows other body operations that would require `unsafe` in strict mode.
 
+Alternative considered and rejected on `2026-03-16` (`danakj`, `geoffromer`,
+`josh11b`, `dwblaikie`, `chandlerc`):
+
+4.  **Allow permissive code to call C++ freely while requiring `unsafe` on every
+    strict-to-permissive (and strict-to-C++) call** (rejected)
+    -   **Pluses:** Avoids requiring `unsafe` inside permissive bodies.
+    -   **Minuses:** Makes it harder to use heuristics that classify only some
+        C++ calls as `unsafe` and enforce an inferred contract on callers;
+        conflates `permissive` with `unsafe`; and fails to diagnose clearly
+        buggy permissive code (such as returning a reference to a local variable
+        in `Buggy`, which C++ warnings already catch and Carbon must reject so
+        it does not feel less safe than C++; `2026-03-16`).
+
 ### Decision and rationale
 
-Support all three categories (`safety_45`).
+Support categories 1–3 (`safety_45`) rather than marking all
+strict-to-permissive calls `unsafe` (`2026-03-16`).
 
 ## Mapping C++ const-reference parameters
 
@@ -113,6 +141,7 @@ Support all three categories (`safety_45`).
 -   **Units:** [safety_38](../units/safety_38_cpp_const_params.md),
     [safety_44](../units/safety_44_calling_cpp.md)
 -   **Related:**
+    [2026-02-10 memory safety discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.rqzlfn8r9nep#heading=h.b1zq5ir8exkn),
     [`#safety` Discord discussion](https://discord.com/channels/655572317891461132/708431848715452476/1478484198686724116),
     [Discord conclusion (2026-03-04)](https://discord.com/channels/655572317891461132/708431848715452476/1478863530294775898),
     [2026-03-12 open discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.1dvbbrp5a6t3)
@@ -121,7 +150,11 @@ Support all three categories (`safety_45`).
 
 C++ `const&` parameters can bind to temporaries, whereas Carbon distinguishes
 value parameters from `const ref` parameters. Should a C++ `const&` parameter be
-exposed to Carbon callers as a value parameter or as `const ref`?
+exposed to Carbon callers as a value parameter or as `const ref`? On
+`2026-02-10` (`josh11b`, `burakemir`, `danakj`, `chandlerc`), attendees also
+highlighted that although Carbon does not expose the address of values, C++ can
+take and return the address of a `const&` parameter bound to a temporary copy
+(for example, `auto F(const int& i) -> int*;` called with `F(0 as i32)`).
 
 ### Options considered
 
@@ -130,10 +163,17 @@ exposed to Carbon callers as a value parameter or as `const ref`?
     (`safety_38`, Discord conclusion 2026-03-04)
     -   A Carbon value-expression argument maps to a C++ rvalue expression when
         performing overload resolution to select the callee.
-    -   **Pluses / Minuses:** Detailed trade-offs beyond Clang
-        `[[lifetimebound]]` support and narrow-default correspondence
-        (`2026-03-12` open discussion) were not separately enumerated in
-        `safety_38`.
+    -   **Pluses:** Matches Clang `[[lifetimebound]]` annotations and
+        narrow-default correspondence (`2026-03-12`); avoids treating every C++
+        `const&` argument as potentially leaked into the return (`2026-02-10`
+        noted that conservatively unioning a temporary copy's local place into
+        the return place set would immediately invalidate pointers returned from
+        calls like `F2(0 as i32, &j)` even when the return came from `j`, making
+        unannotated C++ functions less usable in strict Carbon than equivalent
+        Carbon functions).
+    -   **Minuses:** Relies on `[[clang::lifetimebound]]` (or heuristics under
+        option 2) to catch C++ functions that return the address of a `const&`
+        parameter bound to a temporary (`2026-02-10`).
 2.  **Treat `const&` parameters as `const ref` for functions returning `const&`
     (or `const*`)** (`safety_38` 2026-04-27 update; `safety_44` 2026-03-30
     update and `F1`/`F2` examples)
@@ -180,30 +220,58 @@ without an `unsafe` marker.
 
 ### Options considered
 
-`safety_44` specifies the following heuristics (synthesizing a Carbon type with
-at most one combined place-set parameter if any field has external place-set
-parameters, and giving C++ calls the `unknown` safety effect):
+`safety_44` specifies the following heuristics (eagerly synthesizing a Carbon
+type with at most one combined place-set parameter if any field has external
+place-set parameters — combining field parameters to avoid depending on private
+field implementation details per `2026-03-24` part 2 — and giving C++ calls the
+`unknown` safety effect, which conservatively invalidates owned memory of
+non-`const` owners per `2026-03-24` part 1's `UniquePtr` example):
 
 1.  **Safe versus `unsafe` C++ signature classification**
     -   If any translated parameter type has a place-set parameter, calling the
         function requires `unsafe`.
     -   Exception: reference parameters and implicit `this` (translated as
         `ref self`) are allowed without `unsafe`, unlike pointers.
-    -   **Rationale (`safety_44`, `2026-03-24` discussion):** Avoid boilerplate
-        trivial Carbon wrappers when there is nothing clearly concerning in the
-        signature; when a synthesized type has a place-set parameter, there is a
-        safety annotation decision to express in a wrapper. References are
-        considered safer than pointers because they are not nullable, are not
-        expected to be freed or otherwise invalidated by the callee, and are
-        less likely to be captured into a global; `delete this;` is rare enough
-        that ergonomic benefits outweigh the safety cost.
+    -   **Rationale (`safety_44`, `2026-03-16`, `2026-03-24` parts 1 and 2):**
+        Avoid boilerplate trivial Carbon wrappers when there is nothing clearly
+        concerning in the signature; when a synthesized type has a place-set
+        parameter, there is a safety annotation decision to express in a
+        wrapper. `2026-03-24` part 2 stated the design goal that if C++ code
+        could be replaced by Carbon code with the same signature and behavior
+        and check without `unsafe`, Carbon should not require extra `unsafe`
+        markers to call it (and noted GSL ownership annotations could identify
+        owning pointers in C++ types such as `std::unique_ptr` without writing a
+        manual Carbon wrapper). `2026-03-16` framed `unsafe` placement around
+        culpability (assuming C++ follows well-settled norms, not
+        organization-specific style guides): when C++ code is already buggy on
+        its own, forcing `unsafe` in Carbon callers has low value because the
+        fix belongs in C++, whereas `unsafe` in Carbon callers is valuable when
+        non-buggy C++ has a contract hazard for callers (`2026-03-18` stated the
+        aspirational goal that strict mode should not exhibit an initial memory
+        safety bug without passing through either `unsafe` or buggy C++).
+        References are considered safer than pointers because they are not
+        nullable, are not expected to be freed or otherwise invalidated by the
+        callee, and are less likely to be captured into a global; `delete this;`
+        is rare enough that ergonomic benefits outweigh the safety cost.
+    -   **Rejected earlier alternatives:**
+        -   `2026-03-16` straw proposal (`josh11b`): classify non-`const` `&`
+            parameters as `unsafe` alongside pointer parameters and returns
+            (while keeping `const&` parameters and `&` returns safe/permissive);
+            superseded on `2026-03-24` by allowing non-`const` `&` parameters
+            safely under the aliasing heuristics below.
+        -   `2026-03-18` per-parameter unsafe place sets (`josh11b`,
+            `chandlerc`, `zygoloid`): classify place sets as safe versus unsafe
+            (putting unsafe place sets on C++ pointer parameters so strict
+            callers cannot use that place set afterward without `unsafe`, while
+            permissive mode allows unsafe place sets such as `^Cpp.any` and
+            requires `unsafe` to convert back to safe).
 2.  **Parameter aliasing heuristic ("shared XOR mutable" from Rust)**
     -   `const&` parameters may overlap; mutable reference parameters must be
         disjoint from each other and from `const` parameters (ignored in
         permissive mode).
-    -   **Alternative noted in `2026-03-24` discussion:** Allow unconstrained
-        parameter aliasing with `^default` so aliasing restrictions do not slow
-        migration to strict Carbon.
+    -   **Alternative noted in `2026-03-24` part 1 (`danakj`):** Allow
+        unconstrained parameter aliasing with `^default` so aliasing
+        restrictions do not slow migration to strict Carbon.
     -   **Pluses / Minuses:** `safety_44` notes the rules are a guess aimed at
         allowing common aliasing without violating C++ expectations.
 3.  **Return aliasing heuristic**
@@ -246,7 +314,10 @@ questions and future work:
 -   Whether C functions (unlike C++ functions) should invalidate pointer
     parameters.
 -   How to coherently associate developer-defined `unsafe adapt` wrapper types
-    with C++ types, and optional C++ annotations for overriding heuristics.
+    with C++ types, and optional C++ annotations for overriding heuristics (for
+    example, GSL ownership annotations per `2026-03-24` part 2, or validating
+    inline C++ accessors that only perform operations from an allow-list per
+    `2026-03-03`).
 
 ## Related decisions in other topic files
 

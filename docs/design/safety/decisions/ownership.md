@@ -12,6 +12,7 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 -   **Units:** [safety_09](../units/safety_09_linked_owned.md)
 -   **Related:**
     [2025-10-20 open discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.0#heading=h.9caypjfk1tak),
+    [2026-02-24 memory safety discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.rqzlfn8r9nep#heading=h.rs549xyhshh0),
     [proposal #8118](/proposals/p008118-memory-safety-intro.md)
 
 ### Problem
@@ -46,6 +47,11 @@ pointer types, or using distinct owning types.
 Adopted type-based ownership following the 2025-10-20 discussion (incorporated
 into Model 3 in proposal #8118), for the two reasons recorded above. Also see
 [flow_sensitivity.md#overload-resolution-and-impl-selection-ignore-flow-sensitive-state](flow_sensitivity.md#overload-resolution-and-impl-selection-ignore-flow-sensitive-state).
+
+**Naming of `Core.Box` (`2026-02-24`, `josh11b`, `danakj`):** Considered `own`
+or `owned` for C++ familiarity, but rejected those because they do not convey
+heap allocation; settled on `box` because it works as a verb and designates an
+owned object in allocated memory (from an allocator).
 
 ## "Freshly allocated place set" versus `Box(T)` for ownership transfer
 
@@ -165,6 +171,8 @@ Not decided in `safety_09`.
     [safety_37](../units/safety_37_unstructured_threads.md),
     [safety_20](../units/safety_20_examples_from_summit.md)
 -   **Related:**
+    [2025-12-04 memory safety discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.6k7rnspkx3mh#heading=h.zee2vsspwf4l),
+    [2026-09-24 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.8973cke7ijhm#heading=h.r29egi92kq6u),
     [places_and_place_sets.md](places_and_place_sets.md#related-decisions-in-other-topic-files)
 
 ### Problem
@@ -206,7 +214,18 @@ scoped `var`'s place set to an `Rc` that outlives it, and pointers to both
             non-`abstract` place sets cannot convert to, and whose union with
             any non-`abstract` place set is non-`abstract`) removes the scenario
             where a user gives a scoped `var`'s place set to an `Rc` that
-            continues to exist after the `var` goes out of scope.
+            continues to exist after the `var` goes out of scope. The
+            `2026-09-24` discussion (`josh11b`, `danakj`, `chandlerc`) motivated
+            `abstract` specifically over passing a local variable's place `^x`:
+            invalidations from `Rc` would invalidate pointers to `x`, adding new
+            places to `^x` could break the recursive-call invariant that
+            distinct stack frames' `^F.x` locals do not overlap, and returning
+            `Rc(i32, ^x)` from `fn F() -> auto` could expose `^x` outside `F`
+            (which would otherwise require forbidding local place arguments in
+            `auto` returns or generating a distinct return type per call, such
+            as `^local.x`). `abstract` place sets support global, local-scoped,
+            and class-scoped declarations (for example,
+            `abstract ^node_places` on `class Graph`).
         -   Marking `^Q` `unsafe owned` lets `Rc` invalidate `^Q` in `Destroy`
             while leaving fields typed with `^Q` (`self.data`) un-invalidated so
             other `Rc` objects remain usable.
@@ -236,6 +255,13 @@ declaration — preserved by forbidding cyclic forward-declared place sets in
 Cyclic `Rc` graphs built using an `abstract` place set are instead protected
 from use-after-free during `r->Foo()` by `Rc`'s `invalidate(^Q)` effect
 together with non-overlap checking.)
+
+**Role of reference counting (`2025-12-04`, `danakj`, `josh11b`, `Evan Ovadia`,
+`MConst`, `chandlerc`, `burakemir`):** Although mobile devices can hide
+reference-counting latency with speculative execution, reference counting does
+not scale to many server cores (where highest-performance C++ server workloads
+use `unique_ptr` plus raw pointers). Accordingly, Carbon supports `Rc`/`Arc`
+while encouraging non-reference-counted ownership approaches.
 
 ## Arena-backed `Rc` combining owning and non-owning place sets
 
@@ -591,6 +617,7 @@ should be placed — distinguishing:
 -   **Status:** decided _(naming updated from `SafeAlloc` to `HeapArray`)_
 -   **Units:** [safety_39](../units/safety_39_ownership.md)
 -   **Related:**
+    [2026-07-07 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.k8f9m2vciixb#heading=h.z71f5qkaw0jv),
     [presentation/09_ownership.md](../presentation/09_ownership.md)
 
 ### Problem
@@ -619,10 +646,11 @@ un-sized primitive (`UnsafeAlloc(T)`) underneath it.
 Adopted option 2 (`safety_39`).
 
 **Naming history:** Originally `SafeAlloc` in `safety_39`; a 2026-04-15 update
-suggested `Alloc`; the 2026-07-07 memory safety discussion noted reserving
-`alloc` for the function and naming the type `AllocArray` or `HeapArray` (noting
-a C++ heapify algorithm name conflict with "heap array"). Standardized on
-`HeapArray` (matching `presentation/09_ownership.md`).
+suggested `Alloc`; the
+[2026-07-07 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.k8f9m2vciixb#heading=h.z71f5qkaw0jv)
+noted reserving `alloc` for the function and naming the type `AllocArray` or
+`HeapArray` (noting a C++ heapify algorithm name conflict with "heap array").
+Standardized on `HeapArray` (matching `presentation/09_ownership.md`).
 
 ## Raw storage versus HeapArray of MaybeUnformed for buf
 
@@ -679,13 +707,16 @@ raw storage for allocation, leaving growth uninitialized to avoid increasing
 resident memory, and calling a conditional specialized helper for unformed or
 hardening initialization only on shrink. Separate questions about which types
 `MaybeUnformed(T)` is valid for are deferred to open
-[PR #7640](https://github.com/carbon-language/carbon-lang/pull/7640).
+[PR #7640](https://github.com/carbon-language/carbon-lang/pull/7640) (see
+[initialization.md#types-for-which-maybeunformedt-is-valid](initialization.md#types-for-which-maybeunformedt-is-valid)).
 
 ## Including private owned place sets in `^A.owned`
 
 -   **Status:** decided
 -   **Units:** [safety_39](../units/safety_39_ownership.md),
     [safety_33](../units/safety_33_place_set_parameter_declarations.md)
+-   **Related:**
+    [2026-02-24 memory safety discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.rqzlfn8r9nep#heading=h.rs549xyhshh0)
 
 ### Problem
 
@@ -710,7 +741,11 @@ place sets).
 ### Decision and rationale
 
 Adopted option 2 (`safety_39`) because private usages of owned data still
-require invalidation.
+require invalidation. On `2026-02-24` (`josh11b`, `danakj`), defining
+`^self.owned` as the set of all invalidatable children with decoupled lifetime
+(as distinct from inline subobjects) was also motivated by letting signatures
+such as assignment `impl`s name `^self.owned` without changing whenever a new
+`Box` field is added.
 
 ## Allowing `^x.fields` and `^x.owned` to overlap for relocation invalidation
 
@@ -812,3 +847,5 @@ has not yet been resolved.
 
 -   Ownership transfer effects (`mix(^A)` versus `move(^A, ^B)`): see
     [safety_effects.md#ownership-transfer-effects-mix-versus-move](safety_effects.md#ownership-transfer-effects-mix-versus-move).
+-   Types for which `MaybeUnformed(T)` is valid (open, PR `#7640`): see
+    [initialization.md#types-for-which-maybeunformedt-is-valid](initialization.md#types-for-which-maybeunformedt-is-valid).

@@ -220,6 +220,7 @@ rationale for Option 2 over Option 1 was not recorded in `safety_43`.
     [safety_39](../units/safety_39_ownership.md),
     [safety_43](../units/safety_43_unstructured_threads_pt_2.md)
 -   **Related:** [README: Data-race safety](../README.md#data-race-safety),
+    [2026-03-10 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.uohs4zpoythf),
     [2026-04-20 discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.h6lecvcwu214#heading=h.4t01bksawn2p),
     [2026-05-19 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.3ifnhz83n73d#heading=h.d2pxlpg7idue),
     [2026-12-04 Ending safety effects](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.6un82re27krq#heading=h.u4ps3cecezvt),
@@ -263,12 +264,26 @@ multiple mutexes).
     -   **Pluses:** Addresses `TryLock` (by way of effects per return branch)
         and multi-mutex classes (by way of constraints such as
         `where locked(mu)`); builds on Clang's `-Wthread-safety` annotations to
-        ease transitioning annotated C++ code (`README.md`).
+        ease transitioning annotated C++ code (`README.md`). On `2026-03-10`
+        (`josh11b`, `burakemir`, `danakj`, `chandlerc`), per-field `guarded`
+        (versus whole-class locking) was motivated by classes with read-only or
+        atomic fields alongside guarded fields (common, such as `BankAccount`'s
+        read-only `denomination_id` alongside guarded `balance`) and classes
+        with multiple mutexes (rarer) — allowing unguarded read-only fields to
+        remain readable without locking while guarded fields require the lock.
     -   **Minuses:** Not separately recorded beyond `TryAcquireLock` needing
         two return paths/types with different effects (`safety_43`,
         [2026-04-21](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.h6lecvcwu214#heading=h.vaovg883ycdl);
         see
         [safety_effects.md#alternative-return-paths-error-returns-and-per-branch-effects](safety_effects.md#alternative-return-paths-error-returns-and-per-branch-effects)).
+    -   **Critical-section mechanisms considered (`2026-03-10`):** For changing
+        field permissions between `Lock()` and `Unlock()` (unguarded fields
+        `const`, guarded fields mutable), `2026-03-10` considered flow
+        sensitivity, a scoped object, a linear type, or returning a private
+        adapter exposing only the guarded subset of fields (re-exported by way
+        of public aliases or properties returning `const` or mutable `ref`s,
+        since returning a `ref` to the whole object grants too many
+        permissions).
     -   **Raw `Lock()` / `Unlock()` versus lock-guard objects:**
         -   [2026-04-20](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.h6lecvcwu214#heading=h.4t01bksawn2p)
             (before lock acquire/release effects were adopted) noted raw `Lock`
@@ -488,17 +503,26 @@ already holding its lock.
 
 ### Options considered
 
-1.  **Support reentrant mutex locks in the type system** (`safety_43`)
+1.  **Support reentrant mutex locks in the type system** (`safety_43`,
+    `2026-04-20`)
     -   **Pluses:** Supports reentrant locking safely.
     -   **Minuses:** Requires reference-counted invalidation matching each
         unlock to its lock point, and proper nesting (first lock is last unlock)
-        implying lock guards cannot safely be moved.
-2.  **Do not support reentrant mutex locks in the type system** (`safety_43`)
-    -   **Pluses:** Avoids the complexity above; callers needing re-entry can
-        either move around the `LockGuard` (which requires pointing the lock
-        guard to a particular mutex and allowing access to its guarded fields
-        in that scope) or track a `bool` for whether the mutex is already
-        locked, with an `unsafe` way to access guarded fields without locking.
+        implying lock guards cannot safely be moved (`safety_43`); moving lock
+        guards on reentrant locks so they no longer nest relies on a runtime
+        counter of unspecified bit size, and Windows only supports 32-bit
+        mutexes even on 64-bit Windows (`2026-04-20`, `josh11b`, `geoffromer`,
+        `danakj`, `chandlerc`, `dwblaikie`).
+2.  **Do not support reentrant mutex locks in the type system** (`safety_43`,
+    `2026-04-20`)
+    -   **Pluses:** Avoids the complexity above; matches the C++ committee
+        omitting re-entry from the default mutex (relegating
+        `std::recursive_mutex` to a separate type used ~1000x less often, with
+        most use cases subsumed by movable `lock_guard` carrying the guarded
+        mutex's identity, for example in a place parameter; `2026-04-20`);
+        callers needing re-entry can either move around the `LockGuard` or track
+        a `bool` for whether the mutex is already locked, with an `unsafe` way
+        to access guarded fields without locking (`safety_43`).
     -   **Minuses:** No safe built-in reentrant mutex.
 
 ### Decision and rationale
@@ -660,6 +684,8 @@ Not decided in `safety_37` (not revisited in `safety_43`).
 -   **Status:** decided _(disallowed as mutable; diagnostic versus `const`
     conversion is open)_
 -   **Units:** [safety_43](../units/safety_43_unstructured_threads_pt_2.md)
+-   **Related:**
+    [2026-03-10 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.uohs4zpoythf)
 
 ### Problem
 
@@ -682,7 +708,13 @@ For handling an attempted cross-thread pass, two sub-options remain open:
 ### Decision and rationale
 
 Disallowed passing mutable unowned pointers as mutable (`safety_43`). Whether to
-diagnose an error or convert to `const` remains open.
+diagnose an error or convert to `const` remains open. For cases where protected
+state is non-contiguous (so it cannot be placed inside a `Mutex`) and a separate
+synchronization mechanism establishes critical sections, `2026-03-10`
+(`josh11b`, `burakemir`, `danakj`, `chandlerc`) noted the pattern cannot be
+proven safe and suggested distributing an opaque pointer that cannot be read or
+written directly and making it usable inside critical sections with an `unsafe`
+primitive.
 
 ## Default unnamed place set for `shared` place sets
 
@@ -922,9 +954,14 @@ a thread) occurring inside the structured scope, idempotent joins (explicit
     (`2026-09-24`, `2026-11-19`, `2026-12-04`, `safety_54`, rejected)
     -   Increment a shared count on structured or unstructured sharing and
         decrement on structured join (with unstructured sharing never
-        decrementing); `2026-11-19` (`safety_54`) also discussed keyed
-        share/unshare effects and value-binding effects for matching the end of
-        temporary sharing (including for Rust `&T` interop).
+        decrementing). On `2026-11-19` (`josh11b`, `danakj`), three related
+        variants were discussed alongside the refcount model: attaching a key
+        to share/unshare effects to match unsharing back to sharing for the same
+        place; giving value bindings an effect (propagating when lambdas
+        capturing values are returned or escape, working similarly to structured
+        concurrency, and potentially unifying shallow immutable borrows with
+        deep sharing); and tying sharing to objects (developed into option 4 on
+        `2026-12-04`).
     -   **Pluses:** Simple conceptual model for nested sharing (`2026-11-19`).
     -   **Minuses:** Joining a thread or thread pool must be idempotent (an
         explicit `join` followed by another `join` or a destructor `join` must
