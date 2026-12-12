@@ -8,8 +8,10 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
 ## Aliasing model as a superset of Tree Borrows
 
--   **Status:** open _(recorded as a goal in `safety_summit_2025_07`)_
--   **Units:** [safety_summit_2025_07](../units/safety_summit_2025_07.md)
+-   **Status:** open _(recorded as a goal in `safety_summit_2025_07` and tracked
+    as an open question in `safety_54`)_
+-   **Units:** [safety_54](../units/safety_54_rust_interop.md),
+    [safety_summit_2025_07](../units/safety_summit_2025_07.md)
 
 ### Problem
 
