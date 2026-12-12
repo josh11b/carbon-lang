@@ -108,9 +108,6 @@ objects to generic code (see
 -   We can use view types instead of the owning type. For example, instead of
     passing in a `buf(T)` into a function, pass in a `slice(T)`.
 
-_(See
-[decisions/erasure_and_polymorphism.md](../decisions/erasure_and_polymorphism.md#template-effects-for-generic-interfaces).)_
-
 &nbsp;
 
 Grammar and effects:
