@@ -82,8 +82,6 @@ This enables us to adopt a style rule for ordering declarations within a class:
 
 ### **Forward declaration of a place set in a function body**
 
-\[UPDATE: 2026-04-02\]
-
 This approach also allows us to forward declare a place set in a function body
 to solve a problem of declaring a pointer type before all the things it will
 eventually point to, as in:

@@ -32,8 +32,6 @@ diverge between Carbon and C++.
 
 ## **Proposal**
 
-\[UPDATED 2026-03-06\]
-
 To connect the place sets in the return to the place sets named in the
 parameters (or, as future work, globals), we will use a place set expression
 that specifies which place set parameters could be referenced, and how. In this
@@ -72,8 +70,8 @@ Unlike other external place sets, `erased_external` is included in `^t.any`.
 
 &nbsp;
 
-**QUESTION** \[2026-03-10\]: Should `^A.erased_external` include all external
-place sets if `^A` is untyped?
+**QUESTION:** Should `^A.erased_external` include all external place sets if
+`^A` is untyped?
 
 ### **^x.any**
 
@@ -132,8 +130,6 @@ implementations; see
 
 ### **`^default.any` is the default return in Carbon**
 
-\[UPDATED 2026-03-26\]
-
 `^default.any` is the uniform default return place set across strict Carbon,
 permissive Carbon, and C++ (see
 [decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#default-return-place-set-defaultany-versus-narrow-and-mode-specific-defaults)).
@@ -147,8 +143,6 @@ is used (or [`^any`](#any) is written to include all parameter place sets in the
 return).
 
 ### **Type parameters and `ref` returns**
-
-\[UPDATED 2026-03-26\]
 
 The place set of a `ref` return or a place set parameter to a type in the
 return excludes the place sets of value and `var` parameters:
@@ -279,8 +273,6 @@ let ref r10: i32 = F9(ref c, ref i);
 
 ### **Value returns**
 
-\[UPDATED 2026-03-26\]
-
 For `val` returns, in contrast to
 [`ref` returns](#type-parameters-and-ref-returns), we don't exclude values from
 the default of `^default.any`. The place sets associated with `var` parameters
@@ -317,8 +309,6 @@ Value returns were
 [discussed on 2026-02-10](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?pli=1&tab=t.rqzlfn8r9nep#heading=h.b1zq5ir8exkn).
 
 ### **Question: new place set names in return?**
-
-\[UPDATED 2026-03-26\]
 
 We may want to be able to name the place sets for parts of the return, in order
 to reference them from safety effects.
@@ -358,8 +348,6 @@ whether they are also needed for returning pointers to private globals from an
 
 ### **^eternal**
 
-\[UPDATED 2026-03-09\]
-
 The `^eternal` place set would contain only forever immutable objects that will
 never be mutated or invalidated. This includes the objects backing global `let`
 values, read only memory like string literals, and maybe some immutable leaked
@@ -367,8 +355,6 @@ things. Since places in `^eternal` are never going to be invalidated, it is
 pretty harmless to include it in a returned const place set.
 
 ### **^any**
-
-\[UPDATED 2026-03-13\]
 
 An `^any` in a return position would include places derived from any of the
 input place sets. If the input place sets are `^x`, `^y`, `^z`, then `^any`
@@ -388,8 +374,6 @@ globals to really lean into the name "any;" for example it would be fine to
 include `^eternal` in `const ^any`.
 
 &nbsp;
-
-\[UPDATED 2026-03-26\]
 
 `^any` is useful in returns because:
 

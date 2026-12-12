@@ -106,8 +106,6 @@ fn Caller2(^B const, ^C mutable,
 
 ## **Definitions**
 
-\[ADDED 2026-02-26\]
-
 Definitions (from
 [Carbon Language \- Memory safety effects](https://docs.google.com/document/d/1VTZYFerXB1gH4e7YARwuHBz-a7qSqyw5omcSw1tTxO0/edit?tab=t.0#heading=h.xo8uxl1bpxd6)):
 
@@ -424,8 +422,6 @@ var p: ManyPointers({.^B = ^x}) = ...;
 
 #### **`ref` parameters**
 
-\[Update 2026-02-18\]&nbsp;
-
 Given a name introduced using a `ref` binding such as `ref x: C`, the expression
 `^x` refers to the place set backing the expression `x`. This place set will
 always contain at most one object, and have the same type `C` as the expression
@@ -521,7 +517,7 @@ for deep non-overlap as noted below):
 
 &nbsp;
 
-From this we derive this policy: \[Updated 03-24-2026\]
+From this we derive this policy:
 
 -   The place sets of value parameters (such as `^x`) are included in
     `^default`. Those members are marked as being associated with values and so
@@ -552,8 +548,6 @@ fn F(x: C, ref y: C, const ref z: C);
 
 #### **`var` parameters**
 
-\[Added 2026-02-20\]
-
 The storage for a `var` parameter is a fresh allocation and so won't overlap
 other parameters. That allocation will be released by the callee and so will be
 invalidated before the caller receives the returns. As a result, the returns
@@ -567,9 +561,6 @@ So we apply the following policy for a `var x: C` declaration:
 -   No explicit place set syntax on `var` parameters, same as value parameters.
 -   The storage associated with a `var` parameter matches the name of the
     parameter, so `^x` for `var x:`....
-
-\[Updated 03-25-2026\]
-
 -   `^x` will be included in `^default`.
 -   The specific place `^x` won't exist for the return, but `^x.erased_external`
     will.
@@ -587,8 +578,6 @@ This was
 
 #### **Terminology**
 
-\[Added 2026-02-20\]
-
 For all three categories of binding `ref x: C`, `x: C`, or `var x: C`, there is
 a corresponding place set `^x`. This place set contains the single referenced
 object at the time of the call:
@@ -602,9 +591,9 @@ In all of these cases, and the similar cases of locals declared using `let` or
 [safety unit 42](safety_42_place_terminology.md) and
 [decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#terminology-place-set-versus-place-group)):
 `^`\<expression\> where that expression conceptually evaluates to a single
-runtime object (or a value that borrows from a single runtime object). \[Update
-2026-03-10:\] Because it refers to a single object, it is possible to use it as
-the argument to an `init(^x)` effect.
+runtime object (or a value that borrows from a single runtime object). Because
+it refers to a single object, it is possible to use it as the argument to an
+`init(^x)` effect.
 
 &nbsp;
 

@@ -112,16 +112,14 @@ parameters, according to
 [safety unit 38](https://docs.google.com/document/u/0/d/19NO1pBXB8VUFb6kO08qssE6RkuW84SzLU8WjWT91mEg/edit)
 (see
 [decisions/cpp_interop_and_permissive_mode.md](../decisions/cpp_interop_and_permissive_mode.md#mapping-c-const-reference-parameters)).
-\[UPDATE 2026-03-30\] **QUESTION:** Alternatively we could say that functions
-returning a const reference may be assumed to return a const reference into one
-of the const ref parameters, and so they should not be transformed into `val`
-parameters?
+**QUESTION:** Alternatively we could say that functions returning a const
+reference may be assumed to return a const reference into one of the const ref
+parameters, and so they should not be transformed into `val` parameters?
 
 &nbsp;
 
-**QUESTION:** What about rvalue reference (`&&`) parameters? \[UPDATE
-2026-03-29\] Do they become reference (`ref`) parameters with a `move_from`
-effect? _(Per the
+**QUESTION:** What about rvalue reference (`&&`) parameters? Do they become
+reference (`ref`) parameters with a `move_from` effect? _(Per the
 [2026-03-10 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.uohs4zpoythf),
 Carbon will need non-destructive move in addition to destructive move for C++
 interop: well-known types such as `std::unique_ptr` can be given Carbon
@@ -168,8 +166,6 @@ ability to define idiomatic Carbon APIs for C++ types before those types have
 been migrated to Carbon, along with `impl`s of Carbon interfaces.
 
 &nbsp;
-
-\[UPDATE 2026-04-01\]
 
 For C++ types with public fields, we may want a syntax for attaching place sets
 to the types of those fields. For example, perhaps this C++ class:
@@ -473,8 +469,6 @@ occur in C++ code, it is rare enough that we think the ergonomic benefits of
 this heuristic outweigh the safety cost.
 
 ### **Reverse interop**
-
-\[UPDATE 2026-04-01\]
 
 C++ code is not going to carry the
 [additional place set arguments for types with unowning pointers](#translating-c-types-into-carbon).
