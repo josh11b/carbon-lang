@@ -275,28 +275,36 @@ they approach both temporal and data-race safety.
 
 ### Compile-time enforcement
 
-Carbon uses a combination of language mechanisms to enforce memory safety, each
-of which will have its own document that goes into greater detail:
+Carbon uses a combination of
+[compile-time mechanisms](mechanisms.md) to enforce memory safety, each
+documented in greater detail:
 
--   _Places_ and _place sets_ give compile-time names to runtime object
-    locations, and track what is known about those locations at compile-time.
--   _Alias tracking_ is how the signatures of functions and type definitions
-    allow the compiler to determine which pointers and references could point to
-    which places and place sets.
--   _Safety effects_ are annotations on a function's return to mark that callers
-    must update their safety tracking state.
--   _Ownership_ allows an owner to be responsible for data that can still have
-    independent fate (unlike fields), such as the items in a container. Carbon
-    supports both single and multiple (reference-counted) ownership.
--   _Type capabilities_ and _place capabilities_ restrict what can be done with
-    an object based on its type or place, and prevent uses of objects that have
-    capabilities that would allow them to violate safety invariants.
--   _Flow-sensitivity_ allows omitting some safety annotations within a function
-    body, to be more concise and to allow them to be different at different
-    points in the function as determined by the compiler's analysis to have
-    greater precision.
--   _Erasure_ of safety information before lowering allows separate compilation
-    and interop with unsafe code including C++.
+-   _[Places and place sets](places.md)_ give compile-time names to runtime
+    object locations, and track what is known about those locations at
+    compile-time.
+-   _[Alias tracking](alias_tracking.md)_ is how the signatures of functions and
+    type definitions allow the compiler to determine which pointers and
+    references could point to which places and place sets.
+-   _[Safety effects](safety_effects.md)_ are annotations on a function's return
+    to mark that callers must update their safety tracking state.
+-   _[Ownership](ownership.md)_ allows an owner to be responsible for data that
+    can still have independent fate (unlike fields), such as the items in a
+    container. Carbon supports both [single](single_ownership.md) and
+    [multiple](multiple_ownership.md) (reference-counted) ownership.
+-   _[Type capabilities and place capabilities](mechanisms.md#type-capabilities-and-safety-effects)_
+    restrict what can be done with an object based on its type or place, and
+    prevent uses of objects that have capabilities that would allow them to
+    violate safety invariants.
+-   _[Flow sensitivity](flow_sensitivity.md)_ allows omitting some safety
+    annotations within a function body, to be more concise and to allow them to
+    be different at different points in the function as determined by the
+    compiler's analysis to have greater precision.
+-   _[Erasure](erasure.md)_ of safety information before lowering allows
+    separate compilation and interop with unsafe code including C++.
+-   _[Inheritance and dynamic polymorphism](inheritance.md)_ extend place sets
+    and safety effects to base classes, virtual methods, and `dyn` interfaces.
+-   _[Higher-order functions](higher_order_functions.md)_ propagate and
+    constrain callback safety effects using compile-time effect parameters.
 
 ### Type safety
 
@@ -426,7 +434,7 @@ place set may overlap it.
 Because an immutable borrow stands in for copying a value, it enforces
 _copy-depth immutability_: for a copyable type, the scope of an immutable borrow
 is all the data that would be copied by a copy operation. External unowned
-pointers and shared-ownership pointers are copied shallowly and therefore
+pointers and multiple-ownership pointers are copied shallowly and therefore
 borrowed shallowly, whereas singly owned data is copied deeply and therefore
 borrowed deeply.
 
