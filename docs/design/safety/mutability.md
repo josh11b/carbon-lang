@@ -10,36 +10,586 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
 ## Table of contents
 
--   [TODO](#todo)
 -   [Overview](#overview)
+-   [Walkthrough](#walkthrough)
+    -   [`const` pointers and references versus immutable borrows](#const-pointers-and-references-versus-immutable-borrows)
+    -   [Borrow lifetime across `val` returns and non-value returns](#borrow-lifetime-across-val-returns-and-non-value-returns)
+    -   [Const-preserving versus always-`const` APIs](#const-preserving-versus-always-const-apis)
+    -   [Copy-depth immutability](#copy-depth-immutability)
+-   [Terminology: `const`, immutability, permissions, and capabilities](#terminology-const-immutability-permissions-and-capabilities)
+-   [Mutability on place sets](#mutability-on-place-sets)
+    -   [Always-`const` returns and class invariants](#always-const-returns-and-class-invariants)
+-   [Immutable borrows and value acquisition](#immutable-borrows-and-value-acquisition)
+    -   [Copy-depth immutability rules](#copy-depth-immutability-rules)
+    -   [Value returns and non-value returns](#value-returns-and-non-value-returns)
+    -   [Generic value bindings](#generic-value-bindings)
+-   [Two-type checking and `impl` lookup](#two-type-checking-and-impl-lookup)
+-   [Callbacks](#callbacks)
+-   [Templates](#templates)
+-   [`Core.CppCompat.Const(T)`](#corecppcompatconstt)
+-   [Future work](#future-work)
 -   [Alternatives considered](#alternatives-considered)
 -   [References](#references)
 
 <!-- tocstop -->
 
-## TODO
-
-This is a skeletal design, added to support [the safety overview](README.md) and
-the other safety design documents that link here. It should not be treated as
-accepted by the core team; rather, it is a placeholder until we expand this
-topic in detail.
-
 ## Overview
 
-Carbon distinguishes `const` (a capability restricting mutation through a
-pointer or reference) from immutability (the guarantee that an object does not
-change while borrowed as a value). When a program performs
-[value acquisition](/docs/design/values.md#value-acquisition) on an object
-without copying, Carbon creates an immutable borrow with copy-depth immutability
-and rejects writes through any potentially overlapping place until the borrow
-ends (summarized in
+Carbon restricts mutation in two ways. A `const` [place set](places.md) forbids
+writes through one pointer or reference while leaving other pointers to the same
+object mutable; this protects read-only memory such as string literals and
+interoperates with C++ `const`. An _immutable borrow_, created by
+[value acquisition](/docs/design/values.md#value-acquisition) when a value
+references an object instead of copying it, forbids writes to that object
+through any overlapping path until the value's last use (introduced in
 [the safety overview](README.md#protecting-immutable-borrows-from-mutation)).
+
+We implement these rules by placing mutability (`const`, `mutable`, and
+`maybe_const`) on place sets rather than on object types, linking input and
+return mutability in const-preserving functions, tracking immutable borrows
+flow-sensitively with copy-depth immutability, using a two-type model for static
+`impl` selection, and providing `Core.CppCompat.Const(T)` for C++ `const` fields
+and template arguments. Placing `const` on place sets supersedes the earlier
+design of
+[`const`-qualified object types](/docs/design/values.md#const-qualified-types).
+
+## Walkthrough
+
+### `const` pointers and references versus immutable borrows
+
+A `const` pointer forbids writes through that pointer while allowing mutations
+through other mutable references to the same object. Acquiring a value of a type
+with a non-copying
+[value representation](/docs/design/values.md#value-representation-and-customization)
+instead creates an _immutable borrow_ that forbids mutation through any
+overlapping path until the value's last use. In the examples below,
+`value_rep = const ref;` is placeholder syntax for requesting a non-copying
+value representation.
+
+```carbon
+class C {
+  value_rep = const ref;
+  var i: i32;
+}
+
+fn UseValue[T: type](v: T);
+fn ReadAndMutate(a: C, ref b: C);
+
+fn ConstVersusImmutable() {
+  var x: C = {.i = 1};
+
+  // `p` and `q` are `const`: cannot write through them, yet `x` stays mutable
+  // and `*p` observes changes to `x`. `q` omits its place set for
+  // flow-sensitive tracking while keeping `const` static.
+  var p: const ^x C* = &x;
+  var q: const C* = &x;
+  x.i = 2;
+  Core.Assert(p->i == 2 and q->i == 2);
+
+  // Value acquisition begins a flow-sensitive immutable borrow of `x`.
+  let v: C = x;
+
+  // ❌ Error: cannot mutate `x` while `v` immutably borrows `^x`.
+  x.i = 3;
+
+  // ✅ Reading through `p` or acquiring another value stays allowed.
+  Core.Assert(p->i == 2);
+  UseValue(x);
+  UseValue(v);  // Last use of `v`; immutable borrow ends here.
+
+  // ✅ `x` is mutable again.
+  x.i = 4;
+
+  // ❌ Error: value parameter `a` immutably borrows `x` for the call, so it
+  // cannot overlap mutable `ref b`.
+  ReadAndMutate(x, ref x);
+}
+```
+
+### Borrow lifetime across `val` returns and non-value returns
+
+A `val` return (`-> [^<expr>] val T`) returns a borrowed value and extends the
+immutable borrow of its return place set for the lifetime of the result. A
+non-value return (an initializing expression or `ref` return) never extends a
+value parameter's borrow:
+
+```carbon
+class D {
+  value_rep = const ref;
+  var n: i32;
+}
+
+class Holder {
+  value_rep = const ref;
+  var d: D;
+  var count: i32;
+}
+
+class PtrView(^A of D) {
+  var y: const ^A D*;
+  fn Use(self) {}
+}
+
+// Extends the immutable borrow of `h.d` to the caller's binding.
+fn GetD(h: Holder) -> ^h.d val D { return h.d; }
+
+// Initializing return `PtrView(^default)` excludes value parameter `x`.
+fn MakeView(unused x: D, const ref y: D) -> PtrView(^default) {
+  return {.y = &y};
+}
+
+fn ReturnBorrows() {
+  var h: Holder = {.d = {.n = 1}, .count = 0};
+  let d: D = GetD(h);
+  // ✅ Disjoint sibling field `h.count` stays mutable.
+  h.count += 1;
+  // ❌ Error: `h.d` is immutably borrowed by `d`, making `h` partially
+  // immutable too.
+  h.d.n = 2;
+  h = {.d = {.n = 3}, .count = 1};
+  UseValue(d);  // Last use of `d`; borrow ends.
+  h.d.n = 2;    // ✅
+
+  var a: D = {.n = 1};
+  var b: D = {.n = 2};
+  let view: PtrView() = MakeView(a, ref b);
+  // ✅ Allowed: `PtrView` cannot hold the value borrow of `a`, so `a`'s borrow
+  // ended when `MakeView` returned.
+  a.n = 3;
+  view.Use();
+}
+```
+
+### Const-preserving versus always-`const` APIs
+
+Returning an input's place set without `const` preserves the caller's
+mutability: a mutable receiver yields a mutable reference, and a `const`
+receiver yields a `const` reference, from one method body. Adding `const` to the
+return produces an always-`const` reference that callers cannot turn back into
+mutable even on a mutable receiver:
+
+```carbon
+class Row {
+  fn Make(v: i32) -> Self;
+
+  // Const-preserving: cannot mutate `self`, yet preserves `self`'s mutability.
+  fn Cell(const ref self) -> ref i32 { return self.cell_; }
+
+  // Always `const`: protects the `sum_` invariant even on a mutable `Row`.
+  fn CachedSum(const ref self) -> const ref i32 { return self.sum_; }
+
+  private var cell_: i32;
+  private var sum_: i32;
+}
+
+fn AccessRow(const ref cr: Row) {
+  var mr: Row = .Make(1);
+
+  let ref m_cell: i32 = mr.Cell();             // ✅ mutable -> mutable
+  let const ref c_cell: i32 = cr.Cell();       // ✅ const -> const
+  // ❌ Error: `CachedSum` always returns `const`, even on mutable `mr`.
+  let ref bad_sum: i32 = mr.CachedSum();
+  let const ref ok_sum: i32 = mr.CachedSum();  // ✅
+}
+```
+
+### Copy-depth immutability
+
+An immutable borrow protects the same data that copying the object would copy:
+deeply for single owners such as `Core.Box` and `Core.Buf`, and shallowly for
+unowned pointers and multiple-ownership types such as `Core.Rc`:
+
+```carbon
+fn MutateElement(ref x: i32) { x += 1; }
+
+fn CopyDepth() {
+  var b: Core.Box(i32) = .Make(10);
+  var p: i32* = &b.Ref();
+
+  // Single owner: value acquisition borrows `b` and `^b.Elt` deeply.
+  let vb: Core.Box(i32) = b;
+  // ❌ Error: `*p` overlaps `^b.Elt`, which is immutably borrowed by `vb`.
+  MutateElement(ref *p);
+  UseValue(vb);           // Last use of `vb`; borrow ends.
+  MutateElement(ref *p);  // ✅
+
+  // Multiple owner: copying `Core.Rc` is shallow, so borrowing it is shallow.
+  var r: Core.Rc(i32) = .Make(20);
+  let vr: Core.Rc(i32) = r;
+  *vr += 1;  // ✅ `Core.Rc`'s `Core.Deref` does not inherit `const`.
+}
+```
+
+## Terminology: `const`, immutability, permissions, and capabilities
+
+We distinguish four related terms across Carbon's safety design:
+
+-   _Immutable_ means an object will not change by any means in safe code.
+    Immutability is a property of places (objects themselves).
+-   _`const`_ means an object will not change _through this path_, while still
+    allowing changes through other paths. `const` is a property of a place set.
+    For example, if `p: ^(a, b) i32*` and `^a` is currently immutable, `*p` is a
+    `const` view of an `i32`: writes through `p` are rejected in case `p` points
+    to `^a`, yet `*p` can still change if `p` points to `^b` and `^b` is mutated
+    elsewhere.
+-   _Permissions_ are the read, write, and invalidation access rights on places
+    and place sets. Static capabilities carry permissions across function
+    boundaries and class fields, and flow-sensitive tracking refines them inside
+    a function body -- for example, revoking write permission during an
+    immutable borrow or revoking read and write permissions on invalidation.
+-   _Capabilities_ are the static type- and handle-level guarantees carried
+    while a pointer, reference, or object exists -- such as `const` on a place
+    set, place-set parameters on a type, or lifetime-scoped objects (see
+    [type capabilities and safety effects](mechanisms.md#type-capabilities-and-safety-effects)).
+
+## Mutability on place sets
+
+We put mutability on place sets rather than on object types (as C++ does with
+`const T`). This matches C++'s meaning of `const` as preventing writes through
+one path, avoids C++'s non-assignable structs with `const` fields, eliminates
+redundant `let x: T` versus `let x: const T` bindings, simplifies `impl` lookup
+for ordinary type interfaces, connects input and return mutability for
+const-preserving functions, and links an object to its fields when borrowed.
+
+Place sets have three mutability states -- `const`, `mutable`, and `maybe_const`
+(`maybe_const` is not a surface keyword) -- written with prefix `const` syntax
+on arguments (`[const] [^A] T*`, `[const] [^A] ref x: T`) and
+`[const | mutable]` on introduced place-set parameter declarations (specified in
+[place-set parameter declarations](places.md#place-set-parameter-declarations)).
+A local pointer that omits its place set (`var q: const C* = &x;`) tracks its
+target place set flow-sensitively while keeping `const` static.
+
+Unannotated parameters share `^default` (`maybe_const`) with per-binding subset
+constraints (`^x <= ^default`, `^*p <= ^default`), and unannotated returns
+default to `^default.any`:
+
+-   On `ref` parameters and pointer parameters of a function
+    (`p: [const] [^A] T*`), if `^A` is declared `const`, `^*p` is always `const`
+    even when `const` is omitted on `p`. Otherwise, omitting `const` makes `^*p`
+    `mutable`, while writing `const` makes `^*p` `maybe_const`.
+-   On returns, writing `const` yields an always-`const` place set, while
+    omitting `const` preserves the caller's mutability.
+-   On non-pointer type arguments, writing `const` (`Core.Slice(const ^A T)`)
+    yields always-`const`, passing a named place set without `const`
+    (`Core.Slice(^A T)`) preserves `^A`'s mutability, and omitting both `const`
+    and `^A` (`Core.Slice(i32)`) defaults to `mutable` unless the parameter is
+    declared `const` (as in `Core.Str(^Elt const of char)`, which also protects
+    read-only string literals).
+
+A class method can express all four combinations of input and return mutability
+with either explicit place sets or abbreviated defaults:
+
+```carbon
+class Wrapper {
+  private var x: D;
+
+  // Read-only, always `const` return.
+  // Abbreviated: `fn AccessConst(const ref self) -> const ref D`
+  fn AccessConst[^A](const ^A ref self) -> const ^A.any ref D { return self.x; }
+
+  // Read-only, const-preserving return.
+  // Abbreviated: `fn AccessPreserving(const ref self) -> ref D`
+  fn AccessPreserving[^A](const ^A ref self) -> ^A.any ref D { return self.x; }
+
+  // Mutating, always `const` return.
+  // Abbreviated: `fn MutateReturnConst(ref self) -> const ref D`
+  fn MutateReturnConst[^A mutable](^A ref self) -> const ^A.any ref D {
+    self.x.n = 42;
+    return self.x;
+  }
+
+  // Mutating, mutable return.
+  // Abbreviated: `fn MutateReturnMut(ref self) -> ref D`
+  fn MutateReturnMut[^A mutable](^A ref self) -> ^A.any ref D {
+    self.x.n = 42;
+    return self.x;
+  }
+}
+```
+
+Const-preserving functions avoid C++-style `const` overloading -- which
+duplicates method bodies and interacts poorly with static `impl` selection --
+and scale to fine-grained field mutability without multiplying overloads across
+fields. At C++ boundaries, C++ `const` methods translate to `const ref self` and
+C++ `const&` parameters translate to Carbon value parameters unless marked
+`[[lifetimebound]]` (see
+[C++ interoperability and permissive mode](cpp_interop.md)).
+
+### Always-`const` returns and class invariants
+
+Developers also use `const` to protect class invariants independent of immutable
+borrows. Using a forward-declared member place set (`let ^Sum of i32;` in `Row`
+from [the walkthrough](#const-preserving-versus-always-const-apis)),
+`fn CachedSum(const ref self) -> const ^self.Sum ref i32` lets callers observe
+updates to `sum_` without ever mutating it directly, even through a mutable
+`Row`. Any forwarding function -- such as
+`fn GetCachedSum(const ref r: Row) -> const ref i32` -- must likewise declare a
+`const` return so const-preserving propagation cannot strip the
+invariant-protecting `const`.
+
+## Immutable borrows and value acquisition
+
+Carbon [values](/docs/design/values.md#value-expressions) (used by default for
+`let` bindings and function parameters) must not change while observed. For a
+type with a copying value representation such as `i32`, value acquisition copies
+the object so later mutations to the source cannot affect the value. For a type
+with a non-copying value representation (`const ref` or a custom
+representation), value acquisition avoids copying by creating a flow-sensitive
+_immutable borrow_ of the source place that lasts until the last use of the
+value and any value derived from it.
+
+While a place or place set is immutably borrowed, any expression whose place set
+may overlap it loses write permission and must be used through a `const` or
+`maybe_const` place set or another value acquisition. Likewise, passing a value
+parameter immutably borrows its place for the call, rejecting any overlapping
+mutable argument (see [value parameters](places.md#value-parameters)).
+
+```carbon
+fn UseConst(const ref r: C);
+fn UseMut(ref r: C);
+
+// `*p` and `*q` may overlap because both lie in `^A`.
+fn BorrowAliases[^A mutable](p: ^A C*, q: ^A C*) {
+  let v: C = *p;  // Immutably borrows some place in `^A`.
+
+  // ❌ Error: `*p` and `*q` may overlap the borrowed place in `^A`.
+  UseMut(ref *p);
+  UseMut(ref *q);
+
+  // ✅ `const ref` and value acquisition remain allowed.
+  UseConst(ref *p);
+  UseConst(ref *q);
+  UseValue(*q);
+
+  UseValue(v);  // Last use of `v`; borrow ends.
+  UseMut(ref *q);  // ✅
+}
+```
+
+### Copy-depth immutability rules
+
+Because an immutable borrow stands in for copying a value, Carbon enforces
+_copy-depth immutability_: the borrow covers all data that copying the object
+would copy (summarized in the table in
+[owners, subobjects, and copy depth](ownership.md#owners-subobjects-and-copy-depth)).
+Unowned pointers and views built on them copy shallowly and borrow shallowly,
+single owners (`Core.Box`, `Core.Buf`) borrow their owned data deeply, and
+multiple owners (`Core.Rc`, `Core.Arc`) borrow shallowly so `Core.Rc`'s
+`Core.Deref` does not inherit `const` onto its owning place set. Alias tracking
+still rejects passing both a value acquired from one `Core.Rc` and a second
+`Core.Rc` sharing the same owning place set to a function that may mutate
+through the second `Core.Rc` (see
+[how multiple ownership differs from single ownership](multiple_ownership.md#how-multiple-ownership-differs-from-single-ownership)).
+Whether internally mutable types such as `Core.Mutex` and atomics allow value
+acquisition at all is an open question in
+[data-race safety](data_race_safety.md#value-place-sets-and-guarded-fields).
+
+### Value returns and non-value returns
+
+A `val` return (`-> [^<expr>] val T`) returns a borrowed value whose place set
+defaults to `^default.any`, retaining value parameters while excluding `var`
+parameters (see [value returns](places.md#value-returns)). Explicit return place
+sets narrow the borrow to specific fields or deduced parameter sets, such as
+`fn ReadFieldD(self) -> ^self.d val D` or
+`fn ReadExplicit(ref self, z: Holder) -> ^(self.d, z.d) val D`. Every place
+overlapping the return place set stays immutably borrowed for the lifetime of
+the returned value and any values derived from it; borrowing a single field
+`h.d` prevents mutating both `h.d` and the enclosing `h` while leaving direct
+mutation of disjoint sibling fields such as `h.count` allowed.
+
+An initializing return (`-> PtrView(^default)`) or a `ref` return (`-> ref D`)
+never extends a value parameter's immutable borrow, even when place sets
+overlap. Carbon values cannot appear as fields of an aggregate type, and a `ref`
+return cannot derive from a value parameter's own place (though it may still
+return a reference into an external place set of that parameter, as `Core.Rc`'s
+`Core.Deref` does).
+
+**Comparison with Rust:** A Rust function `fn make<'a>(_x: &'a D, y: &'a D) ->
+PtrView<'a>` ties `_x`'s shared borrow to the returned `PtrView<'a>`, blocking
+mutation of `a` until the caller finishes using `view`. Because Carbon values
+cannot live inside `PtrView`, `a`'s immutable borrow ends as soon as `MakeView`
+returns.
+
+### Generic value bindings
+
+Inside a checked generic where a type parameter `T`'s value representation is
+unknown, `let v: T = x;` conservatively creates an immutable borrow of `^x` as
+if `T` had a non-copying value representation. At the same time, `T` may use a
+copying value representation with no address, so value parameters of type `T`
+are excluded from `ref` returns while staying included in `val` returns (see
+[`^default.any` and return exclusions](places.md#defaultany-and-return-exclusions)).
+
+> **Open question:** Should Carbon provide a generic constraint (such as
+> requiring a copying value representation) so generic code can opt out of this
+> conservative immutable borrow when `T` is known to copy?
+
+## Two-type checking and `impl` lookup
+
+Mutability uses a variant of Carbon's
+[two-type pattern](flow_sensitivity.md#conversion-between-two-types): `mutable`
+is the restrictive static place set, and `const` and `maybe_const` share the
+uncertain read-only category for both flow sensitivity and `impl` lookup.
+
+-   A `mutable` place set converts implicitly to `maybe_const` or `const`.
+-   Inside a function or `impl` body, a `const` or `maybe_const` place set never
+    converts to `mutable`.
+-   Unlike initialization safety -- where flow-sensitive proof allows converting
+    `Core.MaybeUnformed(T)` back to `T` -- flow-sensitive state never casts away
+    `const`. It only restricts a statically `mutable` place set while an
+    immutable borrow overlaps it, requiring conversion to `const` or
+    `maybe_const` before use.
+
+Because `impl` selection runs in the typecheck pass using static types alone:
+
+-   An `impl` constrained to `[^A mutable]` matches only statically mutable
+    queries. If the place is flow-sensitively borrowed, typechecking still
+    selects that `impl` and the flow-check pass rejects the call.
+-   An `impl` using `maybe_const` (`[^A]`) matches both `const` and `mutable`
+    queries without committing early to mutability, preserving the caller's
+    mutability on any returned `^A`.
+-   Because Carbon erases place-set parameters before lowering, it initially
+    forbids specializing `impl`s or functions on place-set properties (see
+    [overloading and `impl` selection](erasure.md#overloading-and-impl-selection)
+    for the open question on opting into `const` specialization). If Carbon
+    permits `const`/`mutable` `impl` overloading, two `impl`s differing only in
+    `^A mutable` versus `^A` share the same type structure and must be ordered
+    in a `match_first` block (as in `C3` below): a borrowed statically mutable
+    pointer still selects the `mutable` `impl` during typechecking and fails
+    flow checking until the caller writes an explicit `const` cast.
+
+```carbon
+interface I {
+  fn F(self) -> Self;
+}
+
+fn G[T: I](x: T) -> T { return x.F(); }
+
+class C1 { value_rep = const ref; }
+impl forall [^A mutable] ^A C1* as I {
+  fn F(self) -> Self;  // May mutate `*self`.
+}
+
+class C2 { value_rep = const ref; }
+impl forall [^A] ^A C2* as I {
+  fn F(self) -> Self;  // Cannot mutate `*self`; preserves caller mutability.
+}
+
+class C3 { value_rep = const ref; }
+// Contingent on allowing `const`/`mutable` `impl` specialization:
+match_first {
+  impl forall [^A mutable] ^A C3* as I { fn F(self) -> Self; }
+  impl forall [^A] ^A C3* as I { fn F(self) -> Self; }
+}
+
+fn LookupDemo() {
+  var c1: C1 = {};
+  let b1: C1 = c1;
+  // ❌ Error (flow-check): static type selects `mutable` impl while borrowed.
+  let p1: auto = G(&c1);
+  UseValue(b1);
+
+  var c2: C2 = {};
+  let b2: C2 = c2;
+  // ✅ `maybe_const` impl accepts both `const` and borrowed `mutable` queries.
+  let p2: auto = G(&c2);
+  UseValue(b2);
+
+  var c3: C3 = {};
+  let b3: C3 = c3;
+  // ❌ Error (flow-check): static type picks first (`mutable`) impl.
+  let p3_bad: auto = G(&c3);
+  // ✅ Explicit `const` cast selects the second (`maybe_const`) impl.
+  let p3_ok: auto = G(&c3 as const ^c3 C3*);
+  UseValue(b3);
+}
+```
+
+## Callbacks
+
+Holding an immutable borrow of `*p` across a callback invocation `f(p)` requires
+preventing mutation through both the passed argument and any references captured
+by `f`. The callback's `call(...)` constraint (placeholder syntax) takes
+`const ^A T*` to prevent mutation through the argument, and marking `f` deeply
+disjoint with `^ f: FT` prevents places captured by `f` (`^f.erased_external`)
+from mutably overlapping `^A` (see
+[body checking and mutability conflicts](higher_order_functions.md#body-checking-and-mutability-conflicts)):
+
+```carbon
+fn CallsConstCallback
+    [T: type, ^A, FT: call(const ^A T*)]
+    (p: const ^A T*, ^ f: FT) {
+  let v: T = *p;
+  f(p);  // ✅ Neither `f`'s argument nor its captures can mutate `*p`.
+  UseValue(v);
+}
+```
+
+> **Open questions:**
+>
+> 1.  Because `p: ^A T*` requires `mutable` while `p: const ^A T*` is
+>     `maybe_const` (and cannot pass to `call(^A T*)`), should Carbon support a
+>     single higher-order signature that forwards `const` pointers to read-only
+>     callbacks and mutable pointers to mutating callbacks?
+> 2.  What constraint syntax should allow non-disjoint callbacks whose captured
+>     places overlap `^A` only in `const` places?
+
+## Templates
+
+Because template instantiation runs during the typecheck pass, before the
+flow-check pass, templates see static types rather than flow-sensitive borrow
+state during instantiation.
+
+> **Open questions:**
+>
+> 1.  Should templates always treat declared `const` and `maybe_const`
+>     place-set parameters as read-only (while an unannotated `template p: auto`
+>     deduces the caller's concrete static pointer type)?
+> 2.  When a caller holds a live immutable borrow across a call to a template
+>     taking a mutable parameter, should the flow-check pass check conflicts
+>     against the instantiated body or reject conservatively from the template's
+>     mutable signature?
+
+## `Core.CppCompat.Const(T)`
+
+Some C++ constructs attach `const` where Carbon has no place set -- specifically
+`const` class fields and `const` template arguments. For these cases Carbon
+provides the type constructor `Core.CppCompat.Const(T)`. It does for `const`
+what the `Core.CppCompat` reference type constructors do for C++ references,
+which Carbon otherwise expresses in
+[extended types](/docs/design/values.md#extended-types).
+
+## Future work
+
+-   _Fine-grained `const` (view types) and named field groups._ Per-field
+    mutability exceptions (placeholder `maybe_const\{.x}`, where `\` is set
+    difference) would let developers factor code that mutates one field while
+    another is immutably borrowed into helper methods, so ordinary code never
+    needs to write them. This pairs with public names for groups of private
+    fields (`alias ^M = ^(m1_, m2_);` or forward-declared `let ^M;`, see
+    [forward-declared member place sets](places.md#forward-declared-member-and-local-place-sets))
+    and would require `impl` lookup to match const-superset `impl`s.
+-   _Type-filtered immutable borrows (`^x.(as T)`)._ Restricting an immutable
+    borrow of `T` at `^x` to pointers whose target type can be part of `T`
+    (adapters, bases, derived types, and fields) would increase precision when a
+    coarse place set contains unrelated types.
+-   _First-class immutable borrows and deep `const`._ Returning an immutable
+    borrow without a value, and modeling deep `const` (immutable outside
+    interior-mutable types) for [Rust shared references (`&T`)](rust_interop.md)
+    using
+    [`shared` place sets](data_race_safety.md#shared-place-sets-and-the-shared-effect)
+    paired with [scoped sharing](data_race_safety.md#structured-concurrency),
+    are left for future design.
 
 ## Alternatives considered
 
-TODO: Add links to alternatives considered.
+-   [Ante-inspired Rust-like model with non-exclusive mutable borrows](/proposals/p008118-memory-safety-intro.md#ante-inspired-rust-like-model-with-non-exclusive-mutable-borrows)
+-   [Safety-effects model with flow-sensitive checking](/proposals/p008118-memory-safety-intro.md#safety-effects-model-with-flow-sensitive-checking)
+
+TODO: Add links to additional alternatives considered.
 
 ## References
 
 -   Proposal
     [#8118: Memory safety intro](https://github.com/carbon-language/carbon-lang/pull/8118)
+-   [View types for Rust (Niko Matsakis)](https://smallcultfollowing.com/babysteps/blog/2021/11/05/view-types/)
+-   [View types redux and abstract fields (Niko Matsakis)](https://smallcultfollowing.com/babysteps/blog/2025/02/25/view-types-redux/)

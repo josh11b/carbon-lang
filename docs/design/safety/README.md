@@ -351,7 +351,7 @@ potentially unformed objects to operations valid in that state:
 
 Safety effects on function signatures mark functions that definitely initialize
 an object or that may leave an object in an unformed state (such as by moving
-from it).
+from it). See [initialization safety](initialization.md) for the full design.
 
 [unformed state]: /docs/design/README.md#unformed-state
 
@@ -400,6 +400,8 @@ ingredients:
     invalidated places, so they may be invalidated.
 -   Any use of an invalid pointer is diagnosed.
 
+See [temporal safety](temporal_safety.md) for the full design.
+
 ### Data-race safety
 
 Carbon's data-race safety builds on the model of [Clang's thread-safety
@@ -420,6 +422,8 @@ prevent deadlocks:
 -   Safety effects on function signatures update which places are `shared`
     across threads and which locks have been acquired or released.
 
+See [data-race safety](data_race_safety.md) for the full design.
+
 [Clang's thread-safety annotations]:
     https://clang.llvm.org/docs/ThreadSafetyAnalysis.html
 
@@ -438,7 +442,8 @@ _copy-depth immutability_: for a copyable type, the scope of an immutable borrow
 is all the data that would be copied by a copy operation. External unowned
 pointers and multiple-ownership pointers are copied shallowly and therefore
 borrowed shallowly, whereas singly owned data is copied deeply and therefore
-borrowed deeply.
+borrowed deeply. See
+[mutability, const, and value acquisition](mutability.md) for the full design.
 
 [values]: /docs/design/values.md#value-expressions
 

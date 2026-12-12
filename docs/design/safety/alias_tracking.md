@@ -475,7 +475,7 @@ p_static_a = p_flow;
 To let the compiler replace rather than widen a flow-sensitive place set on
 assignment, we expect `AssignWith` implementations to use two provisional
 overwrite contracts (detailed in
-[operations on objects with invalidated pointers](safety_effects.md#operations-on-objects-with-invalidated-pointers)):
+[operations on objects with invalidated pointers](temporal_safety.md#operations-on-objects-with-invalidated-pointers)):
 
 -   An overwrite-after-destroy contract guaranteeing that every control path
     overwrites `lhs` with `rhs` after reading or destroying the old value, for

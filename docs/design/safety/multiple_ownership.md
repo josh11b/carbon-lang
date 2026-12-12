@@ -17,9 +17,7 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
     -   [`unsafe owned` place-set parameters](#unsafe-owned-place-set-parameters)
     -   [Partitioning with custom `abstract` place sets](#partitioning-with-custom-abstract-place-sets)
     -   [Usage](#usage)
--   [Cross-thread safety and `Core.Arc`](#cross-thread-safety-and-corearc)
-    -   [Preventing data races on `Core.Rc`](#preventing-data-races-on-corerc)
-    -   [`Core.Arc`](#corearc)
+-   [Cross-thread safety](#cross-thread-safety)
 -   [Smart-pointer destruction cycles](#smart-pointer-destruction-cycles)
 -   [Future work](#future-work)
 -   [Alternatives considered](#alternatives-considered)
@@ -30,14 +28,15 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 ## Overview
 
 Carbon models multiple ownership -- such as heap-based reference counting in
-`Core.Rc` (analogous to C++'s `std::shared_ptr`) and thread-safe `Core.Arc` --
-by giving each owning object a pointer into a common `abstract` owning place set
-and encapsulating reference-count coordination behind a safe API. Copying a
-`Core.Rc` copies only the pointer and increments the reference count, so copying
-and value-acquisition borrows are shallow. Destroying any `Core.Rc` emits
-`invalidate` on the common place set to invalidate unowned references while
-leaving surviving `Core.Rc` objects valid. Carbon provides `Core.Rc` and
-`Core.Arc` for shared-lifetime patterns and C++ migration while encouraging
+`Core.Rc` (analogous to C++'s `std::shared_ptr`) and thread-safe
+[`Core.Arc`](data_race_safety.md#corearc) -- by giving each owning object a
+pointer into a common `abstract` owning place set and encapsulating
+reference-count coordination behind a safe API. Copying a `Core.Rc` copies only
+the pointer and increments the reference count, so copying and value-acquisition
+borrows are shallow. Destroying any `Core.Rc` emits `invalidate` on the common
+place set to invalidate unowned references while leaving surviving `Core.Rc`
+objects valid. Carbon provides `Core.Rc` and `Core.Arc` for shared-lifetime
+patterns and C++ migration while encouraging
 [single ownership](single_ownership.md) by default, because reference counting
 does not scale well across many server cores (even where mobile CPUs hide its
 latency with speculative execution).
@@ -201,9 +200,9 @@ can cause double-frees or use-after-free (for example, storing an arbitrary
 unowned `^Q` pointer as `self.data`). Smart pointers such as `Core.Rc`
 encapsulate coordinated multi-owner lifetime management behind a safe API.
 
-Adding `shared` (`abstract shared unsafe disjoint owned ^Q`, as on `Core.Arc`)
-further exempts `^Q` from receiving a `shared` effect when a `Core.Arc` is moved
-across threads.
+Adding `shared` (`abstract shared unsafe disjoint owned ^Q`, as on
+[`Core.Arc`](data_race_safety.md#corearc)) further exempts `^Q` from receiving a
+`shared(^Q)` effect when a `Core.Arc` is moved across threads.
 
 ### Partitioning with custom `abstract` place sets
 
@@ -245,99 +244,13 @@ fn F() -> bool {
 }
 ```
 
-## Cross-thread safety and `Core.Arc`
+## Cross-thread safety
 
-An object is sent to another thread by, for example, capturing it in a lambda
-passed to `CreateThread` (see [data-race safety](data_race_safety.md)). To
-preserve
-[separate compilation](erasure.md#separate-compilation-and-invalidation), the
-compiler checks the send against the place-set parameters of the object's type
-rather than its private fields, and applies the effects of the object's
-`Core.Destroy` implementation on the origin thread as though the object had been
-destroyed there.
-
-### Preventing data races on `Core.Rc`
-
-`Core.Rc` uses a non-atomic reference count and is not thread-safe. Carbon
-prevents two threads from simultaneously holding copies of the same `Core.Rc` by
-reusing the same `shared` place-set mechanism that governs `Core.Box` and other
-types:
-
--   Because `Core.Rc` declares `^Q` without `shared`, sending a `Core.Rc` to
-    another thread applies a `shared` effect to `^Q`.
--   That `shared` effect invalidates every overlapping fixed non-`shared` place
-    set on the origin thread, including `self.data` inside every other `Core.Rc`
-    sharing `^Q` (even though `^Q` is `owned`). For default `Core.Rc` objects,
-    sending one invalidates all other `^DefaultRcPlaceSet` objects on that
-    thread, so any subsequent use or destruction of those invalidated objects is
-    rejected.
--   Applying `Core.Rc`'s `Core.Destroy` effect (`invalidate(^Q)`) on the origin
-    thread likewise invalidates every unowned pointer overlapping `^Q`.
-
-### `Core.Arc`
-
-`Core.Arc` adapts `Core.Rc` for thread-safe multiple ownership:
-
-1.  Its place-set parameter is marked `shared`
-    (`abstract shared unsafe disjoint owned ^Q = abstract ^DefaultArcPlaceSet`),
-    so moving a `Core.Arc` across threads does not emit a `shared` effect on
-    `^Q`.
-2.  `self.data` has type `shared ^Q Data*`, so sending another `Core.Arc` does
-    not invalidate `self.data`.
-3.  `refs` uses an atomic integer (`Core.AtomicInt(32)`, placeholder name), safe
-    to update through a `shared` pointer.
-4.  `Core.Deref` returns `shared ^Q ref T`.
-
-```carbon
-private abstract ^DefaultArcPlaceSet;
-
-class Core.Arc(
-    T: type,
-    abstract shared unsafe disjoint owned ^Q = abstract ^DefaultArcPlaceSet) {
-  private class Data {
-    var t: T;
-    var refs: Core.AtomicInt(32);
-  }
-  private var data: shared ^Q Data*;
-  // `Make`, `Core.Destroy` (`invalidate(^Q)`), `Core.Deref`
-  // (`-> shared ^Q ref T`), and `Core.Copy` (atomic increment) mirror `Core.Rc`.
-}
-```
-
-Moving a `Core.Arc` across threads applies its `Core.Destroy` effect
-(`invalidate(^Q)`) on the origin thread, invalidating unowned pointers
-overlapping `^Q` while keeping surviving `Core.Arc` objects valid and leaving
-`^Q` destroyable. By contrast, capturing an unowned reference obtained from
-`Core.Arc.Deref` into `CreateThread` emits the unstructured `shared` effect on
-`^Q`, making destruction of any owning `Core.Arc` an error. Likewise, sending a
-value carrying an unowned `shared` place-set parameter inside `T` -- such as
-`Core.Arc(C(shared ^A))` -- emits `shared` on `^A` and forbids later
-invalidating `^A`'s owner.
-
-Because `Core.Arc.Deref` returns a `shared` reference, a `Core.Arc(i32)` is
-valid and readable across threads, while mutating through a `Core.Arc` requires
-interior mutability such as an atomic or a `Core.Mutex`:
-
-```carbon
-fn ReadOnlyArc(var r: Core.Arc(i32)) {
-  CreateThread(fn [var rcopy = r] => H(~rcopy));
-  let i: i32 = *r;  // ✅ Value acquisition reads `i32`.
-  // ❌ Error: cannot write through a `shared ref i32`.
-  *r = 1;
-}
-
-class SyncCounter {
-  var mu: Core.Mutex;
-  guarded(mu) var i: i32;
-}
-
-fn GuardedArc(var r: Core.Arc(SyncCounter)) {
-  CreateThread(fn [var rcopy = r] => H(~rcopy));
-  r->mu.Lock();
-  r->i = r->i + 1;  // ✅ Guard mutex is locked.
-  r->mu.Unlock();
-}
-```
+`Core.Rc` uses a non-atomic reference count, so two threads must never hold
+copies of the same `Core.Rc`. `Core.Arc` adapts `Core.Rc` for use across
+threads. See
+[data-race safety](data_race_safety.md#multiple-ownership-across-threads-corerc-and-corearc)
+for how Carbon prevents data races on `Core.Rc` and specifies `Core.Arc`.
 
 ## Smart-pointer destruction cycles
 

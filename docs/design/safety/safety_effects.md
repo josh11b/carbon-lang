@@ -19,7 +19,6 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
     -   [Effect parameters and associated effects](#effect-parameters-and-associated-effects)
 -   [Other safety annotations](#other-safety-annotations)
     -   [Input constraints and declaration modifiers](#input-constraints-and-declaration-modifiers)
-    -   [Operations on objects with invalidated pointers](#operations-on-objects-with-invalidated-pointers)
 -   [Future work](#future-work)
 -   [Alternatives considered](#alternatives-considered)
 -   [References](#references)
@@ -121,28 +120,24 @@ places owned by an owner it can write to, `invalidate(^any)` is equivalent to
 `invalidate(^any.mutable.owned)`.
 
 > **Open question:** Should `unknown` also include `move_from` for every mutable
-> place of type `MaybeUnformed(T)` (a placeholder name for a maybe-unformed
-> wrapper type)?
+> place of type
+> [`Core.MaybeUnformed(T)`](initialization.md#coremaybeunformedt-and-adapter-conversions)?
 
 ## Catalog of safety effects
 
 This catalog collects the function safety effects across Carbon's safety model.
-Links to [initialization safety](initialization.md),
-[data-race safety](data_race_safety.md), and
-[C++ interoperability and permissive mode](cpp_interop.md) currently point to
-skeletal design documents whose effect rules are summarized here.
 
 | Effect | Meaning | Details |
 | :-- | :-- | :-- |
-| `init(^A)` | Definitely initializes every place in `^A` (generally a singleton place such as a `ref` parameter). | [Initialization safety](initialization.md) |
-| `move_from(^A)` | May leave a place in `^A` unformed. Required even on `MaybeUnformed(T)` parameters because an initialized `T` converts implicitly to `MaybeUnformed(T)`. | [Initialization safety](initialization.md) |
-| `invalidate(^A)` | Conservatively invalidates unowned pointers into `^A` (restricted to `^any.mutable.owned` and overlapping places) and existing objects carrying an overlapping external place-set argument. | [Ownership](ownership.md#invalidation-and-relocation) |
+| `init(^A)` | Definitely initializes every place in `^A` (generally a singleton place). | [Initialization safety](initialization.md#initialization-and-move-from-effects) |
+| `move_from(^A)` | May leave a place in `^A` unformed (required even on `Core.MaybeUnformed(T)` parameters). | [Initialization safety](initialization.md#initialization-and-move-from-effects) |
+| `invalidate(^A)` | Conservatively invalidates unowned pointers, references, non-copying values, and objects carrying an overlapping unowned external place-set argument (restricted to `^any.mutable.owned`). | [Temporal safety](temporal_safety.md#invalidation-rules) |
 | `destroy(^A)` _(placeholder)_ | Marks places in `^A` as _definitely_ destroyed for definite-UB diagnostics in [permissive mode](README.md#safety-modes). Generated automatically for locals leaving scope; requires a writable owner; invalidates (without marking destroyed) owned members unless named explicitly. | [C++ interoperability and permissive mode](cpp_interop.md) |
 | `mix(^A)` | Mutable owners in `^A` may have exchanged what they own. Diagnosed as an error if `^A` includes a place invalidated by the same call. | [Single ownership](single_ownership.md#conditional-transfer-with-mix) |
 | `move(^A, ^B)` | Unconditionally transfers every owned member `^A.X` of mutable `^A` to the matching `^B.X` (additive on `^B`). | [Single ownership](single_ownership.md#unconditional-transfer-with-move) |
-| `shared(^A)` | Marks places in `^A` and places reachable from `^A` as `shared` across threads, making later invalidation or lifetime end an error. Invalidates overlapping fixed non-`shared` place sets, updates overlapping local unnamed flow-sensitive place sets to `shared`, and makes newly derived place sets `shared`. Emitted on unowned captures into unstructured threads even if already `shared` (exempting `shared owned` parameters such as `Core.Arc`'s). | [Data-race safety](data_race_safety.md) |
-| Lock acquire / release _(syntax open)_ | Updates the caller's set of currently held locks when a function locks or unlocks a guard object. | [Data-race safety](data_race_safety.md) |
-| `unknown` | Broadest effect (`invalidate(^any.mutable.owned)`). | [The `unknown` effect](#the-unknown-effect) |
+| `shared(^A)` | Marks places in `^A` and reachable places as `shared` across threads, making later invalidation or lifetime end an error; invalidates overlapping static non-`shared` place sets and transitions overlapping unnamed local place sets to `shared`. | [Data-race safety](data_race_safety.md#shared-place-sets-and-the-shared-effect) |
+| Lock acquire / release _(syntax open)_ | Updates the caller's set of currently held locks when a function locks or unlocks a guard object. | [Data-race safety](data_race_safety.md#lock-constraints-acquirerelease-effects-deadlocks-and-reentrancy) |
+| `unknown` | Broadest effect; includes `invalidate(^any.mutable.owned)`. | [The `unknown` effect](#the-unknown-effect) |
 | `effect(E)` _(placeholder)_ | Applies a compile-time effect parameter `E` (or `E(^x)`) in a `call` constraint or trailing effect list. | [Higher-order functions](higher_order_functions.md) |
 
 ### Effect parameters and associated effects
@@ -175,52 +170,23 @@ reference parameter-named place sets without cluttering the parameter list.
     [alias tracking](alias_tracking.md#overlap-constraints)).
 -   Concurrency preconditions: lock-held requirements on functions (placeholder
     `locked(...)` and `readlocked(...)`; concrete syntax open) in
-    [data-race safety](data_race_safety.md).
--   Declaration modifiers: `guarded(<path>) var` marks a local or member
-    variable as guarded by the named lock object.
+    [data-race safety](data_race_safety.md#lock-constraints-acquirerelease-effects-deadlocks-and-reentrancy).
+-   Declaration modifiers: `guarded(<path>) var` marks a local, member, or
+    global variable as guarded by the named lock object (see
+    [guarded variables](data_race_safety.md#corethreadguard-coremutex-and-guarded-variables)).
+-   Invalidated-object opt-in contracts: by default the compiler rejects method
+    calls on an invalidated object; provisional annotations
+    `[[overwrites(^self, ^A)]]` and `[[ignores(^A)]]` opt specific operations
+    (such as pointer assignment and destruction) into running after `^A` is
+    invalidated (see
+    [operations on objects with invalidated pointers](temporal_safety.md#operations-on-objects-with-invalidated-pointers)
+    and
+    [overwrite contracts](alias_tracking.md#flow-sensitive-local-assignment-and-overwrite-contracts)).
 
 > **Open question:** Should input overlap constraints use their own keyword or a
 > function-level `where` clause (for example,
 > `fn F(...) where ^A <= ^B -> ...`), and where should they sit relative to
 > trailing safety effects?
-
-### Operations on objects with invalidated pointers
-
-By default, an `invalidate` effect invalidates any existing object whose type
-carries an overlapping external place-set argument, disallowing method calls on
-invalidated `self`. An `invalidate` effect never invalidates the owner of the
-places it names, so an owner with no invalidated unowned external place-set
-arguments can always run its destructor.
-
-Some operations still need to run on an object after one of its external
-place-set arguments is invalidated, such as reassigning a pointer or destroying
-a wrapper whose destructor ignores the invalidated field. Two placeholder
-annotations describe these contracts:
-
--   `[[overwrites(^self, ^A)]]` guarantees that every control path overwrites
-    all pointers in `^self` targeting `^A` without reading them first. The
-    method may run when only `^A` has been invalidated, restoring `^self` to
-    valid afterward (and replacing rather than widening a flow-sensitive local's
-    place set).
--   `[[ignores(^A)]]` guarantees that the method never reads pointers targeting
-    `^A`, so it may run even after `^A` is invalidated.
-
-For example, the built-in pointer type `^A T*` uses `[[overwrites(^self, ^A)]]`
-on assignment and `[[ignores(^A)]]` on destruction.
-
-Separately,
-[alias tracking](alias_tracking.md#flow-sensitive-local-assignment-and-overwrite-contracts)
-also calls for a weaker, unnamed overwrite-after-destroy contract for _valid_
-owning types (which cannot run on invalidated objects): guaranteeing that every
-control path overwrites `lhs` after reading or destroying the old value so
-assignment can replace a flow-sensitive place set rather than widening it.
-
-> **Open question:** What surface syntax should opt a method into running with
-> invalidated place-set arguments? Candidates include method annotations such as
-> `[[ignores(^A)]]` and `[[overwrites(^self, ^A)]]`, an `out` parameter mode,
-> or a `MaybeInvalid(T)` wrapper type (which allows only assignment to a valid
-> value, using an effect like `init` for validity). `[[overwrites]]` handles
-> structs where only one of several pointers was invalidated more directly.
 
 ## Future work
 

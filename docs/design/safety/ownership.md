@@ -32,9 +32,9 @@ distinguishes subobject containment from ownership: fields share fate with their
 enclosing object, whereas owned data has a decoupled lifetime.
 [Single ownership](single_ownership.md) and
 [multiple ownership](multiple_ownership.md) share the rules in this document:
-how a type declares the places it owns, why invalidating them takes write access
-to the owner, what relocating an owner invalidates, and how `^unsafe` lets the
-few foundational owning types step outside this tracking.
+how a type declares the places it owns, what relocating an owner invalidates,
+and how `^unsafe` lets the few foundational owning types step outside this
+tracking.
 
 ## Owners, subobjects, and copy depth
 
@@ -53,8 +53,9 @@ from the enclosing object:
     deallocation or reallocation.
 -   Sum types (such as `Core.Optional(T)`) own their active alternative and
     invalidate pointers into that alternative when switching to another.
-    Likewise, making a `MaybeUnformed(T)` object unformed (placeholder name for
-    a maybe-unformed wrapper type) invalidates `T*` pointers to it.
+    Likewise, making a
+    [`Core.MaybeUnformed(T)`](initialization.md#coremaybeunformedt-and-adapter-conversions)
+    object unformed invalidates `T*` pointers to it.
 
 Few types need to implement ownership directly. Those foundational owning types
 may use `unsafe` operations internally so long as they export a safe API.
@@ -135,43 +136,11 @@ overlap `^A` and `^A.fields`.
 ## Invalidation and relocation
 
 Only an owner can invalidate the places it owns, and only through a mutable
-reference to that owner. A function that may invalidate owned data declares an
-`invalidate(^A)` [safety effect](safety_effects.md):
-
-```carbon
-var x: Core.Buf(i32) = (1, 20, 300);
-var p: i32* = &x.Ref(0);
-// `PushBack` declares `invalidate(^Elts)` because it may reallocate.
-x.PushBack(4000);
-// ❌ Error: `p` may point into the old allocation.
-Core.Print(*p);
-p = &x.Ref(0);  // ✅ The owner hands out a valid pointer again.
-```
-
-`invalidate(^A)` applies only to places in `^A` that also match
-[`^any`](places.md#any)`.`[`mutable`](places.md#terminology)`.owned`, and also
-invalidates any place overlapping an invalidated place (such as a subobject). It
-invalidates only unowned pointers and references -- never owning pointers, so
-owners stay valid and can always run their destructors -- and it does not apply
-to the return value of the function emitting the effect. It acts at the call,
-not permanently on the type: `p` has the same type before and after `PushBack`,
-and obtaining a fresh pointer from `x` yields a valid pointer even after
-conservative invalidation. Under
-[separate compilation](erasure.md#separate-compilation-and-invalidation),
-invalidating `^A` invalidates every existing object whose type carries an
-external place-set argument overlapping `^A`, even if the pointer field is
-private and its methods are defined in an implementation file.
-
-At runtime, pointers themselves are not unsafe; only an unsafe operation that
-actually frees or invalidates an allocation can cause undefined behavior on
-later use. In LLVM terms, pointers whose allocation is actually freed become
-LLVM `poison` (`poison` itself is not undefined behavior): comparing an
-invalidated pointer does not cause undefined behavior, whereas control flow on
-the resulting boolean does. This model lets the optimizer move pointer
-comparisons across function calls such as `abort()` while still enabling
-replacement optimizations. A quarantine allocator that keeps freed addresses
-valid prevents undefined behavior on pointers derived from it and requires
-lowering not to turn freed pointers from that allocator into `poison`.
+reference to that owner, declaring an `invalidate(^A)`
+[safety effect](safety_effects.md). See
+[temporal safety](temporal_safety.md#invalidation-rules) for invalidation rules,
+separate-compilation checking, runtime pointer semantics, and ways to prevent
+invalidation.
 
 Relocating an object `x` (for example, when growing a `Core.Buf` containing `x`)
 invalidates `^x`, `^x.fields`, and any `may_overlap owned` data (such as sum
@@ -180,11 +149,6 @@ invalidated by relocating `x` (allowing `^x.fields` and `^x.owned` to overlap
 for `may_overlap owned` members) handles inline owned storage uniformly without
 introducing a separate place-set category. Owned data in `^x.owned` that is
 `disjoint owned` stays valid at its existing address unless `x` is destroyed.
-
-Callers have two ways to stop a callee or generic function from invalidating
-owned data: withhold write access to the owner by passing a `const ref` or value
-binding, or pass a view type (such as `Core.Slice(T)`) instead of the owning
-type (`Core.Buf(T)`).
 
 ## Ownership cycles and memory leaks
 

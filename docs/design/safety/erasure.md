@@ -85,14 +85,14 @@ Suppose `c` is a `Core.Box(C)` and `d` has type `D(^c.Elt)`. Calling an
 operation with the effect `invalidate(^c.Elt)` invalidates `d` because `^c.Elt`
 appears in `d`'s type; the compiler does not need to inspect `D`'s private field
 `t` or its implementation file (see
-[invalidation and relocation](ownership.md#invalidation-and-relocation)). Only
-objects that exist at that program point are invalidated: a `D(^c.Elt)` created
-afterward is valid, and the type `D(^c.Elt)` itself is never permanently
+[temporal safety](temporal_safety.md#point-in-time-invalidation-and-separate-compilation)).
+Only objects that exist at that program point are invalidated: a `D(^c.Elt)`
+created afterward is valid, and the type `D(^c.Elt)` itself is never permanently
 invalidated.
 
 Cross-thread sends work the same way: checking inspects the place-set parameters
 in a type's signature rather than its private fields (see
-[cross-thread safety](multiple_ownership.md#cross-thread-safety-and-corearc)).
+[sending values across threads](data_race_safety.md#sending-values-across-threads)).
 
 ## Alternatives considered
 
