@@ -10,22 +10,28 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 memory safety model (Model 3, introduced in Unit 25; see
 [Safety README](../README.md#carbons-memory-safety-model)) and rejected Model 1
 (Ante-inspired pointer modes) and Model 2 (pure flow-sensitive safety effects).
-Model-independent context from earlier units is retained; recorded alternatives
-live in `../decisions/`.
+
+The local Markdown copies of superseded or partially superseded units (Model 1,
+Model 2, and early Model 3 Units 27 and 37) have been pruned of superseded
+designs and updated to Model 3 syntax, while the linked Google Docs preserve the
+original unpruned history and `../decisions/` records rejected alternatives.
+Every local file in this table retains active Model 3 rules, caveats, open
+questions, or motivating examples and should be included when reading or
+proposing the design.
 
 | Google Doc URL | Local Markdown | Status |
 | :--- | :--- | :--- |
-| https://docs.google.com/document/d/1ta7ttfezNxsYdNmxx_cE7t5oMEfGgAN8jkoA_rZBfsc/edit?tab=t.0 | [Temporal memory safety (2025 summit)](safety_summit_2025_07.md) | Model 1 (partially superseded by #8118) |
-| https://docs.google.com/document/d/1wKtNR-x4YFfafpZ-XwObHwYPf1B3-cly8xNBbZ2zTvs/edit?tab=t.0 | [Safety Unit No. 6: singly linked list and infinite regular place sets](safety_06_singly_linked_list_and_infinite_regular_place_sets.md) | Model 2 (partially superseded by #8118) |
-| https://docs.google.com/document/d/1ECKK-IGeyTQReEHXQSC-lrO1mTp700vzG-y8KXP_6sw/edit?tab=t.0 | [Safety Unit No. 9: linked \-\> owned](safety_09_linked_owned.md) | Model 2 → pivots to Model 3 (partially superseded by #8118) |
-| https://docs.google.com/document/d/1nuNDjDOWhSAsSZ4aWOOYNwwjvDNjG573-1lJ-q0bj8Y/edit?tab=t.0 | [Safety Unit No. 11: type erasure](safety_11_type_erasure.md) | Model 2 (partially superseded by #8118) |
-| https://docs.google.com/document/d/1vBgR-1hPExxj5QkqTPBRKIHg6WAY1gH-kfJlx1eGX1g/edit?tab=t.0 | [Safety Unit No. 14: interface effects](safety_14_interface_effects.md) | Model 2 (partially superseded by #8118) |
-| https://docs.google.com/document/d/10mIOM3cOoR9Ewohjw5Qku4Hy6As53MupzF_EUUoktBU/edit?tab=t.0 | [Safety Unit No. 20: examples from summit](safety_20_examples_from_summit.md) | Model 2 syntax (partially superseded by #8118; see Unit 52) |
-| https://docs.google.com/document/d/1BPx9uG8e2LqpzT-z0SJasimbs39MhOtdhwarcWu2418/edit?tab=t.0 | [Safety Unit No. 21: call effect](safety_21_call_effect.md) | Model 2 (superseded by #8118; see Unit 53) |
-| https://docs.google.com/document/d/1sAMSF7rC9XqX2HtoieswvVygjcyzTcVmc4Bsg4XUtuU/edit?tab=t.0 | [Safety Unit No. 24: reducing effects](safety_24_reducing_effects.md) | Transitional (Model 2 → Model 3) |
+| https://docs.google.com/document/d/1ta7ttfezNxsYdNmxx_cE7t5oMEfGgAN8jkoA_rZBfsc/edit?tab=t.0 | [Temporal memory safety (2025 summit)](safety_summit_2025_07.md) | Pruned Model 1 (model superseded by #8118; retains goals, non-goals, and motivating examples) |
+| https://docs.google.com/document/d/1wKtNR-x4YFfafpZ-XwObHwYPf1B3-cly8xNBbZ2zTvs/edit?tab=t.0 | [Safety Unit No. 6: singly linked list and infinite regular place sets](safety_06_singly_linked_list_and_infinite_regular_place_sets.md) | Pruned Model 2 (updated to Model 3; retains `^A.B.any.(as C).M` fixed-point rule, non-singleton updates, and open question) |
+| https://docs.google.com/document/d/1ECKK-IGeyTQReEHXQSC-lrO1mTp700vzG-y8KXP_6sw/edit?tab=t.0 | [Safety Unit No. 9: linked \-\> owned](safety_09_linked_owned.md) | Pruned Model 2 → Model 3 (ownership superseded by Unit 39; retains ownership-cycle sketch, library-helper open question, and effects-vs-impl principle) |
+| https://docs.google.com/document/d/1nuNDjDOWhSAsSZ4aWOOYNwwjvDNjG573-1lJ-q0bj8Y/edit?tab=t.0 | [Safety Unit No. 11: type erasure](safety_11_type_erasure.md) | Pruned Model 2 (updated to Model 3; inheritance in Unit 36; retains motivating example, `^A.(as T)`, and generic erasure requirement) |
+| https://docs.google.com/document/d/1vBgR-1hPExxj5QkqTPBRKIHg6WAY1gH-kfJlx1eGX1g/edit?tab=t.0 | [Safety Unit No. 14: interface effects](safety_14_interface_effects.md) | Pruned Model 2 (solutions in Units 39, 40, and 53; retains motivating interface-effects problem) |
+| https://docs.google.com/document/d/10mIOM3cOoR9Ewohjw5Qku4Hy6As53MupzF_EUUoktBU/edit?tab=t.0 | [Safety Unit No. 20: examples from summit](safety_20_examples_from_summit.md) | Pruned Model 2 (updated to Model 3; `Rc` in Unit 52; retains motivating example and ownership/copy-depth table) |
+| https://docs.google.com/document/d/1BPx9uG8e2LqpzT-z0SJasimbs39MhOtdhwarcWu2418/edit?tab=t.0 | [Safety Unit No. 21: call effect](safety_21_call_effect.md) | Pruned Model 2 (call effects superseded by Unit 53; retains `SecretCopy` repeated-call caveat) |
+| https://docs.google.com/document/d/1sAMSF7rC9XqX2HtoieswvVygjcyzTcVmc4Bsg4XUtuU/edit?tab=t.0 | [Safety Unit No. 24: reducing effects](safety_24_reducing_effects.md) | Pruned transitional Model 2 → Model 3 (full rules in Units 30, 32, 33, and 40; retains pointer-assignment rule and widening/`Destroy` example) |
 | https://docs.google.com/document/d/1snTRAXs8AYGw0TCmKeiZQMR8suhLbpuhWJFbEohOf9Y/edit?tab=t.0 | [Safety Unit No. 25: hybrid flow-sensitive and fixed-by-types permissions](safety_25_hybrid_flow-sensitive_and_fixed-by-types_permissions.md) | Model 3 |
 | https://docs.google.com/document/d/1Aegbp2LwLI8NuWCpfv8G8pOfBqTGWoczBM6Ej5M4WQA/edit?tab=t.0 | [Safety Unit No. 26: initialized and unformed state](safety_26_initialized_and_unformed_state.md) | Model 3 |
-| https://docs.google.com/document/d/1iaZYwiJBjUpoPqSNuUGAsG8SVRdlaLw3BKvDNTD81WE/edit?tab=t.0 | [Safety Unit No. 27: threads and unformed state](safety_27_threads_and_unformed_state.md) | Model 3 (early; type-based approach superseded by #8118) |
+| https://docs.google.com/document/d/1iaZYwiJBjUpoPqSNuUGAsG8SVRdlaLw3BKvDNTD81WE/edit?tab=t.0 | [Safety Unit No. 27: threads and unformed state](safety_27_threads_and_unformed_state.md) | Pruned early Model 3 (type-based thread model superseded by Units 43, 48, and #8118; retains open lock-free unformed-state questions) |
 | https://docs.google.com/document/d/1YFDgTB0ADN3MPkaExqK8mBrXq7vaKK0IvsOZn20d_F4/edit?tab=t.0 | [Safety Unit No. 28: type equality and place sets](safety_28_type_equality_and_place_sets.md) | Model 3 |
 | https://docs.google.com/document/d/1jUbB1FEvPI80dFqN9SQI6yETnan3wKB0k2zkSjLYB68/edit?tab=t.0 | [Safety Unit No. 29: flow sensitivity and `impl` selection](safety_29_flow_sensitivity_and_impl_selection.md) | Model 3 |
 | https://docs.google.com/document/d/1Hjr98zpZMz5FSku_IJfPLV8qs7RmrzmFjTB5oGScNgM/edit?tab=t.0 | [Safety Unit No. 30: points-to and aliasing](safety_30_points-to_and_aliasing.md) | Model 3 |
@@ -36,7 +42,7 @@ live in `../decisions/`.
 | https://docs.google.com/document/d/1J3P_uEKtLFscz2zw1VWsBm4EBiHXd6yGJvjCLSeojJ8/edit?tab=t.0 | [Safety Unit No. 34: place set shortcuts](safety_34_place_set_shortcuts.md) | Model 3 |
 | https://docs.google.com/document/d/1MDeYpubGoyJC0UyK4Dtbuop-iaB5JxDBmgpo1frivAc/edit?tab=t.0 | [Safety Unit No. 35: place set associated constants](safety_35_place_set_associated_constants.md) | Model 3 |
 | https://docs.google.com/document/d/1iIdFpb_B9K9_uyB61PBvbYN-0OU9L06hiVGs3ESRTLs/edit?tab=t.0 | [Safety Unit No. 36: inheritance](safety_36_inheritance.md) | Model 3 |
-| https://docs.google.com/document/d/1WCpAS5RynIsV0g1Y8QNl0UYiN591gGYontr362mfbcw/edit?tab=t.0 | [Safety Unit No. 37: unstructured threads](safety_37_unstructured_threads.md) | Model 3 (early; superseded by Unit 43 & #8118) |
+| https://docs.google.com/document/d/1WCpAS5RynIsV0g1Y8QNl0UYiN591gGYontr362mfbcw/edit?tab=t.0 | [Safety Unit No. 37: unstructured threads](safety_37_unstructured_threads.md) | Pruned early Model 3 (unstructured thread model superseded by Unit 43 and #8118; retains concurrency framing and open questions) |
 | https://docs.google.com/document/d/19NO1pBXB8VUFb6kO08qssE6RkuW84SzLU8WjWT91mEg/edit?tab=t.0 | [Safety Unit No. 38: C++ const& params](safety_38_cpp_const_params.md) | Model 3 |
 | https://docs.google.com/document/d/144k9aoV7ABxcbJChjsuIwt7iRA5Jt-NIwpeW57de2xc/edit?tab=t.0 | [Safety Unit No. 39: ownership](safety_39_ownership.md) | Model 3 |
 | https://docs.google.com/document/d/1wkOJaUyp19iMywKdbhCRjTvEe7s2RqDLZ2k--81OeMQ/edit?tab=t.0 | [Safety Unit No. 40: catalog](safety_40_catalog.md) | Model 3 |
