@@ -7,11 +7,12 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 -->
 
 > [!NOTE]
-> **Status (open problem):** Ownership and place-set syntax are specified in
+> **Status:** Ownership and place-set syntax are specified in
 > [safety unit 32](safety_32_place_set_argument_syntax.md),
 > [safety unit 39](safety_39_ownership.md), and
-> [safety unit 40](safety_40_catalog.md). This unit documents the open problem
-> of representing unbounded recursive place sets and non-singleton updates (see
+> [safety unit 40](safety_40_catalog.md). This unit documents automatic
+> fixed-point summarization for unbounded recursive place sets
+> (`^A.B.any.(as C).M`) and non-singleton updates (see
 > [decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#representing-infinite-recursive-place-sets)).
 
 ## **Example**
@@ -103,27 +104,19 @@ class ListNode {
 
 &nbsp;
 
-Could potentially represent an infinite place set as long as it is
-[*regular*](https://en.wikipedia.org/wiki/Regular_language). This would allow
-loops and conditionals, with `break` and `continue`, but would be an
-approximation erasing the number of iterations and which branch is taken for
-conditionals.
+For loops traversing recursive data structures, the compiler automatically
+determines a fixed point using the prefix/suffix form `^A.B.any.(as C).M` (see
+[safety unit 40](safety_40_catalog.md) and
+[decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#representing-infinite-recursive-place-sets)):
 
-&nbsp;
+-   The prefix (`^A.B`, which may have multiple components) is generally taken
+    from the path upon entering the loop.
+-   The suffix is `.(as C).M`, which should be consistent across all elements in
+    the set.
+-   `.any.` matches any intermediate path segments between the prefix and the
+    suffix.
 
-Or we could just have things like `^*n.any` to conservatively include everything
-possible.
-
-&nbsp;
-
-**Insight:** A possible middle ground would be to represent the start and end of
-the path. Like `^self.?.(ListNode.A)`, where the `?` would match any name
-sequence that could appear with that start and end. The start could have
-multiple components, if they were all in the common prefix.
-
-&nbsp;
-
-For example, tracking `e` in `InsertAfter` with `.?.`:
+For example, tracking `e` in `InsertAfter` with `^A.B.any.(as C).M`:
 
 ```carbon
   // Inserts `n` (and its nexts) after `self`. The tail of `n` will point to
@@ -133,15 +126,15 @@ For example, tracking `e` in `InsertAfter` with `.?.`:
     // ^*e = ^n.Elt
 
     while let .Some(ref f: Box(ListNode)) = e->next {
-      // ^*f = ^*e.A, which is ^n.Elt.?.(ListNode.A)
+      // ^*f = ^*e.A, which is ^n.Elt.any.(as ListNode).A
 
       e = &*f;
-      // ^*e = ^*f = ^n.Elt.?.(ListNode.A)
+      // ^*e = ^*f = ^n.Elt.any.(as ListNode).A
     }
-    // ^*e = ^(n.Elt, n.Elt.?.(ListNode.A))
-    // `^*e.A` is `^(n.Elt, n.Elt.?.(ListNode.A)).A`
-    //          = `^(n.Elt.A, n.Elt.?.(ListNode.A).A)`
-    //          = `^n.Elt.?.(ListNode.A)`
+    // ^*e = ^(n.Elt, n.Elt.any.(as ListNode).A)
+    // `^*e.A` is `^(n.Elt, n.Elt.any.(as ListNode).A).A`
+    //          = `^(n.Elt.A, n.Elt.any.(as ListNode).A.A)`
+    //          = `^n.Elt.any.(as ListNode).A`
 
     e->next = ~self.next;
     self.next = .Some(~n);
@@ -158,21 +151,22 @@ _(For ownership cycles during destruction, see
 &nbsp;
 
 **Insight:** Place-set updates are appends (never removing existing places) when
-applied to place sets that are not singletons (such as containers, `.?.`, or
-`.any`; ordinary local pointer assignment replaces flow-sensitive place sets per
+applied to place sets that are not singletons (such as containers or paths with
+`.any`, including `^A.B.any.(as C).M`; ordinary local pointer assignment
+replaces flow-sensitive place sets per
 [safety unit 30](safety_30_points-to_and_aliasing.md), while ownership transfer
 widens or adds by way of `mix` and `move` per
 [safety unit 39](safety_39_ownership.md); see
 [decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#non-singleton-place-set-assignment-appends-rather-than-overwrites)).
 
 Rationale: When assigning a single pointer, the place set of that pointer is
-definitely updated. But for both containers and paths with `.?.` or `.any`, only
-one member of the set is being assigned, and we don't know which one. Due to the
-uncertainty about both the source that was assigned and which destination is
-being replaced, or whether other sources still have references to the
-destination place that was previously referenced by that source, we can't assume
-any place is removed. The update therefore adds the new place to the place set
-without removing anything.
+definitely updated. But for both containers and paths with `.any` (including
+`^A.B.any.(as C).M`), only one member of the set is being assigned, and we don't
+know which one. Due to the uncertainty about both the source that was assigned
+and which destination is being replaced, or whether other sources still have
+references to the destination place that was previously referenced by that
+source, we can't assume any place is removed. The update therefore adds the new
+place to the place set without removing anything.
 
 &nbsp;
 
