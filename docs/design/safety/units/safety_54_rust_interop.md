@@ -33,8 +33,6 @@ The goal is safe interoperability with Rust — preserving soundness when no
 everywhere, as long as contracts at the call boundary are satisfied so neither
 side observes undefined behavior
 ([2026-01-30](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.r75cnxg1msoc)).
-See also the Tree Borrows compatibility goal in
-[decisions/alias_tracking.md](../decisions/alias_tracking.md#aliasing-model-as-a-superset-of-tree-borrows).
 
 ## Shared references
 
@@ -121,6 +119,14 @@ notes model exclusivity using three mechanisms:
 
 ## Open questions and future work
 
+-   **Aliasing model as a superset of Rust's Tree Borrows:** Whether and how
+    Carbon's aliasing rules should be a superset of Rust's Tree Borrows model —
+    avoiding Carbon considering invalid what Tree Borrows allows (while Carbon
+    allows some aliasing Tree Borrows rejects), so safe Carbon aliasing remains
+    a superset of Rust's restrictions on unsafe/foreign code and Rust interop
+    stays straightforward (recorded as a goal in
+    [safety_summit_2025_07](safety_summit_2025_07.md); see
+    [decisions/alias_tracking.md](../decisions/alias_tracking.md#aliasing-model-as-a-superset-of-tree-borrows)).
 -   **Callbacks and higher-order signatures:** Callbacks across the boundary
     require representing a function's safety contract in its type
     ([2026-10-08](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.agbavytkv95s#heading=h.9ut8edmi2g6h),
