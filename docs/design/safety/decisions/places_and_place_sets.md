@@ -468,42 +468,62 @@ as future relaxations if experience deems them necessary.
 
 ## Interface associated place-set constants and containment
 
--   **Status:** open _(draft `FIXME` in `safety_35`)_
+-   **Status:** decided _(core model in `safety_35` — instance-associated and
+    bounded by `^self.any` or interface arguments; four follow-up questions
+    remain open)_
 -   **Units:**
     [safety_35](../units/safety_35_place_set_associated_constants.md),
-    [safety_33b](../units/safety_33b_place_sets_in_returns.md)
+    [safety_33b](../units/safety_33b_place_sets_in_returns.md),
+    [safety_40](../units/safety_40_catalog.md)
 -   **Related:**
     [2026-02-19 open discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.rqzlfn8r9nep#heading=h.squfca8sksm0)
 
 ### Problem
 
-How interfaces declare associated place-set constants and what `impl`s may bind
-them to while keeping generic checking sound when concrete external place sets
-are erased.
+How interfaces declare associated place-set constants, whether they are
+projected from the receiver instance or only from the implementing type, and
+what `impl`s may bind them to while keeping generic checking sound when concrete
+external place sets are erased.
 
 ### Options considered
 
-`safety_35` did not enumerate rejected alternatives; it sketches:
-
-1.  **Declare with `let ^<id> [const | mutable] [of <type>];` in the interface,
-    and restrict `impl` values to `^self.any` or arguments to the interface**
-    (`safety_35`, `safety_33b`)
+1.  **Instance-associated place sets (`^self.Elts` / `^x.(I.Elts)`), declared
+    with `let ^<id> [const | mutable] [of <type>];` and bounded by `^self.any`
+    or interface arguments** (`safety_35`, `safety_33b`)
     -   `^self.any` is the union of `^self`, `^self.fields.any`,
         `^self.owned.any`, and `^self.erased_external.any`.
-    -   **Pluses:** Ensures generic return checking (`safety_33b`) is sound.
-    -   **Minuses / open points:** Modifier placement (`const` / `mutable`) is
-        open in `safety_33`; `safety_35` remains marked `FIXME`. On `2026-02-19`
-        (citing `#safety` discussion of base classes), attendees contrasted this
-        with Rust (which puts lifetimes only in interface parameters rather than
-        associated constants) and asked whether associated place-set constants
-        affect `dyn` / trait-object compatibility, noting that Rust's `dyn`
-        compatibility requires no unset associated constants (so likely not a
-        problem, though worth verifying).
+    -   **Pluses:** Ensures generic return checking (`safety_33b`) is sound both
+        when an `impl` binds to an external place set (`Slice(^A)`) and when it
+        binds to `^self`, `^self.fields`, or `^self.owned` with multiple
+        instances `x: T`, `y: T` in scope.
+    -   **Minuses / open points:** Several follow-up details remain open (listed
+        below), including `2026-02-19`'s question on `dyn` compatibility
+        (contrasting with Rust, which puts lifetimes only in interface
+        parameters and requires no unset associated constants for `dyn`).
+2.  **Purely type-level associated place-set constants (`^T.impl(I.B)`)**
+    (earlier `safety_33b` sketch)
+    -   **Pluses:** Simpler projection syntax when an `impl` only references
+        type-level external place sets such as `Slice(^A)`.
+    -   **Minuses:** Unsound when an `impl` binds to `^self`, `^self.fields`, or
+        `^self.owned` and two instances `x: T`, `y: T` exist in scope, because
+        `y`'s return place set would match `^T.impl(I.B)` and convert to
+        `^x.any`.
 
 ### Decision and rationale
 
-Draft design in `safety_35` (containment in `^self.any` is required by
-`safety_33b`; `safety_35` also allows referencing interface arguments).
+Adopted option 1 (`safety_35`, `safety_33b`, `safety_40`): associated place-set
+constants are associated with the receiver instance rather than only the type,
+and `impl` bindings are restricted to `^self.any` or arguments to the interface
+itself. Four follow-up questions remain open in
+[safety_35](../units/safety_35_place_set_associated_constants.md#open-questions):
+
+1.  Cross-instance overlap and whether interfaces or generic bounds can specify
+    `disjoint` or `owned` guarantees on associated place sets.
+2.  Modifier placement (`safety_33`) and `maybe_const` interaction with
+    `const ref self` versus `ref self` for views versus owners.
+3.  Whether an `impl` may bind an associated place set to `^eternal`.
+4.  Exact surface syntax for receiver projection, `impl` binding, generic
+    `where` constraints, and `dyn` compatibility.
 
 ## Const-West syntax and tuple unions versus pipes and plus
 

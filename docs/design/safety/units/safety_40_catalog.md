@@ -186,8 +186,9 @@ In general
     class member or local place set before the variables belonging to it are
     declared; see [safety unit 46](safety_46_place_set_members_of_types.md) and
     [decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#separate-declaration-and-definition-of-place-sets).
-    In interfaces, `let ^A [const | mutable] [of T];` declares an associated
-    place-set constant (contained within `^self.any` or interface arguments; see
+    In interfaces, `let ^A [const | mutable] [of T];` declares an
+    instance-associated place-set constant (projected from the receiver instance
+    and contained within `^self.any` or interface arguments; see
     [safety unit 35](safety_35_place_set_associated_constants.md) and
     [decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#interface-associated-place-set-constants-and-containment)).
 -   `[disjoint | may_overlap] owned ^A of T;`: class-body declaration of an

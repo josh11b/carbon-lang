@@ -96,10 +96,10 @@ for being able to check generic code, such as:
 
 interface I {
   let ^B of i32;
-  fn Get(self) -> ^B i32*;
+  fn Get(self) -> ^self.B i32*;
 }
 fn F[T: I](x: T) -> ^x.any i32* {
-  // Return type of x.Get() of ^T.impl(I.B) i32* converts
+  // Return type of x.Get() of ^x.(I.B) i32* converts
   // to `^x.any i32*`. `^x.any` includes `^x.erased_external`,
   // which could be needed as the example below shows.
   return x.Get();
@@ -109,7 +109,7 @@ fn F[T: I](x: T) -> ^x.any i32* {
 
 impl Slice(^A of i32) as I {
   where ^B = ^A;
-  fn Get(self) -> ^B i32* { return self.ptr; }
+  fn Get(self) -> ^self.B i32* { return self.ptr; }
 }
 
 let s: Slice(^A i32) = ...;
