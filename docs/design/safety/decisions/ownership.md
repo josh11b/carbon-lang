@@ -85,8 +85,9 @@ Followed on 2025-10-20 by the decision to track ownership by way of types
 
 ## Forbidding ownership cycles versus unique ownership allowing cycles
 
--   **Status:** open
--   **Units:**
+-   **Status:** decided _("for now": enforce unique ownership without forbidding
+    ownership cycles, accepting memory leaks as memory-safe)_
+-   **Units:** [safety_39](../units/safety_39_ownership.md),
     [safety_06](../units/safety_06_singly_linked_list_and_infinite_regular_place_sets.md),
     [safety_09](../units/safety_09_linked_owned.md)
 -   **Related:**
@@ -108,20 +109,30 @@ a forest) or only requiring at most one owner.
         is not transitively reachable by way of ownership edges from `^*x` (and
         `^*x` is not already owned).
 2.  **Require unique ownership without forbidding cycles** (`safety_09`,
-    "Further thoughts", 2025-10-13)
-    -   **Pluses:** May be sufficient for safe destruction: given cycle
-        `A -> B -> C -> A`, releasing `A` either nulls `A`'s pointer before
-        releasing (for example, by way of `self.next.Take()`), breaking the
-        cycle so `B`, `C`, `A` are released and destruction stops, or `A`
-        becomes invalid and cannot later be freed.
-    -   **Minuses:** Not recorded in `safety_09`.
+    "Further thoughts", 2025-10-13; adopted for now)
+    -   **Pluses:** Sufficient for memory safety (accepting memory leaks as
+        memory-safe, like Rust): given cycle `A -> B -> C -> A`, releasing `A`
+        either nulls `A`'s pointer before releasing (for example, by way of
+        `self.next.Take()`), breaking the cycle so `B`, `C`, `A` are released
+        and destruction stops, or `A` becomes invalid and cannot later be freed;
+        avoids rejecting safe overlapping ownership transfers (such as
+        `Swap(ref z.list[0], ref z.list[1])` or
+        `Swap(ref z.list[0].list[0], ref z.list[1])` on recursive types) in
+        order to forbid leaked cycles.
+    -   **Minuses:** Recursive owning types can still create leaked ownership
+        cycles (for example, `Swap(ref z, ref z.list[0])` or
+        `Swap(ref z.list[0].list[0], ref z.list[0])` on
+        `choice JsonValue { var list: buf(JsonValue); }`, `2026-05-18`).
 
 ### Decision and rationale
 
-Not decided in `safety_09`. Earlier, `safety_06` raised whether `ListNode`
-acyclicity comes from destructor `free` effects or from assuming all linked
-place sets represent ownership (counterexample: an optional pointer asserted
-absent in the destructor rather than freed).
+**Decided (for now):** Adopted option 2 — enforce unique ownership without
+forbidding ownership cycles, accepting memory leaks (like Rust) as memory-safe
+(matching `safety_39`'s invariant that every object in safe strict code has an
+owner or is leaked and never deallocated). Earlier, `safety_06` raised whether
+`ListNode` acyclicity comes from destructor `free` effects or from assuming all
+linked place sets represent ownership (counterexample: an optional pointer
+asserted absent in the destructor rather than freed).
 
 In Model 3, the
 [2026-05-18 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.3ifnhz83n73d#heading=h.exmvdaiddvw5)
@@ -135,8 +146,8 @@ whereas `Swap(ref z.list[0], ref z.list[1])` is important to support and
 `safety_33`'s deep non-overlap default, `Swap(ref z, ref z.list[0])` and
 `Swap(ref z.list[0], ref z.list[1])` are both rejected unless overlap is
 permitted, in which case `Swap(ref z.list[0].list[0], ref z.list[0])` would
-also be permitted.) Separately, cycles through forward-declared place sets are
-forbidden; see
+also be permitted.) Separately, cycles through forward-declared place sets
+remain forbidden to preserve unowned-back-pointer soundness; see
 [places_and_place_sets.md#acyclicity-of-forward-declared-place-sets](places_and_place_sets.md#acyclicity-of-forward-declared-place-sets).
 
 ## Library ownership-transfer helpers versus assignment

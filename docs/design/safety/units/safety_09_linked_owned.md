@@ -14,13 +14,11 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 > [decisions/ownership.md](../decisions/ownership.md) and
 > [decisions/flow_sensitivity.md](../decisions/flow_sensitivity.md).
 
-## **Open questions**
+## **Ownership cycles and unique ownership**
 
-### **Ownership cycles versus unique ownership**
-
-It is open whether safe destruction requires forbidding ownership cycles (so
-single ownership forms a forest) or whether unique ownership alone is sufficient
-(see
+For now, Carbon enforces unique ownership without forbidding ownership cycles,
+accepting memory leaks as memory-safe (see
+[safety unit 39](safety_39_ownership.md) and
 [decisions/ownership.md](../decisions/ownership.md#forbidding-ownership-cycles-versus-unique-ownership-allowing-cycles)):
 
 -   With a cycle `A -> B -> C -> A`, releasing `A` either clears `A`'s owning
@@ -38,6 +36,8 @@ impl as Core.Destroy {
   }
 }
 ```
+
+## **Open questions**
 
 ### **Library ownership-transfer helpers**
 
