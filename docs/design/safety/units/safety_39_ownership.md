@@ -26,7 +26,12 @@ Core ownership rules:
         approximation, you can get that pointer again from the owner, and doing
         so gives you a valid pointer.
     -   In safe strict code, every object has an owner or is leaked and won't
-        be deallocated.
+        be deallocated. Memory leaks (including leaked ownership cycles on
+        recursive owning types) are accepted as memory-safe for now, so unique
+        ownership is enforced without forbidding ownership cycles (see
+        [decisions/ownership.md](../decisions/ownership.md#forbidding-ownership-cycles-versus-unique-ownership-allowing-cycles);
+        cycles through forward-declared place sets remain forbidden per
+        [safety unit 46](safety_46_place_set_members_of_types.md)).
 -   Shared ownership is modelled as each of the multiple shared owners having a
     pointer into the single owning place set they share; and using unsafe
     operations to ensure no use of the shared owner after free; see

@@ -150,8 +150,9 @@ For example, tracking `e` in `InsertAfter` with `.?.`:
 
 &nbsp;
 
-_(For the related open question on ownership cycles during destruction, see
-[safety unit 9](safety_09_linked_owned.md) and
+_(For ownership cycles during destruction, see
+[safety unit 39](safety_39_ownership.md),
+[safety unit 9](safety_09_linked_owned.md), and
 [decisions/ownership.md](../decisions/ownership.md#forbidding-ownership-cycles-versus-unique-ownership-allowing-cycles).)_
 
 &nbsp;
