@@ -313,7 +313,7 @@ and scale to fine-grained field mutability without multiplying overloads across
 fields. At C++ boundaries, C++ `const` methods translate to `const ref self` and
 C++ `const&` parameters translate to Carbon value parameters unless marked
 `[[lifetimebound]]` (see
-[C++ interoperability and permissive mode](cpp_interop.md)).
+[C++ interoperability and permissive mode](cpp_interop.md#translating-c-types-and-signatures)).
 
 ### Always-`const` returns and class invariants
 
@@ -556,7 +556,8 @@ Some C++ constructs attach `const` where Carbon has no place set -- specifically
 provides the type constructor `Core.CppCompat.Const(T)`. It does for `const`
 what the `Core.CppCompat` reference type constructors do for C++ references,
 which Carbon otherwise expresses in
-[extended types](/docs/design/values.md#extended-types).
+[extended types](/docs/design/values.md#extended-types) (see
+[translating C++ types and signatures](cpp_interop.md#translating-c-types-and-signatures)).
 
 ## Future work
 
@@ -574,8 +575,8 @@ which Carbon otherwise expresses in
     coarse place set contains unrelated types.
 -   _First-class immutable borrows and deep `const`._ Returning an immutable
     borrow without a value, and modeling deep `const` (immutable outside
-    interior-mutable types) for [Rust shared references (`&T`)](rust_interop.md)
-    using
+    interior-mutable types) for
+    [Rust shared references (`&T`)](rust_interop.md#shared-references-t) using
     [`shared` place sets](data_race_safety.md#shared-place-sets-and-the-shared-effect)
     paired with [scoped sharing](data_race_safety.md#structured-concurrency),
     are left for future design.

@@ -368,7 +368,8 @@ the `move_from` effect.
 
 > **Open question:** What are the exact move operations, how does a
 > non-destructively moved-from object enter the unformed state, and how do C++
-> rvalue-reference (`&&`) parameters and returns map to Carbon?
+> rvalue-reference (`&&`) parameters and returns map to Carbon (see
+> [translating C++ types and signatures](cpp_interop.md#translating-c-types-and-signatures))?
 
 ## Alternatives considered
 

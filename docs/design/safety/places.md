@@ -572,9 +572,9 @@ impl Core.Slice(^A of i32) as I {
 ### `^default.any` and return exclusions
 
 In strict and permissive Carbon, unannotated return place sets default to
-`^default.any`. (In [C++ interoperability](cpp_interop.md), non-const C++
-reference and pointer returns diverge from Carbon because C++ is not
-const-preserving and excludes `const` parameters.) `^default` collects unnamed
+`^default.any`. (In [C++ interoperability](cpp_interop.md#returns), a non-const
+C++ reference or pointer return excludes `const` parameters from its place set,
+because C++ is not const-preserving.) `^default` collects unnamed
 parameter place sets; giving a parameter an explicit name removes it from
 `^default` so syntactic additions narrow overlap step by step and every use of a
 named place set stays explicit. An unannotated return is an error when no

@@ -44,7 +44,7 @@ Erasure has three further benefits:
 
 -   C++ code can call Carbon functions and use Carbon types that have place-set
     parameters, even though C++ has no place-set arguments to supply (see
-    [C++ interoperability and permissive mode](cpp_interop.md)).
+    [C++ interoperability and permissive mode](cpp_interop.md#calling-carbon-from-c)).
 -   A function or type is lowered once into a single specific, however many
     place-set arguments it is checked against, keeping compile times down.
 -   It matches Rust, which always erases lifetime parameters before code

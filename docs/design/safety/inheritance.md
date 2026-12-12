@@ -195,7 +195,8 @@ class D(^X, ^Y, ^Z) {
 > **Open question:** Should `unsafe` be required on the `extend base`
 > declaration only, on every derived-to-base conversion from `D` to `Cpp.Base`,
 > or on both, and how does this differ between permissive and strict mode for
-> C++ base classes?
+> C++ base classes (see
+> [permissive mode](cpp_interop.md#permissive-mode))?
 
 ## Virtual method safety effects
 

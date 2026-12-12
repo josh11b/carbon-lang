@@ -10,27 +10,164 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
 ## Table of contents
 
--   [TODO](#todo)
 -   [Overview](#overview)
+-   [Shared references (`&T`)](#shared-references-t)
+-   [Exclusive mutable references (`&mut T`)](#exclusive-mutable-references-mut-t)
+    -   [`invalidate` effect on the passed place](#invalidate-effect-on-the-passed-place)
+    -   [Disjoint parameters](#disjoint-parameters)
+    -   [Disjoint from globals through `shared`](#disjoint-from-globals-through-shared)
+-   [Future work](#future-work)
 -   [Alternatives considered](#alternatives-considered)
 -   [References](#references)
 
 <!-- tocstop -->
 
-## TODO
-
-This is a skeletal design, added to support [the safety overview](README.md) and
-the other safety design documents that link here. It should not be treated as
-accepted by the core team; rather, it is a placeholder until we expand this
-topic in detail.
-
 ## Overview
 
-Carbon relies on interoperability with Rust to reuse Rust's safe cross-platform
-library ecosystem without duplicating it, as set out in
-[Safe library ecosystem](README.md#safe-library-ecosystem). Carbon maps Rust's
-exclusive mutable references, shared references, ownership transfer, and
-thread-safety traits onto Carbon's [compile-time mechanisms](mechanisms.md).
+This document captures exploratory design direction for Carbon calling Rust
+(including callbacks). Carbon relies on interoperability with Rust to reuse
+Rust's safe cross-platform library ecosystem, as set out in
+[Safe library ecosystem](README.md#safe-library-ecosystem). Our goal is safe
+interoperability -- preserving soundness when no `unsafe` is written and
+avoiding `unsafe` boilerplate at the boundary -- without forcing Carbon to adopt
+Rust's internal borrowing rules everywhere, as long as call-boundary contracts
+prevent undefined behavior on both sides. Like Rust, which erases lifetime
+parameters before code generation, Carbon erases place-set parameters and safety
+annotations before lowering (see [erasure](erasure.md)).
+
+The exploratory design rests on two mappings:
+
+-   We expect Rust shared references (`&T`) to map onto Carbon's
+    [`shared` place sets](data_race_safety.md#shared-place-sets-and-the-shared-effect)
+    for deep immutability across the boundary.
+-   We model Rust exclusive mutable references (`&mut T`) using three Carbon
+    mechanisms: `invalidate` effects, disjoint parameters, and `shared` globals.
+
+Throughout this document, `Core.Mutex`, `guarded(lock)`, and the lambda capture
+form `[ref c]` are provisional spellings.
+
+## Shared references (`&T`)
+
+Carbon's `const` pointers are shallow, and Carbon's immutable borrows enforce
+[copy-depth immutability](mutability.md#copy-depth-immutability-rules) (shallow
+for external unowned pointers and multiple-ownership pointers, deep for singly
+owned data). Rust's shared references (`&T`) instead require _deep_ immutability
+everywhere outside interior-mutability types such as `UnsafeCell`.
+
+We expect to model Rust's `&T` with Carbon's `shared` place sets rather than
+introducing separate deep-immutability wrappers:
+
+-   `shared` combines deeply `const` pointers with a deep immutability effect
+    (mutually exclusive with non-`shared` place sets), making every reachable
+    unguarded place deeply read-only.
+-   Types with safe interior mutability opt into `shared` operations.
+-   Ending temporary sharing when a Rust call returns is analogous to scoped
+    sharing in
+    [structured concurrency](data_race_safety.md#structured-concurrency), rather
+    than leaving the argument permanently `shared` as an unstructured thread
+    would.
+
+> **Open question:** What exact type-system mechanics should end temporary
+> sharing when a Rust `&T` call returns (analogous to scoped thread objects in
+> structured concurrency)?
+
+## Exclusive mutable references (`&mut T`)
+
+Rust's `&mut T` requires exclusivity among references that can access the
+referent; unreachable or invalidated pointers may remain in memory without
+violating Rust's aliasing contract. When Carbon calls a Rust function taking
+`&mut T` (including calls that pass a callback), three Carbon mechanisms model
+that exclusivity at the call boundary.
+
+### `invalidate` effect on the passed place
+
+Passing a pointer for `&mut T` emits an
+[`invalidate`](temporal_safety.md#invalidation-rules) effect on that place
+(requiring writable access to the owner), marking other Carbon pointers to the
+same place invalid. It also permits the Rust callee to perform invalidating
+mutations on data owned by the target.
+
+### Disjoint parameters
+
+An `&mut T` parameter must be disjoint from other parameters, blocking a
+callback that captures an overlapping reference alongside `&mut T`:
+
+```carbon
+class Holder {
+  var i: i32;
+}
+
+// Rust signature: fn RustFn(i: &mut i32, cb: impl FnMut());
+
+fn CallWithCapturingCallback(var c: Holder) {
+  var cb: auto = fn [ref c]() { c.i += 1; };
+  // ❌ Error: `cb` overlaps `&c.i`; calling `RustFn` also emits
+  // `invalidate(^c.i)`.
+  RustFn(&c.i, cb);
+}
+```
+
+### Disjoint from globals through `shared`
+
+Carbon globals automatically have `shared` place sets (see
+[globals](data_race_safety.md#globals)). An unguarded global is deeply `const`
+and `shared`, so its address cannot be passed as `&mut T`. A `guarded` global
+cannot be accessed without holding its guarding lock; if a caller acquires a
+non-reentrant lock before passing a guarded global to Rust, a capture-free
+callback without a lock precondition cannot access the global without trying to
+re-acquire the lock (which deadlocks or traps rather than aliasing):
+
+```carbon
+// Rust signature: fn RustFn(i: &mut i32, cb: impl FnMut());
+
+var unguarded_global: Holder = {.i = 0};
+
+var lock: Core.Mutex;
+guarded(lock) var guarded_global: Holder = {.i = 0};
+
+fn CallWithGlobalCallback() {
+  var cb: auto = fn () { lock.Lock(); guarded_global.i += 1; lock.Unlock(); };
+  // ❌ Error: `unguarded_global` is `shared` (deeply `const`) and cannot be
+  // passed as `&mut i32`.
+  RustFn(&unguarded_global.i, cb);
+  // ❌ Error: cannot access `guarded_global` without holding `lock`.
+  RustFn(&guarded_global.i, cb);
+}
+```
+
+Pointing a global pointer at an object also emits a `shared` effect and requires
+leaking the object and converting it with `unsafe as` (see
+[`^unsafe` and `Core.Box.Leak`](ownership.md#unsafe-and-coreboxleak)).
+
+## Future work
+
+-   _Aliasing model as a superset of Rust's Tree Borrows._ Whether and how
+    Carbon's aliasing rules should stay a superset of Rust's Tree Borrows model
+    -- accepting any aliasing Tree Borrows allows while still permitting safe
+    Carbon patterns Tree Borrows rejects -- so safe Carbon aliasing stays a
+    superset of Rust's restrictions on unsafe and foreign code and makes Rust
+    interoperability more straightforward (see
+    [alias tracking](alias_tracking.md)).
+-   _Callbacks and higher-order signatures._ Representing full callback safety
+    contracts -- including safety effects and capture constraints across the
+    Rust boundary -- in function types, building on
+    [higher-order functions](higher_order_functions.md).
+-   _Borrow-returning APIs._ Expressing Rust APIs whose returned handle
+    temporarily blocks mutation of the receiver until the handle is dropped
+    (such as Linux's `IdPool::find_unused_id`), which rely on scoped unlocking
+    rather than one-way invalidation; see
+    [preventing invalidation](temporal_safety.md#preventing-invalidation) and
+    [first-class immutable borrows](mutability.md#future-work).
+-   _Types containing references and ownership transfer._ Mapping Rust structs
+    with reference fields (for example, `struct S<'a> { f: &'a T }` to a
+    parameterized Carbon class such as `class C(^A) { var f: shared ^A T*; }`),
+    handling `&'a mut T` fields (where Rust enforces type-level global
+    invariants), and transferring ownership across the boundary.
+-   _Carbon types implementing Rust traits._ Supporting reverse generics and
+    callbacks where Carbon types expose matching size and alignment and
+    implement Rust traits, including monomorphization and build or
+    bindings-generator integration (such as
+    [Crubit](https://github.com/google/crubit)).
 
 ## Alternatives considered
 

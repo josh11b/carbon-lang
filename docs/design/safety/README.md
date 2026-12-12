@@ -111,7 +111,8 @@ _Permissive Carbon_ is a mode optimized for interop with C++ and automated
 migration from C++. In this mode, some unsafe code does not require an `unsafe`
 keyword: specific aspects of C++ interop or pervasive patterns that occur when
 migrating from C++. However, not _all_ unsafe code omits the keyword; the
-permissive mode is designed to be minimal in the unsafe code allowed.
+permissive mode is designed to be minimal in the unsafe code allowed. See
+[C++ interoperability and permissive mode](cpp_interop.md) for the full design.
 
 Modes can be configured on an individual file as part of the package
 declaration, or on a function body as part of the function definition. More
@@ -145,10 +146,11 @@ we should work to reuse them and avoid duplication.
 
 **Carbon's strategy for safe and generally reusable cross-platform libraries is
 to leverage Rust libraries through interop.** This is a major motivating reason
-for seamless and safe Rust interop. The Carbon project works to avoid creating
-duplication between the growing Rust library ecosystem and any future Carbon
-library ecosystem. Carbon's ecosystem is focused instead on libraries and
-functionality that would either be missing or only available in C++.
+for seamless and safe [Rust interoperability](rust_interop.md). The Carbon
+project works to avoid creating duplication between the growing Rust library
+ecosystem and any future Carbon library ecosystem. Carbon's ecosystem is focused
+instead on libraries and functionality that would either be missing or only
+available in C++.
 
 Platform-specific functionality is typically developed in that platform's native
 language, whether that is Swift for Apple platforms or Kotlin for Android.

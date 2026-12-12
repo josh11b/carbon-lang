@@ -59,7 +59,7 @@ Alias tracking supports two core requirements:
 > **Open question:** Should safe Carbon's aliasing rules aim to stay a superset
 > of Rust's Tree Borrows model (allowing patterns Tree Borrows rejects while
 > accepting any aliasing Tree Borrows permits) to simplify
-> [Rust interoperability](rust_interop.md)?
+> [Rust interoperability](rust_interop.md#future-work)?
 
 ## Overlap and default aliasing
 
@@ -88,9 +88,12 @@ F(p, p);  // ✅ Both parameters use `^default`.
 
 Two use cases motivate a default that allows maximum aliasing. For C++
 interoperability, Carbon accepts any call to a C++ function that a C++ caller
-could make, and allowing aliasing by default lets correct C++ code run without
-undefined behavior from assumed non-aliasing (whereas Rust assumes non-aliasing
-by default and requires `UnsafeCell` to opt out). For migration from unsafe
+could make in [permissive mode](cpp_interop.md#permissive-mode) (strict Carbon
+applies a reference-aliasing heuristic when
+[calling C++](cpp_interop.md#parameter-aliasing)), and allowing aliasing by
+default lets correct C++ code run without undefined behavior from assumed
+non-aliasing (whereas Rust assumes non-aliasing by default and requires
+`UnsafeCell` to opt out). For migration from unsafe
 code, the compiler reports in the function's definition exactly which aliasing
 that definition cannot safely permit; adding only those constraints gives the
 function the widest contract its definition can accept.

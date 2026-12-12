@@ -627,7 +627,7 @@ mutable global state must be `guarded` by a mutex (following the same rules as
 guarded class fields), atomic, or written through an `unsafe` primitive.
 Restricting direct Carbon access to C++ globals outside
 [permissive mode](README.md#safety-modes) or `unsafe` is acceptable (see
-[C++ interoperability and permissive mode](cpp_interop.md)).
+[C++ interoperability and permissive mode](cpp_interop.md#permissive-mode)).
 
 Dynamic initialization of Carbon globals must finish before the first thread is
 spawned -- earlier than `Run()`, because C++ global initializers can already

@@ -114,10 +114,10 @@ depending on whether an effect states a guarantee or a hazard:
 
 `unknown` is the broadest effect. Interface methods use it to leave their
 implementations unrestricted, and calls into C++ have it by default (see
-[C++ interoperability and permissive mode](cpp_interop.md)). It includes
-`invalidate(`[`^any`](places.md#any)`)`. Because a function can invalidate only
-places owned by an owner it can write to, `invalidate(^any)` is equivalent to
-`invalidate(^any.mutable.owned)`.
+[C++ interoperability and permissive mode](cpp_interop.md#safety-effects-and-capturing)).
+It includes `invalidate(`[`^any`](places.md#any)`)`. Because a function can
+invalidate only places owned by an owner it can write to, `invalidate(^any)` is
+equivalent to `invalidate(^any.mutable.owned)`.
 
 > **Open question:** Should `unknown` also include `move_from` for every mutable
 > place of type
@@ -132,7 +132,7 @@ This catalog collects the function safety effects across Carbon's safety model.
 | `init(^A)` | Definitely initializes every place in `^A` (generally a singleton place). | [Initialization safety](initialization.md#initialization-and-move-from-effects) |
 | `move_from(^A)` | May leave a place in `^A` unformed (required even on `Core.MaybeUnformed(T)` parameters). | [Initialization safety](initialization.md#initialization-and-move-from-effects) |
 | `invalidate(^A)` | Conservatively invalidates unowned pointers, references, non-copying values, and objects carrying an overlapping unowned external place-set argument (restricted to `^any.mutable.owned`). | [Temporal safety](temporal_safety.md#invalidation-rules) |
-| `destroy(^A)` _(placeholder)_ | Marks places in `^A` as _definitely_ destroyed for definite-UB diagnostics in [permissive mode](README.md#safety-modes). Generated automatically for locals leaving scope; requires a writable owner; invalidates (without marking destroyed) owned members unless named explicitly. | [C++ interoperability and permissive mode](cpp_interop.md) |
+| `destroy(^A)` _(placeholder)_ | Marks places in `^A` as _definitely_ destroyed (generated automatically for locals leaving scope; requires a writable owner) for definite-UB diagnostics in permissive mode. | [C++ interoperability and permissive mode](cpp_interop.md#the-destroy-effect) |
 | `mix(^A)` | Mutable owners in `^A` may have exchanged what they own. Diagnosed as an error if `^A` includes a place invalidated by the same call. | [Single ownership](single_ownership.md#conditional-transfer-with-mix) |
 | `move(^A, ^B)` | Unconditionally transfers every owned member `^A.X` of mutable `^A` to the matching `^B.X` (additive on `^B`). | [Single ownership](single_ownership.md#unconditional-transfer-with-move) |
 | `shared(^A)` | Marks places in `^A` and reachable places as `shared` across threads, making later invalidation or lifetime end an error; invalidates overlapping static non-`shared` place sets and transitions overlapping unnamed local place sets to `shared`. | [Data-race safety](data_race_safety.md#shared-place-sets-and-the-shared-effect) |
@@ -197,10 +197,9 @@ reference parameter-named place sets without cluttering the parameter list.
     how per-branch effects are written, and how error returns interact with
     effects are all open design questions.
 -   _Capture-to-global effects for C++ interoperability._ We may add an effect
-    such as `captures(^A, ^Cpp.my_global)` (and possibly an invalidating-capture
-    variant) to model C++ functions that store pointers into `^A` in a global,
-    so later `invalidate(^Cpp.my_global)` or `invalidate(^Cpp.any)` triggers
-    `invalidate(^A.any)`.
+    such as `captures(^A, ^Cpp.my_global)` to model C++ functions that store
+    addresses in globals (see
+    [C++ interoperability future work](cpp_interop.md#future-work)).
 
 ## Alternatives considered
 

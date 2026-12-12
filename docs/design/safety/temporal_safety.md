@@ -200,7 +200,7 @@ In [permissive mode](README.md#safety-modes), Carbon pairs conservative
 `invalidate` effects with a definite `destroy` effect (placeholder name) so the
 compiler diagnoses definite use-after-free bugs without rejecting C++-style
 aliasing patterns that may be safe; see
-[C++ interoperability and permissive mode](cpp_interop.md).
+[C++ interoperability and permissive mode](cpp_interop.md#the-destroy-effect).
 
 ### Point-in-time invalidation and separate compilation
 
@@ -311,7 +311,7 @@ overwritten or discarded. Conversely, Carbon's invalidation model and Rust's
 exclusive borrows are incomparable in expressivity: Carbon's immutable borrows
 attach to values (not aggregate handle types) and cannot directly express
 borrow-until-dropped exclusive locks where dropping a handle unlocks mutation of
-a container.
+a container (see [Rust interoperability](rust_interop.md#future-work)).
 
 ## Runtime semantics of invalidated pointers
 
