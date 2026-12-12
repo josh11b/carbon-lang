@@ -1,0 +1,500 @@
+# Safety: Alias tracking
+
+<!--
+Part of the Carbon Language project, under the Apache License v2.0 with LLVM
+Exceptions. See /LICENSE for license information.
+SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+-->
+
+<!-- toc -->
+
+## Table of contents
+
+-   [Overview](#overview)
+-   [Goals](#goals)
+-   [Overlap and default aliasing](#overlap-and-default-aliasing)
+    -   [Deep versus shallow non-overlap](#deep-versus-shallow-non-overlap)
+    -   [Overlap constraints](#overlap-constraints)
+-   [Variance and implicit conversions](#variance-and-implicit-conversions)
+-   [Two-pass place-set deduction](#two-pass-place-set-deduction)
+    -   [Typecheck pass](#typecheck-pass)
+    -   [Flow-check pass](#flow-check-pass)
+    -   [Forbidden unions in parameters](#forbidden-unions-in-parameters)
+-   [`impl` selection and `ImplicitAs`](#impl-selection-and-implicitas)
+-   [Assignment rules](#assignment-rules)
+    -   [Static pointer assignment](#static-pointer-assignment)
+    -   [Flow-sensitive local assignment and overwrite contracts](#flow-sensitive-local-assignment-and-overwrite-contracts)
+    -   [Non-singleton place-set updates](#non-singleton-place-set-updates)
+-   [Future work](#future-work)
+-   [Alternatives considered](#alternatives-considered)
+-   [References](#references)
+
+<!-- tocstop -->
+
+## Overview
+
+Alias tracking is how the compiler determines which pointers and references may
+refer to which [places](places.md). Each pointer and reference has a single
+optional [place-set parameter](places.md#place-sets-in-types). In a function
+signature, omitted place sets default to `^default`, and everything in
+`^default` may alias, as in C++. Signatures narrow that default with named
+place-set parameters and overlap constraints. At each call, the compiler deduces
+the smallest place sets that satisfy the signature: first from static place sets
+during the typecheck pass, then from flow-sensitive place sets in the flow-check
+pass.
+
+## Goals
+
+Alias tracking supports two core requirements:
+
+-   Multiple pointers or `ref` bindings may alias and mutate the same object,
+    preserving common C++ patterns without requiring exclusive mutable
+    references everywhere.
+-   Whenever an object is immutably borrowed by a
+    [value acquisition](/docs/design/values.md#value-acquisition) (see
+    [mutability, const, and value acquisition](mutability.md)) or invalidated by
+    an effect (see [temporal safety](temporal_safety.md)), the compiler
+    identifies every pointer or reference whose place set may overlap it.
+
+> **Open question:** Should safe Carbon's aliasing rules aim to stay a superset
+> of Rust's Tree Borrows model (allowing patterns Tree Borrows rejects while
+> accepting any aliasing Tree Borrows permits) to simplify
+> [Rust interoperability](rust_interop.md)?
+
+## Overlap and default aliasing
+
+Two place sets `^X` and `^Y` _overlap_ when a place in `^X` is a prefix of a
+place in `^Y` (or the other way around), separated only by field members or
+`may_overlap owned` place sets (defined in [ownership](ownership.md)). This
+holds even when `^X` and `^Y` have different types. For example, `^a.b` and
+`^a.b.c` overlap when `c` is a field or a `may_overlap owned` place set, whereas
+`^a.b` and `^a.b.Elt` do not overlap when `Elt` is a `disjoint owned` heap
+allocation.
+
+Unannotated parameters use `^default`, so omitted place sets in a signature may
+alias:
+
+```cpp
+// C++
+void F(int*, int*);
+F(p, p);  // ✅
+```
+
+```carbon
+// Carbon
+fn F(_: i32*, _: i32*);
+F(p, p);  // ✅ Both parameters use `^default`.
+```
+
+Two use cases motivate a default that allows maximum aliasing. For C++
+interoperability, Carbon should accept any call to a C++ function that a C++
+caller could make. For migration from unsafe code, the compiler reports in the
+function's definition exactly which aliasing that definition cannot safely
+permit; adding only those constraints gives the function the widest contract its
+definition can accept, whereas a stricter default would make contracts
+artificially narrow.
+
+By default, `^A` and `^B` may overlap if one contains the other or both belong
+to a common place set `^C` (including `^default`). The main exception is value
+parameters: a value parameter's place `^x` is disjoint from mutable place-set
+parameters while still allowed to overlap non-mutable place sets in `^default`
+(its external place sets remain unrestricted; see
+[parameter binding categories](places.md#parameter-binding-categories)).
+Distinct place-set parameters default to being disjoint; explicit
+`[[may_overlap]]` and `[[^A <= ^B]]` constraints override this default.
+
+### Deep versus shallow non-overlap
+
+Distinct place-set parameters (`^A` and `^B`) and
+[bare `^`](places.md#disjoint--and-overlapping-any-in-parameters) require _deep_
+non-overlap: `^A.any` is disjoint from `^B.any`, covering fields, `owned` place
+sets, and [`erased_external`](places.md#xerased_external-and-xany) place sets
+while excluding separately named external place sets.
+
+In contrast, an explicit `[[disjoint(^A, ^B)]]` constraint asserts _shallow_
+non-overlap between `^A` and `^B` themselves. Write
+`[[disjoint(^A.any, ^B.any)]]` when a signature needs deep non-overlap between
+two place sets that would otherwise overlap.
+
+### Overlap constraints
+
+Three trailing input constraints (using placeholder `[[...]]` delimiters,
+separate from trailing [safety effects](safety_effects.md)) override the
+aliasing defaults:
+
+-   `[[may_overlap(^A, ^B)]]` allows `^A` and `^B` to overlap while keeping
+    their place sets separate in the signature (so a function can preserve
+    distinct return place sets whether or not the caller passes aliasing
+    arguments).
+-   `[[disjoint(^A, ^B)]]` requires `^A` and `^B` to be shallowly disjoint, so
+    the callee can mutate one without affecting the other.
+-   `[[^A <= ^B]]` requires `^A` to be a subset of `^B`, so `^A` may overlap
+    `^B` and anything disjoint from `^B` is also disjoint from `^A`. This
+    constraint participates in deduction when `^B` is a deduced parameter.
+
+> **Open question:** What final syntax should replace the placeholder `[[...]]`
+> delimiters for input overlap constraints (for example, a function-level
+> `where` clause)?
+
+## Variance and implicit conversions
+
+[Implicit conversions](/docs/design/expressions/implicit_conversions.md) may
+widen a place set only when widening cannot let code assign an address outside a
+pointer's static place set:
+
+```carbon
+var a: T;
+var b: T;
+var p1: ^a T* = &a;
+var p2: ^p1 (^a T*)* = &p1;
+
+// ✅ Allowed: `^a` is a subset of `^(a, b)`.
+p1 as ^(a, b) T*;
+
+// ❌ Error: widening the inner place set would let code write `&b` into `p1`,
+// violating `p1`'s static type `^a T*`.
+p2 as ^p1 (^(a, b) T*)*;
+```
+
+For now, only pointer types are _variant_ (covariant) in their place-set
+parameter, and only where an implicit cast on the pointer type is legal. Mutable
+`ref` parameters, inner place sets of pointer-to-pointer types, and non-pointer
+parameterized types (`C(^A)`) are _invariant_:
+
+```carbon
+fn F1(p: ^A i32*);             // variant
+fn F2(const ref p: ^A i32*);   // variant
+fn F3(p: const (^A i32*)*);    // variant
+fn F4(ref p: ^A i32*);         // invariant
+fn F5(p: (^A i32*)*);          // invariant
+fn F6(x: C(^A));               // invariant
+```
+
+In a variant parameter position, an explicit `^A` or omitted `^default` requires
+the argument's place set `^B` to satisfy `^B <= ^A` (or `^B <= ^default`). In an
+invariant position, an explicit `^A` requires `^B == ^A`; omitting the place set
+introduces a fresh parameter bounded by `^default` (`^*p <= ^default` for
+`ref p: i32*`, or `^_1 <= ^default` for `ref s: Core.Slice(i32)`) and equates it
+to `^B`.
+
+A `const` place-set parameter cannot satisfy a `mutable` type parameter
+constraint. For example, given
+[`RingQueue(^Elt mutable of T: type)`](places.md#explicit-place-set-parameters-and-arguments),
+`fn G[^A const](x: RingQueue(^A u8))` is rejected. A `mutable` place-set
+parameter can flow into `const`, `maybe_const`, or `mutable` positions; a
+`maybe_const` parameter can flow into `const` or `maybe_const` positions, and
+into a `mutable` position when the caller passes a mutable place set.
+
+## Two-pass place-set deduction
+
+At each call or `impl` lookup, deduction finds the minimal place-set arguments
+so unnecessary expansion never triggers spurious `disjoint` errors. Deduction
+reconciles differing argument place sets in two ways: implicit widening
+conversions in variant positions, and expanding flow-sensitive local place sets
+in the caller during the flow-check pass.
+
+Consistent with [flow sensitivity](flow_sensitivity.md), deduction runs in two
+passes: the typecheck pass over static place sets, and the flow-check pass over
+flow-sensitive locals.
+
+### Typecheck pass
+
+During the typecheck pass, each argument place set is either static (known) or
+flow-sensitive (unknown). For each deduced place-set parameter, the compiler
+keeps the place set computed so far and one of three states:
+
+-   _at least_: the result includes this place set and may still grow.
+-   _fixed_: the result is exactly this place set.
+-   _unknown_: the result includes this place set, plus whatever a
+    flow-sensitive argument adds in the flow-check pass.
+
+Every parameter starts as an empty place set that is _at least_. The compiler
+visits the explicit parameters in order and applies the first case that matches
+(so the flow case takes precedence over the invariant case):
+
+-   _Flow case:_ If the argument's place set is flow-sensitive, the compiler
+    marks the parameter _unknown_ unless it is already _fixed_.
+-   _Invariant case:_ Otherwise, if the parameter position is invariant, the
+    compiler sets the parameter equal to the argument's static place set and
+    marks it _fixed_. Deduction fails if an existing _fixed_ value differs, or
+    if an _at least_ or _unknown_ value already includes places outside the
+    argument's place set.
+-   _Variant case:_ Otherwise, the compiler unions the argument's static place
+    set into the parameter's value, failing if the parameter is _fixed_ and does
+    not already contain it.
+
+After the compiler visits all parameters, any remaining _at least_ parameters
+become _fixed_, and the compiler validates every statically checkable constraint
+(such as overlap on known portions of `[[disjoint(^X, ^Y)]]`). Multiple
+arguments can contribute to one deduced place-set parameter in a single pass
+without iterating to a fixed point.
+
+```carbon
+var a: i32 = 1;
+var b: i32 = 2;
+var p1: ^a i32* = &a;
+var p2: ^b i32* = &b;
+var p3: i32* = &a;  // flow-sensitive
+
+fn F1[^X](q1: ^X i32*, q2: ^X i32*);
+F1(p1, p2);  // ✅ `^X = ^(a, b)` (_fixed_).
+
+fn F2[^X](ref q1: ^X i32*, q2: ^X i32*);
+// ❌ Error: cannot expand _fixed_ `^X = ^a` by `^b`.
+F2(ref p1, p2);
+// ✅ Typecheck passes (`^X = ^a` _fixed_); flow-check validates `p3: ^a i32*`.
+F2(ref p1, p3);
+
+fn F3[^X, ^Y](q1: ^X i32*, q2: ^X i32*, q3: ^Y i32*) [[disjoint(^X, ^Y)]];
+// ❌ Error: overlap on `^b` caught immediately in typecheck pass.
+F3(p2, p3, p2);
+// Typecheck passes (`^X` includes `^b`, _unknown_); flow-check rejects
+// because `^X` widens to `^(a, b)` and overlaps `^Y = ^a`.
+F3(p2, p3, p1);
+```
+
+### Flow-check pass
+
+Once typechecking completes, the flow-check pass computes flow-sensitive local
+place sets across the function body:
+
+-   At control-flow joins where a local place set is valid on every incoming
+    path, its value is the union of the incoming place sets.
+-   `impl` selections made in the typecheck pass stay fixed; the flow-check pass
+    validates those selected `impl`s against the computed flow-sensitive place
+    sets.
+-   Deduction reruns on each call treating flow-sensitive arguments like the
+    variant case (using their current flow-sensitive values). Parameters already
+    _fixed_ in the typecheck pass are still checked against flow-sensitive
+    arguments so mismatches are diagnosed:
+
+```carbon
+fn TwoRef[^X](ref y: ^X i32*, ref z: ^X i32*);
+
+var a: i32 = 1;
+var b: i32 = 2;
+var p1: ^a i32* = &a;
+var p2: i32* = &b;  // flow-sensitive, initially `^b`
+
+// Typecheck pass: `^X = ^a` (_fixed_).
+// Flow-check pass: ❌ Error: cannot expand _fixed_ `^X` by `p2`'s `^b`.
+TwoRef(ref p1, ref p2);
+```
+
+-   When a flow-sensitive place set appears in an invariant position (such as
+    `ref p2`), the local's flow-sensitive place set expands to match the deduced
+    parameter value:
+
+```carbon
+fn Assign[^X](y: ^X i32*, ref z: ^X i32*) {
+  z = y;
+}
+
+var a: i32 = 1;
+var b: i32 = 2;
+var p1: ^a i32* = &a;
+var p2: i32* = &b;  // flow-sensitive, initially `^b`
+
+// Flow-check: `^X` widens to `^(a, b)`, so `p2`'s flow-sensitive place set
+// expands to `^(a, b)` before the call, matching `z`, while `p1` widens to
+// `^(a, b) i32*`. Assigning `p2 = p1` inside `Assign` is then sound.
+Assign(p1, ref p2);  // ✅
+```
+
+If expanding an invariant flow-sensitive argument changes any local place set,
+that update takes effect _before_ the call and deduction for the call reruns
+(just as loop back edges rerun affected blocks). Updating only after the call
+would be unsound when the same variable appears in multiple arguments -- for
+example, calling `F(p, ref q, p, ref q)` where `F` has parameters
+`(a: const ^A T*, ref b: ^B T*, c: ^C T*, ref d: ^C T*)` with
+`[[may_overlap(^C, ^B)]]` and `[[disjoint(^B, ^A)]]`. Without rerunning
+deduction after `ref d` expands `q` to `^(i, j)`, `^B` would stay `^j` and miss
+that `d = c` inside `F` overwrites `b` with an alias of `*a`.
+
+### Forbidden unions in parameters
+
+Unions containing more than one deduced place-set parameter are forbidden in
+function parameters (though allowed in returns) because deduction would be
+ambiguous:
+
+```carbon
+// ❌ Error: for `F(&x)`, should `^x` belong to `^A`, `^B`, or both?
+fn F[^A, ^B](p: ^(A, B) i32*) -> (^A i32*, ^B i32*);
+```
+
+> **Open question:** Should we allow unioning one deduced place-set parameter
+> with an explicit place-set parameter, such as
+> `fn F6[^A](^B, p: ^(A, B) i32*);`? Calling `F6(^x, p)` with `p: ^(x, y) i32*`
+> would deduce `^A` as the set difference `^y`. We will likely forbid this
+> unless a use case justifies the complexity.
+
+## `impl` selection and `ImplicitAs`
+
+`impl` selection happens during the typecheck pass and ignores flow-sensitive
+place sets until the flow-check pass validates the selected `impl`s (see
+[flow sensitivity](flow_sensitivity.md)). Carbon initially does not specialize
+`impl`s on place-set parameters (see [erasure](erasure.md)).
+
+When a generic call requires an interface implemented only when two pointer
+place sets match, deduction performs the minimal covariant widening on the
+pointer arguments to satisfy the selected `impl`:
+
+```carbon
+interface SwapWith(Other: type) {
+  fn DoIt(self, other: Other) -> (Self, Other);
+}
+interface KeepWith(Other: type) {
+  fn DoIt(self, other: Other) -> (Self, Other);
+}
+
+impl forall [^A] ^A i32* as SwapWith(^A i32*) {
+  fn DoIt(self: ^A i32*, other: ^A i32*) -> (^A i32*, ^A i32*) {
+    return (other, self);
+  }
+}
+
+impl forall [^X, ^Y] ^X i32* as KeepWith(^Y i32*) [[may_overlap(^X, ^Y)]] {
+  fn DoIt(self: ^X i32*, other: ^Y i32*) -> (^X i32*, ^Y i32*) {
+    return (self, other);
+  }
+}
+
+fn FSwap[U: type, T: SwapWith(U)](p: T, q: U) -> (T, U) { return p.DoIt(q); }
+fn FKeep[U: type, T: KeepWith(U)](p: T, q: U) -> (T, U) { return p.DoIt(q); }
+
+fn G() {
+  var a: i32 = 1;
+  var b: i32 = 2;
+  var pa: ^a i32* = &a;
+  var pb: ^b i32* = &b;
+
+  // Widens `pa` and `pb` to `^(a, b) i32*` to satisfy `SwapWith`.
+  var r1: auto = FSwap(pa, pb);
+
+  // No widening needed: `r2` keeps `(^a i32*, ^b i32*)`.
+  var r2: auto = FKeep(pa, pb);
+}
+```
+
+For implicit conversions whose result carries a place set (such as
+`let ref s: i32 = {} as C;`, where `C` converts to a reference), the place of a
+reference is part of its [extended type](/docs/design/values.md#extended-types)
+rather than its type. `ImplicitAs` therefore takes the target type as input and
+produces the extended return type (including its place set) as an associated
+output, letting flow-sensitive place-set inference work on the converted result.
+
+## Assignment rules
+
+### Static pointer assignment
+
+An assignment `dst = src` between pointers is valid when the static place set of
+`dst` contains the static place set of `src`. Rust uses the same rule in terms
+of lifetimes: `dst = src` requires `src` to live at least as long as `dst`. This
+rule needs no safety effect on assignment. Its cost is that the enclosing
+signature must already allow `dst` and `src` to overlap, so a signature cannot
+state that `dst` and `src` are disjoint before a call and may alias afterward.
+
+```carbon
+class C(^A) {
+  var p: const ^A i32*;
+}
+
+// `^ ` (bare disjoint place set) makes `c`'s place set disjoint from `a`.
+fn F(ref c: C(^ ), a: const ^ i32*) {
+  // ❌ Error: `a`'s place set is not contained in `c`'s place set.
+  c.p = a;
+}
+
+fn G[^A](ref c: C(^A), a: const ^A i32*) {
+  c.p = a;  // ✅
+}
+
+fn H() {
+  var f: i32 = 0;
+  // `c` has a flow-sensitive place-set argument, initially `^f`.
+  var c: C() = {.p = &f};
+  var f2: i32 = 1;
+
+  G(ref c, &f);   // ✅ `^f` is in `C(^f)`.
+  G(ref c, &f2);  // ✅ Flow-sensitive place set widens to `^(f, f2)`.
+
+  {
+    let f3: i32 = 1;
+    G(ref c, &f3);  // Widens `c` to `^(f, f2, f3)`.
+  }  // Exiting scope invalidates `^f3`, invalidating `c` and `c.p`.
+
+  // ❌ Error: `c.p` was invalidated when `f3` went out of scope.
+  c.p;
+
+  // If `C` defines a custom destructor that does not opt into running with an
+  // invalidated `^A`, destroying `f2` before `c` also causes an error when
+  // `c`'s destructor runs.
+}
+```
+
+### Flow-sensitive local assignment and overwrite contracts
+
+Under the general `ref` invariance rule above, passing a local pointer `p` to an
+arbitrary function `fn Assign(ref lhs, rhs)` can only widen `p`'s flow-sensitive
+place set, because `Assign` might leave `lhs` unchanged. Direct assignment to a
+local pointer instead _replaces_ its flow-sensitive place set:
+
+```carbon
+var a: i32 = 1;
+var b: i32 = 2;
+var p_static_a: ^a i32* = &a;
+var p_static_ab: ^(a, b) i32* = &b;
+
+p_static_ab = p_static_a;  // ✅ `^a <= ^(a, b)` (typecheck pass).
+// ❌ Error (typecheck pass): `^b` is not in `^a`.
+p_static_a = p_static_ab;
+
+var p_flow: i32* = &b;     // flow-sensitive: `^b`
+p_flow = p_static_a;       // ✅ Replaced with `^a` (not `^(a, b)`).
+
+p_static_ab = p_flow;      // ✅ Checked in flow-check pass (`^a <= ^(a, b)`).
+p_flow = &b;               // Replaced with `^b`.
+// ❌ Error (flow-check pass): `p_flow` now holds `^b`, which is not in `^a`.
+p_static_a = p_flow;
+```
+
+To let the compiler replace rather than widen a flow-sensitive place set on
+assignment, we expect `AssignWith` implementations to use two provisional
+overwrite contracts (detailed in
+[operations on objects with invalidated pointers](safety_effects.md#operations-on-objects-with-invalidated-pointers)):
+
+-   An overwrite-after-destroy contract guaranteeing that every control path
+    overwrites `lhs` with `rhs` after reading or destroying the old value, for
+    valid owning types that must free previous storage before replacing it.
+-   A stronger overwrite-without-reading contract (placeholder
+    `[[overwrites(^self, ^A)]]`) guaranteeing that `lhs` is never read before
+    being overwritten, for trivially destructible built-in pointers so code can
+    reassign an invalidated pointer without error.
+
+### Non-singleton place-set updates
+
+Assigning through a non-singleton place set -- such as a container element or an
+[infinite regular place set](places.md#infinite-regular-place-sets)
+`^A.B.any.(as C).M` -- appends the new places rather than replacing the existing
+set. Because the assignment modifies one unknown element while other elements in
+the set may still hold pointers to earlier places, the compiler cannot remove
+any place from the set.
+
+## Future work
+
+-   We may add user-defined variance (covariance and contravariance) on
+    parameterized types such as `class Pair(^A, ^B)` so non-pointer types can
+    widen place-set arguments implicitly (for example, widening `Pair(^a, ^b)`
+    to `Pair(^(a, b), ^(a, b))` when an interface requires matching place sets)
+    just as raw pointers do now.
+-   Once contravariant place-set parameters exist, deduction will extend to
+    positions with opposite variance.
+
+## Alternatives considered
+
+TODO: Add links to alternatives considered.
+
+## References
+
+-   Proposal
+    [#8118: Memory safety intro](https://github.com/carbon-language/carbon-lang/pull/8118)

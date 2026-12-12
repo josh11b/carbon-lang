@@ -1,0 +1,1027 @@
+# Safety: Places and place sets
+
+<!--
+Part of the Carbon Language project, under the Apache License v2.0 with LLVM
+Exceptions. See /LICENSE for license information.
+SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+-->
+
+<!-- toc -->
+
+## Table of contents
+
+-   [Overview](#overview)
+-   [Terminology](#terminology)
+    -   [Kinds of place sets](#kinds-of-place-sets)
+-   [Place sets in types](#place-sets-in-types)
+    -   [Type equality](#type-equality)
+-   [Place-set argument syntax](#place-set-argument-syntax)
+    -   [Prefix `const` and `^` syntax](#prefix-const-and--syntax)
+    -   [Place-set expressions](#place-set-expressions)
+    -   [Type compatibility and `^A.(as T)`](#type-compatibility-and-aas-t)
+    -   [Single namespace and unions](#single-namespace-and-unions)
+-   [Place-set parameter declarations](#place-set-parameter-declarations)
+    -   [Introduced place-set parameters](#introduced-place-set-parameters)
+    -   [Explicit place-set parameters and arguments](#explicit-place-set-parameters-and-arguments)
+    -   [Parameter binding categories](#parameter-binding-categories)
+        -   [`ref` parameters](#ref-parameters)
+        -   [Value parameters](#value-parameters)
+        -   [`var` and pointer parameters](#var-and-pointer-parameters)
+-   [Place sets in returns](#place-sets-in-returns)
+    -   [`^x.erased_external` and `^x.any`](#xerased_external-and-xany)
+    -   [`^default.any` and return exclusions](#defaultany-and-return-exclusions)
+    -   [Always `const` and preserving `const`](#always-const-and-preserving-const)
+    -   [Value returns](#value-returns)
+    -   [Special return place sets](#special-return-place-sets)
+        -   [`^any`](#any)
+        -   [`^eternal`](#eternal)
+        -   [`^return`](#return)
+        -   [Existential return place sets](#existential-return-place-sets)
+-   [Place-set shortcuts](#place-set-shortcuts)
+    -   [Implicit introduction on first use](#implicit-introduction-on-first-use)
+    -   [Disjoint `^` and overlapping `^any` in parameters](#disjoint--and-overlapping-any-in-parameters)
+    -   [Class-scope member shorthand](#class-scope-member-shorthand)
+    -   [Comparison with Rust lifetime elision](#comparison-with-rust-lifetime-elision)
+-   [Associated place-set constants](#associated-place-set-constants)
+-   [Forward-declared member and local place sets](#forward-declared-member-and-local-place-sets)
+    -   [Class members and declaration ordering](#class-members-and-declaration-ordering)
+    -   [Destruction order, globals, and acyclicity](#destruction-order-globals-and-acyclicity)
+    -   [Local forward declarations](#local-forward-declarations)
+    -   [Forward-declaring owning place sets](#forward-declaring-owning-place-sets)
+-   [Infinite regular place sets](#infinite-regular-place-sets)
+-   [Future work](#future-work)
+-   [Alternatives considered](#alternatives-considered)
+-   [References](#references)
+
+<!-- tocstop -->
+
+## Overview
+
+Carbon uses _places_ and _place sets_ to give compile-time names to runtime
+object locations and track what the compiler knows about them -- including
+mutability, initialization, ownership, and validity. Place-set parameters are
+part of a type, so distinct place sets produce distinct types. Contextual
+defaults let unannotated function signatures read like ordinary Carbon or C++,
+local variables omit place sets for
+[flow-sensitive tracking](flow_sensitivity.md), and the compiler erases all
+place-set parameters before lowering (as described in [erasure](erasure.md)).
+
+In syntax templates throughout this document, code-font tokens are literal,
+`[foo]` marks an optional grammar element (distinct from Carbon's `[...]`
+deduced parameter list), `foo | bar` marks alternatives, and `<desc>` names a
+syntax production.
+
+## Terminology
+
+Consider this pointer variable declaration:
+
+```carbon
+var p: ^A i32*;
+```
+
+-   `^p` is a _place_: a single runtime memory address together with
+    compile-time state such as its type, initialization status, and mutability.
+    Every `var` binding, `ref` binding, and value binding for a type with a
+    non-copying
+    [value representation](/docs/design/values.md#value-representation-and-customization)
+    has a place, and every field of a place is a place. Two places overlap when
+    their memory overlaps, as with an object and its subobjects.
+-   `^A` is a _place set_: the set of places `p` may point to. A place set has a
+    type when all of its places share that type, and is writable when all of its
+    places are writable. You can use a single place wherever a place set is
+    expected, forming a singleton set.
+-   `^` is the _places of_ operator: it takes an expression and produces the
+    place or place set that expression may reference, including special forms
+    such as `^default` and `^x.any`. Using prefix `^` here conflicts with the
+    current [bitwise complement operator](/docs/design/expressions/bitwise.md);
+    see [Future work](#future-work).
+-   `^none` is the empty place set, containing no places (for example,
+    `var p: Core.Optional(i32*) = .None;` has `^*p = ^none`).
+-   `^A.mutable` is the subset of places in `^A` that are mutable.
+-   `^default` is a compiler-declared, implicit `maybe_const` deduced place-set
+    parameter (`default` is a reserved keyword) that collects unannotated
+    parameter place sets in a function signature.
+-   _maybe_const_ is the default mutability of an introduced place-set parameter
+    that specifies neither `const` nor `mutable`: the function body cannot
+    mutate through it, while returning it without `const` preserves whether the
+    caller supplied a `const` or `mutable` place set.
+-   An _abstract place set_ is a symbolic place-set name introduced as a
+    parameter (such as `^A`); unlike a concrete place `^x`, it stands for
+    arbitrary elements and cannot be evaluated directly. This term is a
+    placeholder because it invites confusion both with `abstract` classes and
+    with the `abstract` keyword for empty place sets used in
+    [multiple ownership](multiple_ownership.md#abstract-place-sets).
+
+> **Open questions:** Should we shorten "place-set parameter" to "place
+> parameter"? What terminology should replace "abstract place set", distinguish
+> untyped versus typed (specified versus deduced) place sets, and separate the
+> location component of a place set from its mutability component?
+
+### Kinds of place sets
+
+An object can expose three kinds of related place sets:
+
+-   An _external_ place set is a place-set parameter of the object's type. It
+    lets the object hold unowned pointers (pointers that do not own their
+    pointees) to outside objects with independent lifetimes.
+-   A _field_ place set is the place of a subobject storing a field. Fields
+    share fate with their containing object and become invalid when it does.
+    `^x.fields` denotes the union of all fields of `x` transitively.
+-   An _owned_ place set holds places whose lifetimes can end when the object is
+    mutated (detailed in [ownership](ownership.md)). Mutating an object leaves
+    its fields valid, whereas mutating a container or sum type can deallocate
+    heap elements or replace an active alternative. `^x.owned` denotes all place
+    sets owned by `x` or by `^x.fields`, including private owned place sets; it
+    may overlap `^x` and `^x.fields` for `may_overlap owned` members.
+
+```carbon
+// `^A` is an external place set.
+class Ptr(^A of T: type) {
+  var p: ^A T*;
+}
+
+class IntPair {
+  var a: i32;
+  var b: i32;
+}
+var pair: IntPair = {.a = 1, .b = 2};
+// `^pair.a` and `^pair.b` are field places; `^pair.fields` is `^pair.(a, b)`.
+
+var o: Core.Optional(i32) = 3;
+var p: ^o.owned i32* = o.GetPtr();
+```
+
+## Place sets in types
+
+Carbon's constant evaluation model represents each type as a canonical constant
+ID and checks type equality by comparing IDs. Place-set parameters are part of a
+type, so distinct place sets produce distinct types: when `^A` and `^B` differ,
+`C(^A)` and `C(^B)` are different types.
+
+Any class that holds unowned pointers declares at least one explicit place-set
+parameter in `(...)`, such as `class C(^A)` or `class C(T: type, ^A)`. A
+function can declare deduced place-set parameters in `[...]`. Symbolic generic
+types (such as `U` in `fn F[U: Z](generic T: U)`) do not carry explicit
+place-set parameters; any erased external place sets remain accessible through
+[`^x.erased_external`](#xerased_external-and-xany).
+
+Wherever a concrete type appears, its place-set arguments come from one of three
+sources: explicit arguments (required on class fields), contextual defaults in
+function signatures (`^default` in parameters and `^default.any` in returns), or
+flow-sensitive tracking on local variables inside function bodies.
+
+```carbon
+class C(T: type, ^P) {
+  //             ^ declares `^P`
+  var t: ^P T*;
+  //     ^ binds the field to `^P`
+}
+
+fn F[^A](var a: C(i32, ^A)) -> C(i32, ^A) {
+  // ^                 ^              ^ explicit place-set argument
+  // ^                 ^ optional in parameters (defaults to `^default`)
+  // ^ declares deduced `^A`
+
+  var p: C(i32, ^A)* = &a;
+  //     ^      ^ explicit (or omitted for flow-sensitive tracking)
+  //     ^ pointer place set omitted and flow-sensitive (initially `^a`)
+}
+```
+
+### Type equality
+
+Making place sets part of types could easily make types unwieldy. Two mechanisms
+from [alias tracking](alias_tracking.md) keep that friction low:
+
+-   In variant positions (currently pointer types), deduction takes the union of
+    incoming place sets and implicitly widens each argument to that union. For
+    ordinary types, calling `fn DeduceSame[T: type](_: T, _: T)` with an `i64`
+    and an `i32` fails because `T` cannot convert differently in two positions.
+    For pointers `a: ^A i32*` and `b: ^B i32*`, however, `DeduceSame(a, b)`
+    deduces `T` as `^(A, B) i32*`.
+-   Flow-sensitive local place sets widen or update across calls, assignments,
+    and control-flow joins without requiring casts.
+
+Whether `C(^X)` and `C(^Y)` are the same type depends on what is known about
+`^X` and `^Y`. The two names differ, so on their own the types differ. They are
+equal when facts in scope show that `^X` and `^Y` are equivalent, and different
+when the two are known to be disjoint. Facts have two sources: declarations
+state some of them (as lifetime bounds do in Rust), and the compiler infers
+others from code (for example, a place set becomes invalid after a move).
+Checking `fn F[^X, ^Y](x: C(^X), y: C(^Y)) { G(x, y); }` needs only the
+declarations of `F` and `G`. Facts inferred from code can differ from one
+program point to the next; where control-flow paths join, the compiler widens
+them (usually by union) to match declared static types so flow-sensitive state
+never reaches `impl` selection. In future work with user-defined variance,
+subtyping `C(^X) <: C(^Y)` can be defined relative to the same context of facts.
+
+## Place-set argument syntax
+
+### Prefix `const` and `^` syntax
+
+Carbon writes `const` and `^` expressions to the left of pointer pointee types,
+`ref`, and `val` (matching the C++ "`const` West" convention, where `const`
+precedes the type it qualifies rather than following it):
+
+-   Pointer type: `[const] [^<expr>] [<pointee type>] *`
+-   [`ref`](/docs/design/values.md#reference-types) binding or return:
+    `[const] [^<expr>] ref <id>: <type>` or `-> [const] [^<expr>] ref <type>`
+-   [`val`](/docs/design/values.md#function-calls-and-returns) return:
+    `-> [^<expr>] val <type>` (implicitly `const`; see
+    [Value returns](#value-returns))
+
+```carbon
+x: const ^A i32*
+x: ^B (const ^A i32*)*
+x: const ^A*
+const ^A ref x: i32
+ref x: const ^A i32*
+^B ref x: const ^A i32*
+-> const ^B ref const ^A i32*
+-> ^B val C
+```
+
+This layout separates safety annotations from the underlying type with minimal
+punctuation, reads naturally as "`const ref`", and reduces to familiar C++-like
+syntax (`const i32*`, `const ref x: i32`) whenever place-set arguments are
+omitted. Value bindings cannot carry a named place set, though bare `^` may
+appear on a value parameter for deep non-overlap.
+
+> **Open question:** Should a space be required between `const` and `^`
+> (`const ^A i32*` versus `const^A i32*`)?
+
+### Place-set expressions
+
+The expression to the left of `*` in a pointer type is a _place-set expression_
+with three optional components in order: `const`, an expression starting with
+`^`, and a type expression. At least one component must appear, subject to two
+context rules:
+
+-   In contexts with no default place set (such as class fields), the `^`
+    component is required.
+-   In a typed place-set expression that omits the `^` component, the type
+    expression is required.
+
+An untyped place set such as `^A` behaves like a typed place set of type
+`Core.CppCompat.VoidBase` (the base class of all object types), except that
+`VoidBase` cannot deduce a type parameter. Both `^A*` and `const ^A*` are
+therefore valid pointers to `Core.CppCompat.VoidBase` (analogous to `void*` in
+C++ and diagnosed if dereferenced without a cast).
+
+Combining these rules:
+
+-   `i32` and `const i32` are valid typed place-set expressions where a default
+    place set exists.
+-   `^A` and `const ^A` are valid typed place-set expressions, using `^A`'s
+    associated type or `Core.CppCompat.VoidBase` if `^A` is untyped.
+-   `^A i32` and `const ^A i32` are valid typed place-set expressions in any
+    context.
+-   `const` alone is a valid untyped place-set expression where a default
+    exists.
+
+Before `ref`, only the first two components (`const` and `^<expr>`) may appear,
+and both are optional.
+
+### Type compatibility and `^A.(as T)`
+
+Combining a typed place set with an explicit type expression (such as `^A i32*`
+or `^A ref x: i32`) yields a place set with the explicit type when the two types
+are identical or connected by one of three conversion sequences:
+
+-   adapter conversions,
+-   derived-to-base and adapter conversions, or
+-   base-to-derived and adapter conversions.
+
+Unrelated types and distinct derived types of a common base are rejected.
+
+The subset operator `^A.(as T)` selects the places in `^A` that have type `T` or
+can convert to `T` under these rules, yielding a place set of type `T`. It works
+for adapter narrowing (such as `^alloc.Elts.(as T)` for `MaybeUnformed(T)`),
+widening to `Core.CppCompat.VoidBase` to drop a specific element type (as in
+arenas), and dynamic downcasts from a base class or `dyn` interface (see
+[inheritance and dynamic polymorphism](inheritance.md#dyn-interfaces-and-dynamic-casts)).
+
+### Single namespace and unions
+
+Place-set names live in the same lexical namespace as other names in scope.
+Introducing `^A` also introduces a notional `A` representing an arbitrary object
+in `^A`. The prefix operator `^` parses an ordinary expression argument, with
+special member names such as `.any` permitted only inside `^` expressions.
+
+Tuple syntax forms place-set unions: `^(A, B)` is the union of `^A` and `^B`,
+where `(A, B)` is an ordinary tuple of the notional objects `A` and `B`.
+
+-   If `^A` and `^B` have the same type, `^(A, B)` has that type.
+-   If either constituent is `const`, the union is `const`; `mutable` union
+    `maybe_const` is `maybe_const`.
+-   `^unsafe` (defined in [ownership](ownership.md#unsafe-and-coreboxleak)) can
+    be unioned only with `^unsafe`.
+
+## Place-set parameter declarations
+
+### Introduced place-set parameters
+
+Explicit place-set parameters appear in `(...)` and deduced place-set parameters
+appear in `[...]`. Notice that declarations currently place mutability after the
+name (`^A const`), whereas arguments place `const` before `^` (`const ^A`). Each
+declaration takes one of three forms:
+
+-   `^<id> [const | mutable]` declares an untyped place-set parameter.
+-   `^<id> [const | mutable] of <type expr>` declares a place-set parameter with
+    the given type.
+-   `^<id1> [const | mutable] of <id2>: <type constraint>` declares a place-set
+    parameter with a deduced symbolic type `<id2>` satisfying
+    `<type constraint>`.
+
+An introduced place-set parameter without `const` or `mutable` defaults to
+`maybe_const`:
+
+| Declaration  | Mutability of `^A` | Mutation allowed in body |
+| :----------- | :----------------- | :----------------------- |
+| `^A const`   | `const`            | No                       |
+| `^A`         | `maybe_const`      | No                       |
+| `^A mutable` | `mutable`          | Yes                      |
+
+> **Open questions:** Where should mutability modifiers sit in declarations
+> (`[const | mutable] ^<id>`, `^<id> [const | mutable] [of <type>]`, or
+> `^<id> [of <type>] [const | mutable]`)? Should we drop the third declaration
+> form in favor of a separate deduced type parameter
+> `[<id2>: <constraint>] (^<id1> of <id2>)`, which also supports compound types
+> such as `of Core.Buf(T)`?
+
+### Explicit place-set parameters and arguments
+
+Packaging a type together with its place set -- much as C++'s `std::span` pairs
+a pointer with a size -- keeps related parameters adjacent, avoids positional
+ambiguity when a caller omits a place set, and makes multi-pointer types easier
+to read:
+
+```carbon
+// `maybe_const` parameter with deduced type:
+class Slice(^Elt of T: type) {
+  // Could also be written `var ptr: ^Elt*;` because `^Elt` has type `T`.
+  var ptr: ^Elt T*;
+  var size: i32;
+}
+
+// `mutable` parameter with deduced type:
+class RingQueue(^Elt mutable of T: type) {
+  var storage: Slice(^Elt);
+  var start: i32;
+  var end: i32;
+
+  // Allowed because `^Elt` is `mutable`.
+  fn Enqueue(ref self, x: T) -> bool;
+}
+
+// `const` parameter with concrete type (backing `str`):
+class Str(^Elt const of char) {
+  var ptr: ^Elt char*;
+  var size: i64;
+}
+
+// `const` parameter with deduced type:
+class View(^Elt const of T: type);
+```
+
+In contexts with a default place set, an explicit place-set argument is optional
+when every later parameter is optional and the argument need not supply a type:
+
+-   `^<id> [const | mutable]` is optional.
+-   `^<id> [const | mutable] of <type expr>` is optional if `<type expr>` is
+    concrete or all of its symbolic components are deduced from earlier
+    arguments. In that case, a caller may also supply an untyped `^A` (such as
+    `Str(^A)`). Otherwise, the argument must include a typed `^A`, an explicit
+    type, or both.
+-   `^<id1> [const | mutable] of <id2>: <constraint>` is required because it
+    deduces `<id2>`.
+
+When an explicit argument is omitted or gives only a type, its mutability
+defaults to `mutable` unless the parameter is marked `const`:
+
+| Declaration  | Mutability of default argument |
+| :----------- | :----------------------------- |
+| `^A const`   | `const`                        |
+| `^A`         | `mutable`                      |
+| `^A mutable` | `mutable`                      |
+
+For non-pointer explicit type arguments (such as `Slice(const ^A i32)`), an
+argument written with `const` is always `const`, and otherwise matches the
+mutability of the named place set. In pointer parameters of a function
+(`p: [const] [^A] T*`), mutability instead mirrors `ref` parameters through
+`^*p <= ^A`: `p: ^A T*` requires `^*p` to be `mutable`, while `p: const ^A T*`
+makes `^*p` `maybe_const` so returning `-> ^A T*` preserves the caller's
+mutability.
+
+```carbon
+// `T` deduced as `i32`; `^Elt` is `const ^A.(as i32)`.
+Slice(const ^A i32)
+
+// Uses contextual default place set; `T` is `i32`; `^Elt` is mutable.
+Slice(i32)
+
+// Uses contextual default place set; `T` is `i32`; `^Elt` is `const`.
+Slice(const i32)
+
+// ❌ Error: cannot deduce `T`.
+Slice()
+
+// Uses contextual default place set; `^Elt` is `const <default>.(as char)`.
+Str()
+```
+
+### Parameter binding categories
+
+Every `ref` parameter `ref x: C`, `var` parameter `var x: C`, and value
+parameter `x: C` whose type does not use a copying value representation
+introduces a singleton place `^x` naming the single object bound at the call.
+Because `^x` refers to a single object, it can be passed to single-object
+effects such as `init(^x)`.
+
+#### `ref` parameters
+
+For `ref x: C`, `^x` is a singleton place (`|^x| == 1` even when bound to `*p`
+for a multi-place pointer `p: ^A C*`). Prefixing `ref` with `const` makes `^x`
+`maybe_const`. Prefixing with `^A` constrains `^x <= ^A` (otherwise
+`^x <= ^default`). If `^A` is declared `const`, `^x` is `const` (overriding
+`maybe_const`); otherwise, omitting `const` makes `^x` `mutable`.
+
+```carbon
+fn F1(ref x: C);                      // `^x <= ^default`, `^x` mutable
+fn F2(const ref x: C);                // `^x <= ^default`, `^x` maybe_const
+fn F3[^A](^A ref x: C);               // `^x <= ^A`, `^x` mutable
+fn F4[^A](const ^A ref x: C);         // `^x <= ^A`, `^x` maybe_const
+fn F5[^A const](^A ref x: C);         // `^x <= ^A`, `^x` const
+// `^x <= ^A`, `^x` maybe_const; `^A` mutable:
+fn F6[^A mutable](const ^A ref x: C);
+```
+
+In `F6`, mutation through `x` is forbidden, and `let p: ^A* = &x;` is rejected
+because `&x` has `maybe_const` place set `^x` while `^A*` requires a `mutable`
+place set. To keep the model simple so `^x` always names only the argument of
+`x`, `^x` cannot appear in a deducible position in another parameter.
+
+#### Value parameters
+
+Value parameters cannot carry a named place set, though bare `^` may be written
+for deep non-overlap. For a non-copying type, `^x` is immutably borrowed for the
+call, so the compiler rejects any call whose other arguments carry a mutable
+place set overlapping `^x`. By default, `^x` belongs to `^default`, may overlap
+non-mutable place sets in `^default`, and is disjoint from mutable place-set
+parameters (though external place sets of `x` need not be). Because
+[strict Carbon](README.md#safety-modes) forbids taking the address of a value
+parameter, `^x` is excluded from `ref` and pointer returns.
+
+```carbon
+// `^x` may overlap `^z` and `^y` may overlap `^z`, while `^x` is disjoint
+// from `^y`. `^x` belongs to `^default`.
+fn F(x: C, ref y: C, const ref z: C);
+```
+
+#### `var` and pointer parameters
+
+`var` parameters also take no named place set. `^x` names a fresh local
+allocation disjoint from all other parameter place sets and destroyed before
+return; `^x` belongs to `^default` for parameters, while returns exclude `^x`
+itself and keep `^x.erased_external` and any transferred owned places.
+
+For a pointer parameter (`p: T*` or `ref p: T*`), `^*p` names the place set `p`
+points to on entry, with `^*p <= ^default` when unannotated. That lets
+signatures write effects such as `init(^*p)` and precise returns such as
+`-> ^*p T*`.
+
+## Place sets in returns
+
+### `^x.erased_external` and `^x.any`
+
+A return place-set expression connects returned references to inputs:
+
+```carbon
+interface I {
+  let ^B of i32;
+  fn Get(self) -> ^self.B i32*;
+}
+
+fn F[^A, T: I](ref s: Core.Slice(^A i32), t: T, b: Core.Box(T))
+    -> ^t.any i32*;
+```
+
+Here `^s` is the object itself, `^s.fields` is its fields, `^b.owned` (`^b.Elt`)
+is what `b` owns, and `^A` names `s`'s external place set. For the symbolic type
+`T`, however, generic type erasure hides any external place-set parameters of
+the concrete argument. We therefore introduce placeholder syntax
+`^t.erased_external` for the union of erased external place sets on places whose
+root type is symbolic (such as `^t`, `^b.Elt`, or `^b.owned`).
+
+`^x.any` is the recursive union of:
+
+-   `^x`,
+-   `^x.fields.any`,
+-   `^x.owned.any`, and
+-   `^x.erased_external.any`.
+
+Explicitly named external place sets of concrete types stay out of `^x.any`
+because they already have names, while `^x.erased_external` is included so
+checked generic code can return pointers obtained from interface methods (for
+inheritance in `^x.any`, see
+[inheritance and dynamic polymorphism](inheritance.md#virtual-method-safety-effects)):
+
+```carbon
+// Analogous to Rust's `fn f<'a, T>(x: T) -> &'a i32 where T: 'a`.
+fn GetInt[T: I](x: T) -> ^x.any i32* {
+  // `x.Get()` returns `^x.(I.B) i32*`, which converts to `^x.any i32*`
+  // because `^self.B <= ^self.any` (including `^x.erased_external`).
+  return x.Get();
+}
+
+// Placeholder `where` binding syntax; see Associated place-set constants.
+impl Core.Slice(^A of i32) as I {
+  where ^B = ^A;
+  fn Get(self) -> ^self.B i32* { return self.ptr; }
+}
+```
+
+> **Open question:** Should `^A.erased_external` include all external place sets
+> when `^A` is untyped?
+
+### `^default.any` and return exclusions
+
+In strict and permissive Carbon, unannotated return place sets default to
+`^default.any`. (In [C++ interoperability](cpp_interop.md), non-const C++
+reference and pointer returns diverge from Carbon because C++ is not
+const-preserving and excludes `const` parameters.) `^default` collects unnamed
+parameter place sets; giving a parameter an explicit name removes it from
+`^default` so every use of that place set is explicit. An unannotated return is
+an error when no parameter contributes to `^default` (for example,
+`fn ReturnDangling() -> i32*;`).
+
+For `ref` returns and place-set arguments in returned types, `^default.any`
+excludes the places of value parameters (which lack addresses) and `var`
+parameters (whose storage ends before return), while retaining their external
+place sets (`^v.erased_external.any`):
+
+```carbon
+fn F[^A](^A ref x: C, const ^A ref y: C,
+         ref z: C, const ref w: C, v: C)
+  -> (^A ref C, const ^A ref C, ref i32, const ref i32);
+// Deduced: `^A = ^(x, y)`, `^default = ^(z, w, v)`.
+// `^A ref C`       -> `^(x, y)`
+// `const ^A ref C` -> `const ^(x, y)`
+// `ref i32`        -> `^((z, w).any, v.erased_external.any)`
+// `const ref i32`  -> `const ^((z, w).any, v.erased_external.any)`
+```
+
+> **Open question:** Do pointer returns, parameterized return types, or variant
+> versus invariant positions in returns need any rules beyond these?
+
+### Always `const` and preserving `const`
+
+A return written with `const`, or using a place set declared `const`, is always
+`const`. Without either, a return preserves the caller's mutability: a
+`maybe_const` place set returns mutable when the caller passes mutable arguments
+and `const` when the caller passes a `const` argument. Mixed `const` and mutable
+parameters behave uniformly in both `^default` and explicit place-set
+parameters. To return a mutable reference from a specific mutable parameter
+regardless of other `const` parameters, name that parameter directly in the
+return:
+
+```carbon
+var i: i32 = 0;
+let const ref c: i32 = i;
+
+// Always `const`:
+fn F1[^A const](^A ref x: i32) -> ^A ref i32;
+fn F2(const ref x: i32) -> const ref i32;
+let const ref r1: i32 = F1(ref i);  // ✅
+// ❌ Error: `F1` always returns `const`.
+let ref bad1: i32 = F1(ref i);
+
+// Const-preserving: `F3` cannot mutate `x`, yet returns mutable if `x` is.
+fn F3(const ref x: i32) -> ref i32;
+let ref r3a: i32 = F3(ref i);        // ✅ mutable -> mutable
+let const ref r3b: i32 = F3(ref c);  // ✅ const -> const
+// ❌ Error: `c` is `const`.
+let ref bad3: i32 = F3(ref c);
+
+// Mixed parameters: return is `const` if `x` is `const`, mutable if both are.
+fn F4(const ref x: i32, ref y: i32) -> ref i32;
+let ref r4a: i32 = F4(ref i, ref i);        // ✅
+let const ref r4b: i32 = F4(ref c, ref i);  // ✅
+// ❌ Error: `x` is `const`, so `^default` is `const`.
+let ref bad4: i32 = F4(ref c, ref i);
+
+// Always mutable return from `y` even when `x` is `const`:
+fn F5(const ref x: i32, ref y: i32) -> ^y ref i32;
+let ref r5: i32 = F5(ref c, ref i);  // ✅
+```
+
+### Value returns
+
+Unlike `ref` returns, `val` returns retain value parameters in `^default.any`
+(while still excluding `var` parameters). Every place set in a `val` return is
+immutably borrowed for the lifetime of the returned value (detailed in
+[mutability, const, and value acquisition](mutability.md)):
+
+```carbon
+// `^default = ^(x, y, z)`; return immutably borrows `^(x, y, z).any`.
+fn ValReturn(ref x: C, const ref y: C, z: C) -> val C;
+```
+
+> **Open question:** Writing `const` on a `val` return is meaningless; should
+> `-> const val C` be rejected as invalid?
+
+### Special return place sets
+
+Four additional forms handle return relationships beyond `^default.any`:
+
+#### `^any`
+
+In a return, `^any` is the union `^(p1, p2, ...).any` over all parameter place
+sets, including parameters given explicit names to control aliasing. That lets a
+signature name parameters separately for overlap control while still allowing
+the return to reference any of them. `-> ^any ref` follows the same exclusion
+rule as `^default.any`: it excludes value parameter places `^x` while keeping
+`^x.erased_external.any` (unsafe code returning a reference to a value parameter
+must write something explicit such as `^(any, x)`).
+
+#### `^eternal`
+
+`^eternal` (analogous to Rust's `'static`) would contain objects that are never
+mutated or invalidated, such as global `let` backing storage, string literals,
+and possibly immutable leaked objects. Because places in `^eternal` are never
+invalidated, `const ^any` could include `^eternal`.
+
+#### `^return`
+
+`^return` names the place of the returned initializing expression so trailing
+[safety effects](safety_effects.md) such as `move` and `mix` can transfer
+ownership into the return value.
+
+#### Existential return place sets
+
+Operations such as splitting a buffer need to return multiple views whose place
+sets are mutually disjoint subsets of an input place set (placeholder sketch:
+`fn Split(ref buf: Core.Buf(T)) -> (Core.Slice(^buf.Elts?1 T),
+Core.Slice(^buf.Elts?2 T))`). Callers can then treat the two halves as
+non-overlapping, while invalidating `^buf.Elts` invalidates both halves. By
+contrast, implicitly inventing an unconstrained place set only in a return (`fn
+F() -> ^A i32*`) is illegal.
+
+> **Open questions:** How should `^return` name components of multi-part returns
+> (for example, `^return.0` or `^return.x`)? What concrete syntax should
+> existential return place sets use, and are they also needed for pointers to
+> private globals beyond `^eternal` and public place-set aliases?
+
+## Place-set shortcuts
+
+We evaluate place-set syntax against five ergonomic goals: making defaults
+sufficient whenever possible, minimizing parentheses, reusing parameter-named
+places (`^x`), relying on implicit introduction for deduced place sets, and
+avoiding ever having to write `^default`.
+
+### Implicit introduction on first use
+
+Using an undeclared `^` name in a `fn`, `impl`, or `interface` parameter list
+implicitly declares it as a deduced `maybe_const` place-set parameter `[^A]`:
+
+```carbon
+fn F(^A ref x: i32, ^A ref y: i32) -> ^A ref i32;
+// Equivalent to:
+fn F[^A](^A ref x: i32, ^A ref y: i32) -> ^A ref i32;
+// Because `^A` is used only for mutable `i32` references, equivalent to:
+fn F[^A mutable of i32](^A ref x: i32, ^A ref y: i32) -> ^A ref i32;
+```
+
+Its effective mutability and type follow from all uses in the signature:
+
+-   It acts as `mutable` if never used with `const` in any parameter, as `const`
+    if always used with `const` in parameters and returns, and as
+    const-preserving if used with `const` in some or all parameters and without
+    `const` in returns.
+-   It is typed if every use gives the same type, and untyped if uses give
+    different types (such as `^X ref a: C, ^X ref b: D`). Simple member access
+    (`^X.y`) requires `^X` to appear earlier and have one consistent type across
+    the signature:
+    -   ✅ `^X ref a: C, ^X.y ref e: E` (when `C` has field `y: E`).
+    -   ❌ `^X ref a: C, ^X.y ref e: E, ^X ref b: D` (`^X` cannot be both
+        untyped and used for member access).
+
+In `impl` declarations, implicit introduction avoids `forall` when only place
+sets vary (for example, `impl Ptr(^A i32) as View` instead of
+`impl forall [^A of i32] ...`). Explicit declarations are still required for
+explicit type parameters (such as `class C(^A of i32)`) and for member
+declarations.
+
+> **Open questions:** Should implicitly introduced place-set names be restricted
+> to start with an uppercase letter or `_` to catch misspellings? Should a name
+> implicitly introduced inside a type expression scope only to that type
+> expression unless it also appears outside one?
+
+### Disjoint `^` and overlapping `^any` in parameters
+
+Two anonymous forms adjust parameter aliasing without introducing a name:
+
+-   Bare `^` followed by a required space acts like a fresh place-set parameter
+    that is deeply disjoint from all other parameters (`^y.any` disjoint from
+    others), while staying in `^default` for return aliasing. The space
+    disambiguates `p: ^ C*` (disjoint pointer to `C`) from `p: ^C*` (pointer
+    with named place set `^C`). Bare `^` may also appear on value parameters for
+    deep non-overlap.
+-   `^any` accepts any place set with compatible mutability, overlapping even
+    parameters marked `^`. On a mutable `ref` binding, `^any` excludes value
+    places just as other `ref` bindings do. It is useful when a parameter holds
+    an unowned pointer that the function does not restrict.
+
+```carbon
+// `^y` is deeply disjoint from `^x` and `^z`, yet included in `^default`.
+fn F(ref x: C, ^ ref y: C, ref z: C);
+
+class Work(^C of Context, ^S of Scope) [[may_overlap(^C, ^S)]] {
+  var context: ^C Context*;
+  var scope: const ^S Scope*;
+}
+
+class PendingWork(^C of Context) {
+  var context: ^C Context*;
+  var scope_id: i32;
+}
+
+// `FromWork` reads `scope->id` and drops the pointer, so `^any` places no
+// aliasing constraint on `work.scope`.
+fn FromWork(work: Work(^C, ^any)) -> PendingWork(^C) {
+  return {.context = work.context, .scope_id = work.scope->id};
+}
+```
+
+### Class-scope member shorthand
+
+Inside a `class` scope where a current instance is unambiguous (such as a method
+signature or field declaration), `^X` is shorthand for `^self.X` when `X` names
+a field or member place set of the class:
+
+```carbon
+class C {
+  private var v: Core.Buf(i32);
+  alias ^Elts = ^v.Elts;
+
+  // `^Elts` is shorthand for `^self.Elts`.
+  fn PushBack(ref self, x: i32) invalidate(^Elts);
+  fn First(ref self) -> ^Elts ref i32;
+}
+```
+
+### Comparison with Rust lifetime elision
+
+Rust's lifetime elision rules assign a distinct lifetime to each elided input
+and reject ambiguous multi-input returns. Carbon instead groups unannotated
+inputs into `^default` and defaults returns to `^default.any`:
+
+```carbon
+fn Print(s: Core.Str());
+// Means: fn Print(s: Core.Str(const ^default));
+
+fn SubStr(s: Core.Str(), until: u64) -> Core.Str();
+// Means: fn SubStr(s: Core.Str(const ^default), until: u64)
+//     -> Core.Str(const ^default.any);
+
+// ❌ Error (as in Rust): no parameter contributes to `^default`.
+fn GetStr() -> Core.Str();
+
+// ✅ Allowed in Carbon (rejected as ambiguous in Rust): return may alias `s`
+// or `t`.
+fn Frob(s: Core.Str(), t: Core.Str()) -> Core.Str();
+
+fn GetMut(ref self) -> ref T;
+// Means: fn GetMut(^default ref self) -> ^default.any ref T;
+
+// Unlike Rust, `-> ref Command` may reference `args` as well as `self`.
+// Write `-> ^self.any ref Command` to match Rust's elision rule.
+fn Args[T: ToCStr](ref self, args: Core.Slice(const T)) -> ref Command;
+```
+
+## Associated place-set constants
+
+Interfaces can declare associated place-set constants with
+`let ^<id> [const | mutable] [of <type expr>];`:
+
+```carbon
+interface Container {
+  let T: type;
+  let ^Elts of T;
+  fn Front(ref self) -> ^self.Elts ref T;
+}
+```
+
+An associated place set is tied to the receiver _instance_, not only to the
+implementing type: `^self.Elts` (or shorthand `^Elts`) inside the interface, and
+`^x.(I.Elts)` on an instance `x` of a generic type `T: I`. Instance association
+is required whenever an `impl` binds the constant to `^self`, `^self.fields`, or
+`^self.owned` and two instances `x: T` and `y: T` are in scope, so `y`'s return
+place set cannot convert to `^x.any`.
+
+For checked generics to remain sound, every `impl` must bind an associated place
+set within `^self.any` or within the arguments to the interface itself. A class
+can expose private fields or owned place sets to satisfy an associated place set
+using a public `alias` or a forward-declared member place set.
+
+> **Open questions:**
+>
+> 1.  Because an `impl` can bind an associated place set to an external place
+>     set (such as `Core.Slice(^A)`'s `^A`) or to `may_overlap owned`, generic
+>     code without extra constraints must assume `^x.(I.Elts)` may overlap `^x`,
+>     `^x.fields`, `^x.owned`, and `^y.(I.Elts)` for another `y: T`. Should
+>     interfaces be able to declare an associated place set `disjoint` or
+>     `owned`, or should callers write explicit constraints such as
+>     `[[disjoint(^x, ^x.(I.Elts))]]`?
+> 2.  How should an omitted (`maybe_const`) associated place set interact with
+>     `const ref self` versus `ref self` for views (such as `Core.Slice(^A)`,
+>     where `^A` may stay mutable when `self` is `const`) compared to owners
+>     (such as `Core.Buf(T)`, where `^self.Elts` follows `self`'s mutability)?
+> 3.  Should an `impl` be able to bind an associated place set to `^eternal` (or
+>     should `const ^self.any` include `^eternal`)?
+> 4.  What concrete syntax should we use for receiver projection (`^x.(I.Elts)`
+>     versus `^x.Elts`), `impl` binding (`^self.Elts` versus `^Self.Elts`),
+>     generic `where` constraints (`T: Container where .^Elts <= ^A`), and `dyn`
+>     compatibility?
+
+## Forward-declared member and local place sets
+
+### Class members and declaration ordering
+
+A class can forward-declare a public member place set with `let ^A [of T];` and
+attach fields to it later:
+
+```carbon
+class C {
+  // Public place sets:
+  let ^A of i32;
+  let ^B;
+
+  // Public methods reference only public place sets:
+  fn F(ref self) -> ^A*;
+  fn G(ref self) -> ^B i32*;
+
+  // Private fields define membership later:
+  private ^A var x: i32;
+  private ^A var y: i32;
+  // `^A` is `^(x, y)`.
+
+  private ^B var z: i32;
+  private ^B var w: bool;
+  // `^B` is `^(z, w)`.
+}
+```
+
+Public methods may mention only public place sets. Forward declarations let a
+class present its public API before private implementation details (enabling a
+style rule of public place sets and fields, public methods, private place sets
+and fields, then private methods). They also let an earlier field point to a
+later field without constraining field layout:
+
+```carbon
+class D {
+  let ^A of i32;
+  var p: ^A*;
+  ^A var x: i32;
+  ^A var y: i32;
+}
+```
+
+### Destruction order, globals, and acyclicity
+
+Forward-declared place sets stay sound under reverse-order destruction. If an
+earlier field of type `C(^B)` has a destructor that accesses `^B` and a later
+field belongs to `^B`, destroying the later field invalidates `^B`, so safety
+checking rejects the enclosing class's destructor unless `C(^B)`'s destructor
+does not access `^B`.
+
+The same rule works at file scope for globals under reverse-order destruction:
+
+```carbon
+var a: C;
+let ^B of C;
+var p: ^(a, B) C* = &a;
+
+// Destroying `b` invalidates `^B`, so any later use of `p` is an error.
+^B var b: C;
+```
+
+> **Open question:** Should globals be destroyed at all? If so, how does global
+> destruction interact with globals being `shared` (since ordinary destruction
+> takes a non-`shared` `ref self`, and ending the lifetime of a `shared` place
+> is an error)?
+
+To preserve the non-self-referential invariant required by containers and smart
+pointers such as `Core.Optional(Core.Rc(C(^P)))` and `Core.Buf(C(^B))` (see
+[multiple ownership](multiple_ownership.md#smart-pointer-destruction-cycles)),
+forward-declared place sets obey an _acyclicity restriction_: a variable or
+field cannot join a forward-declared place set that appears directly or
+transitively in its own type.
+
+### Local forward declarations
+
+The same syntax works inside a function body when a local pointer needs an
+explicit static place set before all of its targets exist:
+
+```carbon
+fn F() {
+  let ^A of i32;
+  ^A var x: i32 = 0;
+  var p: ^A* = &x;
+  while (G()) {
+    ^A var y: i32 = 1;
+    if (H()) {
+      p = &y;
+    }
+  }
+}
+```
+
+The acyclicity restriction applies to local variables as well.
+
+### Forward-declaring owning place sets
+
+A class can forward-declare a public owning place set that aliases or combines
+fields' owning place sets without `unsafe`, using `disjoint owned ^Elts of T;`
+or `may_overlap owned ^Elts of T;` (see
+[ownership](ownership.md#declaring-owning-place-sets)). Writing `disjoint` or
+`may_overlap` on the forward declaration makes non-overlap part of the class's
+public contract rather than a private implementation detail.
+
+> **Open question:** What syntax should attach underlying fields' owning place
+> sets to a forward-declared owning place set?
+
+## Infinite regular place sets
+
+A loop over a recursive data structure can visit an unbounded chain of places
+(`^*n`, `^*n.A`, `^*n.A.A`, and so on). While we may not recommend implementing
+linked lists this way, developers can write such code and the compiler must
+handle it. Carbon computes a finite fixed point automatically using the
+prefix/suffix form `^A.B.any.(as C).M`:
+
+-   The prefix (`^A.B`, possibly multi-component) comes from the path on loop
+    entry.
+-   The suffix `.(as C).M` captures the trailing type and member shared across
+    all elements in the set.
+-   `.any.` matches any intermediate path segments between the prefix and the
+    suffix.
+
+```carbon
+class ListNode {
+  var x: i32;
+  var next: Core.Optional(Core.Box(ListNode));
+  alias ^A = ^next.Elt;
+
+  // Inserts `n` (and its tail) after `self`. Effect syntax for recursive
+  // ownership transfer is open.
+  fn InsertAfter(ref self, var n: Core.Box(ListNode)) {
+    var e: ListNode* = &*n;
+    // `^*e` is `^n.Elt`.
+
+    while let .Some(ref f: Core.Box(ListNode)) = e->next {
+      // `^*f` is `^*e.A`, which widens to `^n.Elt.any.(as ListNode).A`.
+      e = &*f;
+    }
+    // After the loop, `^*e = ^(n.Elt, n.Elt.any.(as ListNode).A)`.
+    // Adding `.A` reduces to a fixed point:
+    //   `^(n.Elt, n.Elt.any.(as ListNode).A).A`
+    //     == `^(n.Elt.A, n.Elt.any.(as ListNode).A.A)`
+    //     == `^n.Elt.any.(as ListNode).A`.
+
+    e->next = ~self.next;
+    self.next = .Some(~n);
+  }
+}
+```
+
+Because `^A.B.any.(as C).M` is not a singleton place, assigning through it
+appends to the place set rather than replacing it (see
+[alias tracking](alias_tracking.md#non-singleton-place-set-updates)).
+
+> **Open questions:** How should function signatures express ownership-transfer
+> and invalidation effects on recursive structures such as `InsertAfter` or
+> removing the _i_-th node? Should owned place sets distinguish single-object
+> owners (such as `Core.Box` or an optional pointer) from multi-element
+> containers?
+
+## Future work
+
+-   Using `^` for place-set expressions conflicts with the existing
+    [bitwise complement and xor operators](/docs/design/expressions/bitwise.md);
+    we expect to move those bitwise operators to another spelling.
+-   We may add shorthand so `str` means `Core.Str()` without empty parentheses.
+-   Classes with many place-set parameters may gain struct-pattern arguments
+    (such as `ManyPointers({.^B = ^x})`) so callers can override a subset of
+    place-set arguments while leaving the rest flow-sensitive.
+-   We may add place-set equality constraints `[[^A == ^B]]` so signatures can
+    name compound expressions such as `^(B.C, E, F.G)` concisely.
+
+## Alternatives considered
+
+TODO: Add links to alternatives considered.
+
+## References
+
+-   Proposal
+    [#8118: Memory safety intro](https://github.com/carbon-language/carbon-lang/pull/8118)
+-   [Lifetime Elision -- The Rustonomicon](https://doc.rust-lang.org/nomicon/lifetime-elision.html)

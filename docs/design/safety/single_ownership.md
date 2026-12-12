@@ -1,0 +1,467 @@
+# Safety: Single ownership
+
+<!--
+Part of the Carbon Language project, under the Apache License v2.0 with LLVM
+Exceptions. See /LICENSE for license information.
+SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+-->
+
+<!-- toc -->
+
+## Table of contents
+
+-   [Overview](#overview)
+-   [Ownership transfer (`mix` and `move`)](#ownership-transfer-mix-and-move)
+    -   [Conditional transfer with `mix`](#conditional-transfer-with-mix)
+    -   [Unconditional transfer with `move`](#unconditional-transfer-with-move)
+-   [Self-referential owning types](#self-referential-owning-types)
+-   [Heap allocation primitives and containers](#heap-allocation-primitives-and-containers)
+    -   [`UnsafeAlloc` and `HeapArray`](#unsafealloc-and-heaparray)
+    -   [`Core.Buf`](#corebuf)
+    -   [`Matrix` and `RingBuffer`](#matrix-and-ringbuffer)
+-   [Arenas](#arenas)
+-   [Alternatives considered](#alternatives-considered)
+-   [References](#references)
+
+<!-- tocstop -->
+
+## Overview
+
+Single ownership is Carbon's default ownership discipline: each owned allocation
+has one owner, copying a single owner (when supported) is deep, and value
+acquisition creates a deep immutable borrow (see [ownership](ownership.md)).
+When ownership moves from one single owner to another without destroying the
+owned allocation, `mix` and `move` [safety effects](safety_effects.md) let
+unowned pointers into `disjoint owned` data survive the transfer. Standard
+containers and arenas layer safe APIs over primitive single-owning allocations
+(`Core.Box` and `UnsafeAlloc`).
+
+## Ownership transfer (`mix` and `move`)
+
+Moving a single-owning object (such as swapping two `Core.Box(i32)` objects or
+popping a `Core.Box(i32)` out of a `Core.Buf`) transfers ownership of heap
+allocations without changing their addresses. Carbon provides `mix` and `move`
+effects so callers can keep pointers into transferred allocations valid instead
+of treating every transfer as an invalidation.
+
+### Conditional transfer with `mix`
+
+Restricted to `^any.mutable.owned`, `mix(^A)` models conditional or partial
+ownership transfers among places in `^A`. For any pair of places `a1.a2` and
+`b1.b2` in `^A` with compatible types where mutable `a1` owns `a2` and mutable
+`b1` owns `b2`, the call may transfer ownership so `a1` owns `b2` and `b1` owns
+`a2` (including cyclic transfers such as swaps). Transfers need not occur on
+every path.
+
+After the call, any flow-sensitive local pointer into `^A` widens to include all
+of `^A`, while any pointer with a fixed place set into `^A` becomes invalid
+unless its static place set already covers all of `^A`. Unowned external
+pointers held inside the objects being mixed keep their own place sets and take
+no part in the ownership transfer. Any `invalidate` effect covering a superset
+of `^A` subsumes `mix(^A)` at a loss of precision. We could also support a
+variadic form `mix(^A, ..., ^Z)` equivalent to `mix(^(A, ..., Z))`.
+
+```carbon
+fn SwapBoxes(ref b1: Core.Box(i32), ref b2: Core.Box(i32))
+    mix(^(b1, b2).Elt) {
+  var temp: Core.Box(i32) = ~b1;
+  b1 = ~b2;
+  b2 = ~temp;
+}
+
+var ba: Core.Box(i32) = .Make(3);
+var bb: Core.Box(i32) = .Make(4);
+
+var pa: ^(ba, bb).Elt i32* = &ba.Ref();
+var fsa: i32* = &ba.Ref();         // flow-sensitive: initially `^ba.Elt`
+var ia: ^ba.Elt i32* = &ba.Ref();  // static: only `^ba.Elt`
+
+SwapBoxes(ref ba, ref bb);
+
+Core.Assert(pa == &bb.Ref());   // ✅ Static set already covers `^(ba, bb).Elt`.
+Core.Assert(fsa == &bb.Ref());  // ✅ Flow-sensitive set widens to `^(ba, bb).Elt`.
+// ❌ Error: `ia` is invalid because its static set omits `^bb.Elt`.
+Use(*ia);
+```
+
+`Core.Buf.PopBack` (defined in [`Core.Buf`](#corebuf) below) combines
+`invalidate` with `mix`. Popping the last element moves it to `^return`, which
+invalidates pointers to element slots (`^Elts`) while keeping pointers to
+disjoint data owned _by_ those elements (`^Elts.owned`) valid:
+
+```carbon
+var b: Core.Buf(Core.Box(i32)) = MakeABufOfBoxes();
+var pb: Core.Box(i32)* = &b.Ref(0);  // flow-sensitive: `^b.Elts`
+var pc: i32* = &pb->Ref();           // flow-sensitive: `^b.Elts.Elt`
+
+if (true) {
+  // `PopBack` has effects `invalidate(^Elts) mix(^Elts.owned, ^return.owned)`.
+  var r: Core.Box(i32) = b.PopBack();
+  // ❌ Error: `pb` was invalidated by `invalidate(^Elts)`.
+  Use(*pb);
+
+  // ✅ `pc` stays valid; flow-sensitive place set widens to `^(b.Elts, r).Elt`.
+  Use(*pc);
+}
+// ❌ Error: destroying `r` invalidated `^r.any`, invalidating `pc`.
+Use(*pc);
+```
+
+Because `mix` does not guarantee that ownership actually moved, the compiler
+rejects `mix(^A)` whenever `^A` is known to include a place invalidated by the
+same call, such as a `var` parameter destroyed on return:
+
+```carbon
+// ❌ Error: `^b.Elt` is invalidated when `var b` is destroyed at return, so
+// `mix(^(b, return).Elt)` cannot guarantee pointers into `^b.Elt` survive.
+fn F(var b: Core.Box(i32), t: bool) -> Core.Box(i32)
+    mix(^(b, return).Elt) {
+  if (t) {
+    return ~b;                     // Transfers ownership.
+  } else {
+    return Core.Box(i32).Make(*b); // Copies instead; destroys `b`.
+  }
+}
+```
+
+> **Open question:** Should `mix(^A)` invalidate and expand only pointers whose
+> type is compatible with the places exchanged, or every pointer into `^A`?
+
+### Unconditional transfer with `move`
+
+To let a pointer survive a transfer out of a destroyed `var` parameter (or to
+keep exact flow-sensitive tracking across a swap), Carbon provides
+`move(^A, ^B)`. It requires `^A` to be mutable and guarantees that for every
+place `a` in `^A` and all of its owned members `x1, ..., xn`, there is a
+same-typed place `b` in `^B` whose `b.xi` takes ownership of `a.xi`. Because
+`move` requires every place in `^A` to move, it is generally used with singleton
+place sets.
+
+-   Flow-sensitive pointers to `^A.xi` update to `^B.xi` rather than widening.
+-   Fixed pointers overlapping `^A.xi` become invalid unless their static place
+    set also contains `^B.xi`.
+-   `move(^A, ^B)` adds `^A`'s owned places to `^B` without removing existing
+    contents of `^B` unless paired with another `move(^B, ...)` effect.
+-   `mix(^(A, B).owned)` subsumes `move(^A, ^B)` at a loss of precision.
+-   Because user-supplied effects apply before implied return effects (see
+    [composition and ordering](safety_effects.md#composition-ordering-and-subsumption)),
+    `move(^b, ^return)` transfers ownership out of `var b` before `b` is
+    destroyed.
+
+In `move(^A, ^B)`, `^A` refers to the place before the call and `^B` refers to
+the place after the call:
+
+```carbon
+fn ForwardBox(var b: Core.Box(i32)) -> Core.Box(i32) move(^b, ^return) {
+  return ~b;
+}
+
+fn SwapBoxes2(ref b1: Core.Box(i32), ref b2: Core.Box(i32))
+    move(^b1, ^b2) move(^b2, ^b1) {
+  var temp: Core.Box(i32) = ~b1;
+  b1 = ~b2;
+  b2 = ~temp;
+}
+
+var ba: Core.Box(i32) = .Make(3);
+var bb: Core.Box(i32) = .Make(4);
+var fsa: i32* = &ba.Ref();  // flow-sensitive: `^ba.Elt`
+var fsb: i32* = &bb.Ref();  // flow-sensitive: `^bb.Elt`
+
+SwapBoxes2(ref ba, ref bb);
+// `^*fsa` is now `^bb.Elt` and `^*fsb` is now `^ba.Elt`.
+Core.Assert(fsa == &bb.Ref());
+Core.Assert(fsb == &ba.Ref());
+
+fn MaybeSwap(ref b1: Core.Box(i32), ref b2: Core.Box(i32), s: bool)
+    // Conditional transfer must use `mix`, not `move`.
+    mix(^(b1, b2).Elt) {
+  if (s) {
+    SwapBoxes2(ref b1, ref b2);
+  }
+}
+```
+
+> **Open question:** Should the standard library provide ownership-transfer
+> helpers beyond assignment (analogous to Rust's `mem::replace`, `Option::take`,
+> and `swap`) so recursive structures such as linked lists can transfer
+> ownership without temporarily violating invariants?
+
+## Self-referential owning types
+
+Using [class-scope member shorthand](places.md#class-scope-member-shorthand), a
+class can safely hold an unowned pointer into another field or into its own
+`disjoint owned` heap storage. (In both examples below, the pointee type `i32`
+is optional because the place set already carries it.)
+
+```carbon
+class PacketValidation {
+  class Packet {
+    var header: array(i32, 64);
+    var category: i16;
+    var flags: i16;
+    var body: array(i32, 256);
+  }
+
+  var packet: Packet;
+  // Unowned pointer into `self.packet.header` or `self.packet.body`.
+  var first_invalid: Core.Optional(^packet.(header.Elts, body.Elts)*);
+}
+```
+
+Because `first_invalid` points into a sibling field of `self`, relocating a
+`PacketValidation` invalidates `first_invalid` (so moving it requires clearing
+or recomputing the pointer rather than reading it afterward).
+
+When a class points into `disjoint owned` heap storage instead, relocating the
+enclosing object leaves the heap addresses unchanged. For example, let
+`Core.RelBuf(T)` be a trivially relocatable heap buffer without small-buffer
+optimization (so its `^Elts` is `disjoint owned`, unlike a buffer with inline
+small-buffer storage):
+
+```carbon
+class DataAndCursor {
+  var data: Core.RelBuf(Core.RelBuf(Core.RelBuf(Core.RelBuf(i32))));
+  // Cursor directly into `data` instead of storing four indices.
+  var cursor: ^data.Elts.Elts.Elts.Elts*;
+}
+```
+
+Moving `DataAndCursor` preserves `cursor` because every level's `^Elts` is
+`disjoint owned`. Growing an outer `Core.RelBuf` (emitting
+`invalidate(^data.Elts)`) relocates outer buffer handles without destroying
+inner heap allocations, so `cursor` stays valid across outer growth too. Only an
+operation that invalidates `^data.Elts.any` (such as `Clear` or destruction) or
+invalidates the innermost `Elts` invalidates `cursor`.
+
+## Heap allocation primitives and containers
+
+Across Carbon's container APIs, the key distinction in invalidation effects is
+relocation versus destruction: growing a buffer moves elements without
+destroying them and therefore emits `invalidate(^Elts)` (leaving `disjoint
+owned` data owned by elements valid), whereas shrinking or clearing destroys
+elements and emits `invalidate(^Elts.any)`.
+
+### `UnsafeAlloc` and `HeapArray`
+
+Heap allocation of a dynamically sized array returns a primitive single-owning
+type (provisionally named `UnsafeAlloc(T)`) that does not store its size inline.
+That omission lets structure-of-arrays and parallel-array types store one shared
+size across several allocations. Its resizing and indexing methods are `unsafe`
+because the caller must pass the matching allocation size:
+
+```carbon
+class UnsafeAlloc(T: type) {
+  disjoint owned ^Elts of T;
+  private var ptr: ^Elts T*;
+
+  fn Make(size: i32, init_with: T) -> Self;
+
+  // May shrink and destroy elements: invalidates `^Elts.any`.
+  unsafe fn Realloc(ref self, old_size: i32, new_size: i32, init_with: T)
+      invalidate(^Elts.any);
+
+  // Only grows, moving elements without destroying them: invalidates `^Elts`
+  // while leaving disjoint data owned by elements (`^Elts.owned`) valid.
+  unsafe fn Grow(ref self, old_size: i32, new_size: i32, init_with: T)
+      invalidate(^Elts);
+
+  fn Swap(ref self, ref x: Self) move(^self, ^x) move(^x, ^self);
+
+  unsafe fn UnsafeGet(self, i: i32) -> T;
+  unsafe fn UnsafeVal(self, i: i32) -> ^Elts val T;
+  unsafe fn UnsafeRef(ref self, i: i32) -> ^Elts ref T;
+}
+```
+
+`HeapArray(T)` wraps `UnsafeAlloc(T)` together with an inline `size` field to
+keep the size in sync, delegates ownership through `alias ^Elts = ^alloc.Elts;`
+without declaring a new `owned` place set, and discharges `UnsafeAlloc`'s
+`unsafe` preconditions:
+
+```carbon
+class HeapArray(T: type) {
+  private var alloc: UnsafeAlloc(T);
+  private var size: i32;
+  alias ^Elts = ^alloc.Elts;
+
+  fn Make(size: i32, init_with: T) -> Self {
+    return {.alloc = UnsafeAlloc(T).Make(size, init_with), .size = size};
+  }
+
+  fn Size(self) -> i32 { return self.size; }
+
+  fn Realloc(ref self, new_size: i32, init_with: T) invalidate(^Elts.any) {
+    unsafe self.alloc.Realloc(self.size, new_size, init_with);
+    self.size = new_size;
+  }
+
+  fn Grow(ref self, new_size: i32, init_with: T) invalidate(^Elts);
+  fn Swap(ref self, ref x: Self) move(^self, ^x) move(^x, ^self);
+
+  // Bounds-checked element access:
+  fn Get(self, i: i32) -> T;
+  fn Val(self, i: i32) -> ^Elts val T;
+  fn Ref(ref self, i: i32) -> ^Elts ref T;
+}
+```
+
+### `Core.Buf`
+
+`Core.Buf(T)` (Carbon's analog of C++'s `std::vector`) separates `size` from
+`capacity`. On growth, `Core.Buf(T)` allocates raw uninitialized storage even
+when `T` has an unformed state -- keeping unused tail capacity in virtual
+address space without increasing resident memory -- and applies unformed or
+hardening initialization conditionally (using specialization) only when
+shrinking. The listing below omits small-buffer optimization and the internal
+raw-storage representation; with small-buffer optimization, `^Elts` would
+overlap inline storage and be declared `may_overlap owned` instead of
+`disjoint owned`.
+
+```carbon
+class Core.Buf(T: Core.Move) {
+  disjoint owned ^Elts of T;
+
+  // Invariant: elements `0..size` are formed; elements `size..capacity` are
+  // raw uninitialized storage on growth. Raw storage field is omitted.
+  private var size: i32;
+  private var capacity: i32;
+
+  fn Make() -> Self;
+  fn Size(self) -> i32 { return self.size; }
+  fn Capacity(self) -> i32 { return self.capacity; }
+
+  // Reallocates raw storage if needed without destroying elements.
+  fn PushBack(ref self, x: T) invalidate(^Elts);
+  fn Reserve(ref self, capacity: i32) invalidate(^Elts);
+
+  // Crashes if `self.Size() == self.Capacity()`; no invalidation.
+  fn PushBackWithinCapacity(ref self, x: T);
+
+  fn PopBack(ref self) -> T
+      invalidate(^Elts) mix(^Elts.owned, ^return.owned);
+
+  fn Clear(ref self) invalidate(^Elts.any);
+
+  // Bounds-checked against `self.size`:
+  fn Get(self, i: i32) -> T;
+  fn Val(self, i: i32) -> ^Elts val T;
+  fn Ref(ref self, i: i32) -> ^Elts ref T;
+
+  fn Swap(ref self, ref other: Self) move(^self, ^other) move(^other, ^self);
+}
+```
+
+### `Matrix` and `RingBuffer`
+
+Containers whose entire allocation is initialized upfront can build safely on
+`HeapArray` without `unsafe` or new `owned` declarations. `Matrix(T)` keeps
+every cell initialized (`alloc.Size() == rows * cols`) and exposes
+`alias ^Elts = ^alloc.Elts;`:
+
+```carbon
+class Matrix(T: type) {
+  private var alloc: HeapArray(T);
+  private var rows: i32;
+  private var cols: i32;
+  alias ^Elts = ^alloc.Elts;
+
+  fn GrowRows(ref self, new_rows: i32, init_with: T) invalidate(^Elts) {
+    self.alloc.Grow(new_rows * self.cols, init_with);
+    self.rows = new_rows;
+  }
+
+  fn ResizeRows(ref self, new_rows: i32, init_with: T) invalidate(^Elts.any) {
+    self.alloc.Realloc(new_rows * self.cols, init_with);
+    self.rows = new_rows;
+  }
+}
+```
+
+`RingBuffer(T)` is a fixed-capacity circular buffer built on
+`HeapArray(MaybeUnformed(T))` (placeholder name for a maybe-unformed wrapper
+type, requiring `T: HasUnformed & Core.Move`). Unlike `Core.Buf`'s uninitialized
+growth tail, upfront initialization to unformed is acceptable for a bounded
+ring buffer, and `alias ^Elts = ^alloc.Elts.(as T);` narrows the public place
+set to `T`. Because `RingBuffer` never reallocates, `PushBack` causes no
+invalidation; `PopFront` emits
+`invalidate(^Elts) mix(^Elts.owned, ^return.owned)` and `Clear` emits
+`invalidate(^Elts.any)`.
+
+## Arenas
+
+An [arena](https://en.wikipedia.org/wiki/Region-based_memory_management) owns
+every object it allocates and invalidates all of them on `Reset`.
+
+When an arena allocates only trivially destructible types, `Allocate` returns an
+unowned pointer into the arena's byte storage converted to
+`Core.CppCompat.VoidBase` so base-to-derived
+[type compatibility](places.md#type-compatibility-and-aas-t) permits `^Elts T*`
+for any `T`:
+
+```carbon
+class BumpArenaAllocatorTrivialDestroy {
+  private var allocs: Core.Buf(HeapArray(byte));
+  alias ^Elts = ^allocs.Elts.Elts.(as Core.CppCompat.VoidBase);
+
+  fn Allocate[T: Core.TrivialDestroy](ref self, x: T) -> ^Elts T*;
+  fn Reset(ref self) invalidate(^Elts);
+}
+```
+
+Because `invalidate` acts at a point in time, `Reset` invalidates only pointers
+returned by earlier `Allocate` calls, not pointers returned afterward.
+
+To support types with non-trivial destructors, the arena must ensure that every
+allocated object is destroyed before `Reset`. `Core.Box` might take a second
+deallocator parameter (similar to C++'s `std::unique_ptr`), allowing `Allocate`
+to return a `Core.Box` whose deallocator carries `^Elts` as an unowned external
+place-set argument (using placeholder `Core.SelfDestruct` for unsafe explicit
+static destruction):
+
+```carbon
+interface BoxDeallocate {
+  fn Op[T: type](p: T*);
+}
+
+class DefaultBoxDeallocate {
+  impl as BoxDeallocate {
+    fn Op[T: type](p: T*) { /* Frees heap allocation. */ }
+  }
+}
+
+class Core.Box(T: type, Dealloc: BoxDeallocate = DefaultBoxDeallocate) {
+  disjoint owned ^Elt of T;
+  // ...
+}
+
+class BumpArenaAllocator {
+  private var allocs: Core.Buf(HeapArray(byte));
+  alias ^Elts = ^allocs.Elts.Elts.(as Core.CppCompat.VoidBase);
+
+  class Deallocator(^A) {
+    impl as BoxDeallocate {
+      fn Op[T: type](p: T*) { unsafe Core.SelfDestruct(ref *p); }
+    }
+  }
+
+  fn Allocate[T: type](ref self, x: T) -> Core.Box(T, Deallocator(^Elts));
+  fn Reset(ref self) invalidate(^Elts);
+}
+```
+
+Because `Deallocator(^Elts)` carries `^Elts` as an external place-set argument
+in the `Core.Box`'s type, calling `Reset` invalidates any surviving `Core.Box`
+from that arena, so the compiler rejects running its destructor afterward. For
+arena-backed `Core.Rc`, see
+[multiple ownership future work](multiple_ownership.md#future-work).
+
+## Alternatives considered
+
+TODO: Add links to alternatives considered.
+
+## References
+
+-   Proposal
+    [#8118: Memory safety intro](https://github.com/carbon-language/carbon-lang/pull/8118)
+-   [Region-based memory management (Wikipedia)](https://en.wikipedia.org/wiki/Region-based_memory_management)
