@@ -87,6 +87,15 @@ Members
     -   `^A.fields.any`
     -   `^A.owned.any`
     -   `^A.erased_external.any`
+-   `^A.B.any.(as C).M`: any place path starting with prefix `^A.B` (which may
+    have multiple components) and ending with member `M` of type `C`, with
+    `.any.` matching any intermediate path segments. Used when the compiler
+    automatically determines a fixed point for loops traversing recursive data
+    structures, generally taking the prefix from the path upon entering the loop
+    and a suffix `.(as C).M` consistent across all elements in the set; see
+    [safety unit 6](safety_06_singly_linked_list_and_infinite_regular_place_sets.md)
+    and
+    [decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#representing-infinite-recursive-place-sets).
 
 &nbsp;
 
