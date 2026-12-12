@@ -280,8 +280,8 @@ Carbon uses a combination of
 documented in greater detail:
 
 -   _[Places and place sets](places.md)_ give compile-time names to runtime
-    object locations, and track what is known about those locations at
-    compile-time.
+    object locations, and track what is known about those locations at compile
+    time.
 -   _[Alias tracking](alias_tracking.md)_ is how the signatures of functions and
     type definitions allow the compiler to determine which pointers and
     references could point to which places and place sets.
@@ -337,8 +337,8 @@ A binding's type indicates whether it can be in an unformed state, restricting
 potentially unformed objects to operations valid in that state:
 
 -   Local variables have implicit flow-sensitive state tracked by the compiler,
-    marking whether each variable is initialized, uninitialized, or maybe
-    unformed.
+    marking whether each variable is definitely initialized or maybe unformed
+    (possibly also tracking a separate uninitialized state).
 -   Objects of types with no unformed state must always be initialized, though
     they may be default initialized for types that support that.
 -   A function's parameter types indicate which parameters may be unformed;
