@@ -901,6 +901,8 @@ _(See
 **OPEN QUESTION**: How do we declare which mutations that a function argument is
 allowed to do versus those that would conflict with an immutable borrow that is
 held during the time the function argument is invoked? _(See
+[decisions/capabilities.md](../decisions/capabilities.md#callback-mutability-and-const-overlap-constraints)
+and
 [decisions/safety_effects.md](../decisions/safety_effects.md#const-capabilities-instead-of-write-effects).)_
 
 &nbsp;

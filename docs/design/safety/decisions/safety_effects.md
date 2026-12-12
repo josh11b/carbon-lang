@@ -88,7 +88,9 @@ and generic-bounding reasons recorded above.
 **Open sub-question (`safety_53`, "Restricting mutations by callback"):** How
 to declare that places transitively reachable by a callback argument `f` only
 overlap a place set `^X` in `const` places (restricting the arguments passed to
-`f` is done in the parameter types of `f`'s `call` facet type).
+`f` is done in the parameter types of `f`'s `call` facet type); tracked with
+callback mutability in
+[capabilities.md#callback-mutability-and-const-overlap-constraints](capabilities.md#callback-mutability-and-const-overlap-constraints).
 
 ## `invalidate` effect versus lifetime type capabilities
 

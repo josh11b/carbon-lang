@@ -515,55 +515,189 @@ Expected direction (`2026-11-19`, `safety_54`): use Carbon's `shared` place-set
 mechanism (option 2) for Rust `&T`. Exact rules for ending temporary sharing
 remain open.
 
-## Open const and borrow refinements
+## Callback mutability and `const`-overlap constraints
 
 -   **Status:** open
 -   **Units:** [safety_31](../units/safety_31_const_and_mutable.md),
-    [safety_summit_2025_07](../units/safety_summit_2025_07.md)
+    [safety_33](../units/safety_33_place_set_parameter_declarations.md),
+    [safety_53](../units/safety_53_higher-order_functions.md)
 -   **Related:**
     [2026-01-12 discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.vk6mryk88drq),
+    [places_and_place_sets.md#packaging-type-with-place-set-parameters-and-pointer-parameter-mutability](places_and_place_sets.md#packaging-type-with-place-set-parameters-and-pointer-parameter-mutability),
+    [safety_effects.md#const-capabilities-instead-of-write-effects](safety_effects.md#const-capabilities-instead-of-write-effects)
+
+### Problem
+
+Higher-order functions such as `CallsCallback(p, f)` raise two related
+mutability questions:
+
+1.  **Const-generic forwarding of `p` to `f(p)` under Model B pointer
+    parameters:** On `2026-01-12` (`josh11b`, `chandlerc`, `zygoloid`,
+    `danakj`, `dwblaikie`), `zygoloid` distinguished three cases for
+    `CallsCallback(p, f)`: (1) neither mutates, (2) callee mutates, and (3)
+    callee does not mutate while the callback might (`danakj` objected to
+    bypassing `const` through a callback). `safety_31` adopted `const ^A` for
+    case 1 (`CallsConstCallback`) and `^A mutable` for case 2 (`CallsCallback`),
+    but under Model B pointer parameters (`safety_33`, where `p: ^A T*` requires
+    `mutable` and `p: const ^A T*` is `maybe_const`), case 3
+    (`CallsCallbackThatCanMutate`) currently has no single signature that
+    forwards both `const` `p` to a read-only callback and mutable `p` to a
+    mutating callback.
+2.  **Callback mutations through captured references:** Per `safety_53`
+    ("Restricting mutations by callback"), writing `const ^A` in `call(...)`
+    only restricts mutations through the parameter passed to `f`; `f` may still
+    mutate `*p` through a captured mutable reference (`^f.erased_external`).
+    Holding an immutable borrow of `*p` across `f(p)` therefore requires either
+    making `f` disjoint from `^A` (already expressible with `^ f: FT`) or
+    constraining `f` so places transitively reachable from `f` only overlap `^A`
+    in `const` places.
+
+### Options considered
+
+For const-generic forwarding (`2026-01-12`):
+
+1.  **Distinguish `^A: const_generic` versus `^A: really_const`** (`2026-01-12`)
+    -   **Pluses:** Separates const-preserving forwarding (case 3) from
+        never-mutated `const` (case 1).
+    -   **Minuses:** Adds a distinct `const` modifier kind.
+2.  **Quantify the callback's place set (`FT: forall [^B: const] call(^B T*)`
+    or `call(exists ^B: const. ^B T*)`)** (`2026-01-12`)
+    -   **Pluses:** Confines the distinction to callback types.
+    -   **Minuses:** `zygoloid` noted concern about template/existential
+        interaction.
+3.  **Distinguish `call(const ^A T*)` (case 1) from `call(^A T*)` with
+    `maybe_const` `^A` (case 3)** (`2026-01-12`, `zygoloid`; reflected in
+    `safety_31`)
+    -   **Pluses:** Reuses the same `const ^A` versus `^A` distinction used for
+        always-`const` versus const-preserving returns (`safety_33b`).
+    -   **Minuses:** Under Model B pointer parameters (`safety_33`), `p: ^A T*`
+        requires `mutable` while `p: const ^A T*` cannot be passed to
+        `call(^A T*)`, leaving case 3 without a single signature.
+
+For restricting mutations through callback captures (`safety_53`):
+
+1.  **Require `f` disjoint from `^A` (for example, `^ f: FT`)** (works today)
+    -   **Pluses:** Already supported without new syntax.
+    -   **Minuses:** Rejects callbacks that capture read-only (`const`)
+        references overlapping `^A`.
+2.  **Non-disjoint `const`-overlap constraint on `f` and `^A`** (`safety_53`,
+    syntax open)
+    -   **Pluses:** Allows callbacks that capture `const` references
+        overlapping an active immutable borrow.
+    -   **Minuses:** Syntax not yet designed (encoding mutation restrictions in
+        `Core.Effect` was rejected in `safety_53`; see
+        [safety_effects.md#const-capabilities-instead-of-write-effects](safety_effects.md#const-capabilities-instead-of-write-effects)).
+
+### Decision and rationale
+
+Both sub-questions remain open: how (or whether) to support single-signature
+const-generic callback forwarding (case 3) under Model B pointer parameters,
+and concrete syntax for a non-disjoint `const`-overlap constraint on callback
+captures.
+
+## Templates and `const` or flow-sensitive mutability
+
+-   **Status:** open
+-   **Units:** [safety_31](../units/safety_31_const_and_mutable.md),
+    [safety_29](../units/safety_29_flow_sensitivity_and_impl_selection.md)
+-   **Related:**
+    [2026-01-12 discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.vk6mryk88drq)
+
+### Problem
+
+How Carbon templates interact with `const` / `maybe_const` place-set parameters
+and with caller flow-sensitive immutable borrows. Per `safety_29`, pass-1 type
+checking and template instantiation run before pass-2 flow-sensitive checking,
+so templates see static types rather than flow-sensitive borrow state at
+instantiation time.
+
+### Options considered
+
+Recorded in `safety_31` and on
+[2026-01-12](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.vk6mryk88drq):
+
+1.  **Observing mutability on declared `const` / `maybe_const` template
+    parameters**
+    -   On `2026-01-12`, `josh11b` and `danakj` opposed letting templates
+        observe that a declared `const` parameter is actually mutable in the
+        caller (because `const` protects API invariants, not only active value
+        bindings); `maybe_const` is likewise read-only in the callee (used for
+        const-preserving returns). By contrast, an unannotated
+        `template p: auto` deduces the caller's concrete static pointer type.
+2.  **Checking caller live immutable borrows across template calls with mutable
+    parameters**
+    -   **Pass-2 checking on the instantiated template body:** Rejects conflicts
+        only when the instantiated body actually mutates (`chandlerc`,
+        `2026-01-12`).
+        -   **Minuses:** Makes flow-sensitive validity depend on template
+            instantiation.
+    -   **Conservative signature checking:** Forbids live immutable borrows
+        across template calls that take mutable parameters, independent of the
+        template body (`2026-01-12`).
+        -   **Minuses:** Less permissive when a template takes a mutable
+            parameter without mutating it.
+
+### Decision and rationale
+
+Pass-1 template instantiation sees static types rather than flow-sensitive
+borrow state (`safety_29`). Confirming that declared `const` and `maybe_const`
+parameters remain read-only inside templates, and choosing between
+instantiation-dependent pass-2 borrow checking and conservative signature-based
+checking for mutable template parameters, remain open.
+
+## Open const and borrow refinements
+
+-   **Status:** open _(optional future-work refinements; conservative generic
+    value-binding rule is established in `safety_summit_2025_07`, `safety_33b`,
+    and `safety_31`)_
+-   **Units:** [safety_31](../units/safety_31_const_and_mutable.md),
+    [safety_33b](../units/safety_33b_place_sets_in_returns.md),
+    [safety_summit_2025_07](../units/safety_summit_2025_07.md)
+-   **Related:**
+    [#callback-mutability-and-const-overlap-constraints](#callback-mutability-and-const-overlap-constraints),
+    [#templates-and-const-or-flow-sensitive-mutability](#templates-and-const-or-flow-sensitive-mutability),
+    [#deep-immutability-for-rust-shared-references-t](#deep-immutability-for-rust-shared-references-t),
     open leads issue
     [#8149: First class immutable borrows](https://github.com/carbon-language/carbon-lang/issues/8149)
 
 ### Problem
 
-Several `const` and immutable-borrow refinements remain open for follow-up.
+Several optional `const` and immutable-borrow precision refinements remain open
+for future work.
 
 ### Options considered
 
 -   **Fine-grained `const` / view types** (`safety_31`; per-field mutability
     exceptions, placeholder `maybe_const\{.x}`):
     -   **Pluses:** Supports factoring code that mutates unborrowed fields;
-        hideable by way of progressive disclosure.
+        hideable by way of progressive disclosure (building on named field
+        groups in `safety_31` and `safety_46`).
     -   **Minuses:** Verbosity, complexity, and an `impl` lookup wrinkle
         matching any const-superset `impl`.
 -   **Type-filtered immutable borrows (`^x.(as T)`)** (`safety_31`):
-    restricting borrows to pointers targeting types that could be part of `T`
-    (no separate pluses/minuses recorded).
--   **Other open items:**
-    -   Generic value bindings with unknown value representation
-        (`safety_summit_2025_07` notes conservative assumption matching
-        reference value representation).
-    -   Returning immutable borrows without values (leads issue `#8149`).
-    -   Templates observing `maybe_const` versus `const` and static versus
-        flow-sensitive mutability (`safety_31`; on `2026-01-12`, `josh11b` and
-        `danakj` opposed letting templates observe that a `const` parameter is
-        actually mutable, and noted the trade-off between making flow-sensitive
-        live value bindings dependent on template instantiation versus
-        conservatively forbidding value bindings across template calls).
-    -   **Callback mutability alternatives (`2026-01-12`, attendees: `josh11b`,
-        `chandlerc`, `zygoloid`, `danakj`, `dwblaikie`):** For
-        `CallsCallback(p, f)`, distinguishing (1) neither mutates, (2) callee
-        mutates, and (3) callee does not mutate while callback might (`zygoloid`
-        wanted all three; `danakj` objected to bypassing `const` through a
-        callback). Candidate encodings considered: distinguishing
-        `^A: const_generic` versus `^A: really_const`; quantifying the
-        callback's place set (`FT: forall [^B: const] call(^B T*)`, where
-        `zygoloid` noted concern about template/existential interaction); or
-        distinguishing `call(const ^A T*)` (case 1) from `call(^A T*)` with
-        `^A: const` (case 3), matching `const ^A` for always-`const` returns
-        versus `^A` for const-preserving returns (`zygoloid`).
+    -   Restricts an immutable borrow of `T` at `^x` to pointers targeting types
+        that could be part of `T` (adapters, bases/deriveds, field types),
+        rather than borrowing all of a coarse place set `^x`.
+    -   **Pluses / Minuses:** Optional backwards-compatible precision
+        relaxation; no separate pluses/minuses recorded in `safety_31`.
+-   **Opting out of immutable borrows for generic value bindings**
+    (`safety_31`, `safety_33b`, `safety_summit_2025_07`):
+    -   When a generic type `T`'s value representation is unknown,
+        `safety_summit_2025_07` and `safety_33b` establish the conservative
+        default: `let v: T = x;` holds an immutable borrow like a reference
+        value representation, while `val` parameters are excluded from `ref`
+        returns (since `T` may use a copying value representation) and kept in
+        `val` returns.
+    -   **Open refinement:** Whether to provide a generic constraint (such as
+        requiring a copying value representation) so generic code can opt out of
+        the immutable borrow.
 
 ### Decision and rationale
 
-Open (not yet decided).
+Optional future-work refinements (not yet decided; none block the core Model 3
+design). For related open questions, see
+[#callback-mutability-and-const-overlap-constraints](#callback-mutability-and-const-overlap-constraints),
+[#templates-and-const-or-flow-sensitive-mutability](#templates-and-const-or-flow-sensitive-mutability),
+and
+[#deep-immutability-for-rust-shared-references-t](#deep-immutability-for-rust-shared-references-t)
+(leads issue `#8149`).

@@ -828,11 +828,10 @@ struct-pattern parameter syntax (`{^A ...}` versus `^{A ...}` — `2025-12-03`
 noted naming lets callers mention only a subset and lets types add place sets as
 they evolve).
 
--   **Open question (`safety_31`):** `CallsCallbackThatCanMutate`
-    (`fn CallsCallbackThatCanMutate[T: type, ^A,
-    FT: call(^A T*)](p: ^A T*, f: FT)`) wants mutability polymorphism for a
-    single callback-forwarding function, which does not directly map to Model B
-    pointer parameters.
+-   **Open question (`safety_31`):** Const-generic callback forwarding
+    (`CallsCallbackThatCanMutate`) under Model B pointer parameters is tracked
+    in
+    [capabilities.md#callback-mutability-and-const-overlap-constraints](capabilities.md#callback-mutability-and-const-overlap-constraints).
 
 ## Always-`const` `str` versus `maybe_const` `slice`
 

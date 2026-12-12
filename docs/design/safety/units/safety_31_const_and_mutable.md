@@ -1022,6 +1022,8 @@ _(Open question under Model B pointer parameters: `p: ^A T*` in
 `CallsCallbackThatCanMutate` requires mutable `p`, whereas this example intends
 a single function forwarding `const` `p` to a read-only callback and mutable `p`
 to a mutating callback; see
+[decisions/capabilities.md](../decisions/capabilities.md#callback-mutability-and-const-overlap-constraints)
+and
 [decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#packaging-type-with-place-set-parameters-and-pointer-parameter-mutability).)_
 
 &nbsp;
@@ -1039,6 +1041,8 @@ This was discussed on
 > be disjoint from `^A` (for example, `^ f: FT`) or constrained so places
 > transitively reachable by `f` only overlap `^A` in `const` places. Syntax for
 > that non-disjoint `const`-overlap constraint remains open (see
+> [decisions/capabilities.md](../decisions/capabilities.md#callback-mutability-and-const-overlap-constraints)
+> and
 > [decisions/safety_effects.md](../decisions/safety_effects.md#const-capabilities-instead-of-write-effects)).
 
 ### **`Core.CppCompat.Const` type constructor for C++ interop**
@@ -1178,25 +1182,42 @@ about how we can/need to use type information in conjunction with place sets for
 increased precision or maintaining expressiveness without losing soundness.
 Basically, the borrow would be of `^x.(as T)` instead of just `^x`.
 
-### **TODO: place sets of value bindings**
+### **Generic value bindings with unknown value representation**
 
-FIXME: in a generic context, don't always know the value representation. If it
-is a non-copy representation, there are associated places that are being
-immutably borrowed, but if it is a copy representation, won't have an address.
+In a generic context where a type `T`'s value representation is not known, a
+value binding `let v: T = x;` conservatively assumes the same immutable borrow
+restrictions as a reference value representation (preventing mutation of `^x`
+while `v` is live; see
+[safety_summit_2025_07](safety_summit_2025_07.md#goals)), while value parameters
+are excluded from `ref` returns because `T` may have a copying value
+representation with no address (and retained in `val` returns per
+[safety unit 33b](safety_33b_place_sets_in_returns.md#type-parameters-and-ref-returns)).
+Whether a generic constraint (for example, requiring a copying value
+representation) should allow opting out of the immutable borrow remains open
+(see
+[decisions/capabilities.md](../decisions/capabilities.md#open-const-and-borrow-refinements)).
 
-### **TODO: Should there be a way to return an immutable borrow without using a value?**
+### **Returning an immutable borrow without a value**
 
-FIXME: Particularly since these will be created by Rust APIs that return shared
-references.
+Whether to support first-class immutable borrows (for example, to support Rust
+APIs returning shared references `&T`) is tracked in leads issue
+[#8149](https://github.com/carbon-language/carbon-lang/issues/8149); see
+[safety unit 54](safety_54_rust_interop.md) and
+[decisions/capabilities.md](../decisions/capabilities.md#deep-immutability-for-rust-shared-references-t).
 
-### **TODO: templates**
+### **Templates**
 
-FIXME
+Per [safety unit 29](safety_29_flow_sensitivity_and_impl_selection.md),
+pass-1 type checking and template instantiation precede pass-2 flow-sensitive
+checking, so template instantiation sees static types rather than flow-sensitive
+borrow state. Two template questions remain open (see
+[decisions/capabilities.md](../decisions/capabilities.md#templates-and-const-or-flow-sensitive-mutability)):
 
-QUESTIONS:
-
--   Would a template be able to see the caller's mutability for just
-    `maybe_const` place set parameters, or also `const`?
--   Would it see the caller's static or flow-sensitive type?
+-   Confirming that templates cannot observe a declared `const` or
+    `maybe_const` place-set parameter as mutable (whereas an unannotated
+    `template p: auto` deduces the caller's static pointer type).
+-   Whether conflicts between a caller's live immutable borrow and mutation in
+    an instantiated template body are checked in pass 2 after instantiation or
+    conservatively rejected from the template's mutable parameter signature.
 
 &nbsp;
