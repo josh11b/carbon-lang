@@ -148,9 +148,9 @@ class BankAccount {
     -   This allows reading and writing the `balance` guarded by that mutex.
 -   The `shared` keyword marks that these references may bind to something
     shared across threads.
--   The mutex `mu` may be acquired either using a scoped object or individual
-    lock and release methods. While it is held, we can access the guarded
-    fields.
+-   For a non-reentrant mutex like `Core.Mutex`, `mu` may be acquired either
+    using a scoped object or individual lock and release methods. While it is
+    held, we can access the guarded fields.
 -   The `b` argument is not covered by `self.mu`'s guard, so the access is
     disallowed.
 -   The `Deposit` method is declared as taking a plain `ref` parameter. This
@@ -178,7 +178,8 @@ References:
     lock
 -   🦀 Rust: getting that `&` reference to share across threads uses a shared
     borrow
--   Carbon: gets a similar result using sharing safety effects
+-   Carbon: gets a similar result using sharing safety effects (for unstructured
+    threads) and type-system tracking (for scoped threads)
 
 ---
 
@@ -220,8 +221,7 @@ class BankAccount {
 
 ## Initialization safety
 
--   Safety effects mark functions that perform initialization or destructive
-    move
+-   Safety effects mark functions that perform initialization or move-from
 -   Flow-sensitive state tracks initialization status for locals
     -   No full path-sensitivity or correlated conditions
     -   No inlining
