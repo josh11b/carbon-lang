@@ -53,7 +53,10 @@ var p: ^(a, B) C* = &a;
 **Open question (`2026-05-26`):** Whether globals are destroyed at all (which
 affects global pointers and their invalidation), and if so how destruction
 interacts with globals being `shared` (since ordinary `Destroy` takes a
-non-`shared` `ref self`). See
+non-`shared` `ref self`, and ending the lifetime of a `shared` place is an error
+per
+[decisions/threads.md](../decisions/threads.md#lifetime-and-invalidation-of-shared-places-in-unstructured-threads)).
+See
 [decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#separate-declaration-and-definition-of-place-sets).
 
 ## Shared globals, global pointers, and unsafe writes

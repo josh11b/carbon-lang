@@ -84,9 +84,8 @@ QUESTION: Can we give them a copy value representation without implementing
 
 ### **Moving a `var` with a copy value representation across threads**
 
-**QUESTION**: It’s possible that moving an object is a copy if its value repr is
-a copy, or by some other mechanism. Then invalidating pointers on cross-thread
-move only applies to `var` objects that contain some object for which move is
-not a copy (see also [safety unit 43](safety_43_unstructured_threads_pt_2.md)
-and
-[decisions/threads.md](../decisions/threads.md#default-unnamed-place-set-for-shared-place-sets)).
+Whether moving (`~`) a `var` whose value representation is a copy performs a
+copy or invalidates pointers to it depends on Carbon's general single-thread
+move semantics; either way, moving an unallocated `var` across threads adds no
+extra thread-safety invalidation beyond single-thread move/copy semantics (see
+[safety unit 43](safety_43_unstructured_threads_pt_2.md#owned-object-not-by-way-of-allocation)).

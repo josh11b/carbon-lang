@@ -101,7 +101,8 @@ and
 
 **OPEN QUESTION**: What place set contains `shared` place sets without a name?
 Proposal: the `^shared_default` place set (or `^shared` perhaps), not the
-`^default` place set.
+`^default` place set _(see
+[decisions/threads.md](../decisions/threads.md#default-unnamed-place-set-for-shared-place-sets))_.
 
 &nbsp;
 
@@ -139,13 +140,13 @@ fn G(shared ref i: Atomic(i32)) -> i32 {
 
 &nbsp;
 
-_(Per the
-[2026-03-09 open discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.iv7rcemcvjm0),
-thread safety regulates value acquisition rather than individual reads because
-optimizations may allow speculative reads after value acquisition; attendees
-leaned toward reading atomics without forming a value binding, giving atomics a
-copy value representation, and having atomic reads return an initializing
-expression rather than a value — see
+_(Open question: the
+[2026-03-09 open discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.iv7rcemcvjm0)
+regulated value acquisition for thread safety and leaned toward reading atomics
+without forming a value binding, giving atomics a copy value representation, and
+returning an initializing expression, whereas
+[comment thread `AAAB2kq2ahQ` (`2026-03-31`)](https://docs.google.com/document/d/1WVWcmJdVBlapza_kPj2l3mOO-yw_hNXpb2u-Ren-I5M/edit?tab=t.0&disco=AAAB2kq2ahQ)
+instead expected neither `Mutex` nor `Atomic` to have any useful value API; see
 [decisions/threads.md](../decisions/threads.md#value-acquisition-of-internally-mutable-types-mutex-atomic).)_
 
 ### **`shared` effect**
@@ -370,10 +371,10 @@ shared context where both exist; see
 &nbsp;
 
 **TODO**: Example where code acquires a lock (or read-lock), obtains a reference
-to a guarded object, and passes that reference across threads so the `shared`
-reference outlives lock release. This must be rejected as an error (open
-soundness question; see
-[decisions/threads.md](../decisions/threads.md#default-unnamed-place-set-for-shared-place-sets)).
+to a guarded object, and passes that reference across threads (or retains a
+local `shared ref` to it) so the `shared` reference outlives lock release. This
+must be rejected as an error (open soundness question; see
+[decisions/threads.md](../decisions/threads.md#invalidating-shared-references-to-guarded-objects-on-lock-release)).
 
 #### Nesting `guarded` modifiers
 
@@ -475,8 +476,9 @@ the thread, including objects and pointers.
 &nbsp;
 
 **QUESTION**: This function needs to be special in that it forbids receiving a
-lambda with any non-`shared` place set bound within it. How would we denote that
-restriction on `CreateThread()`?
+lambda with any non-`shared` unowned place set bound within it. How would we
+denote that restriction on `CreateThread()`? _(Open question; see
+[decisions/threads.md](../decisions/threads.md#denoting-createthreads-non-shared-capture-restriction).)_
 
 ### **Vars and pointers**
 
@@ -587,11 +589,10 @@ fn F(var o: Optional(i32)) {
 
 &nbsp;
 
-**OPEN QUESTION**: It’s possible that moving an object is a copy if its value
-repr is a copy, or by some other mechanism. Then this only applies to `var`
-objects that contain some object for which move is not a copy.
-
--   Dependency on the design of moving vars.
+_(Note: Whether moving `~` on a `var` with a copy value representation copies
+or invalidates `o` is a general single-thread move-semantics question; either
+way, moving an unallocated `var` across threads requires no additional
+invalidation beyond single-thread move/copy semantics.)_
 
 #### **Mutable unowned pointer**
 

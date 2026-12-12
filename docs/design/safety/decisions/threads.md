@@ -122,12 +122,15 @@ attribute.)
 -   **Status:** open _(2026-03-09 leaned toward regulating value acquisition
     for thread safety, reading atomics without forming a value binding, giving
     atomics a copy value representation, and returning an initializing
-    expression from atomic reads; final `Mutex` and `Atomic` value-acquisition
-    rules remain open)_
+    expression from atomic reads; `danakj` on 2026-03-31 instead expected
+    neither `Mutex` nor `Atomic` to have any useful API as a value; final value
+    representation and speculative-read rules remain open)_
 -   **Units:** [safety_37](../units/safety_37_unstructured_threads.md),
     [safety_43](../units/safety_43_unstructured_threads_pt_2.md)
 -   **Related:**
-    [2026-03-09 open discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.iv7rcemcvjm0)
+    [2026-03-09 open discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.iv7rcemcvjm0),
+    [Safety Unit No. 43 comment thread (2026-03-29..31)](https://docs.google.com/document/d/1WVWcmJdVBlapza_kPj2l3mOO-yw_hNXpb2u-Ren-I5M/edit?tab=t.0&disco=AAAB2kq2ahQ),
+    [#reading-guarded-fields-through-a-value-binding](#reading-guarded-fields-through-a-value-binding)
 
 ### Problem
 
@@ -142,10 +145,12 @@ operations treated as writes; `2026-03-09`).
 ### Options considered
 
 Recorded in `safety_37` ("Do we allow value acquisition of internally mutable
-types?") and revisited in the
+types?"), revisited in the
 [2026-03-09 open discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.iv7rcemcvjm0)
 (attendees: `geoffromer`, `dwblaikie`, `danakj`, `josh11b`, `chandlerc`,
-`cjdb`):
+`cjdb`), and discussed in a
+[Safety Unit No. 43 comment thread (`2026-03-29..31`)](https://docs.google.com/document/d/1WVWcmJdVBlapza_kPj2l3mOO-yw_hNXpb2u-Ren-I5M/edit?tab=t.0&disco=AAAB2kq2ahQ)
+(`Nicholas Smith`, `danakj`):
 
 1.  **Value acquisitions see changes made on other threads**
     -   **Note:** Representation must not be a copy.
@@ -167,7 +172,24 @@ types?") and revisited in the
     -   **Pluses / Minuses:** Fits regulating value acquisition (to allow
         speculative reads after ordinary value acquisition) while still
         allowing atomic reads (`2026-03-09`); further trade-offs and `Mutex`
-        handling not separately recorded.
+        handling not separately recorded. Note that Carbon's value design
+        (`/docs/design/values.md`) requires copying to be valid for a copy value
+        representation (which `safety_37` already flagged as a question for
+        non-`Copy` types), and giving `Atomic` a copy value representation would
+        also risk non-atomic copies when passing a small enclosing struct by
+        value from a `shared ref`.
+5.  **Pointer value representation with no useful value API** (`danakj`,
+    [Unit 43 comment `AAAB23CxqgM`, 2026-03-31](https://docs.google.com/document/d/1WVWcmJdVBlapza_kPj2l3mOO-yw_hNXpb2u-Ren-I5M/edit?tab=t.0&disco=AAAB2kq2ahQ))
+    -   Give `Mutex` and `Atomic` no useful API as values (all operations take
+        `shared ref self`), matching Carbon's default pointer value
+        representation for non-copyable types.
+    -   **Pluses:** Avoids observing a value binding mutating without requiring
+        special-case disallowed or copy value representations (`2026-03-31`),
+        and allows enclosing structs containing a `Mutex` or `Atomic` to still
+        be passed by value (`F1(x_sr)` in `2026-05-19`).
+    -   **Minuses / open points:** Compiler optimizations must not speculatively
+        read `Mutex`, `Atomic`, or `guarded` subobject bytes through a value
+        binding to an enclosing struct (analogous to `UnsafeCell`).
 
 ### Decision and rationale
 
@@ -176,9 +198,12 @@ and asked whether they can have a copy value representation without implementing
 `Copy`. On
 [2026-03-09](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.iv7rcemcvjm0),
 attendees leaned toward regulating value acquisition for thread safety and
-handling atomics with option 4 (reading without forming a value binding, a copy
-value representation, and atomic reads returning an initializing expression;
-matches `safety_43`'s `shared ref` `Atomic(i32)` API).
+option 4 for atomics, while on
+[2026-03-31](https://docs.google.com/document/d/1WVWcmJdVBlapza_kPj2l3mOO-yw_hNXpb2u-Ren-I5M/edit?tab=t.0&disco=AAAB2kq2ahQ)
+`danakj` leaned toward option 5 (giving `Mutex` and `Atomic` no useful value
+API). Reconciling option 4 versus option 5 and ensuring enclosing value bindings
+do not speculatively read interior-mutable or `guarded` fields remain open for
+`danakj`.
 
 ## Flow-sensitive `shared` on local unnamed place sets versus invalidation
 
@@ -746,33 +771,123 @@ primitive.
 
 ## Default unnamed place set for `shared` place sets
 
--   **Status:** open
+-   **Status:** open _(reusing `^default` conflicts with `shared` versus
+    non-`shared` mutual exclusivity; spelling `^shared_default` versus `^shared`
+    and return-default interactions remain open)_
 -   **Units:** [safety_43](../units/safety_43_unstructured_threads_pt_2.md),
-    [safety_37](../units/safety_37_unstructured_threads.md)
+    [safety_33](../units/safety_33_place_set_parameter_declarations.md),
+    [safety_33b](../units/safety_33b_place_sets_in_returns.md),
+    [safety_40](../units/safety_40_catalog.md)
 
 ### Problem
 
 Which default place set should contain unnamed `shared` place sets in a
-signature?
+signature, and how should unnamed `shared` parameters interact with return
+defaults (`-> shared ref T`, `-> ref T`, `-> val T`, and `^any`)?
 
 ### Options considered
 
 1.  **Separate `^shared_default` (or `^shared`) place set** (`safety_43`
     proposal)
-    -   **Pluses / Minuses:** Not separately recorded in `safety_43`.
+    -   **Pluses:** Preserves `safety_43`'s rule that `shared` and non-`shared`
+        place sets are mutually exclusive, and keeps non-`shared` `-> ref T`
+        defaulting cleanly to `^default.any` while `-> shared ref T` can default
+        to `shared ^shared_default.any`.
+    -   **Minuses:** Adds a second default place-set name and requires defining
+        `val` return defaults (likely borrowing both `^default.any` and
+        `^shared_default.any`, since value place sets are compatible with both)
+        and `^any` behavior.
 2.  **Reuse `^default`**
-    -   **Pluses / Minuses:** Not separately recorded in `safety_43`.
+    -   **Pluses:** No additional default place-set name.
+    -   **Minuses:** Conflicts with `safety_43`'s mutual-exclusivity rule and
+        `safety_33`/`safety_33b`'s `^default` rules: unnamed parameters in
+        `^default` `may_overlap` by default and feed non-`shared` `-> ref T`
+        (`^default.any`), so placing unnamed `shared` parameters in `^default`
+        alongside non-`shared` parameters either permits illegal overlap or
+        breaks default return typing.
 
 ### Decision and rationale
 
-Not decided in `safety_43`. Additional open questions noted in `safety_43`
-(without competing options enumerated): relaxing exclusivity for shallow `const`
-place sets containing neither pointers nor `guarded var` (`FUTURE`); how to
-denote on `CreateThread()` that it forbids lambdas binding non-`shared` place
-sets; moving a `var` whose value representation is a copy (also in `safety_37`);
-and ensuring that acquiring a lock, obtaining a reference to a `guarded` object,
-and sharing that reference across threads so it outlives lock release is
-diagnosed as an error.
+Remains open for `danakj` (separate default place set is forced by
+`shared`/non-`shared` mutual exclusivity; spelling `^shared_default` versus
+`^shared` and return-default rules for `-> shared ref`, `-> val`, and `^any`
+remain to be confirmed). (`safety_43` also notes as future work potentially
+relaxing exclusivity for shallow `const` place sets containing neither pointers
+nor `guarded var`.)
+
+## Invalidating `shared` references to `guarded` objects on lock release
+
+-   **Status:** open
+-   **Units:** [safety_43](../units/safety_43_unstructured_threads_pt_2.md)
+-   **Related:**
+    [#lifetime-and-invalidation-of-shared-places-in-unstructured-threads](#lifetime-and-invalidation-of-shared-places-in-unstructured-threads),
+    [#lock-constraints-and-effects-versus-lock-wrappers-and-mutex-invalidation](#lock-constraints-and-effects-versus-lock-wrappers-and-mutex-invalidation)
+
+### Problem
+
+`safety_43` includes a `TODO` for a soundness bug: code acquires a lock (or
+read-lock), obtains a reference to a `guarded` object, and shares that reference
+across threads so a `shared` reference outlives lock release (`Unlock()`), which
+must be rejected as an error. Even locally without `CreateThread`, forming
+`let shared ref s: i32 = shared ref c.i;` while `c.mu` is locked and using `s`
+after `c.mu.Unlock()` is a data race because another thread can lock `c.mu` and
+mutate `c.i`.
+
+`safety_43` currently states that `Unlock()` runs `shared(^Guarded)`, which only
+invalidates _non-`shared`_ place sets — missing both a local `shared ref s`
+derived from `c.i` and an unstructured `shared` effect from `CreateThread`.
+
+### Options considered
+
+No competing options were enumerated in `safety_43`. A candidate fix to confirm
+with `danakj` is having `Unlock()` run `invalidate(^Guarded)` scoped to
+references, pointers, and pointer-representation value acquisitions targeting
+`^Guarded` (without invalidating an enclosing `shared ref c: C`, analogous to
+`Optional.Reset()` invalidating `^o.owned` without invalidating `o`): that
+invalidates both non-`shared` and `shared` references obtained during the lock
+and composes with
+[#lifetime-and-invalidation-of-shared-places-in-unstructured-threads](#lifetime-and-invalidation-of-shared-places-in-unstructured-threads)
+so unstructured `CreateThread` captures of `c.i` cause `Unlock()` to fail as
+invalidating a `shared` place.
+
+### Decision and rationale
+
+Remains open for `danakj`.
+
+## Denoting `CreateThread()`'s non-`shared` capture restriction
+
+-   **Status:** open
+-   **Units:** [safety_43](../units/safety_43_unstructured_threads_pt_2.md),
+    [safety_52](../units/safety_52_rc_ref-counted_ownership.md)
+-   **Related:**
+    [#passing-a-mutable-unowned-pointer-across-threads](#passing-a-mutable-unowned-pointer-across-threads),
+    [#lifetime-and-invalidation-of-shared-places-in-unstructured-threads](#lifetime-and-invalidation-of-shared-places-in-unstructured-threads)
+
+### Problem
+
+`safety_43` asks how `CreateThread()` should denote that it forbids receiving a
+lambda with any non-`shared` place set bound within it — while still accounting
+for `safety_43` / `safety_52`'s cross-thread send rules:
+
+-   Rejecting non-`shared` _unowned_ external place sets on the captured
+    callable `F`.
+-   Allowing moving an owning type with a non-`shared owned` external place-set
+    parameter (such as `Rc(i32, ^A)` in `CreateThread(fn[~r] => H(~r))`) while
+    emitting `shared(^A)` and `F.Destroy` invalidation effects on the origin
+    thread.
+-   Emitting the unstructured `shared` effect on any unowned `shared` place-set
+    parameter captured into `F`, without marking `shared owned` parameters (such
+    as `Arc`'s `^Q`) as permanently `shared`.
+
+### Options considered
+
+No competing options were enumerated in `safety_43` (whether expressible with a
+generic `where` constraint over `^f.erased_external` and effects or kept as a
+language builtin remains open).
+
+### Decision and rationale
+
+Remains open for `danakj`.
 
 ## Reading `guarded` fields through a value binding
 
@@ -780,7 +895,8 @@ diagnosed as an error.
     and `2026-05-19`; reading while holding the guard lock is unresolved)_
 -   **Units:** [safety_43](../units/safety_43_unstructured_threads_pt_2.md)
 -   **Related:**
-    [2026-05-19 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.3ifnhz83n73d#heading=h.d2pxlpg7idue)
+    [2026-05-19 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.3ifnhz83n73d#heading=h.d2pxlpg7idue),
+    [#value-acquisition-of-internally-mutable-types-mutex-atomic](#value-acquisition-of-internally-mutable-types-mutex-atomic)
 
 ### Problem
 
@@ -794,12 +910,15 @@ guarding lock is held.
 1.  **Always preclude reading `guarded` fields through a _value_ place set, even
     while locked** (`safety_43`)
     -   **Pluses:** Both `shared` and non-`shared` place sets can convert to
-        _value_ place sets without invalidating _value_ place sets when a place
-        becomes `shared` or when a lock expires (`safety_43`).
+        _value_ place sets without invalidating an enclosing object's _value_
+        place set (such as `let v_c: C = c;`) when a place becomes `shared` or
+        when a lock expires (`safety_43`).
     -   **Minuses:** Rejects reading `guarded` fields through a value parameter
-        even while the guard lock is held (note `safety_43` separately notes
-        that dropping a lock invalidates pointer-representation value
-        acquisitions formed while the lock is held).
+        even while the guard lock is held; callers must instead take
+        `shared ref x: X where locked(x.mu)` (note that `safety_43`'s separate
+        example `let v: D = c.d;` acquires a value of the _guarded field itself_
+        through `shared ref c`, so `v`'s place set is `^c.d` and _is_
+        invalidated when `c.mu.Unlock()` runs).
 2.  **Preclude unguarded reads through value bindings, but allow read-only
     access when the guard lock is held (`fn F3(x: X) where locked(x.mu)`)**
     (`2026-05-19`, `chandlerc` alternative)
@@ -809,7 +928,11 @@ guarding lock is held.
         mutation disallowed.
     -   **Minuses:** Rejects reading `guarded` fields through a value binding
         without holding the lock, even when the value came from a non-`shared`
-        reference (`F2(x_r)`).
+        reference (`F2(x_r)`). Also requires ensuring that a `val` return
+        borrowing `x.rw` while locked (default place set `^x.any`, in `F3` or
+        in a `shared ref` version `F3_ref`) is invalidated on `x.mu.Unlock()`
+        while unlocked value bindings such as `let v_x: X = x;` or `F1(x)`
+        returns are not.
 3.  **Allow unguarded value bindings of `guarded` fields from non-`shared`
     references** (`2026-05-19` alternative)
     -   **Pluses:** Supports forming value bindings and immutable borrows of
@@ -822,7 +945,10 @@ guarding lock is held.
 
 `safety_43` adopts option 1 (requiring a non-`shared` or locked `shared`
 reference/pointer). Whether to allow read-only locked value access as in option
-2 (`F3`) remains open (not revisited in later `2026` open-discussion notes).
+2 (`F3`), how `val` returns under `where locked(...)` interact with `^x.any` on
+`Unlock()`, and confirming that a class with a `guarded` field (even guarded by
+a global mutex) cannot use a copy value representation that copies the guarded
+field unlocked remain open for `danakj`.
 
 ## Dynamic initialization of globals before the first thread starts
 
@@ -931,9 +1057,11 @@ and dynamic Carbon initializers must finish before threads can observe them
 ([#dynamic-initialization-of-globals-before-the-first-thread-starts](#dynamic-initialization-of-globals-before-the-first-thread-starts)).
 
 Remaining open questions: how global destruction interacts with `shared` (or
-whether globals are destroyed at all), `^unsafe` global pointer details,
-concrete syntax for unsafe writes to `shared` places (`unsafe=`), and
-`ThreadLocal(T)` (see
+whether globals are destroyed at all, given that ending the lifetime of a
+`shared` place is an error per
+[#lifetime-and-invalidation-of-shared-places-in-unstructured-threads](#lifetime-and-invalidation-of-shared-places-in-unstructured-threads)),
+`^unsafe` global pointer details, concrete syntax for unsafe writes to `shared`
+places (`unsafe=`), and `ThreadLocal(T)` (see
 [#threadlocalt-and-non-shared-access-from-a-shared-global](#threadlocalt-and-non-shared-access-from-a-shared-global)).
 
 ## Scoped sharing and unstructured sharing effects
