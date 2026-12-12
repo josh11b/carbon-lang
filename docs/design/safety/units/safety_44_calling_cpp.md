@@ -236,7 +236,9 @@ ignored in permissive mode.
 ### **Returns**
 
 We generally want the behavior of C++ returns to match the defaults for Carbon
-returns. Since C++ signatures will not have place set markings, the behavior of
+returns (see [safety unit 33b](safety_33b_place_sets_in_returns.md) and
+[decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#default-return-place-set-defaultany-versus-narrow-and-mode-specific-defaults)).
+Since C++ signatures will not have place set markings, the behavior of
 `^default` will be the same as
 [`^any`](https://docs.google.com/document/d/1Yflg3Mi59lnrM4YaFexdRI1qAbndOChRr8TTLQdXvis/edit?tab=t.0#heading=h.r0ncm2z1m97a):
 
@@ -330,16 +332,6 @@ needing finer precision or separate roots for unowned objects).
 &nbsp;
 
 **Future work:** Are there ways to annotate C++ code to get different behavior?
-
-&nbsp;
-
-**QUESTION:** For C++ returns, we might want to be very permissive and (falsely)
-assume no overlap with anything. In particular, C++ returns could reference C++
-globals and are otherwise unconstrained. We might want to say that the most
-important thing is to not reject uses of an API that would be allowed from C++.
-_(Contrast uniform `^default.any` in
-[safety unit 33b](safety_33b_place_sets_in_returns.md) and
-[decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#default-return-place-set-defaultany-versus-narrow-and-mode-specific-defaults).)_
 
 ### **Safety effects**
 

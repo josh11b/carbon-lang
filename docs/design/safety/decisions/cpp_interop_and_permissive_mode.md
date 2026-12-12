@@ -283,11 +283,14 @@ non-`const` owners per `2026-03-24` part 1's `UniquePtr` example):
     -   Mutable reference returns are also heuristically assumed not to be
         `shared` across threads (`2026-03-24` part 2, attendees: `josh11b`,
         `zygoloid`, `chandlerc`).
-    -   **Alternative recorded as an open question (`safety_44`):** Assume no
-        overlap on C++ returns so calls valid in C++ are not rejected (avoiding
-        overly conservative invalidation such as temporary string keys in
-        `std::unordered_map`). Note that `safety_33b` separately decided
-        uniform `^default.any` across C++, permissive, and strict Carbon (see
+    -   **Rejected alternative (`safety_44`, superseded by `safety_33b` on
+        `2026-03-31`):** Assume no overlap on C++ returns (noting C++ returns
+        could reference C++ globals and are otherwise unconstrained) so calls
+        valid in C++ are not rejected (avoiding overly conservative invalidation
+        such as temporary string keys in `std::unordered_map`). Rejected in
+        favor of uniform `^default.any` across C++, permissive, and strict
+        Carbon, with permissive Carbon or a Carbon wrapper as the workaround
+        (see
         [places_and_place_sets.md#default-return-place-set-defaultany-versus-narrow-and-mode-specific-defaults](places_and_place_sets.md#default-return-place-set-defaultany-versus-narrow-and-mode-specific-defaults)).
 4.  **Capturing heuristic**
     -   `const&` parameters are assumed not captured (inherently bug-prone in
@@ -299,13 +302,11 @@ non-`const` owners per `2026-03-24` part 1's `UniquePtr` example):
 Adopted the heuristics above in `safety_44`, while leaving the following open
 questions and future work:
 
--   Translation of rvalue reference (`&&`) parameters (`var` versus `ref` with a
-    `move_from` effect, `safety_44`) and `&&` returns (related to supporting
-    non-destructive move for the long tail of C++ types; see
+-   Translation of rvalue reference (`&&`) parameters (considering `ref` with a
+    `move_from` effect, after `safety_44` struck through `var` parameters on
+    `2026-03-29`) and `&&` returns (related to supporting non-destructive move
+    for the long tail of C++ types; see
     [initialization.md#non-destructive-move-alongside-destructive-move-for-c-interop](initialization.md#non-destructive-move-alongside-destructive-move-for-c-interop)).
--   Whether C++ returns should conservatively use `^default`/`^any` or assume no
-    overlap (open in `safety_44`; contrast uniform `^default.any` in
-    [places_and_place_sets.md#default-return-place-set-defaultany-versus-narrow-and-mode-specific-defaults](places_and_place_sets.md#default-return-place-set-defaultany-versus-narrow-and-mode-specific-defaults)).
 -   Representing C++ globals (`^Cpp.any`) and capture-to-global effects
     (`captures(^A, ^Cpp.my_global)`; the
     [2026-02-19 open discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.rqzlfn8r9nep#heading=h.squfca8sksm0)
