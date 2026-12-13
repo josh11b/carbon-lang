@@ -33,10 +33,14 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
         -   [Case 9c: Container and descendant self-cycles (`^b` and `^b.Elts`)](#case-9c-container-and-descendant-self-cycles-b-and-belts)
         -   [Case 9d: Mutual flow-sensitive cycle across two variables](#case-9d-mutual-flow-sensitive-cycle-across-two-variables)
         -   [Case 9e: Forward-declared membership cycles (static and flow-sensitive)](#case-9e-forward-declared-membership-cycles-static-and-flow-sensitive)
-        -   [Case 9f: Separate outer and inner deduced parameters (valid)](#case-9f-separate-outer-and-inner-deduced-parameters-valid)
-        -   [Case 9g: Earlier flow-sensitive local pointing to a later local (valid)](#case-9g-earlier-flow-sensitive-local-pointing-to-a-later-local-valid)
-        -   [Case 9h: Sibling-field self-reference (valid)](#case-9h-sibling-field-self-reference-valid)
-        -   [Case 9i: Cyclic `Core.Rc` graph through `abstract` place sets (valid)](#case-9i-cyclic-corerc-graph-through-abstract-place-sets-valid)
+        -   [Case 9f: Descendant external arguments (reverse-field and sibling-element destruction)](#case-9f-descendant-external-arguments-reverse-field-and-sibling-element-destruction)
+        -   [Case 9g: `move` rewrite creating a descendant self-reference](#case-9g-move-rewrite-creating-a-descendant-self-reference)
+        -   [Case 9h: Unowned pointers targeting an `abstract` place set](#case-9h-unowned-pointers-targeting-an-abstract-place-set)
+        -   [Case 9i: Cross-`abstract` cycle mixing an `unsafe owned` edge with an unowned back-pointer](#case-9i-cross-abstract-cycle-mixing-an-unsafe-owned-edge-with-an-unowned-back-pointer)
+        -   [Case 9j: Separate outer and inner deduced parameters (valid)](#case-9j-separate-outer-and-inner-deduced-parameters-valid)
+        -   [Case 9k: Earlier flow-sensitive local pointing to a later local (valid)](#case-9k-earlier-flow-sensitive-local-pointing-to-a-later-local-valid)
+        -   [Case 9l: Sibling-field self-reference (valid)](#case-9l-sibling-field-self-reference-valid)
+        -   [Case 9m: Pure `unsafe owned` `abstract` `Core.Rc` cycles (valid)](#case-9m-pure-unsafe-owned-abstract-corerc-cycles-valid)
 -   [Mutability, aliasing, and temporal safety](#mutability-aliasing-and-temporal-safety)
     -   [10. Aliased mutable container and element references, interleaved value borrows, and cross-type `^default` overlap](#10-aliased-mutable-container-and-element-references-interleaved-value-borrows-and-cross-type-default-overlap)
     -   [11. Distributive `val`-return field projections and disjoint `const ref self` getters](#11-distributive-val-return-field-projections-and-disjoint-const-ref-self-getters)
@@ -622,16 +626,21 @@ pass 1 and `F3`/`F4` in pass 2).
 [decisions/places_and_place_sets.md](decisions/places_and_place_sets.md#acyclicity-of-forward-declared-place-sets),
 [places.md](places.md#destruction-order-globals-and-acyclicity),
 [alias_tracking.md](alias_tracking.md#flow-check-pass),
+[single_ownership.md](single_ownership.md#ownership-transfer-mix-and-move),
 [multiple_ownership.md](multiple_ownership.md#smart-pointer-destruction-cycles),
 [units/safety_28_type_equality_and_place_sets.md](units/safety_28_type_equality_and_place_sets.md),
 [units/safety_46_place_set_members_of_types.md](units/safety_46_place_set_members_of_types.md),
 [units/safety_52_rc_ref-counted_ownership.md](units/safety_52_rc_ref-counted_ownership.md).
 
-Forward-declared and flow-sensitive place sets share one acyclicity check on
-the place-dependency graph (edges for structural containment `parent -> child`,
-forward-declared membership `^P -> m`, and concrete type references
-`x -> target`, excluding `abstract` place sets). Each small case below isolates
-one rejected cycle shape or one preserved acyclic pattern.
+Forward-declared and flow-sensitive place sets share one acyclicity check
+enforced across declarations, assignments, joins, pass-2 expansions, and
+`move`/`mix` updates: (1) no place `x` may carry an unowned external place-set
+argument targeting `x`, an ancestor of `x`, or a descendant of `x`; and (2) no
+dependency cycle may contain an unowned reference edge (including unowned
+pointers targeting an `abstract` place set) or a forward-declared membership
+edge (cycles are allowed only when every edge is an `unsafe owned` `abstract`
+edge). Each small case below isolates one rejected cycle shape or one preserved
+acyclic pattern.
 
 #### Case 9a: Direct flow-sensitive self-cycle through shared outer and inner `^A`
 
@@ -757,7 +766,141 @@ fn ForwardDeclPlusFlowCycle() {
 }
 ```
 
-#### Case 9f: Separate outer and inner deduced parameters (valid)
+#### Case 9f: Descendant external arguments (reverse-field and sibling-element destruction)
+
+```carbon
+class Reader(^P of i32) {
+  var ptr: const ^P i32*;
+  impl as Core.Destroy {
+    fn Op(ref self) { Core.Print(*self.ptr); }
+  }
+}
+
+class Outer(^P of i32) {
+  var reader: Core.Optional(Reader(^P));  // Destroyed AFTER `x`.
+  var x: Core.Buf(i32);
+}
+
+fn SetReader[^P](ref o: Outer(^P), ptr: const ^P i32*)
+    [[may_overlap(^o.any, ^P)]] {
+  o.reader = .Some({.ptr = ptr});
+}
+
+fn ReverseFieldDestructionUaf() {
+  var o: Outer() = {.reader = .None, .x = (42,)};
+  // ❌ Error: `^o.x.Elts` is a descendant of `o`; carrying it in `o`'s own
+  // external parameter would destroy `o.x` before `o.reader` reads it.
+  SetReader(ref o, &o.x.Ref(0));
+}
+
+class SiblingNode(^P of i32) {
+  var x: Core.Buf(i32);
+  var p: Core.Optional(const ^P i32*);
+  impl as Core.Destroy {
+    fn Op(ref self) {
+      if let .Some(ptr: auto) = self.p { Core.Print(*ptr); }
+    }
+  }
+}
+
+fn LinkPair[^P](ref b: Core.Buf(SiblingNode(^P)),
+                p0: const ^P i32*, p1: const ^P i32*)
+    [[may_overlap(^b.any, ^P)]] {
+  b.Ref(0).p = .Some(p1);
+  b.Ref(1).p = .Some(p0);
+}
+
+fn SiblingElementDestructionUaf() {
+  var b: Core.Buf(SiblingNode()) = .Make();
+  b.PushBack({.x = (10,), .p = .None});
+  b.PushBack({.x = (20,), .p = .None});
+  // ❌ Error: `^b.Elts.x.Elts` is a descendant of `^b.Elts`; allowing it
+  // creates a mutual runtime cycle across elements destroyed sequentially.
+  LinkPair(ref b, &b.Ref(0).x.Ref(0), &b.Ref(1).x.Ref(0));
+}
+```
+
+#### Case 9g: `move` rewrite creating a descendant self-reference
+
+```carbon
+fn SwapCreatesDescendantSelfRefUaf() {
+  var o1: Outer() = {.reader = .None, .x = (10,)};
+  var o2: Outer() = {.reader = .Some({.ptr = &o1.x.Ref(0)}), .x = (20,)};
+  // ❌ Error: `Core.Buf.Swap` emits `move(^o1.x, ^o2.x) move(^o2.x, ^o1.x)`,
+  // which would rewrite flow-sensitive `o2` from `Outer(^o1.x.Elts)` into
+  // `Outer(^o2.x.Elts)` (a descendant of `o2` itself).
+  o1.x.Swap(ref o2.x);
+}
+```
+
+#### Case 9h: Unowned pointers targeting an `abstract` place set
+
+```carbon
+class MidDestroyReader(^P mutable) {
+  var owner: ^P MidDestroyOuter(^P)*;
+  impl as Core.Destroy {
+    fn Op(ref self) { Core.Print(*(self.owner->second)); }
+  }
+}
+
+class MidDestroyOuter(^P mutable) {
+  var first: Core.Optional(MidDestroyReader(^P));  // Destroyed AFTER `second`.
+  var second: Core.Box(i32);
+}
+
+fn UnownedAbstractSelfRefUaf() {
+  abstract ^Q;
+  // ❌ Error: `MidDestroyOuter(^Q)` inside `^Q` creates an unowned edge
+  // `^Q -> ^Q`, violating acyclicity even for an `abstract` place set.
+  var rc: Core.Rc(MidDestroyOuter(^Q), abstract ^Q) =
+      .Make({.first = .None, .second = .Make(42)});
+  rc->first = .Some({.owner = &*rc});
+}
+
+abstract ^BufGroup;
+
+class RcBufElem {
+  var container: ^BufGroup Core.Buf(RcBufElem)*;
+  var box: Core.Box(i32);
+}
+
+fn UnownedAbstractContainerCycleUaf() {
+  // ❌ Error: `^BufGroup.Elts` holds an unowned pointer targeting ancestor
+  // `^BufGroup`, violating acyclicity (would allow `Core.Buf` reentrancy).
+  var rc: Core.Rc(Core.Buf(RcBufElem), abstract ^BufGroup) = .Make(.Make());
+  rc->PushBack({.container = &*rc, .box = .Make(1)});
+}
+```
+
+#### Case 9i: Cross-`abstract` cycle mixing an `unsafe owned` edge with an unowned back-pointer
+
+```carbon
+abstract ^G1;
+abstract ^G2;
+
+class CrossChild {
+  var parent: ^G1 CrossParent*;
+  impl as Core.Destroy {
+    fn Op(ref self) { Core.Print(*(self.parent->second)); }
+  }
+}
+
+class CrossParent {
+  var first: Core.Optional(Core.Rc(CrossChild, abstract ^G2));  // Destroyed AFTER `second`.
+  var second: Core.Box(i32);
+}
+
+fn CrossAbstractMidDestroyUaf() {
+  // ❌ Error: `^G1 -> ^G2` (`unsafe owned`) paired with `^G2 -> ^G1` (unowned)
+  // forms a cycle containing an unowned edge (dropping `ra` would free `second`
+  // before `CrossChild.Destroy` reads it).
+  var ra: Core.Rc(CrossParent, abstract ^G1) =
+      .Make({.first = .None, .second = .Make(42)});
+  ra->first = .Some(Core.Rc(CrossChild, abstract ^G2).Make({.parent = &*ra}));
+}
+```
+
+#### Case 9j: Separate outer and inner deduced parameters (valid)
 
 ```carbon
 fn SeparateParams[^A, ^B](a: ^B PtrBox(^A)*, b: ^A i32*) {}
@@ -771,7 +914,7 @@ fn SeparateOuterInnerParamOk() {
 }
 ```
 
-#### Case 9g: Earlier flow-sensitive local pointing to a later local (valid)
+#### Case 9k: Earlier flow-sensitive local pointing to a later local (valid)
 
 ```carbon
 fn SetPtrBox[^A](ref c: PtrBox(^A), p: ^A i32*) {
@@ -788,7 +931,7 @@ fn EarlierToLaterLocalOk() {
 }
 ```
 
-#### Case 9h: Sibling-field self-reference (valid)
+#### Case 9l: Sibling-field self-reference (valid)
 
 ```carbon
 class BoxAndPtr {
@@ -798,26 +941,29 @@ class BoxAndPtr {
 
 fn SiblingFieldSelfRefOk() {
   var b: Core.Box(i32) = .Make(1);
-  // ✅ Valid: `s -> s.p -> s.b.Elt` and `s -> s.b -> s.b.Elt` are acyclic
-  // because `s.b` has no edge back to `s` or `s.p`.
+  // ✅ Valid: `s.p` and `s.b.Elt` are disjoint sibling subtrees and
+  // `s.p -> s.b` is acyclic because `s.b` has no edge back to `s.p`.
   var s: BoxAndPtr = {.b = ~b, .p = &b.Ref()};
   Core.Print(*s.p);
 }
 ```
 
-#### Case 9i: Cyclic `Core.Rc` graph through `abstract` place sets (valid)
+#### Case 9m: Pure `unsafe owned` `abstract` `Core.Rc` cycles (valid)
 
 ```carbon
-class RcNode {
-  var next: Core.Optional(Core.Rc(RcNode));
+class RcNode(^A of i32) {
+  var external: const ^A i32*;
+  var children: Core.Buf(Core.Rc(RcNode(^A)));
 }
 
 fn AbstractRcCycleOk() {
-  // ✅ Valid: `abstract` place sets (`^DefaultRcPlaceSet`) are excluded from
-  // the acyclicity graph, so heap `Core.Rc` cycles remain constructible.
-  var a: Core.Rc(RcNode) = .Make({.next = .None});
-  var b: Core.Rc(RcNode) = .Make({.next = .Some(a)});
-  a->next = .Some(b);
+  var x: i32 = 42;
+  // ✅ Valid: the `^DefaultRcPlaceSet -> ^DefaultRcPlaceSet` cycle uses only
+  // `unsafe owned` `abstract` edges, and the unowned edge
+  // `^DefaultRcPlaceSet -> x` is not on any cycle.
+  var a: Core.Rc(RcNode(^x)) = .Make({.external = &x, .children = .Make()});
+  var b: Core.Rc(RcNode(^x)) = .Make({.external = &x, .children = (a,)});
+  a->children.PushBack(b);
 }
 ```
 

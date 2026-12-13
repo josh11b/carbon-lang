@@ -61,7 +61,9 @@ ownership transfers among places in `^A`. For any pair of places `a1.a2` and
 every path.
 
 After the call, any flow-sensitive local pointer into `^A` widens to include all
-of `^A`, while any pointer with a fixed place set into `^A` becomes invalid
+of `^A` (subject to the
+[acyclicity restriction](places.md#destruction-order-globals-and-acyclicity)),
+while any pointer with a fixed place set into `^A` becomes invalid
 unless its static place set already covers all of `^A`. Unowned external
 pointers held inside the objects being mixed keep their own place sets and take
 no part in the ownership transfer. Any `invalidate` effect covering a superset
@@ -144,7 +146,11 @@ same-typed place `b` in `^B` whose `b.xi` takes ownership of `a.xi`. Because
 `move` requires every place in `^A` to move, it is generally used with singleton
 place sets.
 
--   Flow-sensitive pointers to `^A.xi` update to `^B.xi` rather than widening.
+-   Flow-sensitive pointers to `^A.xi` update to `^B.xi` rather than widening
+    (subject to the
+    [acyclicity restriction](places.md#destruction-order-globals-and-acyclicity),
+    rejecting rewrites that place a variable's own descendant into its own
+    external place-set argument).
 -   Fixed pointers overlapping `^A.xi` become invalid unless their static place
     set also contains `^B.xi`.
 -   `move(^A, ^B)` adds `^A`'s owned places to `^B` without removing existing

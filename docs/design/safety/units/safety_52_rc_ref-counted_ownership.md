@@ -536,11 +536,14 @@ and the analogous `buf(C(^B))` cases from
 [2026-05-18](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.3ifnhz83n73d#heading=h.exmvdaiddvw5)
 (see
 [decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#acyclicity-of-forward-declared-place-sets)).
-Note that cyclic `Rc` graphs built using an `abstract` place set (for example,
-`class Node { var next: Optional(Rc(Node)); }`) can still exist without unowned
-back-pointers; use-after-free during `r->Foo()` in those graphs is prevented by
-`Rc`'s `invalidate(^Q.any)` destruction effect together with non-overlap
-checking rather than by cycle impossibility.
+Note that cyclic `Rc` graphs built solely through `unsafe owned` `abstract`
+edges (for example, `class Node { var next: Optional(Rc(Node)); }`) can still
+exist without unowned back-pointers, while unowned pointers targeting an
+`abstract` place set (such as `Rc(Outer(^Q), abstract ^Q)` or cross-`abstract`
+cycles with an unowned back-edge) are rejected by the acyclicity restriction;
+use-after-free during `r->Foo()` in pure `Rc` cycles is prevented by `Rc`'s
+`invalidate(^Q.any)` destruction effect together with non-overlap checking
+rather than by cycle impossibility.
 
 &nbsp;
 

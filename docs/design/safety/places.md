@@ -985,29 +985,44 @@ To preserve the non-self-referential invariant required by containers and smart
 pointers such as `Core.Optional(Core.Rc(C(^P)))` and `Core.Buf(C(^B))` (see
 [multiple ownership](multiple_ownership.md#smart-pointer-destruction-cycles)),
 forward-declared and flow-sensitive place sets obey a unified _acyclicity
-restriction_. Form the directed place-dependency graph at each program point
-with edges for:
+restriction_ enforced on every declaration, assignment, control-flow join,
+pass-2 flow-sensitive expansion, and `move`/`mix` flow-sensitive update:
 
--   _structural containment:_ `parent -> child` for every field (`s -> s.f`) and
-    owned member (`b -> b.Elts`, `opt -> opt.Elt`);
--   _forward-declared membership:_ `^P -> m` for every variable or field `m`
-    joining forward-declared `^P`; and
--   _type references:_ `x -> target` for every concrete place or
-    forward-declared place set `target` appearing in `x`'s static or current
-    flow-sensitive type (`abstract` place sets are excluded so heap `Core.Rc`
-    graphs remain constructible).
+1.  **No self-containment for unowned external arguments:** No place `x`
+    (including a container's owned place set such as `^b.Elts`) may carry an
+    unowned external place-set argument targeting `x`, an ancestor of `x`, or a
+    descendant of `x`. This rejects direct self-cycles, descendant external
+    arguments (`Outer(^o.x.Elts)` and `Core.Buf(Node(^b.Elts.x.Elts))`), and
+    `move`/`mix` rewrites that would turn an external argument into a descendant
+    of its own owner, while permitting class-internal sibling-field references
+    such as `s.p: ^s.b.Elt i32*` (disjoint sibling subtrees).
 
-Any declaration, assignment, or pass-2 flow-sensitive expansion that introduces
-a cycle in this graph is rejected (blocking direct self-cycles, descendant
-self-cycles such as `Core.Buf(C())` targeting `^b.Elts`, and mutual cycles
-between variables). This avoids mid-reallocation and mid-destruction reentrancy
-hazards (such as a container element's `Move` or `Destroy` dereferencing back
-into the container) while preserving public-before-private API ordering, field
-layout, earlier locals pointing to later locals, local pointers before loops,
-sibling-field self-references, small-buffer optimization, forward-declared
-globals, and heap graphs built with `abstract` place sets. Starting from the
-most restrictive safe rule leaves room to relax it later if experience shows a
-need.
+2.  **No dependency cycles outside `unsafe owned` `abstract` edges:** Form the
+    dependency graph over top-level variables, forward-declared place sets,
+    `abstract` place sets, and (within a class) sibling fields with edges for:
+    -   _unowned references:_ `u -> v` whenever `u` (or any field or owned
+        descendant of `u`) carries an unowned external place-set argument
+        targeting `v` (or any descendant of `v`), including unowned pointers
+        targeting an `abstract` place set;
+    -   _forward-declared membership:_ `^P -> m` whenever `m` joins
+        forward-declared `^P`; and
+    -   _`unsafe owned` `abstract` ownership:_ `u -> ^Q` whenever `u` (or any
+        descendant of `u`) holds a `Core.Rc` or `Core.Arc` in `abstract ^Q`.
+
+    Reject any cycle containing an unowned reference edge or a forward-declared
+    membership edge (cycles are permitted _only_ when every edge in the cycle is
+    an `unsafe owned` `abstract` edge).
+
+This avoids mid-reallocation and mid-destruction reentrancy hazards (such as a
+container element's `Move` or `Destroy` dereferencing back into the container,
+reverse-field destruction reading an already-freed sibling through an external
+parameter, or an unowned pointer targeting an `abstract` place set) while
+preserving public-before-private API ordering, field layout, earlier locals
+pointing to later locals, local pointers before loops, sibling-field
+self-references, small-buffer optimization, forward-declared globals, and heap
+`Core.Rc` cycles built solely through `unsafe owned` `abstract` edges. Starting
+from the most restrictive safe rule leaves room to relax it later if experience
+shows a need.
 
 ### Local forward declarations
 

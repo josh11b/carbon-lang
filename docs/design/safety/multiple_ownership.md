@@ -292,13 +292,18 @@ sets and flow-sensitive place-set updates, rejecting
 `var p: Core.Optional(Core.Rc(C()))` widening to include `^p` (or forming a
 mutual cycle across two variables), and the analogous `Core.Buf(C(^B))` cases.
 
-Cyclic `Core.Rc` graphs built solely through `abstract` place sets (such as
-`class Node { var next: Core.Optional(Core.Rc(Node)); }`) remain constructible
-and leak memory as accepted in
+Cyclic `Core.Rc` graphs built solely through `unsafe owned` `abstract` edges
+(such as `class Node { var next: Core.Optional(Core.Rc(Node)); }`) remain
+constructible and leak memory as accepted in
 [ownership cycles and memory leaks](ownership.md#ownership-cycles-and-memory-leaks).
-In those graphs, `r->Foo()` passes `self` in `^Q`, so destroying a `Core.Rc`
-inside `Foo()` emits `invalidate(^Q.any)` and invalidates `self`; overlap
-checking therefore prevents use-after-free without forbidding cycles.
+Unowned pointers targeting an `abstract` place set (such as
+`Core.Rc(Outer(^Q), abstract ^Q)`, `Core.Rc(Core.Buf(Elem), abstract ^G)`, or
+cross-`abstract` cycles mixing an `unsafe owned` `^G1 -> ^G2` edge with an
+unowned `^G2 -> ^G1` back-pointer) are still rejected by the
+[acyclicity restriction](places.md#destruction-order-globals-and-acyclicity).
+In pure `Core.Rc` cycles, `r->Foo()` passes `self` in `^Q`, so destroying a
+`Core.Rc` inside `Foo()` emits `invalidate(^Q.any)` and invalidates `self`;
+overlap checking therefore prevents use-after-free without forbidding cycles.
 
 ## Future work
 

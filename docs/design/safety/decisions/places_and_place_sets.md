@@ -413,49 +413,59 @@ remains open.
 `safety_52` ("Smart pointer destruction cycles") and the
 [2026-05-18 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.3ifnhz83n73d#heading=h.exmvdaiddvw5)
 (for `buf`) assumed a variable or field cannot hold an object whose type names
-the variable's own place set. Two mechanisms can otherwise create such cycles:
-unrestricted untyped forward declarations in `safety_46`
-(`let ^P; ^P var p: Optional(Rc(C(^P)))`, `let ^B; ^B var b: buf(C(^B))`, or
-mutually recursive `^P`/`^Q` declarations), and pass-2 flow-sensitive place-set
-widening in `safety_30` (where `var p: Optional(Rc(C())) = .None;` starts empty
-at declaration and a subsequent call such as `TieSelf(ref p)` or
-`LinkMutual(ref a, ref b)` expands `C()` after declaration to include `^p` or
-form a mutual cycle `a <-> b`, or expands `buf(C())` to `^b`/`^b.Elts`). Inside
-generic containers (`buf(T)`), the element's `^B` is an erased external place
-set (`^b.Elts.erased_external`), so `C(^B)`'s `Move` or `Destroy` could
-dereference a pointer back to `b` while `b` is mid-reallocation or
-mid-destruction (and cyclic unowned pointers with non-trivial destructors
-similarly risk observing `partial` state during destruction).
+the variable's own place set (or a descendant of it). Four mechanisms can
+otherwise create such cycles: unrestricted untyped forward declarations in
+`safety_46` (`let ^P; ^P var p: Optional(Rc(C(^P)))`, `let ^B; ^B var b:
+buf(C(^B))`, or mutually recursive `^P`/`^Q` declarations); pass-2
+flow-sensitive place-set widening in `safety_30` (expanding `C()` on
+`Optional(Rc(C()))` to `^p`, expanding `Outer()` to descendant `^o.x.Elts`,
+expanding `Core.Buf(Node())` to `^b.Elts.x.Elts`, or forming a mutual cycle `a
+<-> b`); `move`/`mix` flow-sensitive rewrites (`o1.x.Swap(ref o2.x)` rewriting
+`o2: Outer(^o1.x.Elts)` into `Outer(^o2.x.Elts)`); and unowned pointers
+targeting an `abstract` place set (`Core.Rc(Outer(^Q), abstract ^Q)`,
+`Core.Rc(Core.Buf(Elem), abstract ^G)`, or cross-`abstract` `^G1 -> ^G2` owned
+paired with unowned `^G2 -> ^G1`). Inside generic containers (`buf(T)`) or
+classes with reverse-order field destructors (`Outer(^P)`), the external
+parameter `^P`/`^B` is treated as disjoint from internal fields or erased
+(`^b.Elts.erased_external`), so `Move` or `Destroy` can dereference
+already-freed or mid-reallocation storage even with read-only destructors.
 
 ### Options considered
 
-1.  **Forbid cycles in the place-dependency graph (forward-declared and
-    flow-sensitive)**
-    -   Treat structural containment (`parent -> child` for fields and owned
-        members), forward-declared membership (`^P -> m`), and type references
-        (`x -> target` for concrete places and forward-declared place sets,
-        excluding `abstract` place sets) as directed edges, and reject any
-        declaration, assignment, or pass-2 flow-sensitive expansion that creates
-        a cycle.
+1.  **Forbid self-containment and non-`unsafe owned` dependency cycles
+    (forward-declared, flow-sensitive, `move`/`mix`, and unowned `abstract`)**
+    -   Enforce two invariants on every declaration, assignment, join, pass-2
+        flow-sensitive expansion, and `move`/`mix` flow-sensitive update:
+        (a) no place `x` (including an owned place set such as `^b.Elts`) may
+        carry an unowned external place-set argument targeting `x`, an ancestor
+        of `x`, or a descendant of `x`; and (b) in the dependency graph over
+        variables, forward-declared place sets, `abstract` place sets, and
+        (within a class) sibling fields -- with unowned reference edges,
+        forward-declared membership edges, and `unsafe owned` `abstract` edges
+        -- reject any cycle containing an unowned reference edge or a
+        forward-declared membership edge (allowing cycles only when every edge
+        is an `unsafe owned` `abstract` edge).
     -   **Pluses:** Most restrictive safe starting point (leaving options 2 and
         3 available as future relaxations if experience demonstrates a need);
-        closes both forward-declared and flow-sensitive cycle paths (direct,
-        descendant, and mutual) under one rule; preserves `safety_52`'s and
-        `2026-05-18`'s non-self-referential invariant; avoids mid-reallocation
-        and mid-destruction reentrancy hazards; preserves all concrete
-        motivating examples in `safety_30`, `safety_46`, and `safety_55` (public
-        API before private fields, layout ordering of pointers before targets,
-        earlier flow-sensitive locals pointing to later locals, local pointers
-        before loop variables, sibling-field self-references, small-string
-        optimization, forward-declared globals, and heap graphs using `abstract`
-        place sets).
+        closes forward-declared, flow-sensitive, `move`/`mix`, descendant,
+        mutual, and unowned-`abstract` cycle paths under one rule; preserves
+        `safety_52`'s and `2026-05-18`'s non-self-referential invariant; avoids
+        mid-reallocation and mid-destruction reentrancy hazards; preserves all
+        concrete motivating examples in `safety_30`, `safety_46`, `safety_52`,
+        and `safety_55` (public API before private fields, layout ordering of
+        pointers before targets, earlier flow-sensitive locals pointing to later
+        locals, local pointers before loop variables, sibling-field
+        self-references, small-string optimization, forward-declared globals,
+        and pure `Core.Rc` heap graphs built solely through `unsafe owned`
+        `abstract` edges).
     -   **Minuses:** Disallows cyclic unowned-pointer graphs declared with
-        forward-declared or flow-sensitive place sets (such as mutually pointing
-        sibling fields or locals `^A var a: Node(^B); ^B var b: Node(^A);`,
-        intrusive stack cycles
-        `^N var a: ListNode(^N); ^N var b: ListNode(^N);`, or single-parameter
-        `fn F[^A](a: ^A C(i32, ^A)*, b: ^A i32*)` called on `&c`), narrowing
-        `safety_46`'s original mention of cyclic dependencies.
+        forward-declared, flow-sensitive, or `abstract` place sets (such as
+        mutually pointing sibling fields or locals
+        `^A var a: Node(^B); ^B var b: Node(^A);`, intrusive stack cycles
+        `^N var a: ListNode(^N); ^N var b: ListNode(^N);`, single-parameter
+        `fn F[^A](a: ^A C(i32, ^A)*, b: ^A i32*)` called on `&c`, or unowned
+        back-pointers into `Core.Rc`'s `abstract ^Q`), narrowing `safety_46`'s
+        original mention of cyclic dependencies.
 2.  **Forbid cycles only through owned place sets or containers**
     -   Allow flat cyclic unowned-pointer graphs with forward-declared place
         sets, while forbidding cycles passing through an `owned` place set or

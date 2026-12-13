@@ -63,11 +63,13 @@ and
 [decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#separate-declaration-and-definition-of-place-sets)).
 
 **Acyclicity restriction:** Forward-declared and flow-sensitive place sets
-forbid cycles in the place-dependency graph (covering structural containment,
-forward-declared membership, and concrete type references, while excluding
-`abstract` place sets). A variable or field cannot join a forward-declared place
-set or widen a flow-sensitive place set so that a cycle forms through its own
-type. This preserves the non-self-referential invariant for containers and smart
+forbid self-containment for unowned external place-set arguments (targeting
+self, an ancestor, or a descendant) and forbid any cycle in the dependency graph
+containing an unowned reference edge (including unowned pointers targeting an
+`abstract` place set) or a forward-declared membership edge, enforced on
+declarations, assignments, joins, pass-2 expansions, and `move`/`mix` updates
+(allowing cycles only when every edge is an `unsafe owned` `abstract` edge).
+This preserves the non-self-referential invariant for containers and smart
 pointers such as `Optional(Rc(C(^P)))` and `buf(C(^B))` (see
 [safety unit 52](safety_52_rc_ref-counted_ownership.md#smart-pointer-destruction-cycles),
 [2026-05-18](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.3ifnhz83n73d#heading=h.exmvdaiddvw5),
@@ -105,9 +107,9 @@ fn F() {
 ```
 
 This makes such pointers declarable without having to rely on flow-sensitive
-place sets. The same acyclicity restriction applies to both forward-declared and
-flow-sensitive local place sets: neither may introduce a direct, descendant, or
-mutual cycle in the place-dependency graph.
+place sets. The same acyclicity restriction applies across declarations,
+flow-sensitive updates, and `move`/`mix` transfers: none may introduce
+self-containment or a cycle containing an unowned or forward-declared edge.
 
 ## **Forward-declaring owning place sets**
 
