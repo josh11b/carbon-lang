@@ -310,6 +310,9 @@ documented in greater detail:
 -   _[Higher-order functions](higher_order_functions.md)_ propagate and
     constrain callback safety effects using compile-time effect parameters.
 
+For full reference declarations of Carbon's standard library types and
+interfaces, see [standard library API examples](library_examples.md).
+
 ### Type safety
 
 To be memory safe we need compile-time enforcement that a memory location is

@@ -83,17 +83,20 @@ passing distinct `abstract` place sets makes them disjoint (see
 ## Declaring owning place sets
 
 An owning class declares an owning place set in its body with
-`[disjoint | may_overlap] owned ^<id> of <type>;`. The leading modifier states
-whether the owned place set may include subobjects of `self`:
+`[disjoint | may_overlap] owned ^<id> of <type>;` (see the full declarations of
+[`Core.Box`](library_examples.md#corebox) and
+[`Core.Optional`](library_examples.md#coreoptional)). The leading modifier
+states whether the owned place set may include subobjects of `self`:
 
 ```carbon
-class Core.Box(T: type) {
+class Core.Box(T: Core.Destroy,
+               Dealloc: BoxDeallocate = DefaultBoxDeallocate) {
   // Heap-allocated storage, disjoint from `^self` and `^self.fields`:
   disjoint owned ^Elt of T;
   // ...
 }
 
-class Core.Optional(T: type) {
+class Core.Optional(T: Core.Destroy) {
   // Inline active alternative, overlapping `^self` and `^self.fields`:
   may_overlap owned ^Elt of T;
   // ...
@@ -168,7 +171,7 @@ back to it, and it cannot be freed again. In the example below,
 
 ```carbon
 impl as Core.Destroy {
-  fn Op(ref self: partial Self) {
+  fn Op(ref self) invalidate(^next.Elt.any) {
     // `Take()` moves out of `self.next` and replaces it with `.None`, breaking
     // any cycle before `tmp` is destroyed.
     if let .Some(var tmp: auto) = self.next.Take() {
@@ -198,7 +201,8 @@ step outside invalidation tracking. It has three properties:
 -   An `^unsafe` place set can be unioned only with `^unsafe`, avoiding
     partially non-invalidatable place sets and keeping the type system simpler.
 
-`Core.Box.Leak()` safely relinquishes ownership and returns an owning
+`Core.Box.Leak()` safely relinquishes ownership of a default heap-allocated
+`Core.Box` (not one backed by a custom arena deallocator) and returns an owning
 `^unsafe T*`. Keeping `Leak()` safe puts `unsafe` narrowly at the actual
 soundness boundaries: attaching `^unsafe` to a tracked owning place set with
 `unsafe as` (where the compiler cannot verify matching invalidation on

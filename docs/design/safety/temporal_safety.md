@@ -144,9 +144,9 @@ Built-in pointers allow both patterns through opt-in contracts described in
 
 Because only a mutable reference to an owner can invalidate what it owns, a
 caller can keep pointers valid across a call either by withholding write access
-to the owner or by passing a non-owning view such as `Core.Slice(i32)`. In this
-example, `AsSlice()` is placeholder syntax for obtaining a slice over a buffer's
-elements:
+to the owner or by passing a non-owning view such as
+[`Core.Slice(i32)`](library_examples.md#coreslice) (obtained by way of
+[`Core.Buf.AsSlice()`](library_examples.md#corebuf)):
 
 ```carbon
 fn Sum(const ref items: Core.Buf(i32)) -> i32;
@@ -261,7 +261,8 @@ placeholder `[[...]]` syntax express these contracts:
 
 -   `[[overwrites(^self, ^A)]]` guarantees that every control path overwrites
     all pointers in `^self` targeting `^A` without reading them first. The
-    method may run when only `^A` has been invalidated, restoring `^self` to
+    method may run when only `^A` in `self` has been invalidated (not when other
+    arguments such as `rhs` are invalidated), restoring a singleton `^self` to
     valid afterward and replacing rather than widening a flow-sensitive local's
     place set.
 -   `[[ignores(^A)]]` guarantees that the method never reads pointers targeting
@@ -296,7 +297,7 @@ virtual, and higher-order boundaries where an interface method declares
     excludes overlapping mutable arguments).
 -   Pass a non-owning view type such as `Core.Slice(T)` instead of the owning
     container `Core.Buf(T)`. A view allows mutating elements while withholding
-    the owner's ability to reallocate or free backing storage.
+    the owner's ability to reallocate or free the container's backing storage.
 -   Call non-reallocating operations such as `Core.Buf.PushBackWithinCapacity`,
     use fixed-capacity containers such as
     [`RingBuffer`](single_ownership.md#matrix-and-ringbuffer), or exclude

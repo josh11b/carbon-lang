@@ -58,11 +58,12 @@ globals with an `unsafe` lock-free write primitive, and structured concurrency
 that tracks temporary scoped sharing in the type system. Rules stated below for
 pointers apply equally to references.
 
-Throughout this document, `CreateThread`, `Core.AtomicInt(32)`,
-`Core.Atomic(T)` (with `FetchAdd`, `CompareExchange`, `LoadAcquire`, and
-`StoreRelease`), `Core.ThreadLocal(T)`, `Core.Destroy`, `Core.Copy`,
-`TryAcquireLock`, `~`, `value_rep = const ref;`, `unsafe=`, and the lambda
-capture forms `[ref x]`, `[shared ref x]`, and `[~x]` are provisional spellings.
+Throughout this document, `CreateThread`, `Core.AtomicInt(32)` (with `FetchAdd`,
+`FetchSubReleaseAcquire`, `LoadAcquire`, and `StoreRelease`), `Core.Atomic(T)`
+(with `CompareExchange`, `LoadAcquire`, and `StoreRelease`),
+`Core.ThreadLocal(T)`, `Core.Destroy`, `Core.Copy`, `TryAcquireLock`, `~`,
+`value_rep = const ref;`, `unsafe=`, and the lambda capture forms `[ref x]`,
+`[shared ref x]`, and `[~x]` are provisional spellings.
 
 ## Walkthrough
 
@@ -71,8 +72,8 @@ capture forms `[ref x]`, `[shared ref x]`, and `[~x]` are provisional spellings.
 A `shared ref` may refer to an object that other threads can also reach. Unless
 guarded by a lock, reachable data behind a `shared ref` is deeply `const` and
 allows concurrent reads without synchronization. Types with safe interior
-mutability, such as atomics and `Core.Mutex`, opt into synchronized operations
-through `shared ref`:
+mutability, such as [atomics](library_examples.md#coreatomic-and-coreatomicint)
+and `Core.Mutex`, opt into synchronized operations through `shared ref`:
 
 ```carbon
 fn ReadShared(shared ref i: i32) -> i32 {
@@ -302,11 +303,14 @@ instead ties `v`'s place set to `^s.d1`, which is invalidated on `Unlock()` when
 
 ## `Core.ThreadGuard`, `Core.Mutex`, and `guarded` variables
 
-`Core.ThreadGuard` is a language-provided interface that introduces a
-`guarded ^Guarded;` place set for each guard object. `Core.Mutex` implements
-`Core.ThreadGuard`, and imported C++ mutex types are expected to implement it as
-well for migrated code. Any object implementing `Core.ThreadGuard` can be named
-in a `guarded(<path>)` modifier on a `var` declaration.
+[`Core.ThreadGuard`](library_examples.md#corethreadguard-and-coremutex) is a
+language-provided `unsafe` interface that introduces a `guarded ^Guarded;` place
+set for each guard object (implementing it requires `unsafe` because `guarded`
+variables trust `Lock` and `Unlock` for mutual exclusion). `Core.Mutex`
+implements `Core.ThreadGuard`, and imported C++ mutex types are expected to
+implement it as well for migrated code. Any object implementing
+`Core.ThreadGuard` can be named in a `guarded(<path>)` modifier on a `var`
+declaration.
 
 We guard individual fields rather than whole objects (unlike Rust's `Mutex<T>`)
 so a class can leave read-only and atomic fields unguarded and can hold several
@@ -548,7 +552,8 @@ fn MoveSoleRc() {
 
 ### `Core.Arc`
 
-`Core.Arc` adapts `Core.Rc` for thread-safe multiple ownership:
+`Core.Arc` adapts `Core.Rc` for thread-safe multiple ownership (see the
+[full `Core.Arc` declaration](library_examples.md#corearc)):
 
 1.  It marks its place-set parameter `shared`
     (`abstract shared unsafe disjoint owned ^Q = abstract ^DefaultArcPlaceSet`),
@@ -563,7 +568,7 @@ fn MoveSoleRc() {
 private abstract ^DefaultArcPlaceSet;
 
 class Core.Arc(
-    T: type,
+    T: Core.Destroy,
     abstract shared unsafe disjoint owned ^Q = abstract ^DefaultArcPlaceSet) {
   private class Data {
     var t: T;
@@ -639,28 +644,23 @@ Storing a pointer in a global uses an
 pointing a global pointer at an object emits a `shared` effect and requires
 leaking the object and converting it with `unsafe as`. Separately, an `unsafe`
 write operation on `shared` places (placeholder `unsafe=` syntax) lets lock-free
-abstractions such as `OnceCell(T)` write to a `shared` field guarded by an
-atomic rather than a mutex (using placeholder `Callback(fn() -> T)`):
+abstractions such as [`OnceCell(T)`](library_examples.md#oncecell) write to a
+`shared` field guarded by an atomic rather than a mutex (using placeholder
+`Callback(fn() -> T)`):
 
 ```carbon
 class OnceCell(T: Core.Copy & Core.Destroy) {
-  fn Make(init: Callback(fn() -> T)) -> Self;
-
   fn Get(shared ref self) -> T {
     // Only the thread that wins the exchange initializes `value`.
     if (self.state.CompareExchange(.Unset, .Writing)) {
-      self.value unsafe= self.init();  // Placeholder `unsafe` write syntax.
+      self.value unsafe= self.init_fn();  // Placeholder `unsafe` write syntax.
       self.state.StoreRelease(.Set);
     }
     // Other callers wait for the write to be published.
     while (self.state.LoadAcquire() != .Set) {}
     return self.value unsafe as T;
   }
-
-  private choice State { Unset, Writing, Set }
-  private var state: Core.Atomic(State);
-  private var init: Callback(fn() -> T);
-  private var value: Core.MaybeUnformed(T);
+  // ...
 }
 
 var cell: OnceCell(i32) = .Make(ComputeOnce);
@@ -677,13 +677,14 @@ var cell: OnceCell(i32) = .Make(ComputeOnce);
 > 3.  What are the exact rules for `^unsafe` global pointers and what concrete
 >     syntax should `unsafe` writes and moves on `shared` places use
 >     (placeholder `unsafe=`)?
-> 4.  How should `Core.ThreadLocal(T)` work? A global
->     `var g: Core.ThreadLocal(C)` has a `shared` place set, yet `g.Get()`
->     returns a non-`shared` pointer to `^g.Elt`, which must not be shared
->     because later calls to `g.Get()` on the same thread return non-`shared`
->     pointers. Diagnosing propagated `shared` effects reaching `^g.Elt` catches
->     unstructured sharing; how should `g.Get()` opt `^g.Elt` out of deeply
->     `shared` and reject scoped sharing?
+> 4.  How should
+>     [`Core.ThreadLocal(T)`](library_examples.md#createthread-and-corethreadlocal)
+>     work? A global `var g: Core.ThreadLocal(C)` has a `shared` place set, yet
+>     `g.Get()` returns a non-`shared` pointer to `^g.Elt`, which must not be
+>     shared because later calls to `g.Get()` on the same thread return
+>     non-`shared` pointers. Diagnosing propagated `shared` effects reaching
+>     `^g.Elt` catches unstructured sharing; how should `g.Get()` opt `^g.Elt`
+>     out of deeply `shared` and reject scoped sharing?
 
 ## Structured concurrency
 

@@ -101,14 +101,16 @@ on the smart pointer type rather than coupling thread-sharing capability into
 `T`.
 
 The place-set parameter `^Q` is untyped and separate from `T` because `Core.Rc`
-uses `^Q` for both `Data*` and `T` references. In the listing below,
-`Core.Destroy`, `Core.Copy`, and `Allocator.Delete` are placeholder spellings:
+uses `^Q` for both `Data*` and `T` references. In the excerpt below (see
+[standard library API examples](library_examples.md#corerc) for the full
+declaration alongside `Core.Arc`), `Core.Destroy`, `Core.Copy`, and
+`Allocator.Delete` are placeholder spellings:
 
 ```carbon
 private abstract ^DefaultRcPlaceSet;
 
 class Core.Rc(
-    T: type,
+    T: Core.Destroy,
     abstract unsafe disjoint owned ^Q = abstract ^DefaultRcPlaceSet) {
   private class Data {
     var t: T;
@@ -120,7 +122,7 @@ class Core.Rc(
     var db: Core.Box(Data) = .Make({.t = ~t, .refs = 1} as Data);
     // `Leak()` returns `^unsafe Data*`; attaching it to `^Q` requires
     // `unsafe as`.
-    return {.data = db.Leak() unsafe as ^Q Data*};
+    return {.data = (~db).Leak() unsafe as ^Q Data*};
   }
 
   impl as Core.Destroy {
@@ -142,10 +144,8 @@ class Core.Rc(
   }
 
   impl as Core.Copy {
-    fn Op(self) -> Self {
-      self.data->refs += 1;
-      return {.data = self.data};
-    }
+    // Increments `self.data->refs` and returns a handle sharing `self.data`.
+    fn Op(self) -> Self;
   }
 }
 ```

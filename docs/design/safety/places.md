@@ -148,7 +148,7 @@ var pair: IntPair = {.a = 1, .b = 2};
 // `^pair.a` and `^pair.b` are field places; `^pair.fields` is `^pair.(a, b)`.
 
 var o: Core.Optional(i32) = 3;
-var p: ^o.owned i32* = o.GetPtr();
+var p: ^o.owned i32* = &o.Ref();
 ```
 
 ## Place sets in types
@@ -363,39 +363,43 @@ An introduced place-set parameter without `const` or `mutable` defaults to
 Packaging a type together with its place set -- much as C++'s `std::span` pairs
 a pointer with a size -- keeps related parameters adjacent, avoids positional
 ambiguity when a caller omits a place set, and makes multi-pointer types easier
-to read:
+to read (see
+[view declarations](library_examples.md#views-and-non-owning-adapters)):
 
 ```carbon
 // `maybe_const` parameter with deduced type:
-class Slice(^Elt of T: type) {
-  // Could also be written `var ptr: ^Elt*;` because `^Elt` has type `T`.
-  var ptr: ^Elt T*;
-  var size: i32;
+class Core.Slice(^Elt of T: type) {
+  // Could also write `private var ptr: ^Elt*;` because `^Elt` has type `T`.
+  private var ptr: ^Elt T*;
+  private var size: i32;
+  // ...
 }
 
 // `mutable` parameter with deduced type:
 class RingQueue(^Elt mutable of T: type) {
-  var storage: Slice(^Elt);
-  var start: i32;
-  var end: i32;
-
   // Allowed because `^Elt` is `mutable`.
-  fn Enqueue(ref self, x: T) -> bool;
+  fn Enqueue(ref self, var x: T) -> bool invalidate(^Elt.owned.any);
+  // ...
+
+  private var storage: Core.Slice(^Elt);
+  private var start: i32;
+  private var end: i32;
 }
 
 // `const` parameter with concrete type (backing `str`):
-class Str(^Elt const of char) {
-  var ptr: ^Elt char*;
-  var size: i64;
+class Core.Str(^Elt const of char) {
+  private var ptr: ^Elt char*;
+  private var size: i64;
+  // ...
 }
 
 // `const` parameter with deduced type:
-class View(^Elt const of T: type);
+class Core.View(^Elt const of T: type);
 ```
 
-`Str` is always `const` because strings are immutable in the vast majority of
-code (matching C++ experience with `std::string_view`), whereas `Slice` is
-`maybe_const` and defaults to mutable so mutable views work smoothly when
+`Core.Str` is always `const` because strings are immutable in the vast majority
+of code (matching C++ experience with `std::string_view`), whereas `Core.Slice`
+is `maybe_const` and defaults to mutable so mutable views work smoothly when
 migrating from C++ (matching C++ `std::span`, while Carbon already uses values
 for immutable cases).
 
@@ -406,8 +410,8 @@ when every later parameter is optional and the argument need not supply a type:
 -   `^<id> [const | mutable] of <type expr>` is optional if `<type expr>` is
     concrete or all of its symbolic components are deduced from earlier
     arguments. In that case, a caller may also supply an untyped `^A` (such as
-    `Str(^A)`). Otherwise, the argument must include a typed `^A`, an explicit
-    type, or both.
+    `Core.Str(^A)`). Otherwise, the argument must include a typed `^A`, an
+    explicit type, or both.
 -   `^<id1> [const | mutable] of <id2>: <constraint>` is required because it
     deduces `<id2>`.
 
@@ -420,7 +424,7 @@ defaults to `mutable` unless the parameter is marked `const`:
 | `^A`         | `mutable`                      |
 | `^A mutable` | `mutable`                      |
 
-For non-pointer explicit type arguments (such as `Slice(const ^A i32)`), an
+For non-pointer explicit type arguments (such as `Core.Slice(const ^A i32)`), an
 argument written with `const` is always `const`, and otherwise matches the
 mutability of the named place set. In pointer parameters of a function
 (`p: [const] [^A] T*`), mutability instead mirrors `ref` parameters through
@@ -433,20 +437,29 @@ pointer parameters uniformly.
 
 ```carbon
 // `T` deduced as `i32`; `^Elt` is `const ^A.(as i32)`.
-Slice(const ^A i32)
+Core.Slice(const ^A i32)
 
 // Uses contextual default place set; `T` is `i32`; `^Elt` is mutable.
-Slice(i32)
+Core.Slice(i32)
 
 // Uses contextual default place set; `T` is `i32`; `^Elt` is `const`.
-Slice(const i32)
+Core.Slice(const i32)
 
 // ❌ Error: cannot deduce `T`.
-Slice()
+Core.Slice()
 
 // Uses contextual default place set; `^Elt` is `const <default>.(as char)`.
-Str()
+Core.Str()
 ```
+
+> **Open question:** Inside a class parameterized by a `maybe_const` place set
+> (such as `Core.Slice(^Elt of T: type)`), a pointer parameter `ptr: ^Elt T*`
+> requires `^*ptr` to be `mutable` while `ptr: const ^Elt T*` makes `^*ptr`
+> `maybe_const`, preventing a single member constructor from matching `^Elt`'s
+> instantiated mutability. Should pointer parameters naming an enclosing
+> `maybe_const` class parameter match that parameter's exact mutability, or
+> should construction use a deduced factory function such as
+> `Core.SliceFromRawParts`?
 
 ### Parameter binding categories
 
@@ -563,9 +576,9 @@ fn GetInt[T: I](x: T) -> ^x.any i32* {
 }
 
 // Placeholder `where` binding syntax; see Associated place-set constants.
-impl Core.Slice(^A of i32) as I {
+impl Core.Slice(^A i32) as I {
   where ^B = ^A;
-  fn Get(self) -> ^self.B i32* { return self.ptr; }
+  fn Get(self) -> ^self.B i32* { return &self.Ref(0); }
 }
 ```
 
@@ -704,9 +717,9 @@ ownership into the return value.
 
 Operations such as splitting a buffer need to return multiple views whose place
 sets are mutually disjoint subsets of an input place set (placeholder sketch:
-`fn Split(ref buf: Core.Buf(T)) -> (Core.Slice(^buf.Elts?1 T),
-Core.Slice(^buf.Elts?2 T))`). Callers can then treat the two halves as
-non-overlapping, while invalidating `^buf.Elts` invalidates both halves. By
+`fn Split(ref items: Core.Buf(T)) -> (Core.Slice(^items.Elts?1 T),
+Core.Slice(^items.Elts?2 T))`). Callers can then treat the two halves as
+non-overlapping, while invalidating `^items.Elts` invalidates both halves. By
 contrast, implicitly inventing an unconstrained place set only in a return (`fn
 F() -> ^A i32*`) is illegal.
 

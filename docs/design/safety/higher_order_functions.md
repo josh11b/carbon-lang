@@ -47,21 +47,25 @@ In the examples below, `call(...)` is placeholder syntax for a callable facet
 type constraint with effects and `ref` parameters (Carbon's current
 [`Core.Call`](/docs/design/functions.md#indirect-calls-and-the-call-interface)
 interface supports only value parameters so far). Likewise, `Core.Effect`,
-`effect(...)`, and `- invalidate(...)` are placeholder spellings.
+`effect(...)`, `- invalidate(...)`, and by-reference `for` iteration over spans
+are placeholder spellings.
 
 ## Body checking and mutability conflicts
 
-Consider a non-mutating `Map` method on `Core.Buf(T)` that invokes a callback on
-each element:
+Consider a simplified effect-free `Map` method on
+[`Core.Buf(T)`](library_examples.md#corebuf) that invokes a callback on each
+element (extended with effect propagation below and in the full `Core.Buf`
+reference):
 
 ```carbon
-class Core.Buf(T: type) {
+class Core.Buf(T: Core.Move) {
   fn Map[FT: call(x: T)](self, f: FT) {
     let s: auto = self.ValueSpan();
-    for (ref y in s) {
+    for (const ref y: T in s) {
       f(y);
     }
   }
+  // ...
 }
 
 fn SumReduce(ref a: Core.Buf(i32)) -> i32 {
@@ -147,16 +151,17 @@ effect `invalidate(^any)` to `FT` allows such callbacks, but forces
 `^any` refers to `f` and `y`, and `y` is in `^self.Elts`):
 
 ```carbon
-class Core.Buf(T: type) {
+class Core.Buf(T: Core.Move) {
   fn MapWithBroadEffect
       [FT: call(x: T) invalidate(^any)]
       (self, f: FT)
       invalidate(^(f, self.Elts).any) {
     let s: auto = self.ValueSpan();
-    for (ref y in s) {
+    for (const ref y: T in s) {
       f(y);
     }
   }
+  // ...
 }
 
 fn TooBroad() {
@@ -181,10 +186,11 @@ precision (emitting no unnecessary invalidations when a callback has empty or
 narrower effects):
 
 ```carbon
-class Core.Buf(T: type) {
+class Core.Buf(T: Core.Move) {
   // Incomplete: see Excluded effects and repeated-call safety for body checks.
   fn MapWithEffects[E: Core.Effect, FT: call(x: T) effect(E)](self, f: FT)
       effect(E);
+  // ...
 }
 
 fn BigEffects() {
@@ -252,7 +258,7 @@ site any callback whose effects could invalidate a place `f` can reach. (Here
 named place sets on value bindings.)
 
 ```carbon
-class Core.Buf(T: type) {
+class Core.Buf(T: Core.Move) {
   fn MapWithEffectsFixed
       [^F,
        E: Core.Effect - invalidate(^F.any),
@@ -260,10 +266,11 @@ class Core.Buf(T: type) {
       (self, ^F f: FT)
       effect(E) {
     let s: auto = self.ValueSpan();
-    for (ref y in s) {
+    for (const ref y: T in s) {
       f(y);  // ✅ `f` cannot invalidate itself for later iterations.
     }
   }
+  // ...
 }
 ```
 
@@ -306,22 +313,24 @@ that a passed-in callable or interface method may be called multiple times.
 
 When a higher-order function has its own effects that could invalidate the
 callback, the signature must also require the callback to be disjoint from the
-invalidated places. For example, `DeduplicateInvalid` emits
-`invalidate(^self.Elts)` while passing `compare` to both `Sort` and `Unique`:
+invalidated places. For example, `DeduplicateInvalid` destroys duplicates and
+emits `invalidate(^self.Elts.any)` while passing `compare` to both `Sort` and
+`Unique`:
 
 ```carbon
-class Core.Buf(T: type) {
+class Core.Buf(T: Core.Move) {
   fn DeduplicateInvalid
       [^COMPARE,
        E: Core.Effect - invalidate(^COMPARE.any),
        FT: call(x: T, y: T) -> i32 effect(E)]
       (ref self, ^COMPARE compare: FT)
-      effect(E) invalidate(^self.Elts) {
-    // ❌ Error: `invalidate(^self.Elts)` may invalidate `compare` because
-    // `^COMPARE.any` is not known to be disjoint from `^self.Elts`.
+      effect(E) invalidate(^self.Elts.any) {
+    // ❌ Error: `invalidate(^self.Elts.any)` may invalidate `compare` because
+    // `^COMPARE.any` is not known to be disjoint from `^self.Elts.any`.
     self.Sort(compare);
     self.Unique(compare);
   }
+  // ...
 }
 
 fn UseAfterInvalidate() {
@@ -332,7 +341,9 @@ fn UseAfterInvalidate() {
 }
 ```
 
-Requiring `^COMPARE.any` and `^self.Elts` to be disjoint fixes `Deduplicate` and
+Requiring `^COMPARE.any` and `^self.Elts.any` to be disjoint (and excluding
+`invalidate(^(S, S.Elts.any, COMPARE.any))`, as shown in
+[`Core.Buf.Deduplicate`](library_examples.md#corebuf)) fixes `Deduplicate` and
 rejects `UseAfterInvalidate` at the call site.
 
 > **Open question:** How should signatures name a value parameter's place set
@@ -345,8 +356,8 @@ rejects `UseAfterInvalidate` at the call site.
 ## Generic effect parameters
 
 Callbacks taking `ref` parameters (such as `fn ClearBuf(ref b: Core.Buf(i32))
-invalidate(^b.Elts)`) have effects that depend on the place passed to the `ref`
-parameter. Carbon forbids `forall` inside facet types because unseen
+invalidate(^b.Elts.any)`) have effects that depend on the place passed to the
+`ref` parameter. Carbon forbids `forall` inside facet types because unseen
 specializations could vary associated constants checked by `where` clauses;
 because place-set parameters are erased before lowering (see
 [erasure](erasure.md)), nothing can specialize on them, so `call` constraints on
@@ -357,7 +368,7 @@ rather than one fixed caller-visible place) and supports invoking callbacks on
 unnamable local variables with `E(^none)`:
 
 ```carbon
-class Core.Buf(T: type) {
+class Core.Buf(T: Core.Move) {
   fn Transform
       [^S, ^F,
        E(^y): Core.Effect - invalidate(^(S, S.Elts, F.any)),
@@ -365,10 +376,11 @@ class Core.Buf(T: type) {
       (^S ref self, ^F f: FT)
       effect(E(^self.Elts)) {
     let s: auto = self.RefSpan();
-    for (ref y in s) {
+    for (ref y: T in s) {
       f(ref y);
     }
   }
+  // ...
 }
 ```
 
@@ -421,9 +433,10 @@ in the outer signature, it can apply the generic effect parameter to
 
 ```carbon
 fn CallsTransformOnALocal
-    [E(^y): Core.Effect,
+    [^F,
+     E(^y): Core.Effect - invalidate(^F.any),
      FT: call(ref x: i32) effect(E(^x))]
-    (f: FT) effect(E(^none)) {
+    (^F f: FT) effect(E(^none)) {
   var a: Core.Buf(i32) = (1, 20, 300);
   a.Transform(f);
 }
@@ -544,7 +557,7 @@ impl Core.Buf(i32) as I where .I1 = C(^Self.Elts) {
 impl Core.Optional(i32) as I where .I1 = C(^Self.Elt) {
   fn F(ref self) -> C(^Self.Elt) {
     // Returns a pointer into `may_overlap owned` storage.
-    return {.p = &self.Get()};
+    return {.p = &self.Ref()};
   }
 }
 

@@ -520,7 +520,7 @@ is checked. Permissive mode supports three categories of functions:
     // without marking each internal C++ call `unsafe`.
     fn LookupEntry(ref table: Cpp.Table, key: str) -> ^table.owned ref Cpp.Entry {
       let ptr: Core.Optional(Cpp.Entry*) = Cpp.RawLookup(&table, key);
-      unsafe return *ptr.Unwrap();
+      unsafe return *ptr.Get();
     }
     ```
 

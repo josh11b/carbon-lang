@@ -47,7 +47,7 @@ a space-separated sequence of `<effect-keyword>[(<args>)]` clauses:
 For example:
 
 ```carbon
-fn PushBack(ref self, x: T) invalidate(^Elts);
+fn PushBack(ref self, var x: T) invalidate(^Elts);
 
 fn PopBack(ref self)
     -> T

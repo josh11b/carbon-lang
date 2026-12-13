@@ -42,9 +42,9 @@ without sacrificing safety.
 
 We combine `Core.Default` (default formed initialization), `Core.UnformedInit`
 (opt-in unformed initialization, whose method signature is provisional), and
-`Core.MaybeUnformed(T)` (a wrapper similar to Rust's `MaybeUninit`, whose
-constraints on `T` remain under design) with
-[flow sensitivity](flow_sensitivity.md) for local variables and temporarily
+[`Core.MaybeUnformed(T)`](library_examples.md#coremaybeunformed) (a wrapper
+similar to Rust's `MaybeUninit`, whose constraints on `T` remain under design)
+with [flow sensitivity](flow_sensitivity.md) for local variables and temporarily
 unformed fields, `init(^A)` and `move_from(^A)`
 [safety effects](safety_effects.md) on function signatures, and raw-storage
 initialization for container and inline backing storage.
@@ -335,10 +335,10 @@ abstractions need to initialize raw storage directly without creating and moving
 from a temporary `var`. We model raw-storage initialization as a dedicated
 statement and pattern operator -- placeholder syntax
 `init(ref storage) = <initializing expression>;` over placeholder
-`Core.Storage(T)` -- which initializes `storage` directly from an initializing
-expression (including function or lambda calls), produces a `ref T` binding with
-implicit `ref` nested pattern bindings (like a `var` pattern), and aligns with
-assignment being a statement:
+[`Core.Storage(T)`](library_examples.md#corestorage) -- which initializes
+`storage` directly from an initializing expression (including function or lambda
+calls), produces a `ref T` binding with implicit `ref` nested pattern bindings
+(like a `var` pattern), and aligns with assignment being a statement:
 
 ```carbon
 fn Emplace(ref storage: Core.Storage(Core.Box(i32))) {

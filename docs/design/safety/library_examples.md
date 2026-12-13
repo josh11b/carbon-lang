@@ -1,0 +1,1421 @@
+# Safety: Standard library API examples
+
+<!--
+Part of the Carbon Language project, under the Apache License v2.0 with LLVM
+Exceptions. See /LICENSE for license information.
+SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+-->
+
+<!-- toc -->
+
+## Table of contents
+
+-   [Overview](#overview)
+    -   [Provisional spellings and conventions](#provisional-spellings-and-conventions)
+-   [Views and non-owning adapters](#views-and-non-owning-adapters)
+    -   [`Core.Str`](#corestr)
+    -   [`Core.Slice`](#coreslice)
+    -   [`Core.View`](#coreview)
+    -   [`RingQueue`](#ringqueue)
+    -   [`Core.BufWriter`](#corebufwriter)
+-   [Single-ownership smart pointers, containers, and arenas](#single-ownership-smart-pointers-containers-and-arenas)
+    -   [`Core.Box`](#corebox)
+    -   [`UnsafeAlloc`](#unsafealloc)
+    -   [`HeapArray`](#heaparray)
+    -   [`Core.Buf`](#corebuf)
+    -   [`Core.RelBuf`](#corerelbuf)
+    -   [`Matrix`](#matrix)
+    -   [`RingBuffer`](#ringbuffer)
+    -   [Arenas](#arenas)
+-   [Multiple-ownership smart pointers](#multiple-ownership-smart-pointers)
+    -   [`Core.Rc`](#corerc)
+    -   [`Core.Arc`](#corearc)
+-   [Optional, unformed, and raw-storage wrappers](#optional-unformed-and-raw-storage-wrappers)
+    -   [`Core.Optional`](#coreoptional)
+    -   [`Core.MaybeUnformed`](#coremaybeunformed)
+    -   [`Core.Storage`](#corestorage)
+    -   [`Core.Array`](#corearray)
+-   [Concurrency and synchronization primitives](#concurrency-and-synchronization-primitives)
+    -   [`Core.ThreadGuard` and `Core.Mutex`](#corethreadguard-and-coremutex)
+    -   [`Core.Atomic` and `Core.AtomicInt`](#coreatomic-and-coreatomicint)
+    -   [`OnceCell`](#oncecell)
+    -   [`CreateThread` and `Core.ThreadLocal`](#createthread-and-corethreadlocal)
+-   [C++ interoperability types](#c-interoperability-types)
+    -   [`Core.CppCompat.VoidBase`](#corecppcompatvoidbase)
+    -   [`Core.CppCompat.Const`](#corecppcompatconst)
+-   [Core safety-relevant interfaces](#core-safety-relevant-interfaces)
+    -   [`Core.Deref`](#corederef)
+    -   [`Core.IndexWith` and `Core.IndirectIndexWith`](#coreindexwith-and-coreindirectindexwith)
+    -   [`Core.Destroy`, `Core.TrivialDestroy`, `Core.SelfDestruct`, and `Core.DynamicDestroy`](#coredestroy-coretrivialdestroy-coreselfdestruct-and-coredynamicdestroy)
+    -   [`Core.Default` and `Core.UnformedInit`](#coredefault-and-coreunformedinit)
+    -   [`Core.Copy` and `Core.Move`](#corecopy-and-coremove)
+    -   [`Core.Iterate`](#coreiterate)
+    -   [`Core.ImplicitAs` and `Core.AssignWith`](#coreimplicitas-and-coreassignwith)
+    -   [`Core.Call` and `Core.Effect`](#corecall-and-coreeffect)
+-   [Future work](#future-work)
+-   [Alternatives considered](#alternatives-considered)
+-   [References](#references)
+
+<!-- tocstop -->
+
+## Overview
+
+This document collects full reference declarations for the standard library
+types, example container abstractions, and core interfaces used across the
+safety design documents. The topic documents elide members unrelated to the rule
+under discussion; this reference shows how each type's [place sets](places.md),
+[ownership](ownership.md) declarations, [safety effects](safety_effects.md), and
+interface implementations fit together. Non-safety conveniences (such as
+tuple-literal initialization, deep `Core.Copy` implementations on containers,
+and `Sort`/`Unique` helpers) are omitted unless they affect safety rules.
+
+### Provisional spellings and conventions
+
+Many core interfaces and types below are accepted Carbon features, while safety
+annotations and several library types remain provisional pending dedicated
+proposals:
+
+| Category | Accepted or existing Carbon | Provisional safety or library spellings |
+| :-- | :-- | :-- |
+| Types and aliases | `Core.Str` (`str`), `Core.Optional`, `Core.MaybeUnformed`, `Core.Array` (`array(T, N)`), `Core.Int`, `Core.IntLiteral`, `Core.CppCompat.VoidBase`, `Core.CppCompat.NullptrT` | `Core.Slice` (`slice`), `Core.View`, `Core.Buf` (`buf`), `Core.RelBuf`, `Core.BufWriter`, `Core.Box` (`box`), `DefaultBoxDeallocate`, `UnsafeAlloc`, `HeapArray`, `Matrix`, `RingBuffer`, `RingQueue`, `BumpArenaAllocatorTrivialDestroy`, `BumpArenaAllocator`, `Core.Rc`, `Core.Arc`, `Core.Storage`, `Core.Mutex`, `Core.Atomic`, `Core.AtomicInt`, `OnceCell`, `Core.ThreadLocal`, `Core.CppCompat.Const` |
+| Interfaces and helpers | `Core.Deref`, `Core.IndexWith`, `Core.IndirectIndexWith`, `Core.Copy`, `Core.Default`, `Core.UnformedInit`, `Core.Iterate`, `Core.ImplicitAs`, `Core.AssignWith`, `Core.Call`, `Core.Destroy` (as a prelude constraint; accepted destructor syntax uses `fn destroy`), `Core.TrivialDestroy`, `Core.SelfDestruct` | `impl as Core.Destroy` (destructor-interface effect syntax), `unsafe Core.SelfDestruct`, `Core.DynamicDestroy`, `Core.Move`, `Core.Effect`, `Core.ThreadGuard`, `BoxDeallocate`, `Core.SliceFromRawParts`, `Allocator.Delete`, `CreateThread`, `Callback(...)` |
+| Syntax and annotations | `ref`, `val`, `var`, `unsafe as`, `choice`, `adapt`, conditional methods | Place-set `const` / `mutable` / `of`, `^A`, `^unsafe`, `^return`, `alias ^X = ...`, `^A.(as T)`, `disjoint owned`, `may_overlap owned`, `unsafe disjoint owned`, `abstract`, `shared`, `guarded ^Guarded;`, `guarded(...)`, `~`, `unsafe fn`, prefix `unsafe`, `unsafe interface` / `unsafe impl`, `unsafe=`, `init(ref storage) = ...`, trailing `invalidate(...)` / `move(...)` / `mix(...)` / `shared(...)`, `call(...)`, `E(^y)`, `effect(E)`, `- invalidate(...)`, `^F f: FT`, `[[overwrites]]`, `[[ignores]]`, `[[disjoint]]`, `where locked(...)` / `where readlocked(...)`, `if let`, leading-dot `.Make(...)` / `.Unset`, class-parameter defaults |
+
+The declarations follow three simplifying conventions:
+
+-   Generic containers write `T: Core.Move` when they relocate elements on
+    growth or move elements out of storage, and `T: type` when they only hold
+    or view `T` (omitting `Core.Destroy` except where destruction is the
+    specific constraint under discussion).
+-   Methods that require extra constraints on `self`'s type arguments (such as
+    `T: Core.Copy` on `Get` or `DefaultBoxDeallocate` on `Core.Box.Leak`) use
+    Carbon's
+    [conditional method syntax](/docs/design/generics/details.md#conditional-methods).
+    For static factory methods without a `self` parameter (such as `Make`),
+    comments note extra constraints on `T`.
+-   Index and size parameters use `i32` or `i64` as illustrative integer types
+    (`Core.Str` uses `i64` to match its 64-bit `std::string_view` ABI mapping).
+
+## Views and non-owning adapters
+
+Views hold unowned pointers through explicit external place-set parameters and
+copy shallowly, so value acquisition borrows only the view object itself, not
+its elements (see
+[owners, subobjects, and copy depth](ownership.md#owners-subobjects-and-copy-depth)).
+Passing a view instead of an owning container lets a callee read or mutate
+elements without holding write access to the container owner, so the callee
+cannot reallocate or free the container's backing storage (see
+[preventing invalidation](temporal_safety.md#preventing-invalidation)).
+
+All view types keep their pointer and length fields `private` so safe code
+cannot forge an out-of-bounds length.
+
+### `Core.Str`
+
+`Core.Str` is Carbon's always-`const` string view backing the `str` keyword and
+mapping to C++'s `std::string_view` on compatible 64-bit targets (see
+[`std::string_view` and `str`](/docs/design/interoperability/README.md#stdstring_view-and-str)).
+Declaring `^Elt const of char` protects read-only string literals and ensures
+omitted arguments default to `const` (see
+[explicit place-set parameters and arguments](places.md#explicit-place-set-parameters-and-arguments)).
+
+```carbon
+class Core.Str(^Elt const of char) {
+  unsafe fn FromRawParts(ptr: ^Elt char*, size: i64) -> Self {
+    return {.ptr = ptr, .size = size};
+  }
+
+  fn Size(self) -> i64 { return self.size; }
+  fn IsEmpty(self) -> bool { return self.size == 0; }
+
+  // Bounds-checked character access and slicing:
+  fn Get(self, i: i64) -> char;
+  fn SubStr(self, start: i64, count: i64) -> Self;
+
+  impl as Core.Copy {
+    fn Op(self) -> Self { return {.ptr = self.ptr, .size = self.size}; }
+  }
+
+  impl as Core.UnformedInit {}
+
+  impl as Core.IndirectIndexWith(i64) where .ElementType = char {
+    fn Ref(self, subscript: i64) -> ^Elt ref char;
+  }
+
+  // Pointer-first-then-size layout matching `std::string_view`.
+  private var ptr: ^Elt char*;
+  private var size: i64;
+}
+```
+
+### `Core.Slice`
+
+`Core.Slice` is a contiguous view parameterized by a `maybe_const` place set
+`^Elt`. Callers get a mutable view with `Core.Slice(T)` and a read-only view
+with `Core.Slice(const T)` or `Core.Slice(const ^A T)`. Because `Core.Slice` is
+a non-owning view, `Ref` and `Core.IndirectIndexWith` take value `self` and
+preserve `^Elt`'s mutability on the returned reference. `AsConst` widens a
+mutable slice to a `const` slice explicitly while non-pointer parameterized
+types remain invariant.
+
+```carbon
+class Core.Slice(^Elt of T: type) {
+  fn Size(self) -> i32 { return self.size; }
+  fn IsEmpty(self) -> bool { return self.size == 0; }
+
+  // Bounds-checked element access:
+  fn Get[U: Core.Copy](self: Core.Slice(^Elt U), i: i32) -> U;
+  fn Val(self, i: i32) -> ^Elt val T;
+  // Preserves `^Elt` mutability (`const` if `^Elt` is `const`, mutable
+  // otherwise).
+  fn Ref(self, i: i32) -> ^Elt ref T;
+
+  // Bounds-checked subslice retaining `^Elt`:
+  fn SubSlice(self, start: i32, count: i32) -> Self;
+
+  fn AsConst(self) -> Core.Slice(const ^Elt T) {
+    return {.ptr = self.ptr, .size = self.size};
+  }
+
+  impl as Core.Copy {
+    fn Op(self) -> Self { return {.ptr = self.ptr, .size = self.size}; }
+  }
+
+  impl as Core.IndirectIndexWith(i32) where .ElementType = T {
+    fn Ref(self, subscript: i32) -> ^Elt ref T { return self.Ref(subscript); }
+  }
+
+  private var ptr: ^Elt T*;
+  private var size: i32;
+}
+
+// Deducing `^A` from `const ^A T*` preserves caller mutability for both
+// mutable and `const` slices.
+unsafe fn Core.SliceFromRawParts[^A, T: type](ptr: const ^A T*, size: i32)
+    -> Core.Slice(^A T);
+```
+
+### `Core.View`
+
+`Core.View` is an always-`const` contiguous view over `T`. Unlike `Core.Slice`,
+its `^Elt const` parameter rejects mutation even when callers omit `const`.
+
+```carbon
+class Core.View(^Elt const of T: type) {
+  unsafe fn FromRawParts(ptr: ^Elt T*, size: i32) -> Self {
+    return {.ptr = ptr, .size = size};
+  }
+
+  fn Size(self) -> i32 { return self.size; }
+  fn IsEmpty(self) -> bool { return self.size == 0; }
+
+  // Bounds-checked element access:
+  fn Get[U: Core.Copy](self: Core.View(^Elt U), i: i32) -> U;
+  fn Val(self, i: i32) -> ^Elt val T;
+  // Always `const` because `^Elt` is declared `const`.
+  fn Ref(self, i: i32) -> ^Elt ref T;
+  fn SubView(self, start: i32, count: i32) -> Self;
+
+  impl as Core.Copy {
+    fn Op(self) -> Self { return {.ptr = self.ptr, .size = self.size}; }
+  }
+
+  impl as Core.IndirectIndexWith(i32) where .ElementType = T {
+    fn Ref(self, subscript: i32) -> ^Elt ref T { return self.Ref(subscript); }
+  }
+
+  private var ptr: ^Elt T*;
+  private var size: i32;
+}
+```
+
+### `RingQueue`
+
+`RingQueue` is a non-owning mutable queue adapter backed by a
+`Core.Slice(^Elt)`. Declaring `^Elt mutable` enforces mutability at
+instantiation time, rejecting `const` storage (see
+[variance and implicit conversions](alias_tracking.md#variance-and-implicit-conversions)).
+Because `self.storage` holds formed `T` slots, overwriting a slot in `Enqueue`
+destroys the prior occupant and emits `invalidate(^Elt.owned.any)` (without
+invalidating `^Elt` itself).
+
+```carbon
+class RingQueue(^Elt mutable of T: type) {
+  fn Make(storage: Core.Slice(^Elt)) -> Self {
+    return {.storage = storage, .start = 0, .end = 0};
+  }
+
+  fn Size(self) -> i32;
+  fn Capacity(self) -> i32 { return self.storage.Size(); }
+
+  // Overwrites a formed slot in `self.storage`; returns `false` if full.
+  // Invalidates data owned by overwritten elements.
+  fn Enqueue(ref self, var x: T) -> bool invalidate(^Elt.owned.any);
+
+  // Copies the front element out because `self.storage` stores formed `T`
+  // rather than `Core.MaybeUnformed(T)`.
+  fn Dequeue[U: Core.Copy](ref self: RingQueue(^Elt U)) -> Core.Optional(U);
+
+  fn Front(self) -> Core.Optional(^Elt T*);
+
+  private var storage: Core.Slice(^Elt);
+  private var start: i32;
+  private var end: i32;
+}
+```
+
+### `Core.BufWriter`
+
+`Core.BufWriter` is a mutable byte-writer view over caller-owned storage.
+Because it does not own its backing buffer, writing never reallocates or emits
+an `invalidate` effect.
+
+```carbon
+class Core.BufWriter(^Elt mutable of u8) {
+  fn Make(storage: Core.Slice(^Elt u8)) -> Self {
+    return {.storage = storage, .written = 0};
+  }
+
+  // Appends bytes into `self.storage`; returns `false` if capacity is exceeded.
+  fn Write(ref self, bytes: Core.Slice(const u8)) -> bool;
+
+  // Returns a read-only view over the bytes written so far.
+  fn Written(self) -> Core.Slice(const ^Elt u8) {
+    return self.storage.SubSlice(0, self.written).AsConst();
+  }
+
+  private var storage: Core.Slice(^Elt u8);
+  private var written: i32;
+}
+```
+
+## Single-ownership smart pointers, containers, and arenas
+
+Single-owning types declare `disjoint owned` place sets for heap allocations so
+relocating the owner handle leaves pointers into heap storage valid, while
+destroying or shrinking emits `invalidate(^Elts.any)` and reallocating without
+destroying emits `invalidate(^Elts)` (see
+[single ownership](single_ownership.md)). Ownership-taking parameters use
+`var x: T` so move-only element types transfer without copying.
+
+### `Core.Box`
+
+`Core.Box` provides unique heap ownership of a single `T`, with a provisional
+`Dealloc` type parameter supporting custom deallocators such as
+[arenas](#arenas). `BoxDeallocate.Op` is `unsafe` because calling it on a live
+or already-freed pointer causes use-after-free or double-free. Both `Make` and
+`Leak` require `DefaultBoxDeallocate`: allocating through the global heap with a
+custom deallocator would mismatch allocation and deallocation, and leaking an
+arena-backed `Core.Box` would let safe `Reset` free the backing bytes behind a
+never-invalidated `^unsafe` pointer (see
+[`^unsafe` and `Core.Box.Leak`](ownership.md#unsafe-and-coreboxleak)). Custom
+allocators construct `Core.Box(T, Dealloc)` through `unsafe FromRaw`.
+
+```carbon
+interface BoxDeallocate {
+  unsafe fn Op[T: Core.Destroy](p: T*);
+}
+
+class DefaultBoxDeallocate {
+  impl as BoxDeallocate {
+    unsafe fn Op[T: Core.Destroy](p: T*) {
+      unsafe Allocator.Delete(p);
+    }
+  }
+}
+
+class Core.Box(T: Core.Destroy,
+               Dealloc: BoxDeallocate = DefaultBoxDeallocate) {
+  disjoint owned ^Elt of T;
+
+  // Allocates by way of the default heap allocator; valid only when
+  // `Dealloc == DefaultBoxDeallocate`.
+  fn Make(var t: T) -> Self;
+
+  // Adopts storage managed by `Dealloc` (for custom allocators such as arenas).
+  unsafe fn FromRaw(ptr: ^unsafe T*) -> Self;
+
+  // Relinquishes ownership without freeing; restricted to heap-owning boxes.
+  fn Leak[U: Core.Destroy](var self: Core.Box(U, DefaultBoxDeallocate))
+      -> ^unsafe U*;
+
+  fn Get[U: Core.Copy & Core.Destroy](self: Core.Box(U, Dealloc)) -> U;
+  fn Val(self) -> ^Elt val T;
+  fn Ref(ref self) -> ^Elt ref T;
+
+  fn Swap(ref self, ^ ref other: Self)
+      move(^self, ^other) move(^other, ^self);
+
+  impl as Core.Deref where .Result = T {
+    fn Op(ref self) -> ^Elt ref T;
+  }
+
+  impl as Core.Destroy {
+    // Calls `unsafe Dealloc.Op(self.ptr)` when `self` is formed.
+    fn Op(ref self) invalidate(^Elt.any);
+  }
+
+  private var ptr: ^Elt T*;
+}
+```
+
+### `UnsafeAlloc`
+
+`UnsafeAlloc` is a primitive single-owning dynamic array returned by the
+allocator without storing its size inline, so structure-of-arrays and
+parallel-array types can share one length field across several allocations. Its
+resizing and indexing methods are `unsafe` because callers must supply matching
+non-negative sizes and in-bounds indices.
+
+```carbon
+class UnsafeAlloc(T: Core.Move) {
+  disjoint owned ^Elts of T;
+
+  // Requires `T: Core.Copy` and `size >= 0`: initializes `size` elements from
+  // `init_with`.
+  unsafe fn Make(size: i32, init_with: T) -> Self;
+
+  // Requires `T: Core.UnformedInit` and `size >= 0`: allocates `size` unformed
+  // slots typed `Core.MaybeUnformed(T)`.
+  unsafe fn MakeUnformed(size: i32) -> UnsafeAlloc(Core.MaybeUnformed(T));
+
+  // Requires `T: Core.Copy`, `old_size` matching current size, and
+  // `new_size >= 0`. May shrink and destroy elements: invalidates `^Elts.any`.
+  unsafe fn Realloc(ref self, old_size: i32, new_size: i32, init_with: T)
+      invalidate(^Elts.any);
+
+  // Requires `T: Core.Copy`, `old_size` matching current size, and
+  // `new_size >= old_size`. Moves elements without destroying them: invalidates
+  // `^Elts` while keeping disjoint data owned by elements (`^Elts.owned`)
+  // valid.
+  unsafe fn Grow(ref self, old_size: i32, new_size: i32, init_with: T)
+      invalidate(^Elts);
+
+  fn Swap(ref self, ^ ref other: Self)
+      move(^self, ^other) move(^other, ^self);
+
+  // Unchecked indexing:
+  unsafe fn UnsafeGet[U: Core.Copy & Core.Move](self: UnsafeAlloc(U), i: i32)
+      -> U;
+  unsafe fn UnsafeVal(self, i: i32) -> ^Elts val T;
+  unsafe fn UnsafeRef(ref self, i: i32) -> ^Elts ref T;
+
+  impl as Core.Destroy {
+    fn Op(ref self) invalidate(^Elts.any);
+  }
+
+  private var ptr: ^Elts T*;
+}
+```
+
+### `HeapArray`
+
+`HeapArray` pairs an `UnsafeAlloc(T)` with its `size`, delegates ownership with
+`alias ^Elts = ^alloc.Elts;` without declaring a new `owned` place set, and
+enforces `UnsafeAlloc`'s size and bounds preconditions behind a safe API.
+`MakeUnformed` returns `HeapArray(Core.MaybeUnformed(T))` so safe code never
+reads unformed slots as formed `T`.
+
+```carbon
+class HeapArray(T: Core.Move) {
+  private var alloc: UnsafeAlloc(T);
+  private var size: i32;
+
+  alias ^Elts = ^alloc.Elts;
+
+  // Requires `T: Core.Copy`:
+  fn Make(size: i32, init_with: T) -> Self {
+    Core.Assert(size >= 0);
+    return {.alloc = unsafe UnsafeAlloc(T).Make(size, init_with), .size = size};
+  }
+
+  // Requires `T: Core.UnformedInit`:
+  fn MakeUnformed(size: i32) -> HeapArray(Core.MaybeUnformed(T)) {
+    Core.Assert(size >= 0);
+    return {.alloc = unsafe UnsafeAlloc(T).MakeUnformed(size), .size = size};
+  }
+
+  fn Size(self) -> i32 { return self.size; }
+
+  fn Realloc[U: Core.Copy & Core.Move](
+      ref self: HeapArray(U), new_size: i32, init_with: U)
+      invalidate(^Elts.any) {
+    Core.Assert(new_size >= 0);
+    unsafe self.alloc.Realloc(self.size, new_size, init_with);
+    self.size = new_size;
+  }
+
+  fn Grow[U: Core.Copy & Core.Move](
+      ref self: HeapArray(U), new_size: i32, init_with: U)
+      invalidate(^Elts) {
+    Core.Assert(new_size >= self.size);
+    unsafe self.alloc.Grow(self.size, new_size, init_with);
+    self.size = new_size;
+  }
+
+  fn Swap(ref self, ^ ref other: Self)
+      move(^self, ^other) move(^other, ^self);
+
+  // Bounds-checked element access:
+  fn Get[U: Core.Copy & Core.Move](self: HeapArray(U), i: i32) -> U;
+  fn Val(self, i: i32) -> ^Elts val T;
+  fn Ref(ref self, i: i32) -> ^Elts ref T;
+
+  fn AsSlice(const ref self) -> Core.Slice(^Elts T);
+
+  impl as Core.IndexWith(i32) where .ElementType = T {
+    fn At(self, subscript: i32) -> ^Elts val T { return self.Val(subscript); }
+    fn Ref(ref self, subscript: i32) -> ^Elts ref T {
+      return self.Ref(subscript);
+    }
+  }
+}
+```
+
+### `Core.Buf`
+
+`Core.Buf` is Carbon's dynamically resizable contiguous container (analogous to
+C++'s `std::vector`, with `buf` planned as a keyword alias). On growth it
+allocates raw uninitialized tail storage and initializes newly pushed elements
+directly (see
+[raw-storage initialization](initialization.md#double-initialization-and-raw-storage-initialization));
+on shrink it applies unformed or hardening initialization conditionally. The
+declaration below omits small-buffer optimization; an inline small buffer would
+change `^Elts` from `disjoint owned` to `may_overlap owned`. Higher-order
+methods (`Map`, `Transform`, and `Deduplicate`) propagate and constrain callback
+effects using `Core.Effect` (see
+[higher-order functions](higher_order_functions.md)).
+
+```carbon
+class Core.Buf(T: Core.Move) {
+  disjoint owned ^Elts of T;
+
+  fn Make() -> Self;
+  fn Size(self) -> i32 { return self.size; }
+  fn Capacity(self) -> i32 { return self.capacity; }
+
+  // May reallocate without destroying existing elements.
+  fn PushBack(ref self, var x: T) invalidate(^Elts);
+  fn Reserve(ref self, capacity: i32) invalidate(^Elts);
+
+  // Never reallocates; crashes if `self.Size() == self.Capacity()`.
+  fn PushBackWithinCapacity(ref self, var x: T);
+
+  // Moves the last element to the return; crashes if empty.
+  // Invalidates element-slot pointers while preserving `^Elts.owned`.
+  fn PopBack(ref self) -> T
+      invalidate(^Elts) mix(^Elts.owned, ^return.owned);
+
+  // Destroys all elements.
+  fn Clear(ref self) invalidate(^Elts.any);
+
+  // Bounds-checked element access:
+  fn Get[U: Core.Copy & Core.Move](self: Core.Buf(U), i: i32) -> U;
+  fn Val(self, i: i32) -> ^Elts val T;
+  fn Ref(ref self, i: i32) -> ^Elts ref T;
+  fn Front(ref self) -> ^Elts ref T;
+
+  // Non-owning views over initialized elements:
+  fn AsSlice(const ref self) -> Core.Slice(^Elts T);
+  fn ValueSpan(self) -> Core.View(^Elts T);
+  fn RefSpan(ref self) -> Core.Slice(^Elts T);
+
+  fn Swap(ref self, ^ ref other: Self)
+      move(^self, ^other) move(^other, ^self);
+
+  // Higher-order iteration with effect propagation and self-invalidation
+  // exclusion (placeholder `^F f: FT`, `Core.Effect`, and `call(...)` syntax):
+  fn Map
+      [^F,
+       E: Core.Effect - invalidate(^F.any),
+       FT: call(x: T) effect(E)]
+      (self, ^F f: FT)
+      effect(E) {
+    var i: i32 = 0;
+    while (i < self.Size()) {
+      f(self.Val(i));
+      i += 1;
+    }
+  }
+
+  fn Transform
+      [^S, ^F,
+       E(^y): Core.Effect - invalidate(^(S, S.Elts, F.any)),
+       FT: call(ref x: T) effect(E(^x))]
+      (^S ref self, ^F f: FT)
+      effect(E(^self.Elts)) {
+    var i: i32 = 0;
+    while (i < self.Size()) {
+      f(ref self.Ref(i));
+      i += 1;
+    }
+  }
+
+  // Deduplicates in place using a comparator deeply disjoint from `^S.Elts.any`
+  // (destroying duplicates invalidates `^S.Elts.any`):
+  fn Deduplicate
+      [^S, ^COMPARE,
+       E: Core.Effect - invalidate(^(S, S.Elts.any, COMPARE.any)),
+       FT: call(x: T, y: T) -> i32 effect(E)]
+      (^S ref self, ^COMPARE compare: FT)
+      [[disjoint(^COMPARE.any, ^S.Elts.any)]]
+      effect(E) invalidate(^S.Elts.any);
+
+  impl as Core.IndexWith(i32) where .ElementType = T {
+    fn At(self, subscript: i32) -> ^Elts val T { return self.Val(subscript); }
+    fn Ref(ref self, subscript: i32) -> ^Elts ref T {
+      return self.Ref(subscript);
+    }
+  }
+
+  impl as Core.Destroy {
+    fn Op(ref self) invalidate(^Elts.any);
+  }
+
+  // Invariant: elements `0..size` are formed; elements `size..capacity` are
+  // raw uninitialized storage on growth. Raw backing-storage field is omitted.
+  private var size: i32;
+  private var capacity: i32;
+}
+```
+
+### `Core.RelBuf`
+
+`Core.RelBuf` is a heap-allocated resizable buffer guaranteed never to use an
+inline small-buffer optimization, so `disjoint owned ^Elts of T;` is part of its
+permanent contract. That guarantee makes `Core.RelBuf` trivially relocatable and
+lets self-referential types hold pointers into nested `Core.RelBuf` storage
+across moves and outer growth (see
+[self-referential owning types](single_ownership.md#self-referential-owning-types)).
+
+```carbon
+class Core.RelBuf(T: Core.Move) {
+  disjoint owned ^Elts of T;
+  // Same methods and interface implementations as `Core.Buf(T)`.
+}
+```
+
+### `Matrix`
+
+`Matrix` builds a safe 2D row-major container directly on `HeapArray(T)` with no
+`unsafe` code and no new `owned` declaration, delegating `^Elts` through
+`alias ^Elts = ^alloc.Elts;`. Dimension checks prevent negative dimensions and
+checked multiplication maintains the `alloc.Size() == rows * cols` invariant.
+
+```carbon
+class Matrix(T: Core.Move) {
+  // Invariant: `rows >= 0`, `cols >= 0`, and
+  // `self.alloc.Size() == self.rows * self.cols`.
+  private var alloc: HeapArray(T);
+  private var rows: i32;
+  private var cols: i32;
+
+  alias ^Elts = ^alloc.Elts;
+
+  // Requires `T: Core.Copy`:
+  fn Make(rows: i32, cols: i32, init_with: T) -> Self {
+    Core.Assert(rows >= 0 and cols >= 0);
+    // Checked multiplication (traps on overflow):
+    let count: i32 = rows * cols;
+    return {
+        .alloc = HeapArray(T).Make(count, init_with),
+        .rows = rows,
+        .cols = cols
+    };
+  }
+
+  fn Rows(self) -> i32 { return self.rows; }
+  fn Cols(self) -> i32 { return self.cols; }
+
+  // Only grows, preserving `^Elts.owned`:
+  fn GrowRows[U: Core.Copy & Core.Move](
+      ref self: Matrix(U), new_rows: i32, init_with: U)
+      invalidate(^Elts) {
+    Core.Assert(new_rows >= self.rows);
+    self.alloc.Grow(new_rows * self.cols, init_with);
+    self.rows = new_rows;
+  }
+
+  // May shrink and destroy elements:
+  fn ResizeRows[U: Core.Copy & Core.Move](
+      ref self: Matrix(U), new_rows: i32, init_with: U)
+      invalidate(^Elts.any) {
+    Core.Assert(new_rows >= 0);
+    self.alloc.Realloc(new_rows * self.cols, init_with);
+    self.rows = new_rows;
+  }
+
+  // Bounds-checked cell access:
+  fn Get[U: Core.Copy & Core.Move](self: Matrix(U), row: i32, col: i32) -> U;
+  fn Val(self, row: i32, col: i32) -> ^Elts val T;
+  fn Ref(ref self, row: i32, col: i32) -> ^Elts ref T;
+
+  fn Swap(ref self, ^ ref other: Self)
+      move(^self, ^other) move(^other, ^self);
+}
+```
+
+### `RingBuffer`
+
+`RingBuffer` is a fixed-capacity circular buffer built on
+`HeapArray(Core.MaybeUnformed(T))` using `HeapArray(T).MakeUnformed(capacity)`
+so elements need not be copyable.
+Narrowing the alias with `.(as T)` exposes a typed `^Elts` of `T` without
+declaring a new `owned` place set, while internal element accessors discharge
+the formed-range invariant (`0..size` relative to `head`) using `unsafe as T`
+(as in
+[explicit `Core.MaybeUnformed(T)` fields](initialization.md#explicit-coremaybeunformedt-fields-and-move_from)).
+Because capacity never changes, `PushBack` never invalidates existing element
+pointers.
+
+```carbon
+class RingBuffer(T: Core.UnformedInit & Core.Move) {
+  // Invariant: `capacity == alloc.Size()`; the `size` slots starting at `head`
+  // (modulo `alloc.Size()`) are formed, and the remaining slots are unformed.
+  private var alloc: HeapArray(Core.MaybeUnformed(T));
+  private var head: i32;
+  private var size: i32;
+
+  alias ^Elts = ^alloc.Elts.(as T);
+
+  fn Make(capacity: i32) -> Self {
+    Core.Assert(capacity >= 0);
+    return {
+        .alloc = HeapArray(T).MakeUnformed(capacity),
+        .head = 0,
+        .size = 0
+    };
+  }
+
+  fn Size(self) -> i32 { return self.size; }
+  fn Capacity(self) -> i32 { return self.alloc.Size(); }
+
+  // Never reallocates, so existing pointers to formed elements remain valid.
+  // Crashes if `self.Size() == self.Capacity()`.
+  fn PushBack(ref self, var x: T);
+
+  // Moves the front element out, leaving that slot unformed; crashes if empty.
+  fn PopFront(ref self) -> T
+      invalidate(^Elts) mix(^Elts.owned, ^return.owned);
+
+  // Destroys all formed elements and resets their slots to unformed.
+  fn Clear(ref self) invalidate(^Elts.any);
+
+  // Indexed relative to `head`, bounds-checked against `self.size` (uses
+  // `unsafe as T` internally on formed slots):
+  fn Get[U: Core.Copy & Core.UnformedInit & Core.Move](
+      self: RingBuffer(U), i: i32) -> U;
+  fn Val(self, i: i32) -> ^Elts val T;
+  fn Ref(ref self, i: i32) -> ^Elts ref T;
+
+  fn Swap(ref self, ^ ref other: Self)
+      move(^self, ^other) move(^other, ^self);
+
+  impl as Core.Destroy {
+    fn Op(ref self) invalidate(^Elts.any);
+  }
+}
+```
+
+### Arenas
+
+A bump arena owns backing byte slabs (`HeapArray(u8)`) and invalidates all
+allocated objects on `Reset`. Converting the slab element place set to
+`Core.CppCompat.VoidBase` lets `^Elts T*` satisfy
+[type compatibility](places.md#type-compatibility-and-aas-t) for any `T`.
+
+```carbon
+class BumpArenaAllocatorTrivialDestroy {
+  private var allocs: Core.Buf(HeapArray(u8));
+
+  alias ^Elts = ^allocs.Elts.Elts.(as Core.CppCompat.VoidBase);
+
+  fn Make() -> Self;
+  fn Allocate[T: Core.TrivialDestroy](ref self, var x: T) -> ^Elts T*;
+  fn Reset(ref self) invalidate(^Elts);
+}
+
+class BumpArenaAllocator {
+  private var allocs: Core.Buf(HeapArray(u8));
+
+  alias ^Elts = ^allocs.Elts.Elts.(as Core.CppCompat.VoidBase);
+
+  class Deallocator(^A) {
+    impl as BoxDeallocate {
+      unsafe fn Op[T: Core.Destroy](p: T*) { unsafe Core.SelfDestruct(ref *p); }
+    }
+  }
+
+  fn Make() -> Self;
+  // Constructs the returned `Core.Box` internally by way of `unsafe Core.Box.FromRaw`.
+  fn Allocate[T: Core.Destroy](ref self, var x: T)
+      -> Core.Box(T, Deallocator(^Elts));
+  fn Reset(ref self) invalidate(^Elts);
+}
+```
+
+## Multiple-ownership smart pointers
+
+Multiple-ownership smart pointers share an `abstract` `unsafe disjoint owned`
+place-set parameter `^Q` so destroying one handle invalidates unowned references
+and transitively owned storage (`invalidate(^Q.any)`) without invalidating
+surviving handles (see [multiple ownership](multiple_ownership.md)). Both types
+store reference counts in a private `Data` allocation and omit reference-count
+overflow checks in the illustrative bodies below.
+
+### `Core.Rc`
+
+`Core.Rc` provides single-threaded reference-counted ownership. Unlike an
+external place-set parameter (which defaults to `maybe_const`), an `owned`
+place-set parameter `^Q` is mutable unless marked `shared` or `const`. Because
+`^Q` omits `shared`, sending a `Core.Rc` across threads emits `shared(^Q)` and
+invalidates every other `Core.Rc` sharing `^Q` on the origin thread (see
+[preventing data races on `Core.Rc`](data_race_safety.md#preventing-data-races-on-corerc)).
+
+```carbon
+private abstract ^DefaultRcPlaceSet;
+
+class Core.Rc(
+    T: Core.Destroy,
+    abstract unsafe disjoint owned ^Q = abstract ^DefaultRcPlaceSet) {
+  private class Data {
+    var t: T;
+    var refs: i32;
+  }
+  private var data: ^Q Data*;
+
+  fn Make(var t: T) -> Self {
+    var db: Core.Box(Data) = .Make({.t = ~t, .refs = 1} as Data);
+    // `Leak()` relinquishes `Core.Box` ownership as `^unsafe Data*`; attaching
+    // it to `^Q` requires `unsafe as`.
+    return {.data = (~db).Leak() unsafe as ^Q Data*};
+  }
+
+  impl as Core.Destroy {
+    // Under non-destructive moves, checks that `self` is formed first.
+    fn Op(ref self) invalidate(^Q.any) {
+      self.data->refs -= 1;
+      if (self.data->refs == 0) {
+        unsafe Allocator.Delete(self.data);
+      }
+    }
+  }
+
+  impl as Core.Deref where .Result = T {
+    // Copy-depth immutability borrows `Core.Rc` shallowly, so `^Q` does not
+    // inherit `const` from `self`.
+    fn Op(self) -> ^Q ref T { return self.data->t; }
+  }
+
+  impl as Core.Copy {
+    fn Op(self) -> Self {
+      self.data->refs += 1;
+      return {.data = self.data};
+    }
+  }
+}
+```
+
+### `Core.Arc`
+
+`Core.Arc` adapts `Core.Rc` for cross-thread sharing by marking `^Q` `shared`,
+storing `refs` in an atomic integer, typing `self.data` as `shared ^Q Data*`,
+and returning `shared ^Q ref T` from `Core.Deref` (see
+[`Core.Arc`](data_race_safety.md#corearc)).
+
+```carbon
+private abstract ^DefaultArcPlaceSet;
+
+class Core.Arc(
+    T: Core.Destroy,
+    abstract shared unsafe disjoint owned ^Q = abstract ^DefaultArcPlaceSet) {
+  private class Data {
+    var t: T;
+    var refs: Core.AtomicInt(32);
+  }
+  private var data: shared ^Q Data*;
+
+  fn Make(var t: T) -> Self {
+    var db: Core.Box(Data) =
+        .Make({.t = ~t, .refs = Core.AtomicInt(32).Make(1)} as Data);
+    return {.data = (~db).Leak() unsafe as shared ^Q Data*};
+  }
+
+  impl as Core.Destroy {
+    // Under non-destructive moves, checks that `self` is formed first.
+    // Release-acquire decrement ensures prior writes on other threads happen
+    // before deleting `self.data`.
+    fn Op(ref self) invalidate(^Q.any) {
+      if (self.data->refs.FetchSubReleaseAcquire(1) == 1) {
+        unsafe Allocator.Delete(self.data);
+      }
+    }
+  }
+
+  impl as Core.Deref where .Result = T {
+    fn Op(self) -> shared ^Q ref T { return self.data->t; }
+  }
+
+  impl as Core.Copy {
+    fn Op(self) -> Self {
+      self.data->refs.FetchAdd(1);
+      return {.data = self.data};
+    }
+  }
+}
+```
+
+## Optional, unformed, and raw-storage wrappers
+
+Inline wrappers store their payload inside the wrapper object itself. Wrappers
+whose payload lifetime can end independently of the wrapper (`Core.Optional`,
+`Core.MaybeUnformed`) invalidate payload pointers when switching state or
+relocating.
+
+### `Core.Optional`
+
+`Core.Optional(T)` owns an inline active alternative in
+`may_overlap owned ^Elt of T;` (allowing niche optimization such as null
+pointers for `Core.Optional(T*)` in C++ interop). Declaring `let None: Self;`
+lets `.None` work as both a value and a pattern without parentheses, alongside
+sum-type pattern matching (`if let .Some(...)`; see
+[sum types](/docs/design/sum_types.md)). Switching alternatives invalidates
+`^Elt.any`; `Take` moves the active alternative out while preserving
+`disjoint owned` storage inside `T`.
+
+```carbon
+class Core.Optional(T: Core.Destroy) {
+  may_overlap owned ^Elt of T;
+
+  let None: Self;
+  fn Some(var t: T) -> Self;
+  fn HasValue(self) -> bool;
+
+  // Crash if `.None`; prefer pattern matching (`if let .Some(...)`) when the
+  // state is unknown.
+  fn Get[U: Core.Copy & Core.Destroy](self: Core.Optional(U)) -> U;
+  fn Val(self) -> ^Elt val T;
+  fn Ref(ref self) -> ^Elt ref T;
+
+  // Moves the active value to the return and replaces `self` with `.None`.
+  // Invalidates inline `^Elt` while preserving disjoint data owned by `T`.
+  fn Take(ref self) -> Self
+      invalidate(^Elt) mix(^Elt.owned, ^return.Elt.owned);
+
+  // Destroys any active value and sets `self` to `.None`.
+  fn Reset(ref self) invalidate(^Elt.any);
+
+  impl as Core.AssignWith(Self) {
+    fn Op(ref self, var other: Self) invalidate(^Elt.any);
+  }
+
+  impl as Core.Destroy {
+    fn Op(ref self) invalidate(^Elt.any);
+  }
+}
+
+// Implicit conversion from copyable `T` to `Core.Optional(T).Some(t)`
+// (move-only `T` depends on extended-type conversion interfaces):
+impl forall [T: Core.Copy & Core.Destroy]
+    T as Core.ImplicitAs(Core.Optional(T));
+```
+
+### `Core.MaybeUnformed`
+
+`Core.MaybeUnformed(T)` is a layout-compatible adapter representing an object
+that may be initialized or in its unformed state (see
+[`Core.MaybeUnformed(T)` and adapter conversions](initialization.md#coremaybeunformedt-and-adapter-conversions)).
+Making a `Core.MaybeUnformed(T)` object unformed invalidates any existing `T*`
+pointers into it.
+
+```carbon
+class Core.MaybeUnformed(T: Core.Destroy) {
+  // Exact constraint on `T` (whether `T` must have an unformed state) is open.
+  fn MakeUnformed() -> Self;
+
+  // `T -> Core.MaybeUnformed(T)` is implicit and always valid.
+  // `Core.MaybeUnformed(T) -> T` is implicit when flow-sensitive state proves
+  // initialization, and otherwise requires `unsafe as T` (or a runtime test
+  // when `T` has a queryable unformed state).
+}
+
+// Reflects the current prelude; whether `T` must already have an unformed state
+// remains open in `initialization.md`.
+impl forall [T: Core.Destroy] Core.MaybeUnformed(T) as Core.UnformedInit {}
+```
+
+### `Core.Storage`
+
+`Core.Storage(T)` holds raw uninitialized storage sized and aligned for `T`
+without running `T`'s destructor automatically (see
+[double-initialization and raw-storage initialization](initialization.md#double-initialization-and-raw-storage-initialization)).
+
+```carbon
+class Core.Storage(T: type) {
+  // Initialized directly through the placeholder raw-storage operator:
+  //   `init(ref storage) = <initializing expression>;`
+  // Converted to `ref T` by way of `storage unsafe as T`.
+  // Destroyed explicitly through `Core.Destroy` (or
+  // `unsafe Core.SelfDestruct(ref (storage unsafe as T))`).
+}
+```
+
+### `Core.Array`
+
+`Core.Array(T, N)` backs the built-in `array(T, N)` type. Unlike containers with
+decoupled heap or optional lifetimes, array elements are inline subobjects that
+share fate with the array itself, so `^Elts` is a member place set rather than
+an `owned` place set (used in self-referential pointers such as
+`^packet.(header.Elts, body.Elts)*` in
+[single ownership](single_ownership.md#self-referential-owning-types)).
+
+```carbon
+class Core.Array(T: type, N: Core.IntLiteral) {
+  // Member place set covering inline element subobjects:
+  let ^Elts of T;
+
+  impl as Core.IndexWith(i64) where .ElementType = T {
+    fn At(self, subscript: i64) -> ^Elts val T;
+    fn Ref(ref self, subscript: i64) -> ^Elts ref T;
+  }
+
+  // Conditionally implements `Core.UnformedInit`, `Core.Copy`, and
+  // `Core.Iterate` when `T` satisfies their constraints.
+}
+```
+
+## Concurrency and synchronization primitives
+
+Concurrency primitives opt into safe interior mutability through `shared ref`
+methods while keeping unguarded `shared` data deeply `const` (see
+[data-race safety](data_race_safety.md)).
+
+### `Core.ThreadGuard` and `Core.Mutex`
+
+`Core.ThreadGuard` is a language-provided `unsafe` interface introducing the
+`guarded ^Guarded;` place set for each guard object. Implementing
+`Core.ThreadGuard` requires `unsafe` because `guarded(<path>) var` trusts `Lock`
+and `Unlock` to enforce mutual exclusion. Any type that implements
+`Core.ThreadGuard` (including `Core.Mutex` and imported C++ mutexes) works in
+`guarded(<path>) var`. `Core.Mutex` is non-reentrant, implements `Core.Default`
+and `Core.ThreadGuard`, and exposes safe `Lock` and `Unlock` methods on
+`shared ref self` (assuming relocking a held non-reentrant mutex traps or
+deadlocks rather than causing undefined behavior). Reader-writer locks follow
+the same pattern with a provisional `where readlocked(...)` precondition.
+
+```carbon
+unsafe interface Core.ThreadGuard {
+  guarded ^Guarded;
+
+  // Acquires this guard (lock-acquire effect syntax is open).
+  fn Lock(shared ref self);
+
+  // Releases this guard (lock-release effect syntax is open), applies
+  // `shared(^Guarded)`, and requires non-`Core.MaybeUnformed` guarded places to
+  // be initialized.
+  fn Unlock(shared ref self) where locked(self) shared(^Guarded);
+}
+
+class Core.Mutex {
+  fn Make() -> Self;
+
+  impl as Core.Default {
+    fn Op() -> Self { return Self.Make(); }
+  }
+
+  unsafe extend impl as Core.ThreadGuard {
+    fn Lock(shared ref self);
+    fn Unlock(shared ref self) where locked(self) shared(^Guarded);
+  }
+}
+```
+
+> **Open questions:** How should `TryAcquireLock` express per-branch lock
+> effects on alternative return paths (see
+> [alternative return paths](safety_effects.md#future-work)), and should
+> `Core.Mutex` allow value acquisition at all (see
+> [value place sets and `guarded` fields](data_race_safety.md#value-place-sets-and-guarded-fields))?
+
+### `Core.Atomic` and `Core.AtomicInt`
+
+Atomic types provide synchronized reads, writes, and read-modify-write
+operations through `shared ref self` (method names and memory-ordering APIs
+below are provisional). `Core.Atomic(T)` requires a trivially bitwise-copyable,
+trivially destructible `T` -- not arbitrary user-defined `Core.Copy` types such
+as `Core.Buf`.
+
+```carbon
+// Provisional constraint: `T` must be trivially bitwise-copyable and
+// `Core.TrivialDestroy` (suitable for atomic load/store/CAS).
+class Core.Atomic(T: Core.TrivialDestroy) {
+  fn Make(initial: T) -> Self;
+  fn LoadAcquire(shared ref self) -> T;
+  fn StoreRelease(shared ref self, value: T);
+  fn CompareExchange(shared ref self, expected: T, desired: T) -> bool;
+}
+
+class Core.AtomicInt(N: Core.IntLiteral) {
+  fn Make(initial: Core.Int(N)) -> Self;
+  fn LoadAcquire(shared ref self) -> Core.Int(N);
+  fn StoreRelease(shared ref self, value: Core.Int(N));
+  fn FetchAdd(shared ref self, delta: Core.Int(N)) -> Core.Int(N);
+  fn FetchSubReleaseAcquire(shared ref self, delta: Core.Int(N)) -> Core.Int(N);
+}
+```
+
+> **Open question:** Should atomics allow value acquisition (for example,
+> through a copy value representation), or restrict all operations to
+> `shared ref self` (see
+> [value place sets and `guarded` fields](data_race_safety.md#value-place-sets-and-guarded-fields))?
+
+### `OnceCell`
+
+`OnceCell` illustrates a lock-free global or shared lazy initializer combining
+`Core.Atomic`, `Core.MaybeUnformed`, and Carbon's provisional `unsafe=` write
+primitive on `shared` places (see [globals](data_race_safety.md#globals)). Its
+`init_fn` callback is placeholder syntax for a capture-free (or `shared`-safe)
+initializer with no `invalidate` effects.
+
+```carbon
+class OnceCell(T: Core.Copy & Core.Destroy) {
+  fn Make(var init_fn: Callback(fn() -> T)) -> Self {
+    return {
+        .state = Core.Atomic(State).Make(.Unset),
+        .init_fn = ~init_fn,
+        .value = Core.MaybeUnformed(T).MakeUnformed()
+    };
+  }
+
+  fn Get(shared ref self) -> T {
+    // Only the thread that wins the exchange initializes `value`.
+    if (self.state.CompareExchange(.Unset, .Writing)) {
+      self.value unsafe= self.init_fn();
+      self.state.StoreRelease(.Set);
+    }
+    while (self.state.LoadAcquire() != .Set) {}
+    return self.value unsafe as T;
+  }
+
+  impl as Core.Destroy {
+    // On non-`shared` local `OnceCell`s, destroys `self.value` if `.Set`.
+    fn Op(ref self) invalidate(^value.any);
+  }
+
+  private choice State { Unset, Writing, Set }
+  private var state: Core.Atomic(State);
+  private var init_fn: Callback(fn() -> T);
+  private var value: Core.MaybeUnformed(T);
+}
+```
+
+### `CreateThread` and `Core.ThreadLocal`
+
+`CreateThread` spawns an unstructured thread (see
+[sending values across threads](data_race_safety.md#sending-values-across-threads)):
+
+```carbon
+// Provisional signature; exact constraint syntax over `^f.erased_external` is
+// open. Calling `CreateThread` rejects non-`shared` unowned external captures,
+// emits `shared` on unowned `shared` captures and non-`shared owned` parameters
+// (such as `Core.Rc`'s `^Q`), and applies `Core.Destroy` effects on moved
+// owning captures on the origin thread.
+fn CreateThread[FT: call()](var f: FT);
+```
+
+`Core.ThreadLocal(T)` is an exploratory primitive for global thread-local
+variables (see [globals](data_race_safety.md#globals)):
+
+```carbon
+// Exploratory sketch for globals: `var g: Core.ThreadLocal(T)` has a `shared`
+// place set, yet `Get` returns a non-`shared` pointer to `^Elt` that must not
+// escape to another thread by way of unstructured or structured sharing.
+class Core.ThreadLocal(T: Core.Default) {
+  disjoint owned ^Elt of T;
+  fn Get(shared ref self) -> ^Elt T*;
+}
+```
+
+## C++ interoperability types
+
+Types in `Core.CppCompat` model C++ constructs that do not map directly to a
+native Carbon place-set feature (see
+[C++ interoperability and permissive mode](cpp_interop.md)).
+
+### `Core.CppCompat.VoidBase`
+
+`Core.CppCompat.VoidBase` (also aliased as `Cpp.void`) is the notional abstract
+base class of all object types. Untyped place sets `^A` behave as if typed with
+`Core.CppCompat.VoidBase` (without deducing a type parameter), so `^A*` and
+`const ^A*` are pointers to `Core.CppCompat.VoidBase` (see
+[place-set expressions](places.md#place-set-expressions)), and C++ `void*` maps
+to `Core.Optional(Core.CppCompat.VoidBase*)`. Converting back from
+`Core.CppCompat.VoidBase*` to a concrete `T*` requires `unsafe as` (or a runtime
+type test).
+
+```carbon
+abstract class Core.CppCompat.VoidBase {
+  adapt ();
+}
+
+// Preserves place set `^A` and const-correctness (`T` must not be
+// `Core.CppCompat.Const(...)` for the mutable conversion):
+impl forall [^A mutable, T: type] ^A T*
+    as Core.ImplicitAs(^A Core.CppCompat.VoidBase*);
+impl forall [^A, T: type] ^A T*
+    as Core.ImplicitAs(const ^A Core.CppCompat.VoidBase*);
+```
+
+### `Core.CppCompat.Const`
+
+`Core.CppCompat.Const(T)` represents C++ `const` where Carbon has no place set:
+C++ `const` class fields and `const` template arguments (see
+[`Core.CppCompat.Const(T)`](mutability.md#corecppcompatconstt)). It parallels
+`Core.CppCompat.NullptrT` (for `std::nullptr_t`) and `Core.CppCompat`'s
+reference type constructors (for C++ `T&` and `T&&` template arguments and
+fields).
+
+```carbon
+// Type constructor wrapping a C++ `const`-qualified field or template argument.
+class Core.CppCompat.Const(T: type);
+```
+
+## Core safety-relevant interfaces
+
+Several interfaces in `Core` interact directly with place sets, mutability,
+initialization, and safety effects. `Core.Deref`, `Core.IndexWith`, and
+`Core.IndirectIndexWith` omit the earlier `bound` parameter modifier, which
+Carbon removed in favor of the place-set model.
+
+### `Core.Deref`
+
+`Core.Deref` implements `*` and `->`. Built-in pointers preserve their place set
+and mutability; single owners such as `Core.Box` implement
+`Op(ref self) -> ^Elt ref T`, while multiple owners implement
+`Op(self) -> ^Q ref T` (`Core.Rc`) or `Op(self) -> shared ^Q ref T`
+(`Core.Arc`).
+
+```carbon
+interface Core.Deref {
+  let Result: type;
+  fn Op(ref self) -> ref Result;
+}
+
+final impl forall [^A, T: type] ^A T* as Core.Deref where .Result = T {
+  fn Op(self) -> ^A ref T;
+}
+```
+
+### `Core.IndexWith` and `Core.IndirectIndexWith`
+
+Owners such as `Core.Buf`, `HeapArray`, and `Core.Array` implement
+`Core.IndexWith` (`At(self, i) -> ^Elts val T` and
+`Ref(ref self, i) -> ^Elts ref T`), while non-owning views such as `Core.Str`,
+`Core.Slice`, and `Core.View` implement `Core.IndirectIndexWith`
+(`Ref(self, i) -> ^Elt ref T`, which supplies `Core.IndexWith` through a blanket
+`final impl`).
+
+```carbon
+interface Core.IndexWith(SubscriptType: type) {
+  let ElementType: type;
+  fn At(self, subscript: SubscriptType) -> val ElementType;
+  fn Ref(ref self, subscript: SubscriptType) -> ref ElementType;
+}
+
+interface Core.IndirectIndexWith(SubscriptType: type) {
+  let ElementType: type;
+  fn Ref(self, subscript: SubscriptType) -> ref ElementType;
+}
+```
+
+### `Core.Destroy`, `Core.TrivialDestroy`, `Core.SelfDestruct`, and `Core.DynamicDestroy`
+
+Accepted destructor syntax uses `fn destroy`; the safety documents use
+`impl as Core.Destroy` as placeholder interface syntax to attach trailing
+`invalidate(...)` effects (bounded by `invalidate(^self.owned.any)` so owning
+implementations satisfy
+[interface and implementation matching](safety_effects.md#interface-and-implementation-matching)).
+`Core.TrivialDestroy` uses a compiler-verified marker interface
+(`Core.TrivialDestroyImpl`), `unsafe Core.SelfDestruct(ref t)` performs explicit
+static destruction, and `Core.DynamicDestroy` handles safe dynamic-type
+destruction.
+
+```carbon
+// Placeholder destructor-interface spelling:
+interface Core.Destroy {
+  fn Op(ref self) invalidate(^self.owned.any);
+}
+
+interface Core.DynamicDestroy {
+  fn Op(ref self) invalidate(^self.owned.any);
+}
+
+// Marker interface implemented only by compiler-verified trivially destructible
+// types:
+interface Core.TrivialDestroyImpl {}
+
+constraint Core.TrivialDestroy {
+  extend require impls Core.TrivialDestroyImpl;
+  require impls Core.Destroy;
+}
+
+unsafe fn Core.SelfDestruct[T: Core.Destroy](ref t: T)
+    invalidate(^t.owned.any);
+```
+
+### `Core.Default` and `Core.UnformedInit`
+
+Uninitialized local declarations `var x: T;` call `Core.Default.Op()` (starting
+definitely initialized) or `Core.UnformedInit` (starting maybe unformed; see
+[flow-sensitive tracking and uninitialized declarations](initialization.md#flow-sensitive-tracking-and-uninitialized-declarations)).
+
+```carbon
+interface Core.Default {
+  fn Op() -> Self;
+}
+
+// Current prelude marker; provisional `.Op()` method signature is under design.
+interface Core.UnformedInit {}
+```
+
+### `Core.Copy` and `Core.Move`
+
+`Core.Copy` copies a value (deeply for single owners, shallowly for pointers,
+views, and multiple owners). `Core.Move` is provisional; whether its
+invalidation effect is limited to `^self` or exposed as an associated
+`Core.Effect` constant remains open (see
+[extension: interface effects and associated effects](higher_order_functions.md#extension-interface-effects-and-associated-effects)).
+
+```carbon
+interface Core.Copy {
+  fn Op(self) -> Self;
+}
+
+interface Core.Move;  // Provisional move constraint.
+```
+
+### `Core.Iterate`
+
+`for` loops advance a mutable `ref cursor` and return
+`Core.Optional(ElementType)`. Supporting by-reference iteration over views and
+non-copyable containers remains future work.
+
+```carbon
+interface Core.Iterate {
+  let ElementType: Core.Copy & Core.Destroy;
+  let CursorType: Core.Destroy;
+  fn NewCursor(self) -> CursorType;
+  fn Next(self, ref cursor: CursorType) -> Core.Optional(ElementType);
+}
+```
+
+### `Core.ImplicitAs` and `Core.AssignWith`
+
+`Core.ImplicitAs` converts between types; a provisional safety extension returns
+an extended type carrying place sets for both explicit and flow-sensitive
+conversions (see
+[`impl` selection and `ImplicitAs`](alias_tracking.md#impl-selection-and-implicitas)).
+`Core.AssignWith` implements `=`. Built-in pointer assignment and destruction
+opt into running on invalidated targets through provisional
+`[[overwrites(^self, ^A)]]` and `[[ignores(^A)]]` contracts, while valid owning
+types use a weaker overwrite-after-destroy contract so assignment replaces
+flow-sensitive place sets (see
+[flow-sensitive local assignment and overwrite contracts](alias_tracking.md#flow-sensitive-local-assignment-and-overwrite-contracts)).
+
+```carbon
+interface Core.ImplicitAs(Dest: type) {
+  // Provisional safety extension: associated extended return type carries place
+  // sets.
+  fn Convert(self) -> Dest;
+}
+
+interface Core.AssignWith(U: type) {
+  fn Op(ref self, other: U);
+}
+
+// Built-in pointer `^A T*` assignment and destruction opt into running after
+// `^A` is invalidated (provisional contract syntax):
+impl forall [^A, T: type] ^A T* as Core.AssignWith(^A T*) {
+  fn Op(ref self, other: Self) [[overwrites(^self, ^A)]];
+}
+impl forall [^A, T: type] ^A T* as Core.Destroy {
+  fn Op(ref self) [[ignores(^A)]];
+}
+```
+
+### `Core.Call` and `Core.Effect`
+
+`Core.Call` is Carbon's callable interface; a provisional safety extension adds
+`ref` parameters and carries function safety effects in its associated extended
+return type so higher-order functions deduce `Core.Effect` parameters (see
+[effect propagation with `Core.Effect`](higher_order_functions.md#effect-propagation-with-coreeffect)).
+
+```carbon
+interface Core.Call(... each Arg: type) {
+  let Result: type;
+  // Provisional safety extension: extended return type carries `Core.Effect`.
+  fn Op(self, ... each arg: each Arg) -> Result;
+}
+
+// Provisional compile-time type of safety-effect values and effect parameters
+// (including place-parameterized `E(^y)` and exclusions such as
+// `Core.Effect - invalidate(^F.any)`):
+class Core.Effect;
+```
+
+## Future work
+
+-   _`WeakPointer` and `WeakPointerFactory`._ See
+    [migrating C++ callback and observer patterns](cpp_interop.md#migrating-c-callback-and-observer-patterns)
+    for exploratory weak-pointer abstractions.
+-   _`Core.Any`._ See [type erasure future work](type_erasure.md#future-work)
+    for a type-erased value container analogous to C++'s `std::any` that tracks
+    or bounds erased external place sets.
+-   _`Core.MaybeInvalid(T)`._ See
+    [operations on objects with invalidated pointers](temporal_safety.md#operations-on-objects-with-invalidated-pointers)
+    for a validity wrapper analogous to `Core.MaybeUnformed(T)` as an
+    alternative to `[[overwrites]]` and `[[ignores]]`.
+-   _Scoped thread handles, signals, and channels._ See
+    [structured concurrency](data_race_safety.md#structured-concurrency) for
+    type-level scoped thread handles and library-level message-passing channels
+    built on locks, signals, and atomics.
+-   _Free-function ownership-transfer helpers._ See
+    [unconditional transfer with `move`](single_ownership.md#unconditional-transfer-with-move)
+    for dedicated library helpers analogous to Rust's `mem::replace` and
+    `mem::swap`.
+-   _`Core.Buf` small-buffer optimization, `Split`, and arena-backed `Core.Rc`._
+    Adding small-buffer optimization to `Core.Buf` changes `^Elts` to
+    `may_overlap owned` (keeping `Core.RelBuf` as the guaranteed
+    `disjoint owned` heap buffer); see
+    [existential return place sets](places.md#existential-return-place-sets) for
+    splitting a buffer into two disjoint `Core.Slice` halves, and
+    [multiple ownership future work](multiple_ownership.md#future-work) for
+    arena-backed `Core.Rc`.
+
+## Alternatives considered
+
+TODO: Add links to alternatives considered.
+
+## References
+
+-   Proposal
+    [#257: Initialization of memory and variables](https://github.com/carbon-language/carbon-lang/pull/257)
+-   Proposal
+    [#2274: Subscript syntax and semantics](https://github.com/carbon-language/carbon-lang/pull/2274)
+-   Proposal
+    [#2511: Assignment statements](https://github.com/carbon-language/carbon-lang/pull/2511)
+-   Proposal
+    [#5017: Destructor syntax](https://github.com/carbon-language/carbon-lang/pull/5017)
+-   Proposal
+    [#5434: `ref` parameters, arguments, returns and `val` returns](https://github.com/carbon-language/carbon-lang/pull/5434)
+-   Proposal
+    [#6177: C++ Interop: Mapping `std::string_view` to `Core.Str`](https://github.com/carbon-language/carbon-lang/pull/6177)
+-   Proposal
+    [#6357: C++ Interop: Mapping pointer types](https://github.com/carbon-language/carbon-lang/pull/6357)
+-   Proposal
+    [#6710: `char` redesign](https://github.com/carbon-language/carbon-lang/pull/6710)
+-   Proposal
+    [#7381: Adopt `ref` in `Core.Iterate.Next`](https://github.com/carbon-language/carbon-lang/pull/7381)
+-   Proposal
+    [#8110: Remove `bound`](https://github.com/carbon-language/carbon-lang/pull/8110)
+-   Proposal
+    [#8118: Memory safety intro](https://github.com/carbon-language/carbon-lang/pull/8118)
