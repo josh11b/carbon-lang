@@ -103,8 +103,8 @@ on the smart pointer type rather than coupling thread-sharing capability into
 The place-set parameter `^Q` is untyped and separate from `T` because `Core.Rc`
 uses `^Q` for both `Data*` and `T` references. In the excerpt below (see
 [standard library API examples](library_examples.md#corerc) for the full
-declaration alongside `Core.Arc`), `Core.Destroy`, `Core.Copy`, and
-`Allocator.Delete` are placeholder spellings:
+declaration alongside `Core.Arc`), `impl as Core.Destroy` and `Allocator.Delete`
+are placeholder spellings:
 
 ```carbon
 private abstract ^DefaultRcPlaceSet;
@@ -263,10 +263,11 @@ Invoking `r->Foo()` on a `Core.Rc` or `Core.Box` cannot destroy `r` through an
 unowned self-referential pointer during the call:
 
 ```carbon
-class C(^R) {
+class C(^R mutable) {
+  value_rep = const ref;
   var p: ^R Core.Optional(Core.Rc(C(^R)))*;
   var i: i32;
-  fn DestroyMe(self) {
+  fn DestroyMe(self) invalidate(^R.owned.any) {
     // Shallow copy-depth borrow of `self` leaves `*self.p` mutable.
     *self.p = .None;  // Would free `self` if reachable.
     self.i;           // Use-after-free.

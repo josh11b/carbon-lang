@@ -109,7 +109,7 @@ class PairOfBoxes {
 
 fn Inspect(ref p: PairOfBoxes);
 
-fn Swap(ref p: PairOfBoxes) {
+fn Swap(ref p: PairOfBoxes) move(^p.a, ^p.b) move(^p.b, ^p.a) {
   var q: Core.Box(i32) = ~p.a;
   p.a = ~p.b;
 
@@ -132,11 +132,11 @@ dynamic invariant:
 ```carbon
 class ArrayOfSizeAtMost2 {
   // In the range [0, 2].
-  var size: i32;
+  private var size: i32;
   // Dynamic (unchecked) invariant:
   // * `data` elements in `[0, size)` are formed.
   // * `data` elements in `[size, 2)` are unformed.
-  var data: array(Core.MaybeUnformed(i32), 2);
+  private var data: array(Core.MaybeUnformed(i32), 2);
 
   fn Get(self, i: i32) -> Core.Optional(i32) {
     if (i >= 0 and i < self.size) {
@@ -153,22 +153,26 @@ through the implicit conversion `T -> Core.MaybeUnformed(T)`. Here `if let`
 represents future dynamic-check syntax for types with a distinct unformed state:
 
 ```carbon
-fn Consume(var i: i32) {}
+// Suppose `Handle` has a distinct unformed representation (for example, null sentinel).
+class Handle;
+fn MakeHandle() -> Handle;
+fn Consume(var h: Handle);
+fn Use(ref h: Handle);
 
-// `move_from(^i)` is required even though `i` has type `Core.MaybeUnformed`.
-fn TakeIfPresent(ref i: Core.MaybeUnformed(i32)) move_from(^i) {
-  // `^x` shares `^i`'s place set, so moving `~x` triggers `move_from(^i)`.
-  if let ref x: i32 = i {
+// `move_from(^h)` is required even though `h` has type `Core.MaybeUnformed`.
+fn TakeIfPresent(ref h: Core.MaybeUnformed(Handle)) move_from(^h) {
+  // `^x` shares `^h`'s place set, so moving `~x` triggers `move_from(^h)`.
+  if let ref x: Handle = h {
     Consume(~x);
   }
 }
 
 fn Caller() {
-  var i: i32 = 0;
-  // Implicitly converts `ref i` to `ref Core.MaybeUnformed(i32)`.
-  TakeIfPresent(ref i);
-  // ❌ Error: `move_from(^i)` marked `i` maybe unformed.
-  i += 1;
+  var h: Handle = MakeHandle();
+  // Implicitly converts `ref h` to `ref Core.MaybeUnformed(Handle)`.
+  TakeIfPresent(ref h);
+  // ❌ Error: `move_from(^h)` marked `h` maybe unformed.
+  Use(ref h);
 }
 ```
 

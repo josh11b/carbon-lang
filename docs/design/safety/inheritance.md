@@ -48,6 +48,8 @@ referent's scope and cause a use-after-free:
 
 ```carbon
 abstract class BaseTask {
+  protected fn Make() -> partial Self { return {}; }
+  virtual fn destroy(ref self) {}
   abstract fn Go(self);
 }
 
@@ -63,7 +65,8 @@ fn EnqueueBadTask(ref context: Context) invalidate(^context.tasks.Elts) {
     override fn Go(self) { Core.Print(*self.count_ptr); }
   }
   var task: Core.Box(BaseTask) =
-      Core.Box(BadTask).Make({.count_ptr = &context.count});
+      Core.Box(BadTask).Make(
+          {.base = BaseTask.Make(), .count_ptr = &context.count});
   context.tasks.PushBack(~task);
 }
 
@@ -74,9 +77,9 @@ fn Trouble() {
         .tasks = Core.Buf(Core.Box(BaseTask)).Make(),
         .count = 1};
     EnqueueBadTask(ref context);
-    task = context.tasks.PopBack();
+    task = .Some(context.tasks.PopBack());
   }  // `context` ends here, invalidating `^context.count`.
-  if let .Some(var t: auto) = task {
+  if let .Some(ref t: auto) = task {
     // Use-after-free when calling `BadTask.Go`.
     t->Go();
   }
@@ -93,6 +96,8 @@ so the compiler rejects the escape:
 
 ```carbon
 abstract class BaseTask(^A) {
+  protected fn Make() -> partial Self { return {}; }
+  virtual fn destroy(ref self) {}
   abstract fn Go(self);
 }
 
@@ -111,7 +116,9 @@ fn EnqueueTask(ref context: Context) invalidate(^context.tasks.Elts) {
     override fn Go(self) { Core.Print(*self.count_ptr); }
   }
   var task: Core.Box(BaseTask(^context.count)) =
-      Core.Box(CountTask).Make({.count_ptr = &context.count});
+      Core.Box(CountTask).Make(
+          {.base = BaseTask(^context.count).Make(),
+           .count_ptr = &context.count});
   context.tasks.PushBack(~task);
 }
 
@@ -119,13 +126,11 @@ fn Trouble() {
   // Cannot name `^context.count` outside the inner block.
   var task: Core.Optional(Core.Box(BaseTask(^none))) = .None;
   if (true) {
-    var context: Context = {
-        .count = 1,
-        .tasks = Core.Buf(Core.Box(BaseTask(^count))).Make()};
+    var context: Context = {.count = 1, .tasks = .Make()};
     EnqueueTask(ref context);
     // ❌ Error: cannot convert `Core.Box(BaseTask(^context.count))` to
-    // `Core.Optional(Core.Box(BaseTask(^none)))`.
-    task = context.tasks.PopBack();
+    // `Core.Box(BaseTask(^none))`.
+    task = .Some(context.tasks.PopBack());
   }
 }
 ```

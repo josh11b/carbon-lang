@@ -57,9 +57,9 @@ fn PopBack(ref self)
 
 Every declaration of a function repeats its effect list, not only the first.
 Because `fn` binds as tightly as possible, effects after a nested `fn` attach to
-the inner function rather than the enclosing one (for example, in
-`fn MakeCallback() -> fn() invalidate(^A)`, `invalidate(^A)` belongs to the
-returned function type).
+the inner function rather than the enclosing one (for example, in placeholder
+function-type syntax `fn MakeCallback() -> fn() invalidate(^A)`,
+`invalidate(^A)` belongs to the returned function type).
 
 Effects follow the return type because they refer to names the declaration
 introduces (such as parameters), ownership-transfer effects mentioning
@@ -133,7 +133,7 @@ This catalog collects the function safety effects across Carbon's safety model.
 | `move_from(^A)` | May leave a place in `^A` unformed (required even on `Core.MaybeUnformed(T)` parameters). | [Initialization safety](initialization.md#initialization-and-move-from-effects) |
 | `invalidate(^A)` | Conservatively invalidates unowned pointers, references, non-copying values, and objects carrying an overlapping unowned external place-set argument (restricted to `^any.mutable.owned`). | [Temporal safety](temporal_safety.md#invalidation-rules) |
 | `destroy(^A)` _(placeholder)_ | Marks places in `^A` as _definitely_ destroyed (generated automatically for locals leaving scope; requires a writable owner) for definite-UB diagnostics in permissive mode. | [C++ interoperability and permissive mode](cpp_interop.md#the-destroy-effect) |
-| `mix(^A)` | Mutable owners in `^A` may have exchanged what they own. Diagnosed as an error if `^A` includes a place invalidated by the same call. | [Single ownership](single_ownership.md#conditional-transfer-with-mix) |
+| `mix(^A)` | Owned places in `^A` (restricted to `^any.mutable.owned`) may have exchanged owners; multi-argument `mix(^A, ^B)` is shorthand for `mix(^(A, B))`. Diagnosed as an error if `^A` includes a place invalidated by the same call. | [Single ownership](single_ownership.md#conditional-transfer-with-mix) |
 | `move(^A, ^B)` | Unconditionally transfers every owned member `^A.X` of mutable `^A` to the matching `^B.X` (additive on `^B`). | [Single ownership](single_ownership.md#unconditional-transfer-with-move) |
 | `shared(^A)` | Marks places in `^A` and reachable places as `shared` across threads, making later invalidation or lifetime end an error; invalidates overlapping static non-`shared` place sets and transitions overlapping unnamed local place sets to `shared`. | [Data-race safety](data_race_safety.md#shared-place-sets-and-the-shared-effect) |
 | Lock acquire / release _(syntax open)_ | Updates the caller's set of currently held locks when a function locks or unlocks a guard object. | [Data-race safety](data_race_safety.md#lock-constraints-acquirerelease-effects-deadlocks-and-reentrancy) |
@@ -169,7 +169,7 @@ reference parameter-named place sets without cluttering the parameter list.
     `[[disjoint(^A, ^B)]]`, and `[[^A <= ^B]]` (specified in
     [alias tracking](alias_tracking.md#overlap-constraints)).
 -   Concurrency preconditions: lock-held requirements on functions (placeholder
-    `locked(...)` and `readlocked(...)`; concrete syntax open) in
+    `where locked(...)` and `where readlocked(...)`; concrete syntax open) in
     [data-race safety](data_race_safety.md#lock-constraints-acquirerelease-effects-deadlocks-and-reentrancy).
 -   Declaration modifiers: `guarded(<path>) var` marks a local, member, or
     global variable as guarded by the named lock object (see

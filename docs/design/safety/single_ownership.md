@@ -65,8 +65,8 @@ of `^A`, while any pointer with a fixed place set into `^A` becomes invalid
 unless its static place set already covers all of `^A`. Unowned external
 pointers held inside the objects being mixed keep their own place sets and take
 no part in the ownership transfer. Any `invalidate` effect covering a superset
-of `^A` subsumes `mix(^A)` at a loss of precision. We could also support a
-variadic form `mix(^A, ..., ^Z)` equivalent to `mix(^(A, ..., Z))`.
+of `^A` subsumes `mix(^A)` at a loss of precision. A multi-argument form
+`mix(^A, ..., ^Z)` is shorthand for `mix(^(A, ..., Z))`.
 
 ```carbon
 fn SwapBoxes(^ ref b1: Core.Box(i32), ref b2: Core.Box(i32))
@@ -180,7 +180,7 @@ SwapBoxes2(ref ba, ref bb);
 Core.Assert(fsa == &bb.Ref());
 Core.Assert(fsb == &ba.Ref());
 
-fn MaybeSwap(ref b1: Core.Box(i32), ref b2: Core.Box(i32), s: bool)
+fn MaybeSwap(^ ref b1: Core.Box(i32), ref b2: Core.Box(i32), s: bool)
     // Conditional transfer must use `mix`, not `move`.
     mix(^(b1, b2).Elt) {
   if (s) {
@@ -266,12 +266,14 @@ class UnsafeAlloc(T: Core.Move) {
   disjoint owned ^Elts of T;
 
   // May shrink and destroy elements: invalidates `^Elts.any`.
-  unsafe fn Realloc(ref self, old_size: i32, new_size: i32, init_with: T)
+  unsafe fn Realloc[U: Core.Copy & Core.Move](
+      ref self: UnsafeAlloc(U), old_size: i32, new_size: i32, init_with: U)
       invalidate(^Elts.any);
 
   // Only grows, moving elements without destroying them: invalidates `^Elts`
   // while leaving disjoint data owned by elements (`^Elts.owned`) valid.
-  unsafe fn Grow(ref self, old_size: i32, new_size: i32, init_with: T)
+  unsafe fn Grow[U: Core.Copy & Core.Move](
+      ref self: UnsafeAlloc(U), old_size: i32, new_size: i32, init_with: U)
       invalidate(^Elts);
 
   fn Swap(ref self, ^ ref other: Self) move(^self, ^other) move(^other, ^self);
@@ -368,7 +370,9 @@ class Matrix(T: Core.Move) {
   fn GrowRows[U: Core.Copy & Core.Move](
       ref self: Matrix(U), new_rows: i32, init_with: U) invalidate(^Elts) {
     Core.Assert(new_rows >= self.rows);
-    self.alloc.Grow(new_rows * self.cols, init_with);
+    let count: i64 = (new_rows as i64) * (self.cols as i64);
+    Core.Assert(count <= 2147483647);
+    self.alloc.Grow(count as i32, init_with);
     self.rows = new_rows;
   }
 
@@ -376,7 +380,9 @@ class Matrix(T: Core.Move) {
       ref self: Matrix(U), new_rows: i32, init_with: U)
       invalidate(^Elts.any) {
     Core.Assert(new_rows >= 0);
-    self.alloc.Realloc(new_rows * self.cols, init_with);
+    let count: i64 = (new_rows as i64) * (self.cols as i64);
+    Core.Assert(count <= 2147483647);
+    self.alloc.Realloc(count as i32, init_with);
     self.rows = new_rows;
   }
   // ...
@@ -426,12 +432,12 @@ allocated object is destroyed before `Reset`.
 [`Core.Box`](library_examples.md#corebox) might take a second deallocator
 parameter (defaulting to `DefaultBoxDeallocate`, similar to C++'s
 `std::unique_ptr`), allowing `Allocate` to return a `Core.Box` whose deallocator
-carries `^Elts` as an unowned external place-set argument (using placeholder
-`Core.SelfDestruct` for unsafe explicit static destruction):
+carries `^Elts` as an unowned external place-set argument (using a provisional
+`unsafe` form of `Core.SelfDestruct` for explicit static destruction):
 
 ```carbon
 interface BoxDeallocate {
-  unsafe fn Op[T: Core.Destroy](p: T*);
+  unsafe fn Op[T: Core.Destroy](p: T*) invalidate(^*p.any);
 }
 
 class Core.Box(T: Core.Destroy,
@@ -446,7 +452,9 @@ class BumpArenaAllocator {
 
   class Deallocator(^A) {
     impl as BoxDeallocate {
-      unsafe fn Op[T: Core.Destroy](p: T*) { unsafe Core.SelfDestruct(ref *p); }
+      unsafe fn Op[T: Core.Destroy](p: T*) invalidate(^*p.any) {
+        unsafe Core.SelfDestruct(ref *p);
+      }
     }
   }
 

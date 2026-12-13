@@ -95,8 +95,9 @@ var p: ^A i32*;
     such as `^default` and `^x.any`. Using prefix `^` here conflicts with the
     current [bitwise complement operator](/docs/design/expressions/bitwise.md);
     see [Future work](#future-work).
--   `^none` is the empty place set, containing no places (for example,
-    `var p: Core.Optional(i32*) = .None;` has `^*p = ^none`).
+-   `^none` is the empty place set, containing no places (for example, in
+    `var p: Core.Optional(i32*) = .None;`, the inner pointer's place set is
+    `^none`, typed `Core.Optional(^none i32*)`).
 -   `^A.mutable` is the subset of places in `^A` that are mutable.
 -   `^default` is a compiler-declared, implicit `maybe_const` deduced place-set
     parameter (`default` is a reserved keyword) that collects unannotated
@@ -164,7 +165,7 @@ input place sets in the return without extra constraints.
 Any class that holds unowned pointers declares at least one explicit place-set
 parameter in `(...)`, such as `class C(^A)` or `class C(T: type, ^A)`. A
 function can declare deduced place-set parameters in `[...]`. Symbolic generic
-types (such as `U` in `fn F[U: Z](generic T: U)`) do not carry explicit
+types (such as `U` in `fn F[U: Z](x: U)`) do not carry explicit
 place-set parameters; any erased external place sets remain accessible through
 [`^x.erased_external`](#xerased_external-and-xany).
 
@@ -182,12 +183,13 @@ class C(T: type, ^P) {
 
 fn F[^A](var a: C(i32, ^A)) -> C(i32, ^A) {
   // ^                 ^              ^ explicit place-set argument
-  // ^                 ^ optional in parameters (defaults to `^default`)
+  //   ^               ^ optional in parameters (defaults to `^default`)
   // ^ declares deduced `^A`
 
   var p: C(i32, ^A)* = &a;
   //     ^      ^ explicit (or omitted for flow-sensitive tracking)
   //     ^ pointer place set omitted and flow-sensitive (initially `^a`)
+  return ~a;
 }
 ```
 
@@ -383,7 +385,7 @@ class RingQueue(^Elt mutable of T: type) {
 
   private var storage: Core.Slice(^Elt);
   private var start: i32;
-  private var end: i32;
+  private var size: i32;
 }
 
 // `const` parameter with concrete type (backing `str`):
@@ -448,18 +450,19 @@ Core.Slice(const i32)
 // ❌ Error: cannot deduce `T`.
 Core.Slice()
 
-// Uses contextual default place set; `^Elt` is `const <default>.(as char)`.
+// Uses contextual default place set; in an invariant parameter position this
+// introduces a fresh `^_1 const <= ^default` (in a return, `const ^default.any`).
 Core.Str()
 ```
 
 > **Open question:** Inside a class parameterized by a `maybe_const` place set
-> (such as `Core.Slice(^Elt of T: type)`), a pointer parameter `ptr: ^Elt T*`
-> requires `^*ptr` to be `mutable` while `ptr: const ^Elt T*` makes `^*ptr`
-> `maybe_const`, preventing a single member constructor from matching `^Elt`'s
-> instantiated mutability. Should pointer parameters naming an enclosing
-> `maybe_const` class parameter match that parameter's exact mutability, or
-> should construction use a deduced factory function such as
-> `Core.SliceFromRawParts`?
+> (such as `Core.Slice(^Elt of T: type)`) or an `impl forall [^A]` block, a
+> pointer parameter `ptr: ^Elt T*` requires `^*ptr` to be `mutable` while
+> `ptr: const ^Elt T*` makes `^*ptr` `maybe_const`, preventing a single member
+> constructor or method from matching `^Elt`'s instantiated mutability. Should
+> pointer parameters naming an enclosing `maybe_const` parameter match that
+> parameter's exact mutability, or should construction use a deduced factory
+> function such as `Core.SliceFromRawParts`?
 
 ### Parameter binding categories
 
@@ -535,7 +538,7 @@ A return place-set expression connects returned references to inputs:
 ```carbon
 interface I {
   let ^B of i32;
-  fn Get(self) -> ^self.B i32*;
+  fn Get(const ref self) -> ^self.B i32*;
 }
 
 fn F[^A, T: I](ref s: Core.Slice(^A i32), t: T, b: Core.Box(T))
@@ -565,11 +568,11 @@ Explicitly named external place sets of concrete typed places stay out of
 so checked generic code can return pointers obtained from interface methods and
 operations such as `Core.Rc`'s `invalidate(^Q.any)` cover external owners
 mutated by a payload's destructor (for inheritance in `^x.any`, see
-[inheritance and dynamic polymorphism](inheritance.md#virtual-method-safety-effects)):
+[base-class place-set parameters](inheritance.md#base-class-place-set-parameters)):
 
 ```carbon
 // Analogous to Rust's `fn f<'a, T>(x: T) -> &'a i32 where T: 'a`.
-fn GetInt[T: I](x: T) -> ^x.any i32* {
+fn GetInt[T: I](const ref x: T) -> ^x.any i32* {
   // `x.Get()` returns `^x.(I.B) i32*`, which converts to `^x.any i32*`
   // because `^self.B <= ^self.any` (including `^x.erased_external`).
   return x.Get();
@@ -578,7 +581,7 @@ fn GetInt[T: I](x: T) -> ^x.any i32* {
 // Placeholder `where` binding syntax; see Associated place-set constants.
 impl Core.Slice(^A i32) as I {
   where ^B = ^A;
-  fn Get(self) -> ^self.B i32* { return &self.Ref(0); }
+  fn Get(const ref self) -> ^self.B i32* { return &self.Ref(0); }
 }
 ```
 
@@ -615,8 +618,8 @@ parameters (whose storage ends before return), while retaining their external
 place sets (`^v.erased_external.any`):
 
 ```carbon
-fn F[^A](^A ref x: C, const ^A ref y: C,
-         ref z: C, const ref w: C, v: C)
+fn F[T: type, ^A](^A ref x: C, const ^A ref y: C,
+                  ref z: C, const ref w: C, v: T)
   -> (^A ref C, const ^A ref C, ref i32, const ref i32);
 // Deduced: `^A = ^(x, y)`, `^default = ^(z, w, v)`.
 // `^A ref C`       -> `^(x, y)`
@@ -694,11 +697,12 @@ In a return, `^any` is the union `^(p1, p2, ...).any` over all parameter place
 sets, including parameters given explicit names to control aliasing. That lets a
 signature name parameters separately for overlap control while still allowing
 the return to reference any of them. `-> ^any ref` follows the same exclusion
-rule as `^default.any`: it excludes value parameter places `^x` while keeping
-`^x.erased_external.any`, so callers passing a value disjoint from `ref`
-parameters can rely on a `ref` return not referencing that value without
-annotating value parameters (unsafe code returning a reference to a value
-parameter must write something explicit such as `^(any, x)`).
+rule as `^default.any`: it excludes value parameter places `^x` and `var`
+parameter places while keeping `^x.erased_external.any`, so callers passing a
+value disjoint from `ref` parameters can rely on a `ref` return not referencing
+that value without annotating value parameters (unsafe code returning a
+reference to a value parameter must write something explicit such as
+`^(any, x)`).
 
 #### `^eternal`
 
@@ -786,9 +790,9 @@ Two anonymous forms adjust parameter aliasing without introducing a name:
     (pointer with named place set `^C`). Bare `^` may also appear on value
     parameters for deep non-overlap.
 -   `^any` accepts any place set with compatible mutability, overlapping even
-    parameters marked `^`. On a mutable `ref` binding, `^any` excludes value
-    places just as other `ref` bindings do. It is useful when a parameter holds
-    an unowned pointer that the function does not restrict.
+    parameters marked `^`. On a `ref` binding, `^any` excludes value places
+    just as other `ref` bindings do. It is useful when a parameter holds an
+    unowned pointer that the function does not restrict.
 
 ```carbon
 // `^y` is deeply disjoint from `^x` and `^z`, yet included in `^default`.
@@ -839,10 +843,10 @@ inputs into `^default` and defaults returns to `^default.any`:
 
 ```carbon
 fn Print(s: Core.Str());
-// Means: fn Print(s: Core.Str(const ^default));
+// Means: fn Print[^_1 const](s: Core.Str(^_1)) [[^_1 <= ^default]];
 
 fn SubStr(s: Core.Str(), until: u64) -> Core.Str();
-// Means: fn SubStr(s: Core.Str(const ^default), until: u64)
+// Means: fn SubStr[^_1 const](s: Core.Str(^_1), until: u64) [[^_1 <= ^default]]
 //     -> Core.Str(const ^default.any);
 
 // ❌ Error (as in Rust): no parameter contributes to `^default`.
@@ -959,7 +963,9 @@ field belongs to `^B`, destroying the later field invalidates `^B`, so safety
 checking rejects the enclosing class's destructor unless `C(^B)`'s destructor
 does not access `^B`.
 
-The same rule works at file scope for globals under reverse-order destruction:
+The same rule applies at file scope under reverse-order destruction (note that
+globals otherwise become `shared` after initialization and global pointers use
+`^unsafe`; see [globals](data_race_safety.md#globals)):
 
 ```carbon
 var a: C;
@@ -999,12 +1005,13 @@ fn F() {
   let ^A of i32;
   ^A var x: i32 = 0;
   var p: ^A* = &x;
-  while (G()) {
+  if (G()) {
     ^A var y: i32 = 1;
     if (H()) {
       p = &y;
     }
-  }
+    Core.Print(*p);  // ✅ `y` is still alive in this block.
+  }  // Destroying `y` invalidates `^y <= ^A`, invalidating `p`.
 }
 ```
 
@@ -1043,10 +1050,10 @@ for developers to understand:
 class ListNode {
   var x: i32;
   var next: Core.Optional(Core.Box(ListNode));
-  alias ^A = ^next.Elt;
+  alias ^A = ^next.Elt.Elt;
 
   // Inserts `n` (and its tail) after `self`. Effect syntax for recursive
-  // ownership transfer is open.
+  // ownership transfer is open; `while let` is placeholder syntax.
   fn InsertAfter(ref self, var n: Core.Box(ListNode)) {
     var e: ListNode* = &*n;
     // `^*e` is `^n.Elt`.

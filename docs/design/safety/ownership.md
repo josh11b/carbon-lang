@@ -83,7 +83,8 @@ passing distinct `abstract` place sets makes them disjoint (see
 ## Declaring owning place sets
 
 An owning class declares an owning place set in its body with
-`[disjoint | may_overlap] owned ^<id> of <type>;` (see the full declarations of
+`disjoint owned ^<id> of <type>;` or `may_overlap owned ^<id> of <type>;` (see
+the full declarations of
 [`Core.Box`](library_examples.md#corebox) and
 [`Core.Optional`](library_examples.md#coreoptional)). The leading modifier
 states whether the owned place set may include subobjects of `self`:
@@ -161,25 +162,14 @@ alone is sufficient to prevent double-free, and avoids rejecting safe
 overlapping ownership transfers on recursive single-owning types (such as
 swapping sibling elements of a recursive container).
 
-Suppose `A` owns `B`, `B` owns `C`, and `C` owns `A`. Destroying `A` cannot free
-anything twice. If `A`'s destructor clears its owning field before releasing
-what the field held, the cycle is broken -- `B`, `C`, and then `A` are released,
-and destruction stops. Otherwise `A` is already invalid when the chain comes
-back to it, and it cannot be freed again. In the example below,
-`impl as Core.Destroy` is placeholder destructor-interface syntax (see
-[destructors](/docs/design/classes.md) for current destructor syntax):
-
-```carbon
-impl as Core.Destroy {
-  fn Op(ref self) invalidate(^next.Elt.any) {
-    // `Take()` moves out of `self.next` and replaces it with `.None`, breaking
-    // any cycle before `tmp` is destroyed.
-    if let .Some(var tmp: auto) = self.next.Take() {
-      // Destroying `tmp` releases the remaining nodes in turn.
-    }
-  }
-}
-```
+Suppose `A` owns `B`, `B` owns `C`, and `C` owns `A`. Because each node has
+only one owner, no external owner exists to start destroying the cycle, so an
+unbroken cycle leaks rather than double-freeing. If code breaks a live cycle
+through a mutable reference to `A` by calling `node.next.Take()` -- replacing
+`A.next` with `.None` and moving `B` into a temporary -- destroying that
+temporary releases `B`, then `C`, then `A`. When `A`'s destructor runs,
+`A.next` is already `.None`, so destruction stops without freeing any node
+twice.
 
 By contrast, Carbon prevents smart-pointer destruction cycles where an unowned
 pointer back to an owning smart pointer could destroy `self` during a method

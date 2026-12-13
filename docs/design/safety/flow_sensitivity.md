@@ -180,7 +180,8 @@ interface Process {
 }
 
 class MyProcess {
-  impl as Process { ... }
+  impl as Core.UnformedInit {}
+  extend impl as Process { ... }
 }
 
 fn Run() {

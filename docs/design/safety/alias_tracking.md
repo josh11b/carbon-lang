@@ -20,7 +20,7 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
     -   [Typecheck pass](#typecheck-pass)
     -   [Flow-check pass](#flow-check-pass)
     -   [Forbidden unions in parameters](#forbidden-unions-in-parameters)
--   [`impl` selection and `ImplicitAs`](#impl-selection-and-implicitas)
+-   [`impl` selection and `Core.ImplicitAs`](#impl-selection-and-coreimplicitas)
 -   [Assignment rules](#assignment-rules)
     -   [Static pointer assignment](#static-pointer-assignment)
     -   [Flow-sensitive local assignment and overwrite contracts](#flow-sensitive-local-assignment-and-overwrite-contracts)
@@ -167,8 +167,9 @@ p2 as ^p1 (^(a, b) T*)*;
 
 For now, only pointer types are _variant_ (covariant) in their place-set
 parameter, and only where an implicit cast on the pointer type is legal. Mutable
-`ref` parameters, inner place sets of pointer-to-pointer types, and non-pointer
-parameterized types (`C(^A)`) are _invariant_. Starting with invariance
+`ref` parameters, inner place sets of mutable pointer-to-pointer types, and
+non-pointer parameterized types (`C(^A)`) are _invariant_. Starting with
+invariance
 guarantees soundness from the outset while leaving user-defined variance open to
 add later where expressivity warrants it; grounding place sets in sets with
 explicit subset relationships keeps variance rules straightforward to reason
@@ -319,11 +320,12 @@ If expanding an invariant flow-sensitive argument changes any local place set,
 that update takes effect _before_ the call and deduction for the call reruns
 (just as loop back edges rerun affected blocks). Updating only after the call
 would be unsound when the same variable appears in multiple arguments -- for
-example, calling `F(p, ref q, p, ref q)` where `F` has parameters
-`(a: const ^A T*, ref b: ^B T*, c: ^C T*, ref d: ^C T*)` with
-`[[may_overlap(^C, ^B)]]` and `[[disjoint(^B, ^A)]]`. Without rerunning
-deduction after `ref d` expands `q` to `^(i, j)`, `^B` would stay `^j` and miss
-that `d = c` inside `F` overwrites `b` with an alias of `*a`.
+example, given `p: ^i T*` and flow-sensitive `q: T* = &j`, calling `F(p, ref q,
+p, ref q)` where `F` has parameters `(a: const ^A T*, ref b: ^B T*, c: ^C T*,
+ref d: ^C T*)` with `[[may_overlap(^A, ^C)]]` and `[[may_overlap(^C, ^B)]]` (`^B`
+and `^A` default to disjoint). Without rerunning deduction after `ref d` expands
+`q` to `^(i, j)`, `^B` would stay `^j` and miss that `d = c` inside `F`
+overwrites `b` with an alias of `*a`.
 
 ### Forbidden unions in parameters
 
@@ -342,7 +344,7 @@ fn F[^A, ^B](p: ^(A, B) i32*) -> (^A i32*, ^B i32*);
 > would deduce `^A` as the set difference `^y`. We will likely forbid this
 > unless a use case justifies the complexity.
 
-## `impl` selection and `ImplicitAs`
+## `impl` selection and `Core.ImplicitAs`
 
 `impl` selection happens during the typecheck pass and ignores flow-sensitive
 place sets until the flow-check pass validates the selected `impl`s (see
@@ -362,13 +364,14 @@ interface KeepWith(Other: type) {
 }
 
 impl forall [^A] ^A i32* as SwapWith(^A i32*) {
-  fn DoIt(self: ^A i32*, other: ^A i32*) -> (^A i32*, ^A i32*) {
+  fn DoIt(self, other: Self) -> (Self, Self) {
     return (other, self);
   }
 }
 
-impl forall [^X, ^Y] ^X i32* as KeepWith(^Y i32*) [[may_overlap(^X, ^Y)]] {
-  fn DoIt(self: ^X i32*, other: ^Y i32*) -> (^X i32*, ^Y i32*) {
+impl forall [^X mutable, ^Y mutable] ^X i32* as KeepWith(^Y i32*)
+    [[may_overlap(^X, ^Y)]] {
+  fn DoIt(self, other: ^Y i32*) -> (Self, ^Y i32*) {
     return (self, other);
   }
 }
@@ -393,8 +396,8 @@ fn G() {
 For implicit conversions whose result carries a place set (such as
 `let ref s: i32 = {} as C;`, where `C` converts to a reference), the place of a
 reference is part of its [extended type](/docs/design/values.md#extended-types)
-rather than its type. `ImplicitAs` therefore takes the target type as input and
-produces the extended return type (including its place set) as an associated
+rather than its type. `Core.ImplicitAs` therefore takes the target type as input
+and produces the extended return type (including its place set) as an associated
 output, handling both explicit target place sets
 (`let ^(n, m) ref r: i32 = {} as C;`) and flow-sensitive place-set inference
 (`let ref s: i32 = {} as C;`) uniformly.
@@ -435,8 +438,8 @@ fn H() {
   G(ref c, &f);   // ✅ `^f` is in `C(^f)`.
   G(ref c, &f2);  // ✅ Flow-sensitive place set widens to `^(f, f2)`.
 
-  {
-    let f3: i32 = 1;
+  if (true) {
+    var f3: i32 = 1;
     G(ref c, &f3);  // Widens `c` to `^(f, f2, f3)`.
   }  // Exiting scope invalidates `^f3`, invalidating `c` and `c.p`.
 
@@ -476,7 +479,7 @@ p_static_a = p_flow;
 ```
 
 To let the compiler replace rather than widen a flow-sensitive place set on
-assignment, we expect `AssignWith` implementations to use two provisional
+assignment, we expect `Core.AssignWith` implementations to use two provisional
 overwrite contracts (detailed in
 [operations on objects with invalidated pointers](temporal_safety.md#operations-on-objects-with-invalidated-pointers)):
 

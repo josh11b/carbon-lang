@@ -47,8 +47,8 @@ In the examples below, `call(...)` is placeholder syntax for a callable facet
 type constraint with effects and `ref` parameters (Carbon's current
 [`Core.Call`](/docs/design/functions.md#indirect-calls-and-the-call-interface)
 interface supports only value parameters so far). Likewise, `Core.Effect`,
-`effect(...)`, `- invalidate(...)`, and by-reference `for` iteration over spans
-are placeholder spellings.
+`effect(...)`, `- invalidate(...)`, the lambda capture form `[ref x]`, and
+by-reference `for` iteration over spans are placeholder spellings.
 
 ## Body checking and mutability conflicts
 
@@ -84,10 +84,10 @@ place-set parameter is explicit:
 ```carbon
 fn ExplicitCaller() {
   var a: Core.Buf(i32) = (1, 20, 300);
-  class C(^A of i32) {
+  class C(^A mutable of i32) {
     var p: ^A i32*;
     impl as call(x: i32) {
-      fn (self, arg: i32) { *self.p += arg; }
+      fn Op(self, arg: i32) { *self.p += arg; }
     }
   }
   let c: C(^a.Elts) = {.p = &a[0]};
@@ -128,7 +128,7 @@ fn CallsFixedGeneric() {
   var a: Core.Buf(i32) = (1, 20, 300);
   let p: i32* = &a[0];
   let f: auto = fn [p] { *p += $0; };
-  // ❌ Error: `^f` overlaps `^a`.
+  // ❌ Error: `^f.any` (containing `^a.Elts`) overlaps `^a.any`.
   GenericFixed(ref a, f);
 }
 ```
@@ -167,8 +167,10 @@ class Core.Buf(T: Core.Move) {
 fn TooBroad() {
   var a: Core.Buf(i32) = (1, 20, 300);
   var p: ^a.Elts i32* = &a[0];
-  // Callback has no effects, yet `p` is still invalidated.
-  a.MapWithBroadEffect(fn { Core.Print($0); });
+  var b: Core.Buf(^a*) = (&a,);
+  // Callback has no effects, yet `invalidate(^(f, b.Elts).any)` reaches
+  // mutable owner `^a` and invalidates `p`.
+  b.MapWithBroadEffect(fn { Core.Print($0->Size()); });
   // ❌ Error: overly conservative invalidation.
   Core.Print(*p);
 }
@@ -208,8 +210,9 @@ fn BigEffects() {
 fn NoEffects() {
   var a: Core.Buf(i32) = (1, 20, 300);
   var p: ^a.Elts i32* = &a[0];
+  var b: Core.Buf(^a*) = (&a,);
   // Callback has no effects, so `E` is empty.
-  a.MapWithEffects(fn { Core.Print($0); });
+  b.MapWithEffects(fn { Core.Print($0->Size()); });
   Core.Print(*p);  // ✅ `p` remains valid.
 }
 ```
@@ -320,13 +323,14 @@ emits `invalidate(^self.Elts.any)` while passing `compare` to both `Sort` and
 ```carbon
 class Core.Buf(T: Core.Move) {
   fn DeduplicateInvalid
-      [^COMPARE,
+      [^S mutable of Self, ^COMPARE,
        E: Core.Effect - invalidate(^COMPARE.any),
        FT: call(x: T, y: T) -> i32 effect(E)]
-      (ref self, ^COMPARE compare: FT)
-      effect(E) invalidate(^self.Elts.any) {
-    // ❌ Error: `invalidate(^self.Elts.any)` may invalidate `compare` because
-    // `^COMPARE.any` is not known to be disjoint from `^self.Elts.any`.
+      (^S ref self, ^COMPARE compare: FT)
+      [[may_overlap(^S.Elts.any, ^COMPARE.any)]]
+      effect(E) invalidate(^S.Elts.any) {
+    // ❌ Error: `invalidate(^S.Elts.any)` may invalidate `compare` because
+    // `^COMPARE.any` may overlap `^S.Elts.any`.
     self.Sort(compare);
     self.Unique(compare);
   }
@@ -341,10 +345,10 @@ fn UseAfterInvalidate() {
 }
 ```
 
-Requiring `^COMPARE.any` and `^self.Elts.any` to be disjoint (and excluding
-`invalidate(^(S, S.Elts.any, COMPARE.any))`, as shown in
-[`Core.Buf.Deduplicate`](library_examples.md#corebuf)) fixes `Deduplicate` and
-rejects `UseAfterInvalidate` at the call site.
+Omitting `[[may_overlap(...)]]` so distinct `^S` and `^COMPARE` remain deeply
+disjoint (and excluding `invalidate(^(S, S.Elts.any, COMPARE.any))`, as shown
+in [`Core.Buf.Deduplicate`](library_examples.md#corebuf)) fixes `Deduplicate`
+and rejects `UseAfterInvalidate` at the call site.
 
 > **Open question:** How should signatures name a value parameter's place set
 > for effect exclusion (such as `^F` in `MapWithEffectsFixed` and `^COMPARE` in
@@ -370,7 +374,7 @@ unnamable local variables with `E(^none)`:
 ```carbon
 class Core.Buf(T: Core.Move) {
   fn Transform
-      [^S, ^F,
+      [^S mutable of Self, ^F,
        E(^y): Core.Effect - invalidate(^(S, S.Elts, F.any)),
        FT: call(ref x: T) effect(E(^x))]
       (^S ref self, ^F f: FT)
@@ -482,7 +486,7 @@ fn Called
     [E(^B, ^C): Core.Effect,
      ^A,
      FT: call(ref x: Core.Buf(i32), ref y: Core.Buf(i32)) effect(E(^x, ^A))]
-    (^A ref a: Core.Buf(i32), f: FT) ...;
+    (^A ref a: Core.Buf(i32), f: FT) [[may_overlap(^A, ^default)]] ...;
 
 var z: Core.Buf(i32) = ();
 // ✅ Empty effect: `E(^B, ^C)` deduces to empty.
@@ -528,7 +532,8 @@ _effect literals_ -- compile-time expressions denoting concrete effect lists --
 supplying their values in `impl`s) to gain precision at the cost of more verbose
 signatures.
 
-Consider moving a generic object `u` after extracting a pointer from it:
+Consider moving a generic object `u` after extracting a pointer from it (using
+placeholder `^Self.Elts`, `^Self.Elt`, and `^u.(I.F)()` syntax):
 
 ```carbon
 interface J {

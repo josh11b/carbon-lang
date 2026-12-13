@@ -26,7 +26,7 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 In Carbon, [type erasure](/docs/design/generics/terminology.md#type-erasure)
 hides a concrete type's definition behind an abstract boundary -- a symbolic
 type parameter in checked generics, a base class, a `dyn` interface, or a future
-type-erased container such as `Any`. (This is distinct from
+type-erased container such as `Core.Any`. (This is distinct from
 [erasing safety annotations before lowering](erasure.md), which drops place-set
 parameters and effects during code generation.)
 
@@ -81,9 +81,9 @@ dynamic downcasts (see
 
 ## Future work
 
--   _Type-erased value containers (`Any`)._ Designing a container analogous to
-    C++'s `std::any` that erases both the concrete type and any external place
-    sets it contains requires further design.
+-   _Type-erased value containers (`Core.Any`)._ Designing a container analogous
+    to C++'s `std::any` that erases both the concrete type and any external
+    place sets it contains requires further design.
 
 ## Alternatives considered
 

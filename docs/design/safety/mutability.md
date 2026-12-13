@@ -133,8 +133,9 @@ class PtrView(^A of D) {
 // Extends the immutable borrow of `h.d` to the caller's binding.
 fn GetD(h: Holder) -> ^h.d val D { return h.d; }
 
-// Initializing return `PtrView(^default)` excludes value parameter `x`.
-fn MakeView(unused x: D, const ref y: D) -> PtrView(^default) {
+// Initializing return `PtrView()` (defaulting to `PtrView(^default.any)`)
+// excludes value parameter `x`.
+fn MakeView(unused x: D, const ref y: D) -> PtrView() {
   return {.y = &y};
 }
 
@@ -310,9 +311,10 @@ class Wrapper {
 Const-preserving functions avoid C++-style `const` overloading -- which
 duplicates method bodies and interacts poorly with static `impl` selection --
 and scale to fine-grained field mutability without multiplying overloads across
-fields. At C++ boundaries, C++ `const` methods translate to `const ref self` and
-C++ `const&` parameters translate to Carbon value parameters unless marked
-`[[lifetimebound]]` (see
+fields. At C++ boundaries, unannotated `const&` parameters on functions not
+returning `const&` or `const*` translate to Carbon value parameters, while
+`[[clang::lifetimebound]]` `const&` parameters translate to `const ref` (mapping
+C++ `const` methods and `const&`-returning functions remains open; see
 [C++ interoperability and permissive mode](cpp_interop.md#translating-c-types-and-signatures)).
 
 ### Always-`const` returns and class invariants
@@ -397,12 +399,12 @@ the returned value and any values derived from it; borrowing a single field
 `h.d` prevents mutating both `h.d` and the enclosing `h` while leaving direct
 mutation of disjoint sibling fields such as `h.count` allowed.
 
-An initializing return (`-> PtrView(^default)`) or a `ref` return (`-> ref D`)
+An initializing return (`-> PtrView()`) or a `ref` return (`-> ref D`)
 never extends a value parameter's immutable borrow, even when place sets
 overlap. Carbon values cannot appear as fields of an aggregate type, and a `ref`
 return cannot derive from a value parameter's own place (though it may still
-return a reference into an external place set of that parameter, as `Core.Rc`'s
-`Core.Deref` does).
+return a reference into a class place-set parameter of that parameter, as
+`Core.Slice.Ref` and `Core.Rc`'s `Core.Deref` do).
 
 **Comparison with Rust:** A Rust function `fn make<'a>(_x: &'a D, y: &'a D) ->
 PtrView<'a>` ties `_x`'s shared borrow to the returned `PtrView<'a>`, blocking
@@ -453,9 +455,12 @@ Because `impl` selection runs in the typecheck pass using static types alone:
     for the open question on opting into `const` specialization). If Carbon
     permits `const`/`mutable` `impl` overloading, two `impl`s differing only in
     `^A mutable` versus `^A` share the same type structure and must be ordered
-    in a `match_first` block (as in `C3` below): a borrowed statically mutable
-    pointer still selects the `mutable` `impl` during typechecking and fails
-    flow checking until the caller writes an explicit `const` cast.
+    in a `match_first` block (as in `C3` below; contrast the open prioritization
+    question for distinct static types in
+    [flow sensitivity](flow_sensitivity.md#impl-lookup-rules)): a borrowed
+    statically mutable pointer still selects the `mutable` `impl` during
+    typechecking and fails flow checking until the caller writes an explicit
+    `const` cast.
 
 ```carbon
 interface I {
@@ -516,7 +521,7 @@ from mutably overlapping `^A` (see
 
 ```carbon
 fn CallsConstCallback
-    [T: type, ^A, FT: call(const ^A T*)]
+    [T: type, ^A, FT: call(_: const ^A T*)]
     (p: const ^A T*, ^ f: FT) {
   let v: T = *p;
   f(p);  // ✅ Neither `f`'s argument nor its captures can mutate `*p`.
@@ -527,9 +532,9 @@ fn CallsConstCallback
 > **Open questions:**
 >
 > 1.  Because `p: ^A T*` requires `mutable` while `p: const ^A T*` is
->     `maybe_const` (and cannot pass to `call(^A T*)`), should Carbon support a
->     single higher-order signature that forwards `const` pointers to read-only
->     callbacks and mutable pointers to mutating callbacks?
+>     `maybe_const` (and cannot pass to `call(_: ^A T*)`), should Carbon support
+>     a single higher-order signature that forwards `const` pointers to
+>     read-only callbacks and mutable pointers to mutating callbacks?
 > 2.  What constraint syntax should allow non-disjoint callbacks whose captured
 >     places overlap `^A` only in `const` places?
 

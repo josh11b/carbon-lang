@@ -172,12 +172,12 @@ There are two primary build modes:
     high-quality developer experience.
 
 The release build includes a baseline of [hardening] necessary to uphold the
-run-time enforcement components of our
+runtime enforcement components of our
 [memory safety model](#carbons-memory-safety-model) below. This means, for
 example, that bounds checking is enabled in the release build. There is
 [evidence] that the cost of these hardening steps is low. Following the specific
 guidance of our top priority for [performance control], Carbon provides ways to
-write unsafe code that disables the run-time enforcement, enabling the control
+write unsafe code that disables the runtime enforcement, enabling the control
 of any overhead incurred.
 
 [hardening]: terminology.md#hardening
@@ -202,7 +202,7 @@ that specific purpose. For example:
 
 -   Debug + [ThreadSanitizer]: [detection] of [data-races][data-race safety].
 -   Release + specialized [hardening]: some users can afford significant
-    run-time overhead in order to use additional hardening. Carbon has several
+    runtime overhead in order to use additional hardening. Carbon has several
     specialized build modes in this space. Hardening techniques in this space
     include [Control-Flow Integrity (CFI)][cfi] and hardware-accelerated address
     sanitizing ([HWASAN]).
@@ -255,8 +255,8 @@ safe code, largely broken down by the categories of memory safety:
 
 -   [Type safety]: compile-time enforcement, the same as other statically typed
     languages with generic type systems.
--   [Initialization safety]: hybrid of run-time and compile-time enforcement.
--   [Spatial safety]: run-time enforcement.
+-   [Initialization safety]: hybrid of runtime and compile-time enforcement.
+-   [Spatial safety]: runtime enforcement.
 -   [Temporal safety]: compile-time enforcement through its type system.
 -   [Data-race safety]: compile-time enforcement through its type system.
 
@@ -268,8 +268,8 @@ safe code, largely broken down by the categories of memory safety:
 
 **At this high level, this means Carbon's memory safety model largely matches
 Rust's.** The only minor deviation at this level from Rust is the use of
-run-time enforcement for initialization, where Carbon more heavily leverages
-run-time techniques such as automatic initialization and dynamic "optional"
+runtime enforcement for initialization, where Carbon more heavily leverages
+runtime techniques such as automatic initialization and dynamic "optional"
 semantics to improve the ergonomics in Carbon.
 
 However, Carbon and Rust have substantial differences in the _details_ of how

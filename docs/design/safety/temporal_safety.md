@@ -277,10 +277,11 @@ place set after destroying the old value (see
 > **Open question:** What mechanism and syntax should let a method opt into
 > running on a parameter with an invalidated place-set argument? Candidates
 > include method annotations such as `[[ignores(^A)]]` and
-> `[[overwrites(^self, ^A)]]`, an `out` parameter mode, or a `MaybeInvalid(T)`
-> wrapper type paired with an effect like `init` for validity. Method
-> annotations like `[[overwrites]]` handle structs where only one of several
-> pointers was invalidated more directly than wrapping the whole struct.
+> `[[overwrites(^self, ^A)]]`, an `out` parameter mode, or a
+> `Core.MaybeInvalid(T)` wrapper type paired with an effect like `init` for
+> validity. Method annotations like `[[overwrites]]` handle structs where only
+> one of several pointers was invalidated more directly than wrapping the whole
+> struct.
 
 ## Preventing invalidation
 

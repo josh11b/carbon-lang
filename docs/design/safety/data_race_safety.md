@@ -61,7 +61,7 @@ pointers apply equally to references.
 Throughout this document, `CreateThread`, `Core.AtomicInt(32)` (with `FetchAdd`,
 `FetchSubReleaseAcquire`, `LoadAcquire`, and `StoreRelease`), `Core.Atomic(T)`
 (with `CompareExchange`, `LoadAcquire`, and `StoreRelease`),
-`Core.ThreadLocal(T)`, `Core.Destroy`, `Core.Copy`, `TryAcquireLock`, `~`,
+`Core.ThreadLocal(T)`, `impl as Core.Destroy`, `TryAcquireLock`, `~`,
 `value_rep = const ref;`, `unsafe=`, and the lambda capture forms `[ref x]`,
 `[shared ref x]`, and `[~x]` are provisional spellings.
 
@@ -388,9 +388,10 @@ assuming relocking an already-held non-reentrant mutex has defined behavior such
 as deadlocking or trapping rather than undefined behavior). Unlocking applies
 `shared(^Guarded)`, invalidating non-`shared` references and non-copying value
 acquisitions targeting `^Guarded` obtained since lock acquisition and
-propagating across calls when locking and unlocking occur in different
-functions. Lock-held constraints also handle multi-mutex classes cleanly, such
-as `fn Helper(shared ref self) where locked(mu1)`.
+propagating across calls when locking and unlocking occur in different functions
+(exact lock-release invalidation semantics remain open below). Lock-held
+constraints also handle multi-mutex classes cleanly, such as `fn Helper(shared
+ref self) where locked(mu1)`.
 
 We omit deadlock prevention (such as Clang's `EXCLUDES` constraint) because
 tracking every unheld lock across all signatures is verbose, does not prevent
@@ -531,7 +532,7 @@ sending a `Core.Rc` across threads has two effects on the origin thread:
     `^Q.any`.
 
 ```carbon
-fn WorkOnRc(var r: Core.Rc(i32));
+fn WorkOnRc[abstract ^Q](var r: Core.Rc(i32, abstract ^Q));
 
 fn SendRcCopy() {
   var r: Core.Rc(i32) = .Make(1);
@@ -645,8 +646,7 @@ pointing a global pointer at an object emits a `shared` effect and requires
 leaking the object and converting it with `unsafe as`. Separately, an `unsafe`
 write operation on `shared` places (placeholder `unsafe=` syntax) lets lock-free
 abstractions such as [`OnceCell(T)`](library_examples.md#oncecell) write to a
-`shared` field guarded by an atomic rather than a mutex (using placeholder
-`Callback(fn() -> T)`):
+`shared` field guarded by an atomic rather than a mutex:
 
 ```carbon
 class OnceCell(T: Core.Copy & Core.Destroy) {

@@ -30,11 +30,11 @@ Carbon's [compile-time safety enforcement](README.md#compile-time-enforcement)
 combines two techniques. Within a function body, the compiler tracks a small
 amount of state for each object and place set flow-sensitively, so local code
 needs few annotations and stays precise. Across function calls and in class
-fields, static types carry permissions instead, and
+fields, static types carry capabilities instead, and
 [safety effects](safety_effects.md) on a function's return tell its caller how
 to update local flow-sensitive state.
 
-Because permissions cross function boundaries as static types, the caller of a
+Because capabilities cross function boundaries as static types, the caller of a
 generic function passes types that permit only operations known to be valid.
 [Checked generics](/docs/design/generics/overview.md) and `impl` lookup
 therefore operate on static types alone, and the compiler erases safety
@@ -161,7 +161,7 @@ return type cannot capture:
 -   They give high precision for local flow-sensitive state updates at each call
     site inside a function body.
 -   They express output updates targeted at specific arguments, such as `init`
-    marking a `MaybeUnformed(T)` parameter initialized or `invalidate`
+    marking a `Core.MaybeUnformed(T)` parameter initialized or `invalidate`
     invalidating unowned pointers into an owned place set.
 -   They model point-in-time events (such as `invalidate`), non-reentrant state
     toggles (such as locking and unlocking non-reentrant mutexes), and permanent

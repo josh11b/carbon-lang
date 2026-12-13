@@ -138,8 +138,9 @@ auto CreateX(std::vector<int>& v) -> X;
 fn UseCppCapture() {
   var v: Cpp.std.vector(i32);
 
-  // `x`'s omitted place-set argument tracks `^v.any` flow-sensitively from
-  // `Cpp.CreateX(ref v)`.
+  // `x`'s omitted place-set argument tracks `^v` flow-sensitively from
+  // `Cpp.CreateX(ref v)` (narrowed from `^v.any` by
+  // `^A of Cpp.std.vector(i32)`), so `v.push_back` does not invalidate `x`.
   var x: Cpp.X() = Cpp.CreateX(ref v);
 
   v.push_back(1);
@@ -173,7 +174,7 @@ destroyed local stays allowed:
 // In permissive mode:
 fn ErrorEvenInPermissive(ref y: i32) -> i32 {
   var p: i32* = &y;
-  {
+  if (true) {
     var x: i32 = 0;
     p = &x;  // Replaces flow-sensitive `^*p` with `^x`.
   }  // Emits `destroy(^x)`, containing the whole place set `^x`.
@@ -183,13 +184,11 @@ fn ErrorEvenInPermissive(ref y: i32) -> i32 {
 
 fn AllowedInPermissive(cond: bool, ref y: i32) -> i32 {
   var p: i32* = &y;
-  {
+  if (cond) {
     var x: i32 = 0;
-    if (cond) {
-      p = &x;
-    }
-    // At the join, `^*p` is `^(y, x)`.
-  }  // Emits `destroy(^x)`, which does not contain all of `^(y, x)`.
+    p = &x;
+  }  // Emits `destroy(^x)`; at the join, `^*p` is `^(y, x)`, which is not
+     // contained in `^x`.
   // ✅ Allowed in permissive mode (rejected in strict mode).
   return *p;
 }
@@ -341,7 +340,7 @@ auto F(const C& a, const C& b, C& x, C& y) -> void;
 
 ```carbon
 // Translated Carbon signature:
-fn Cpp.F(a: Cpp.C, b: Cpp.C, ^ ref x: Cpp.C, ^ ref y: Cpp.C);
+fn Cpp.F(a: Cpp.C, b: Cpp.C, ^ ref x: Cpp.C, ^ ref y: Cpp.C) unknown;
 ```
 
 This heuristic allows common read-only aliasing while flagging mutable aliasing
@@ -374,19 +373,19 @@ auto F2(const C& a, C& b, C* p) -> const C*;
 // Translated Carbon signatures (with `^*p` meaning the target place set of the
 // pointer inside `p`, or `^none` if null):
 fn Cpp.F1(const ref a: Cpp.C, ref b: Cpp.C, p: Core.Optional(Cpp.C*))
-    -> const ref Cpp.C;
+    -> const ref Cpp.C unknown;
 // Equivalent to (introducing mutable `^P <= ^d` for invariant `Core.Optional`,
 // with `^d` deduced as `^(a, b, *p)`):
 fn Cpp.F1[^d, ^P mutable](const ^d ref a: Cpp.C, ^d ref b: Cpp.C,
                           p: Core.Optional(^P Cpp.C*)) [[^P <= ^d]]
-    -> const ^d.any ref Cpp.C;
+    -> const ^d.any ref Cpp.C unknown;
 
 fn Cpp.F2(const ref a: Cpp.C, ref b: Cpp.C, p: Core.Optional(Cpp.C*))
-    -> Core.Optional(const Cpp.C*);
+    -> Core.Optional(const Cpp.C*) unknown;
 // Equivalent to:
 fn Cpp.F2[^d, ^P mutable](const ^d ref a: Cpp.C, ^d ref b: Cpp.C,
                           p: Core.Optional(^P Cpp.C*)) [[^P <= ^d]]
-    -> Core.Optional(const ^d.any Cpp.C*);
+    -> Core.Optional(const ^d.any Cpp.C*) unknown;
 ```
 
 Mutable `T&` and `T*` returns are not
@@ -407,10 +406,11 @@ auto F4(const C& a, const C* q, C& b, C* p) -> C*;
 ```carbon
 // Translated Carbon signatures:
 fn Cpp.F3(a: Cpp.C, q: Core.Optional(const Cpp.C*), ref b: Cpp.C,
-          p: Core.Optional(Cpp.C*)) -> ^(b, *p).any ref Cpp.C;
+          p: Core.Optional(Cpp.C*)) -> ^(b, *p).any ref Cpp.C unknown;
 
 fn Cpp.F4(a: Cpp.C, q: Core.Optional(const Cpp.C*), ref b: Cpp.C,
-          p: Core.Optional(Cpp.C*)) -> Core.Optional(^(b, *p).any Cpp.C*);
+          p: Core.Optional(Cpp.C*))
+    -> Core.Optional(^(b, *p).any Cpp.C*) unknown;
 ```
 
 **Tradeoff:** Unioning every eligible parameter into the return place set can be
@@ -593,7 +593,7 @@ Two exploratory ideas address the registration-lifetime side of this pattern:
     `MyObserver` still runs before fields are destroyed):
 
     ```carbon
-    // Exploratory sketch: field initialization from `self` is placeholder syntax.
+    // Exploratory sketch: mentioning `^self` in a field type is placeholder syntax.
     class MyObserver {
       fn GetWeak(ref self) -> WeakPointer(^self) {
         return self.factory.GetWeakPointer();
@@ -606,7 +606,7 @@ Two exploratory ideas address the registration-lifetime side of this pattern:
     ```
 
     With an implicit conversion from `WeakPointer(^A)` to `WeakPointer(^B)`
-    whenever `^A <= ^B` (using `ImplicitAs` or future
+    whenever `^A <= ^B` (using `Core.ImplicitAs` or future
     [user-defined variance](alias_tracking.md#future-work)), an observer list
     could hold weak pointers to observers with distinct lifetimes and assert
     dynamically that each entry is either removed or still valid.

@@ -82,10 +82,11 @@ that exclusivity at the call boundary.
 ### `invalidate` effect on the passed place
 
 Passing a pointer for `&mut T` emits an
-[`invalidate`](temporal_safety.md#invalidation-rules) effect on that place
-(requiring writable access to the owner), marking other Carbon pointers to the
-same place invalid. It also permits the Rust callee to perform invalidating
-mutations on data owned by the target.
+[`invalidate`](temporal_safety.md#invalidation-rules) effect on the passed
+mutable place (an FFI-boundary invalidation extending beyond normal owner-gated
+`^any.mutable.owned` effects), marking other Carbon pointers to the same place
+invalid. It also permits the Rust callee to perform invalidating mutations on
+data owned by the target.
 
 ### Disjoint parameters
 
@@ -144,10 +145,8 @@ leaking the object and converting it with `unsafe as` (see
 -   _Aliasing model as a superset of Rust's Tree Borrows._ Whether and how
     Carbon's aliasing rules should stay a superset of Rust's Tree Borrows model
     -- accepting any aliasing Tree Borrows allows while still permitting safe
-    Carbon patterns Tree Borrows rejects -- so safe Carbon aliasing stays a
-    superset of Rust's restrictions on unsafe and foreign code and makes Rust
-    interoperability more straightforward (see
-    [alias tracking](alias_tracking.md)).
+    Carbon patterns Tree Borrows rejects -- so Rust interoperability stays
+    straightforward remains open (see [alias tracking](alias_tracking.md)).
 -   _Callbacks and higher-order signatures._ Representing full callback safety
     contracts -- including safety effects and capture constraints across the
     Rust boundary -- in function types, building on
@@ -160,7 +159,8 @@ leaking the object and converting it with `unsafe as` (see
     [first-class immutable borrows](mutability.md#future-work).
 -   _Types containing references and ownership transfer._ Mapping Rust structs
     with reference fields (for example, `struct S<'a> { f: &'a T }` to a
-    parameterized Carbon class such as `class C(^A) { var f: shared ^A T*; }`),
+    parameterized Carbon class such as
+    `class C(shared ^A) { var f: shared ^A T*; }`),
     handling `&'a mut T` fields (where Rust enforces type-level global
     invariants), and transferring ownership across the boundary.
 -   _Carbon types implementing Rust traits._ Supporting reverse generics and

@@ -77,7 +77,7 @@ proposals:
 
 | Category | Accepted or existing Carbon | Provisional safety or library spellings |
 | :-- | :-- | :-- |
-| Types and aliases | `Core.Str` (`str`), `Core.Optional`, `Core.MaybeUnformed`, `Core.Array` (`array(T, N)`), `Core.Int`, `Core.IntLiteral`, `Core.CppCompat.VoidBase`, `Core.CppCompat.NullptrT` | `Core.Slice` (`slice`), `Core.View`, `Core.Buf` (`buf`), `Core.RelBuf`, `Core.BufWriter`, `Core.Box` (`box`), `DefaultBoxDeallocate`, `UnsafeAlloc`, `HeapArray`, `Matrix`, `RingBuffer`, `RingQueue`, `BumpArenaAllocatorTrivialDestroy`, `BumpArenaAllocator`, `Core.Rc`, `Core.Arc`, `Core.Storage`, `Core.Mutex`, `Core.Atomic`, `Core.AtomicInt`, `OnceCell`, `Core.ThreadLocal`, `Core.CppCompat.Const` |
+| Types and aliases | `Core.Str` (`str`), `Core.Optional`, `Core.MaybeUnformed`, `Core.Array` (`array(T, N)`), `Core.Int`, `Core.IntLiteral`, `Core.CppCompat.VoidBase`, `Core.CppCompat.NullptrT` | `Core.Slice`, `Core.View`, `Core.Buf` (`buf`), `Core.RelBuf`, `Core.BufWriter`, `Core.Box`, `DefaultBoxDeallocate`, `UnsafeAlloc`, `HeapArray`, `Matrix`, `RingBuffer`, `RingQueue`, `BumpArenaAllocatorTrivialDestroy`, `BumpArenaAllocator`, `Core.Rc`, `Core.Arc`, `Core.Storage`, `Core.Mutex`, `Core.Atomic`, `Core.AtomicInt`, `OnceCell`, `Core.ThreadLocal`, `Core.CppCompat.Const` |
 | Interfaces and helpers | `Core.Deref`, `Core.IndexWith`, `Core.IndirectIndexWith`, `Core.Copy`, `Core.Default`, `Core.UnformedInit`, `Core.Iterate`, `Core.ImplicitAs`, `Core.AssignWith`, `Core.Call`, `Core.Destroy` (as a prelude constraint; accepted destructor syntax uses `fn destroy`), `Core.TrivialDestroy`, `Core.SelfDestruct` | `impl as Core.Destroy` (destructor-interface effect syntax), `unsafe Core.SelfDestruct`, `Core.DynamicDestroy`, `Core.Move`, `Core.Effect`, `Core.ThreadGuard`, `BoxDeallocate`, `Core.SliceFromRawParts`, `Allocator.Delete`, `CreateThread`, `Callback(...)` |
 | Syntax and annotations | `ref`, `val`, `var`, `unsafe as`, `choice`, `adapt`, conditional methods | Place-set `const` / `mutable` / `of`, `^A`, `^unsafe`, `^return`, `alias ^X = ...`, `^A.(as T)`, `disjoint owned`, `may_overlap owned`, `unsafe disjoint owned`, `abstract`, `shared`, `guarded ^Guarded;`, `guarded(...)`, `~`, `unsafe fn`, prefix `unsafe`, `unsafe interface` / `unsafe impl`, `unsafe=`, `init(ref storage) = ...`, trailing `invalidate(...)` / `move(...)` / `mix(...)` / `shared(...)`, `call(...)`, `E(^y)`, `effect(E)`, `- invalidate(...)`, `^F f: FT`, `[[overwrites]]`, `[[ignores]]`, `[[disjoint]]`, `where locked(...)` / `where readlocked(...)`, `if let`, leading-dot `.Make(...)` / `.Unset`, class-parameter defaults |
 
@@ -164,7 +164,7 @@ class Core.Slice(^Elt of T: type) {
   fn IsEmpty(self) -> bool { return self.size == 0; }
 
   // Bounds-checked element access:
-  fn Get[U: Core.Copy](self: Core.Slice(^Elt U), i: i32) -> U;
+  fn Get[^A of U: Core.Copy](self: Core.Slice(^A U), i: i32) -> U;
   fn Val(self, i: i32) -> ^Elt val T;
   // Preserves `^Elt` mutability (`const` if `^Elt` is `const`, mutable
   // otherwise).
@@ -210,7 +210,7 @@ class Core.View(^Elt const of T: type) {
   fn IsEmpty(self) -> bool { return self.size == 0; }
 
   // Bounds-checked element access:
-  fn Get[U: Core.Copy](self: Core.View(^Elt U), i: i32) -> U;
+  fn Get[^A const of U: Core.Copy](self: Core.View(^A U), i: i32) -> U;
   fn Val(self, i: i32) -> ^Elt val T;
   // Always `const` because `^Elt` is declared `const`.
   fn Ref(self, i: i32) -> ^Elt ref T;
@@ -242,10 +242,10 @@ invalidating `^Elt` itself).
 ```carbon
 class RingQueue(^Elt mutable of T: type) {
   fn Make(storage: Core.Slice(^Elt)) -> Self {
-    return {.storage = storage, .start = 0, .end = 0};
+    return {.storage = storage, .start = 0, .size = 0};
   }
 
-  fn Size(self) -> i32;
+  fn Size(self) -> i32 { return self.size; }
   fn Capacity(self) -> i32 { return self.storage.Size(); }
 
   // Overwrites a formed slot in `self.storage`; returns `false` if full.
@@ -254,13 +254,14 @@ class RingQueue(^Elt mutable of T: type) {
 
   // Copies the front element out because `self.storage` stores formed `T`
   // rather than `Core.MaybeUnformed(T)`.
-  fn Dequeue[U: Core.Copy](ref self: RingQueue(^Elt U)) -> Core.Optional(U);
+  fn Dequeue[^A mutable of U: Core.Copy & Core.Destroy](
+      ref self: RingQueue(^A U)) -> Core.Optional(U);
 
   fn Front(self) -> Core.Optional(^Elt T*);
 
   private var storage: Core.Slice(^Elt);
   private var start: i32;
-  private var end: i32;
+  private var size: i32;
 }
 ```
 
@@ -313,12 +314,12 @@ allocators construct `Core.Box(T, Dealloc)` through `unsafe FromRaw`.
 
 ```carbon
 interface BoxDeallocate {
-  unsafe fn Op[T: Core.Destroy](p: T*);
+  unsafe fn Op[T: Core.Destroy](p: T*) invalidate(^*p.any);
 }
 
 class DefaultBoxDeallocate {
   impl as BoxDeallocate {
-    unsafe fn Op[T: Core.Destroy](p: T*) {
+    unsafe fn Op[T: Core.Destroy](p: T*) invalidate(^*p.any) {
       unsafe Allocator.Delete(p);
     }
   }
@@ -341,13 +342,18 @@ class Core.Box(T: Core.Destroy,
 
   fn Get[U: Core.Copy & Core.Destroy](self: Core.Box(U, Dealloc)) -> U;
   fn Val(self) -> ^Elt val T;
-  fn Ref(ref self) -> ^Elt ref T;
+  fn Ref(const ref self) -> ^Elt ref T;
 
   fn Swap(ref self, ^ ref other: Self)
       move(^self, ^other) move(^other, ^self);
 
   impl as Core.Deref where .Result = T {
-    fn Op(ref self) -> ^Elt ref T;
+    fn Op(const ref self) -> ^Elt ref T;
+  }
+
+  // Provisional move-only `var other: Self` extension of `Core.AssignWith`:
+  impl as Core.AssignWith(Self) {
+    fn Op(ref self, var other: Self) invalidate(^Elt.any);
   }
 
   impl as Core.Destroy {
@@ -379,16 +385,17 @@ class UnsafeAlloc(T: Core.Move) {
   // slots typed `Core.MaybeUnformed(T)`.
   unsafe fn MakeUnformed(size: i32) -> UnsafeAlloc(Core.MaybeUnformed(T));
 
-  // Requires `T: Core.Copy`, `old_size` matching current size, and
-  // `new_size >= 0`. May shrink and destroy elements: invalidates `^Elts.any`.
-  unsafe fn Realloc(ref self, old_size: i32, new_size: i32, init_with: T)
+  // Requires `old_size` matching current size and `new_size >= 0`.
+  // May shrink and destroy elements: invalidates `^Elts.any`.
+  unsafe fn Realloc[U: Core.Copy & Core.Move](
+      ref self: UnsafeAlloc(U), old_size: i32, new_size: i32, init_with: U)
       invalidate(^Elts.any);
 
-  // Requires `T: Core.Copy`, `old_size` matching current size, and
-  // `new_size >= old_size`. Moves elements without destroying them: invalidates
-  // `^Elts` while keeping disjoint data owned by elements (`^Elts.owned`)
-  // valid.
-  unsafe fn Grow(ref self, old_size: i32, new_size: i32, init_with: T)
+  // Requires `old_size` matching current size and `new_size >= old_size`.
+  // Moves elements without destroying them: invalidates `^Elts` while keeping
+  // disjoint data owned by elements (`^Elts.owned`) valid.
+  unsafe fn Grow[U: Core.Copy & Core.Move](
+      ref self: UnsafeAlloc(U), old_size: i32, new_size: i32, init_with: U)
       invalidate(^Elts);
 
   fn Swap(ref self, ^ ref other: Self)
@@ -398,7 +405,7 @@ class UnsafeAlloc(T: Core.Move) {
   unsafe fn UnsafeGet[U: Core.Copy & Core.Move](self: UnsafeAlloc(U), i: i32)
       -> U;
   unsafe fn UnsafeVal(self, i: i32) -> ^Elts val T;
-  unsafe fn UnsafeRef(ref self, i: i32) -> ^Elts ref T;
+  unsafe fn UnsafeRef(const ref self, i: i32) -> ^Elts ref T;
 
   impl as Core.Destroy {
     fn Op(ref self) invalidate(^Elts.any);
@@ -459,13 +466,13 @@ class HeapArray(T: Core.Move) {
   // Bounds-checked element access:
   fn Get[U: Core.Copy & Core.Move](self: HeapArray(U), i: i32) -> U;
   fn Val(self, i: i32) -> ^Elts val T;
-  fn Ref(ref self, i: i32) -> ^Elts ref T;
+  fn Ref(const ref self, i: i32) -> ^Elts ref T;
 
   fn AsSlice(const ref self) -> Core.Slice(^Elts T);
 
   impl as Core.IndexWith(i32) where .ElementType = T {
     fn At(self, subscript: i32) -> ^Elts val T { return self.Val(subscript); }
-    fn Ref(ref self, subscript: i32) -> ^Elts ref T {
+    fn Ref(const ref self, subscript: i32) -> ^Elts ref T {
       return self.Ref(subscript);
     }
   }
@@ -512,8 +519,8 @@ class Core.Buf(T: Core.Move) {
   // Bounds-checked element access:
   fn Get[U: Core.Copy & Core.Move](self: Core.Buf(U), i: i32) -> U;
   fn Val(self, i: i32) -> ^Elts val T;
-  fn Ref(ref self, i: i32) -> ^Elts ref T;
-  fn Front(ref self) -> ^Elts ref T;
+  fn Ref(const ref self, i: i32) -> ^Elts ref T;
+  fn Front(const ref self) -> ^Elts ref T;
 
   // Non-owning views over initialized elements:
   fn AsSlice(const ref self) -> Core.Slice(^Elts T);
@@ -539,7 +546,7 @@ class Core.Buf(T: Core.Move) {
   }
 
   fn Transform
-      [^S, ^F,
+      [^S mutable of Self, ^F,
        E(^y): Core.Effect - invalidate(^(S, S.Elts, F.any)),
        FT: call(ref x: T) effect(E(^x))]
       (^S ref self, ^F f: FT)
@@ -552,18 +559,18 @@ class Core.Buf(T: Core.Move) {
   }
 
   // Deduplicates in place using a comparator deeply disjoint from `^S.Elts.any`
-  // (destroying duplicates invalidates `^S.Elts.any`):
+  // (distinct `^S` and `^COMPARE` enforce deep non-overlap; destroying
+  // duplicates invalidates `^S.Elts.any`):
   fn Deduplicate
-      [^S, ^COMPARE,
+      [^S mutable of Self, ^COMPARE,
        E: Core.Effect - invalidate(^(S, S.Elts.any, COMPARE.any)),
        FT: call(x: T, y: T) -> i32 effect(E)]
       (^S ref self, ^COMPARE compare: FT)
-      [[disjoint(^COMPARE.any, ^S.Elts.any)]]
       effect(E) invalidate(^S.Elts.any);
 
   impl as Core.IndexWith(i32) where .ElementType = T {
     fn At(self, subscript: i32) -> ^Elts val T { return self.Val(subscript); }
-    fn Ref(ref self, subscript: i32) -> ^Elts ref T {
+    fn Ref(const ref self, subscript: i32) -> ^Elts ref T {
       return self.Ref(subscript);
     }
   }
@@ -599,8 +606,8 @@ class Core.RelBuf(T: Core.Move) {
 
 `Matrix` builds a safe 2D row-major container directly on `HeapArray(T)` with no
 `unsafe` code and no new `owned` declaration, delegating `^Elts` through
-`alias ^Elts = ^alloc.Elts;`. Dimension checks prevent negative dimensions and
-checked multiplication maintains the `alloc.Size() == rows * cols` invariant.
+`alias ^Elts = ^alloc.Elts;`. Dimension checks prevent negative dimensions, and
+explicit overflow checks maintain the `alloc.Size() == rows * cols` invariant.
 
 ```carbon
 class Matrix(T: Core.Move) {
@@ -615,10 +622,10 @@ class Matrix(T: Core.Move) {
   // Requires `T: Core.Copy`:
   fn Make(rows: i32, cols: i32, init_with: T) -> Self {
     Core.Assert(rows >= 0 and cols >= 0);
-    // Checked multiplication (traps on overflow):
-    let count: i32 = rows * cols;
+    let count: i64 = (rows as i64) * (cols as i64);
+    Core.Assert(count <= 2147483647);
     return {
-        .alloc = HeapArray(T).Make(count, init_with),
+        .alloc = HeapArray(T).Make(count as i32, init_with),
         .rows = rows,
         .cols = cols
     };
@@ -632,7 +639,9 @@ class Matrix(T: Core.Move) {
       ref self: Matrix(U), new_rows: i32, init_with: U)
       invalidate(^Elts) {
     Core.Assert(new_rows >= self.rows);
-    self.alloc.Grow(new_rows * self.cols, init_with);
+    let count: i64 = (new_rows as i64) * (self.cols as i64);
+    Core.Assert(count <= 2147483647);
+    self.alloc.Grow(count as i32, init_with);
     self.rows = new_rows;
   }
 
@@ -641,14 +650,16 @@ class Matrix(T: Core.Move) {
       ref self: Matrix(U), new_rows: i32, init_with: U)
       invalidate(^Elts.any) {
     Core.Assert(new_rows >= 0);
-    self.alloc.Realloc(new_rows * self.cols, init_with);
+    let count: i64 = (new_rows as i64) * (self.cols as i64);
+    Core.Assert(count <= 2147483647);
+    self.alloc.Realloc(count as i32, init_with);
     self.rows = new_rows;
   }
 
   // Bounds-checked cell access:
   fn Get[U: Core.Copy & Core.Move](self: Matrix(U), row: i32, col: i32) -> U;
   fn Val(self, row: i32, col: i32) -> ^Elts val T;
-  fn Ref(ref self, row: i32, col: i32) -> ^Elts ref T;
+  fn Ref(const ref self, row: i32, col: i32) -> ^Elts ref T;
 
   fn Swap(ref self, ^ ref other: Self)
       move(^self, ^other) move(^other, ^self);
@@ -706,7 +717,7 @@ class RingBuffer(T: Core.UnformedInit & Core.Move) {
   fn Get[U: Core.Copy & Core.UnformedInit & Core.Move](
       self: RingBuffer(U), i: i32) -> U;
   fn Val(self, i: i32) -> ^Elts val T;
-  fn Ref(ref self, i: i32) -> ^Elts ref T;
+  fn Ref(const ref self, i: i32) -> ^Elts ref T;
 
   fn Swap(ref self, ^ ref other: Self)
       move(^self, ^other) move(^other, ^self);
@@ -742,7 +753,9 @@ class BumpArenaAllocator {
 
   class Deallocator(^A) {
     impl as BoxDeallocate {
-      unsafe fn Op[T: Core.Destroy](p: T*) { unsafe Core.SelfDestruct(ref *p); }
+      unsafe fn Op[T: Core.Destroy](p: T*) invalidate(^*p.any) {
+        unsafe Core.SelfDestruct(ref *p);
+      }
     }
   }
 
@@ -895,7 +908,7 @@ class Core.Optional(T: Core.Destroy) {
   // state is unknown.
   fn Get[U: Core.Copy & Core.Destroy](self: Core.Optional(U)) -> U;
   fn Val(self) -> ^Elt val T;
-  fn Ref(ref self) -> ^Elt ref T;
+  fn Ref(const ref self) -> ^Elt ref T;
 
   // Moves the active value to the return and replaces `self` with `.None`.
   // Invalidates inline `^Elt` while preserving disjoint data owned by `T`.
@@ -905,6 +918,7 @@ class Core.Optional(T: Core.Destroy) {
   // Destroys any active value and sets `self` to `.None`.
   fn Reset(ref self) invalidate(^Elt.any);
 
+  // Provisional move-only `var other: Self` extension of `Core.AssignWith`:
   impl as Core.AssignWith(Self) {
     fn Op(ref self, var other: Self) invalidate(^Elt.any);
   }
@@ -930,6 +944,8 @@ pointers into it.
 
 ```carbon
 class Core.MaybeUnformed(T: Core.Destroy) {
+  may_overlap owned ^Elt of T;
+
   // Exact constraint on `T` (whether `T` must have an unformed state) is open.
   fn MakeUnformed() -> Self;
 
@@ -976,7 +992,7 @@ class Core.Array(T: type, N: Core.IntLiteral) {
 
   impl as Core.IndexWith(i64) where .ElementType = T {
     fn At(self, subscript: i64) -> ^Elts val T;
-    fn Ref(ref self, subscript: i64) -> ^Elts ref T;
+    fn Ref(const ref self, subscript: i64) -> ^Elts ref T;
   }
 
   // Conditionally implements `Core.UnformedInit`, `Core.Copy`, and
@@ -1010,7 +1026,8 @@ unsafe interface Core.ThreadGuard {
   // Acquires this guard (lock-acquire effect syntax is open).
   fn Lock(shared ref self);
 
-  // Releases this guard (lock-release effect syntax is open), applies
+  // Releases this guard (lock-release effect syntax and exact invalidation
+  // semantics remain open in `data_race_safety.md`), applies
   // `shared(^Guarded)`, and requires non-`Core.MaybeUnformed` guarded places to
   // be initialized.
   fn Unlock(shared ref self) where locked(self) shared(^Guarded);
@@ -1098,7 +1115,7 @@ class OnceCell(T: Core.Copy & Core.Destroy) {
 
   impl as Core.Destroy {
     // On non-`shared` local `OnceCell`s, destroys `self.value` if `.Set`.
-    fn Op(ref self) invalidate(^value.any);
+    fn Op(ref self) invalidate(^self.owned.any);
   }
 
   private choice State { Unset, Writing, Set }
@@ -1118,7 +1135,8 @@ class OnceCell(T: Core.Copy & Core.Destroy) {
 // open. Calling `CreateThread` rejects non-`shared` unowned external captures,
 // emits `shared` on unowned `shared` captures and non-`shared owned` parameters
 // (such as `Core.Rc`'s `^Q`), and applies `Core.Destroy` effects on moved
-// owning captures on the origin thread.
+// owning captures on the origin thread (`call()` also stands in for a
+// move-once `var self` callable).
 fn CreateThread[FT: call()](var f: FT);
 ```
 
@@ -1188,16 +1206,17 @@ Carbon removed in favor of the place-set model.
 
 ### `Core.Deref`
 
-`Core.Deref` implements `*` and `->`. Built-in pointers preserve their place set
-and mutability; single owners such as `Core.Box` implement
-`Op(ref self) -> ^Elt ref T`, while multiple owners implement
-`Op(self) -> ^Q ref T` (`Core.Rc`) or `Op(self) -> shared ^Q ref T`
-(`Core.Arc`).
+`Core.Deref` implements `*` and `->`. The `const ref self` receiver below is a
+provisional const-preserving safety update to `Core.Deref`: built-in pointers
+preserve their place set and mutability, single owners such as `Core.Box`
+implement `Op(const ref self) -> ^Elt ref T`, and multiple owners implement
+`Op(self) -> ^Q ref T` (`Core.Rc`) or `Op(self) -> shared ^Q ref T` (`Core.Arc`)
+(reconciling value `self` and `const ref self` receivers remains open).
 
 ```carbon
 interface Core.Deref {
   let Result: type;
-  fn Op(ref self) -> ref Result;
+  fn Op(const ref self) -> ref Result;
 }
 
 final impl forall [^A, T: type] ^A T* as Core.Deref where .Result = T {
@@ -1208,9 +1227,9 @@ final impl forall [^A, T: type] ^A T* as Core.Deref where .Result = T {
 ### `Core.IndexWith` and `Core.IndirectIndexWith`
 
 Owners such as `Core.Buf`, `HeapArray`, and `Core.Array` implement
-`Core.IndexWith` (`At(self, i) -> ^Elts val T` and
-`Ref(ref self, i) -> ^Elts ref T`), while non-owning views such as `Core.Str`,
-`Core.Slice`, and `Core.View` implement `Core.IndirectIndexWith`
+`Core.IndexWith` (`At(self, i) -> ^Elts val T` and provisional const-preserving
+`Ref(const ref self, i) -> ^Elts ref T`), while non-owning views such as
+`Core.Str`, `Core.Slice`, and `Core.View` implement `Core.IndirectIndexWith`
 (`Ref(self, i) -> ^Elt ref T`, which supplies `Core.IndexWith` through a blanket
 `final impl`).
 
@@ -1218,7 +1237,7 @@ Owners such as `Core.Buf`, `HeapArray`, and `Core.Array` implement
 interface Core.IndexWith(SubscriptType: type) {
   let ElementType: type;
   fn At(self, subscript: SubscriptType) -> val ElementType;
-  fn Ref(ref self, subscript: SubscriptType) -> ref ElementType;
+  fn Ref(const ref self, subscript: SubscriptType) -> ref ElementType;
 }
 
 interface Core.IndirectIndexWith(SubscriptType: type) {
@@ -1313,7 +1332,7 @@ interface Core.Iterate {
 `Core.ImplicitAs` converts between types; a provisional safety extension returns
 an extended type carrying place sets for both explicit and flow-sensitive
 conversions (see
-[`impl` selection and `ImplicitAs`](alias_tracking.md#impl-selection-and-implicitas)).
+[`impl` selection and `Core.ImplicitAs`](alias_tracking.md#impl-selection-and-coreimplicitas)).
 `Core.AssignWith` implements `=`. Built-in pointer assignment and destruction
 opt into running on invalidated targets through provisional
 `[[overwrites(^self, ^A)]]` and `[[ignores(^A)]]` contracts, while valid owning
@@ -1329,11 +1348,16 @@ interface Core.ImplicitAs(Dest: type) {
 }
 
 interface Core.AssignWith(U: type) {
-  fn Op(ref self, other: U);
+  // Provisional safety extension: bounds invalidations of `self`'s owned
+  // storage; move-only `var other` assignment (on `Core.Box` and
+  // `Core.Optional` above) also requires an extended-type extension.
+  fn Op(ref self, other: U) invalidate(^self.owned.any);
 }
 
 // Built-in pointer `^A T*` assignment and destruction opt into running after
-// `^A` is invalidated (provisional contract syntax):
+// `^A` is invalidated (provisional contract syntax; assigning a narrower valid
+// pointer `^B T*` with `^B <= ^A` avoids reading `other` in an invalidated
+// `^A`):
 impl forall [^A, T: type] ^A T* as Core.AssignWith(^A T*) {
   fn Op(ref self, other: Self) [[overwrites(^self, ^A)]];
 }
