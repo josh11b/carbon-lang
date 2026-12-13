@@ -99,10 +99,10 @@ safety model.
 
 Each gap below carries one of three readiness ratings:
 
--   **Clear solution** (18 gaps): A concrete fix follows directly from Carbon's
+-   **Clear solution** (16 gaps): A concrete fix follows directly from Carbon's
     existing safety model and decided principles, with no major unresolved
     tradeoffs.
--   **Clear direction with open choices** (41 gaps): A sound Carbon-aligned
+-   **Clear direction with open choices** (43 gaps): A sound Carbon-aligned
     mechanism exists, while specific syntax, ergonomic tradeoffs, or coupling to
     other open questions remains unsettled.
 -   **Needs deeper design** (8 gaps): Resolving the gap touches a fundamental
@@ -111,8 +111,8 @@ Each gap below carries one of three readiness ratings:
 
 | Readiness | Gaps |
 | --- | --- |
-| Clear solution | #13, #18, #19, #21, #22, #23, #28, #29, #30, #32, #33, #34, #36, #37, #43, #48, #52, #60 |
-| Clear direction with open choices | #1, #2, #5, #6, #8, #10, #11, #12, #14, #15, #16, #17, #20, #24, #25, #26, #27, #31, #35, #38, #39, #40, #41, #44, #45, #46, #47, #49, #54, #55, #56, #57, #58, #59, #61, #62, #63, #64, #65, #66, #67 |
+| Clear solution | #13, #18, #19, #21, #22, #23, #28, #29, #32, #33, #34, #36, #37, #43, #48, #60 |
+| Clear direction with open choices | #1, #2, #5, #6, #8, #10, #11, #12, #14, #15, #16, #17, #20, #24, #25, #26, #27, #30, #31, #35, #38, #39, #40, #41, #44, #45, #46, #47, #49, #52, #54, #55, #56, #57, #58, #59, #61, #62, #63, #64, #65, #66, #67 |
 | Needs deeper design | #3, #4, #7, #9, #42, #50, #51, #53 |
 
 Seven cross-cutting changes resolve clusters of gaps together:
@@ -146,11 +146,11 @@ Seven cross-cutting changes resolve clusters of gaps together:
     #17, #20, #39, #40, #55, and #64 (and close parts of Gaps #1(2), #12, #44,
     and #56).
 6.  **Opaque `^unsafe T*`, directional adapter/variance/mutability rules, and
-    non-widening omitted inner place sets:** Requiring `unsafe` to dereference
-    `^unsafe T*` directly and tightening adapter, `maybe_const`, two-type
-    `impl` lookup, `[[may_overlap]]`, parameter `^any`, and flow-local alias
-    rules resolve Gaps #19, #27, #28, #29, #30, #52, #54, and #67 (and close
-    Gap #11(3)).
+    restricted inner flow-sensitive place sets:** Requiring `unsafe` to
+    dereference `^unsafe T*` directly and tightening adapter, `maybe_const`,
+    two-type `impl` lookup, `[[may_overlap]]`, parameter `^any`, and flow-local
+    aliasing rules resolve Gaps #19, #27, #28, #29, #30, #52, #54, and #67 (and
+    close Gap #11(3)).
 7.  **Declaration-visible `Core.TrivialRelocate`, destructive versus
     non-destructive moves, and FFI fail-stop boundaries:** Separating bitwise
     relocation from non-destructive C++ `T&&` moves and enforcing fail-stop
@@ -2437,16 +2437,67 @@ with omitted (flow-sensitive) place sets, or freeze a local's place set to a
 fixed static set once its address is taken (and invalidate existing aliases on
 strong updates).
 
-**Possible solution(s) [Clear solution]:**
+**Possible solution(s) [Clear direction with open choices]:**
 
--   **Forbid persistent aliases to flow-sensitive locals:** Reject forming any
-    persistent pointer or reference (`&local`, escaping `ref` returns, and
-    lambda `[ref]`/`[const ref]` captures) targeting a local variable or
-    subobject whose type carries an omitted flow-sensitive place set (including
-    `var p: i32*`, `var c: C()`, `Core.Optional(i32*)`, and structs with
-    flow-sensitive fields), while continuing to allow non-escaping call-site
-    `ref` arguments (handled by two-pass deduction). Locals that need `&p`
-    declare an explicit static place set such as `var p: ^(a, b) i32* = &a;`.
+-   **Freeze `p`'s flow-sensitive place set to `^S` while any overlapping alias
+    is live (favored direction):** Allow taking `&p` on a flow-sensitive local
+    (and generalize to any flow-sensitive local or subobject such as
+    `var c: C()`, `&opt.Ref()` on `Core.Optional(i32*)`, or `[ref p]` lambda
+    captures) under five invariants:
+    1.  _Entry inclusion:_ At `&p`, `p`'s current flow-sensitive place set
+        `^P_in` satisfies `^P_in <= ^S` with compatible mutability.
+    2.  _Immediate freeze across all overlapping aliases:_ At `&p`, `p`'s place
+        set immediately widens to `^S` and stays frozen -- forbidding strong
+        updates, Pass-2 widening past `^S`, and direct assignments outside `^S`
+        -- for as long as **any** live pointer, reference, value borrow, or
+        object carries a place set overlapping `^p` (reusing the overlap
+        liveness Carbon already tracks for `val` borrows).
+    3.  _Keep `^S` after unfreezing:_ Once every alias overlapping `^p` dies,
+        `p` regains strong updates while retaining `^S` (never reverting to
+        `^P_in`, because writes through `&p` may have stored any place in `^S`).
+    4.  _Exact match on a second `&p` while frozen:_ Another `&p` taken while
+        frozen must match `^S` exactly (invariance).
+    5.  _Cover flow-sensitive subobjects:_ Taking the address of an enclosing
+        local or subobject freezes every omitted flow-sensitive place set
+        reachable through that address.
+-   **Most favored options for determining `^S` (resolution left open):**
+    1.  **Forward flow (`^S = ^P_in`) plus an explicit widening escape hatch:**
+        Set `^S` to the flow-sensitive place set `p` holds leading up to `&p`.
+        When code needs a wider `^S`, widen `p` explicitly beforehand with
+        `p = p as ^S i32*;` (an existing covariant pointer cast plus strong
+        update, avoiding any unsound pointer-to-pointer cast).
+    2.  **Infer `^S` from the immediate consumer at `&p`:** When `&p` appears
+        directly in a context that already names or deduces a target place set
+        -- such as `var pp: (^(a, b) i32*)* = &p;` or a non-escaping single-call
+        argument `SetToB(&p, &b)` (matching `ref p2` in
+        [alias_tracking.md](alias_tracking.md#flow-check-pass)) -- take `^S`
+        from that immediate consumer and check `^P_in <= ^S`. (These two options
+        also compose: use the immediate consumer when present and fall back to
+        forward flow otherwise.)
+-   **Rejected option -- infer `^S` backward from later statements:**
+    Determining `^S` from later uses of `pp` (such as
+    `var pp: auto = &p; ... *pp = &b;`) is rejected for four reasons:
+    1.  It breaks Pass-1 `impl` selection if a later write (`*pp = &const_b`)
+        would flip `^S` from `mutable` to `const`.
+    2.  It leaves `var pp: auto = &p;` with an unresolved inner place set during
+        Pass 1, conflicting with Gap #52's outer-only omission rule.
+    3.  It causes non-local diagnostics: a later `*pp = &b` retroactively widens
+        `^S` at `&p` and breaks an earlier `[[disjoint]]` call or acyclicity
+        check.
+    4.  Reassigning `if (Cond()) { pp = &p2; }` forces unifying multiple locals'
+        frozen sets, turning Carbon's single-direction Pass-2 dataflow analysis
+        into a whole-function constraint solver.
+-   **Simpler alternative -- forbid persistent aliases to flow-sensitive
+    locals:** Reject forming any persistent pointer or reference (`&local`,
+    escaping `ref` returns, and lambda `[ref]`/`[const ref]` captures) targeting
+    a local or subobject carrying an omitted flow-sensitive place set (keeping
+    non-escaping call-site `ref` arguments), requiring an explicit static place
+    set such as `var p: ^(a, b) i32* = &a;`.
+-   **Open choices:** Choosing between freezing `&p` (forward flow plus escape
+    hatch, immediate-consumer target typing, or their combination) and
+    forbidding persistent aliases, and specifying `var pp: auto = &p;` (reject
+    on flow-sensitive `p` versus resolving `pp`'s inner set to a Pass-2 fixed
+    `^P_in`). Paired with Gap #52.
 
 ### 31. Erased place sets make dynamic downcasts (`^A.(as T)`) unsound
 
@@ -3393,26 +3444,35 @@ multiple-ownership wrappers while preserving
 [flow_sensitivity.md](flow_sensitivity.md#auto-deduction)'s `var q: auto =
 F(p);` example.
 
-**Possible solution(s) [Clear solution]:**
+**Possible solution(s) [Clear direction with open choices]:**
 
--   **Permit widening of omitted place set `^_i` only when uniquely owned or
-    strictly covariant:** An omitted place set `^_i` in a local variable's type
-    may widen at control-flow joins and in Pass-2 call deduction **if and only
-    if** either:
-    1.  Every enclosing type constructor around `^_i` is uniquely owning (`var`,
-        struct, tuple, array, `Core.Optional`, `Core.Box`, `Core.Buf`) with no
-        persistent aliases (Gap #30 also forbids persistent aliases such as
-        `&opt.Ref()` or `&buf.Ref(0)` into flow-sensitive elements); or
-    2.  `^_i` sits in a strictly covariant position (top-level pointer place
-        set, or inner pointer place set strictly behind always-`const` pointer
-        layers per Gap #29).
--   **Exact-match non-widening elsewhere:** In all other positions (invariant
-    positions behind `*`, `ref`, `Core.Slice`/views, `Core.Rc`, and `Core.Arc`),
-    an omitted `^_i` is **non-widening**: joins and Pass-2 invariant deductions
-    require an exact match with its current place set, while a strong overwrite
-    of the outer handle (`p = &y;`) replaces both the outer and inner tracked
-    place sets cleanly. This preserves `var p: C()* = &x; var q: auto = F(p);`.
-    Related to Gaps #29 and #30.
+-   **Option A -- Forbid omitted inner place sets behind indirections (favored
+    pairing with Gap #30's freeze rule):** Allow omitted (flow-sensitive) place
+    sets only in uniquely owned positions of a local variable -- the outermost
+    pointer itself, or fields and elements of uniquely owned locals (`var c:
+    C()`, `Core.Optional(i32*)`, `Core.Box(i32*)`, `Core.Buf(i32*)`) -- and
+    reject omitted place sets behind any pointer (`*`), `ref` binding,
+    non-owning view (`Core.Slice`, `Core.View`), or multi-owner (`Core.Rc`,
+    `Core.Arc`). (Strictly always-`const` outer pointer layers per Gap #29 could
+    optionally be exempted.) This is simpler to specify and keeps every
+    indirection boundary statically explicit, at the cost of replacing
+    [flow_sensitivity.md](flow_sensitivity.md#auto-deduction)'s
+    `var p: C()* = &x;` example with `var p: C(^A)* = &x;` or
+    `var p: auto = &x;`.
+-   **Option B -- Exact-match non-widening behind indirections:** Permit an
+    omitted place set `^_i` to widen at control-flow joins and in Pass-2 call
+    deduction **if and only if** either (1) every enclosing type constructor
+    around `^_i` is uniquely owning (`var`, struct, tuple, array,
+    `Core.Optional`, `Core.Box`, `Core.Buf`) with no active conflicting aliases
+    (Gap #30), or (2) `^_i` sits in a strictly covariant position (top-level
+    pointer place set, or inner pointer place set strictly behind always-`const`
+    pointer layers per Gap #29). In all other positions (`*`, `ref`, views,
+    `Core.Rc`, `Core.Arc`), keep `^_i` **non-widening** (exact-match in joins
+    and Pass 2; replaced only on strong overwrite of the outer handle),
+    preserving `var p: C()* = &x; var q: auto = F(p);`.
+-   **Open choice:** Forbidding omitted inner place sets behind indirections
+    (Option A) versus allowing non-widening omitted inner place sets (Option B),
+    coordinated with Gap #30's freeze rule. Related to Gaps #29 and #30.
 
 ### 53. Non-singleton projection on `^self`-dependent fields causes cross-instance pointer contamination
 
