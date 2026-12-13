@@ -1221,7 +1221,7 @@ Adopted option 1 (`^default.any` uniformly; `safety_33b`, removing
 `^permissive` from `safety_40` on `2026-03-26`), citing low context
 sensitivity, callee evolution freedom, C++ intuition, and especially the
 ergonomic benefits on the `safety_34` / Rustonomicon examples. (See also the
-open question in `safety_44` on whether C++ returns should assume no overlap in
+rejected `safety_44` alternative of assuming no overlap on C++ returns in
 [cpp_interop_and_permissive_mode.md#heuristic-safety-classification-and-aliasing-for-calling-c](cpp_interop_and_permissive_mode.md#heuristic-safety-classification-and-aliasing-for-calling-c).)
 
 ## `erased_external`, recursive `.any`, and return mutability rules

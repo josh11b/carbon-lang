@@ -201,23 +201,26 @@ deeply for single owners such as `Core.Box` and `Core.Buf`, and shallowly for
 unowned pointers and multiple-ownership types such as `Core.Rc`:
 
 ```carbon
-fn MutateElement(ref x: i32) { x += 1; }
+fn MutateElement(ref x: D) { x.n += 1; }
 
 fn CopyDepth() {
-  var b: Core.Box(i32) = .Make(10);
-  var p: i32* = &b.Ref();
+  // Uses non-copying `D` (`value_rep = const ref`) so `Core.Box(D)`'s value
+  // representation borrows `^b.Elt` regardless of whether `Core.Box(i32)`
+  // copies `i32` by value.
+  var b: Core.Box(D) = .Make({.n = 10});
+  var p: D* = &b.Ref();
 
   // Single owner: value acquisition borrows `b` and `^b.Elt` deeply.
-  let vb: Core.Box(i32) = b;
+  let vb: Core.Box(D) = b;
   // ❌ Error: `*p` overlaps `^b.Elt`, which is immutably borrowed by `vb`.
   MutateElement(ref *p);
   UseValue(vb);           // Last use of `vb`; borrow ends.
   MutateElement(ref *p);  // ✅
 
   // Multiple owner: copying `Core.Rc` is shallow, so borrowing it is shallow.
-  var r: Core.Rc(i32) = .Make(20);
-  let vr: Core.Rc(i32) = r;
-  *vr += 1;  // ✅ `Core.Rc`'s `Core.Deref` does not inherit `const`.
+  var r: Core.Rc(D) = .Make({.n = 20});
+  let vr: Core.Rc(D) = r;
+  vr->n += 1;  // ✅ `Core.Rc`'s `Core.Deref` does not inherit `const`.
 }
 ```
 

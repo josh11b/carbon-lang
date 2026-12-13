@@ -498,11 +498,12 @@ fn MakeWork(ref context: Context, const ref parent: Scope,
   }
 }
 
-fn GoodWork(ref context: Context) -> Work(^context, ^context.Scopes) {
+fn GoodWork(ref context: Context) -> Work(^context, const ^context.Scopes) {
   let const ref parent: Scope = context.GetExistingParentScope();
   let const ref global: Scope = context.GetExistingGlobalScope();
-  // ✅ Valid: `^(context.Scopes, context.Scopes)` collapses to
-  // `^context.Scopes`, and `[[may_overlap(^C, ^S)]]` permits aliasing `^context`.
+  // ✅ Valid: `const ^(context.Scopes, context.Scopes)` collapses to
+  // `const ^context.Scopes`, and `[[may_overlap(^C, ^S)]]` permits aliasing
+  // `^context`.
   let work: Work() = MakeWork(ref context, ref parent, ref global);
   return work;
 }
@@ -1217,7 +1218,9 @@ class ObserverList(^Obs of Observer) {
   private var list: Core.Buf(^Obs Observer*);
 
   fn Make() -> Self { return {.list = .Make()}; }
-  fn AddObserver(ref self, obs: ^Obs Observer*) { self.list.PushBack(obs); }
+  fn AddObserver(ref self, obs: ^Obs Observer*) invalidate(^self.owned) {
+    self.list.PushBack(obs);
+  }
   fn RemoveObserver(ref self, obs: ^Obs Observer*);
   fn Notify(ref self) {
     var i: i32 = 0;
@@ -1229,17 +1232,19 @@ class ObserverList(^Obs of Observer) {
 
   impl as Core.Destroy {
     // Opts into destroying `self.list` without reading pointers in `^Obs`.
-    fn Op(ref self) [[ignores(^Obs)]] invalidate(^list.Elts.any);
+    fn Op(ref self) [[ignores(^Obs)]] invalidate(^self.owned.any);
   }
 }
 
 class StrictObserverList(^Obs of Observer) {
   private var list: Core.Buf(^Obs Observer*);
   fn Make() -> Self { return {.list = .Make()}; }
-  fn AddObserver(ref self, obs: ^Obs Observer*) { self.list.PushBack(obs); }
+  fn AddObserver(ref self, obs: ^Obs Observer*) invalidate(^self.owned) {
+    self.list.PushBack(obs);
+  }
   impl as Core.Destroy {
     // Does NOT opt into `[[ignores(^Obs)]]`.
-    fn Op(ref self) invalidate(^list.Elts.any);
+    fn Op(ref self) invalidate(^self.owned.any);
   }
 }
 
@@ -1382,7 +1387,10 @@ interface:
 
 ```carbon
 interface HasBuf {
-  fn MainBuf(ref self) -> ref Core.Buf(i32);
+  // Returns `^self.fields` (not default `^self.any`, which includes
+  // `^self.erased_external`), so `self.MainBuf().Clear()` stays within
+  // `invalidate(^self.owned.any)`.
+  fn MainBuf(ref self) -> ^self.fields ref Core.Buf(i32);
 }
 
 interface Resettable {
@@ -1413,7 +1421,9 @@ class Widget {
   }
 
   impl as HasBuf {
-    fn MainBuf(ref self) -> ref Core.Buf(i32) { return self.main_buf; }
+    fn MainBuf(ref self) -> ^self.fields ref Core.Buf(i32) {
+      return self.main_buf;
+    }
   }
 
   // Specializes `Resettable` to clear `secret_buf`, which `HasBuf` never exposes.
