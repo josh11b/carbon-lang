@@ -1,0 +1,1180 @@
+# Safety: Representative test cases
+
+<!--
+Part of the Carbon Language project, under the Apache License v2.0 with LLVM
+Exceptions. See /LICENSE for license information.
+SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+-->
+
+<!-- toc -->
+
+## Table of contents
+
+-   [Overview](#overview)
+-   [Ownership and multiple ownership](#ownership-and-multiple-ownership)
+    -   [1. `Core.Rc` and `Core.Arc` destruction must invalidate `^Q.any`](#1-corerc-and-corearc-destruction-must-invalidate-qany)
+        -   [Rule change](#rule-change)
+        -   [Case 1a: `Core.Rc` holding a `disjoint owned` container or nested `Core.Rc`](#case-1a-corerc-holding-a-disjoint-owned-container-or-nested-corerc)
+        -   [Case 1b: `Core.Arc` holding a `disjoint owned` container with a non-copying `val` binding](#case-1b-corearc-holding-a-disjoint-owned-container-with-a-non-copying-val-binding)
+        -   [Case 1c: Payload destructor mutating an external owner (untyped `^Q.erased_external`)](#case-1c-payload-destructor-mutating-an-external-owner-untyped-qerased_external)
+        -   [Preserved valid cases](#preserved-valid-cases)
+        -   [Explanation](#explanation)
+    -   [2. `abstract` place-set union algebra and custom-`abstract` `Core.Rc` partitioning](#2-abstract-place-set-union-algebra-and-custom-abstract-corerc-partitioning)
+    -   [3. Returning pointers into `var` versus `const ref` owning-container parameters](#3-returning-pointers-into-var-versus-const-ref-owning-container-parameters)
+-   [Place sets, aliasing, and deduction](#place-sets-aliasing-and-deduction)
+    -   [4. Loop back-edge invalidation of a loop-local pointer target](#4-loop-back-edge-invalidation-of-a-loop-local-pointer-target)
+    -   [5. Per-parameter tuple return precision preserving default aliasing](#5-per-parameter-tuple-return-precision-preserving-default-aliasing)
+    -   [6. Multi-parameter class union returns, union collapse, and shedding local place sets](#6-multi-parameter-class-union-returns-union-collapse-and-shedding-local-place-sets)
+    -   [7. Mixed `const` and mutable `ref` parameters sharing one deduced `maybe_const` parameter](#7-mixed-const-and-mutable-ref-parameters-sharing-one-deduced-maybe_const-parameter)
+    -   [8. Two-pass deduction precedence and sequential widening](#8-two-pass-deduction-precedence-and-sequential-widening)
+-   [Mutability, aliasing, and temporal safety](#mutability-aliasing-and-temporal-safety)
+    -   [9. Aliased mutable container and element references, interleaved value borrows, and cross-type `^default` overlap](#9-aliased-mutable-container-and-element-references-interleaved-value-borrows-and-cross-type-default-overlap)
+    -   [10. Distributive `val`-return field projections and disjoint `const ref self` getters](#10-distributive-val-return-field-projections-and-disjoint-const-ref-self-getters)
+    -   [11. Sibling-field non-invalidation across a mutating `ref self` method](#11-sibling-field-non-invalidation-across-a-mutating-ref-self-method)
+    -   [12. Monotonic place-set widening across dynamic observer unregistration and `[[ignores]]` destruction](#12-monotonic-place-set-widening-across-dynamic-observer-unregistration-and-ignores-destruction)
+-   [Generics, specialization, and safety effects](#generics-specialization-and-safety-effects)
+    -   [13. Checked generics, `final impl`, and specialization changing returned place sets](#13-checked-generics-final-impl-and-specialization-changing-returned-place-sets)
+    -   [14. Blanket `impl` and specialization safety effects on private owned fields](#14-blanket-impl-and-specialization-safety-effects-on-private-owned-fields)
+-   [Data-race safety and threads](#data-race-safety-and-threads)
+    -   [15. `shared` place sets versus the unstructured `shared` effect](#15-shared-place-sets-versus-the-unstructured-shared-effect)
+    -   [16. `Core.Destroy`-on-send invalidating already-`shared` origin-thread references](#16-coredestroy-on-send-invalidating-already-shared-origin-thread-references)
+
+<!-- tocstop -->
+
+## Overview
+
+This document collects representative test cases that motivate Carbon's memory
+safety design changes, soundness fixes, and corner-case rules not already
+illustrated in the main design documents. Each entry records the rule under
+test, minimal examples that must be rejected (`❌ Error`) or accepted (`✅`),
+and a concise explanation linking to the corresponding design documents,
+decisions, or safety units.
+
+## Ownership and multiple ownership
+
+### 1. `Core.Rc` and `Core.Arc` destruction must invalidate `^Q.any`
+
+**Decisions and affected docs:**
+[decisions/ownership.md](decisions/ownership.md#corerc-and-corearc-destruction-invalidating-qany),
+[decisions/places_and_place_sets.md](decisions/places_and_place_sets.md#erased_external-recursive-any-and-return-mutability-rules),
+[multiple_ownership.md](multiple_ownership.md#corerc),
+[data_race_safety.md](data_race_safety.md#corearc),
+[places.md](places.md#xerased_external-and-xany).
+
+#### Rule change
+
+-   Changed `Core.Rc(T, ^Q)` and `Core.Arc(T, ^Q)`'s `Core.Destroy.Op` effect
+    from `invalidate(^Q)` to `invalidate(^Q.any)`.
+-   Resolved untyped `^A.erased_external` (inside `^A.any`) to include all
+    external place sets of places in an untyped place set `^A`.
+
+#### Case 1a: `Core.Rc` holding a `disjoint owned` container or nested `Core.Rc`
+
+Destroying the last `Core.Rc` runs `T`'s destructor, freeing heap storage owned
+by `T` (such as `Core.Buf.Elts`, `Core.Box.Elt`, or an inner `Core.Rc`'s
+`abstract` place set). Because those inner owning place sets are
+`disjoint owned`, they do not overlap `^Q` itself:
+
+```carbon
+fn RcHoldingBufUaf() {
+  var fallback: i32 = 0;
+  var p: i32* = &fallback;
+  if (true) {
+    var r: Core.Rc(Core.Buf(i32)) = .Make((1, 2, 3));
+    // Place set of `p` becomes `^DefaultRcPlaceSet.Elts` (disjoint from
+    // `^DefaultRcPlaceSet`).
+    p = &r->Ref(0);
+  }  // Destroys `r`, freeing `Core.Buf(i32)`'s heap buffer.
+  // ❌ Error: `invalidate(^DefaultRcPlaceSet.any)` invalidated `p`.
+  // Under bare `invalidate(^Q)`, `p` stayed valid -> heap use-after-free.
+  Core.Print(*p);
+}
+
+fn NestedRcUaf() {
+  abstract ^G1;
+  abstract ^G2;
+  var fallback: i32 = 0;
+  var p: i32* = &fallback;
+  if (true) {
+    var inner: Core.Rc(i32, abstract ^G2) = .Make(42);
+    var outer: Core.Rc(Core.Rc(i32, abstract ^G2), abstract ^G1) =
+        .Make(~inner);
+    // Place set of `p` becomes `^G2` (disjoint from `^G1`).
+    p = &(**outer);
+  }  // Destroys `outer` (`invalidate(^G1.any)`), dropping `inner` and freeing `42`.
+  // ❌ Error: `^G1.any` expands into `^G1.owned.any`, which includes `^G2`.
+  // Under bare `invalidate(^G1)`, `p` stayed valid -> heap use-after-free.
+  Core.Print(*p);
+}
+```
+
+#### Case 1b: `Core.Arc` holding a `disjoint owned` container with a non-copying `val` binding
+
+Even without taking an explicit pointer, binding a non-copying value from a
+`disjoint owned` container inside `Core.Arc` holds a borrow of
+`^DefaultArcPlaceSet.Elts`. Moving `~a` across threads (or destroying `a`)
+applies `Core.Arc`'s `Core.Destroy` effect on the origin thread without mutating
+`^DefaultArcPlaceSet.Elts` directly:
+
+```carbon
+// Large type whose value representation is `const ref` (non-copying).
+class Big {
+  var data: array(i64, 64);
+}
+
+fn ConsumeArc(var a: Core.Arc(Core.Buf(Big)));
+
+fn ArcHoldingBufValUaf(var a: Core.Arc(Core.Buf(Big))) {
+  // Borrows element 0 as `^DefaultArcPlaceSet.Elts val Big` without copying.
+  let v: Big = a->Val(0);
+  // Applies `Core.Arc`'s `Core.Destroy` effect on the origin thread; the
+  // worker thread may drop the last reference and free `Core.Buf(Big)`'s data.
+  CreateThread(fn [~a] => ConsumeArc(~a));
+  // ❌ Error: `invalidate(^DefaultArcPlaceSet.any)` invalidated `v`.
+  // Under bare `invalidate(^Q)`, `^DefaultArcPlaceSet.Elts` did not overlap
+  // `^DefaultArcPlaceSet`, leaving `v` valid -> cross-thread use-after-free.
+  Core.Print(v.data[0]);
+}
+```
+
+#### Case 1c: Payload destructor mutating an external owner (untyped `^Q.erased_external`)
+
+When `T`'s destructor mutates an external owner through a mutable pointer field,
+destroying `Core.Rc(T)` (or single-threaded `Core.Arc(T)`) invalidates that
+external owner's storage. Because `^Q` is untyped, `^Q.any` covers `^buf.Elts`
+only because untyped `^Q.erased_external` includes all external place sets of
+places in `^Q`:
+
+```carbon
+class ClearOnDrop(^A mutable of Core.Buf(i32)) {
+  var target: ^A Core.Buf(i32)*;
+  impl as Core.Destroy {
+    fn Op(ref self) invalidate(^A.Elts.any) { self.target->Clear(); }
+  }
+}
+
+fn RcExternalOwnerDestructorUaf() {
+  var buf: Core.Buf(i32) = (1, 2, 3);
+  var p: ^buf.Elts i32* = &buf.Ref(0);
+  if (true) {
+    var r: Core.Rc(ClearOnDrop(^buf)) = .Make({.target = &buf});
+  }  // Destroys `r`, running `ClearOnDrop`'s destructor and clearing `buf`.
+  // ❌ Error: `invalidate(^DefaultRcPlaceSet.any)` expands untyped
+  // `^DefaultRcPlaceSet.erased_external.any`, reaching `^buf.Elts.any` and
+  // invalidating `p`.
+  Core.Print(*p);
+}
+```
+
+_(Note: whether `Core.Destroy` itself should permit external-owner invalidation
+or propagate `T`'s destruction effects through concrete generic containers
+remains tracked in
+[soundness_gaps.md](soundness_gaps.md#17-concrete-xany-excludes-explicit-external-place-sets-during-destruction-and-generic-returns).)_
+
+#### Preserved valid cases
+
+Broadening `invalidate(^Q)` to `invalidate(^Q.any)` must still preserve two
+properties:
+
+1.  **Surviving handles remain valid:** Because `^Q` is an `unsafe owned`
+    place-set parameter, `invalidate(^Q.any)` does not invalidate `self.data` in
+    surviving `Core.Rc` or `Core.Arc` objects sharing `^Q`.
+2.  **Unowned element pointers inside `T` do not falsely invalidate their
+    container:** Invalidation remains gated on `^any.mutable.owned`, so
+    destroying a `Core.Rc` holding a pointer to an element (`^buf.Elts i32*`)
+    does not invalidate `^buf.Elts` itself (because `i32` owns nothing):
+
+```carbon
+class ElemPtr(^A of i32) {
+  var ptr: ^A i32*;
+}
+
+fn RcPreservedValidCases() {
+  var buf: Core.Buf(i32) = (1, 2, 3);
+  var p: ^buf.Elts i32* = &buf.Ref(0);
+  var r1: Core.Rc(ElemPtr(^buf.Elts)) = .Make({.ptr = p});
+  if (true) {
+    var r2: Core.Rc(ElemPtr(^buf.Elts)) = r1;
+  }  // Emits `invalidate(^DefaultRcPlaceSet.any)`.
+  // Valid: `r1` survives because `^DefaultRcPlaceSet` is `unsafe owned`.
+  // Valid: `p` survives because `^buf.Elts` has no `.owned` storage for
+  // `^any.mutable.owned` to invalidate.
+  Core.Print(*p + *(r1->ptr));
+}
+```
+
+#### Explanation
+
+When `Core.Rc` or `Core.Arc` drops its reference count to zero,
+`Allocator.Delete(self.data)` runs `T`'s destructor recursively on `T`'s fields
+and owned subobjects. Bare `invalidate(^Q)` only invalidated places overlapping
+`^Q` directly -- covering `^Q`, `^Q.fields`, and `may_overlap owned` members of
+`T`, while missing:
+
+1.  **`^Q.owned.any`:** `disjoint owned` storage owned by `T` (Case 1a and
+    Case 1b) does not overlap `^Q` by definition, so unowned pointers and
+    non-copying `val` borrows into inner containers or nested `Core.Rc`s escaped
+    invalidation.
+2.  **`^Q.erased_external.any`:** Untyped `^Q` does not name external place sets
+    held by `T`. Including all external place sets of places in an untyped place
+    set `^A` inside `^A.erased_external` lets `invalidate(^Q.any)` reach mutable
+    external owners cleared by `T`'s destructor (Case 1c) while
+    `^any.mutable.owned` filtering keeps non-owning element pointers
+    (`ElemPtr(^buf.Elts)`) from falsely invalidating their backing container.
+
+Changing `Core.Destroy.Op` to `invalidate(^Q.any)` aligns multiple-ownership
+destruction with single-ownership destruction (`Core.Box`, `Core.Buf`,
+`HeapArray`, and scope exit all emit `.any`). Developers who want isolation from
+the shared default `^DefaultRcPlaceSet.any` or `^DefaultArcPlaceSet.any` pass a
+custom `abstract` place set to `Core.Rc` or `Core.Arc`.
+
+### 2. `abstract` place-set union algebra and custom-`abstract` `Core.Rc` partitioning
+
+**Affected docs and units:**
+[multiple_ownership.md](multiple_ownership.md#abstract-place-sets),
+[units/safety_52_rc_ref-counted_ownership.md](units/safety_52_rc_ref-counted_ownership.md).
+
+`Core.Rc` requires an `abstract` place-set argument for `^Q`. An `abstract`
+place set stays `abstract` under union with other `abstract` place sets, loses
+`abstract` when converted to a plain place set or unioned with a non-`abstract`
+place set, and isolates invalidation from distinct `abstract` groups:
+
+```carbon
+fn AbstractUnionAndRejection() {
+  abstract ^A;
+  abstract ^B;
+  var x: i32 = 0;
+
+  // ✅ Valid: union of `abstract` place sets remains `abstract`.
+  var ok: Core.Rc(i32, ^(abstract A, abstract B)) = .Make(1);
+
+  // ❌ Error: local place `^x` is not `abstract`.
+  var bad1: Core.Rc(i32, ^x) = .Make(2);
+  // ❌ Error: omitting `abstract` converts `^A` to a non-`abstract` place set.
+  var bad2: Core.Rc(i32, ^A) = .Make(3);
+  // ❌ Error: unioning `abstract` with non-`abstract` yields non-`abstract`.
+  var bad3: Core.Rc(i32, ^(abstract A, x)) = .Make(4);
+}
+
+fn CustomAbstractPartitioning() {
+  abstract ^G1;
+  abstract ^G2;
+
+  var r1: Core.Rc(i32, abstract ^G1) = .Make(10);
+  let p1: ^G1 i32* = &*r1;
+  if (true) {
+    // Destroying a `Core.Rc` in `^G2` emits `invalidate(^G2.any)`, disjoint
+    // from `^G1`.
+    var r2: Core.Rc(i32, abstract ^G2) = .Make(20);
+  }
+  Core.Print(*p1);  // ✅ `p1` remains valid.
+
+  var d1: Core.Rc(i32) = .Make(30);
+  let pd: i32* = &*d1;  // Place set `^DefaultRcPlaceSet`.
+  if (true) {
+    // Emits `invalidate(^DefaultRcPlaceSet.any)`.
+    var d2: Core.Rc(i32) = .Make(40);
+  }
+  // ❌ Error: `pd` was invalidated when `d2` left scope.
+  Core.Print(*pd);
+}
+```
+
+**Explanation:** Allowing a concrete local place `^x` as `Core.Rc`'s `unsafe
+owned` parameter would let `Core.Rc.Destroy` treat `^x` as owned and silently
+suppress invalidation on fields pointing to `^x`. Requiring `abstract` (and
+keeping `abstract` closed only under unions of `abstract` sets) enforces that
+`Core.Rc` manages only isolated heap groups while letting callers partition
+unrelated groups onto distinct `abstract` place sets.
+
+### 3. Returning pointers into `var` versus `const ref` owning-container parameters
+
+**Affected docs and units:**
+[places.md](places.md#defaultany-and-return-exclusions),
+[units/safety_summit_2025_07.md](units/safety_summit_2025_07.md).
+
+A `var` parameter is destroyed at function exit, so return place sets exclude
+both `^b` and everything `b` owns (`^b.owned.any`), rejecting both direct and
+wrapper-smuggled pointers into `^b.Elt`. By contrast, `const ref b` is
+caller-owned, and destroying a `var` wrapper carrying an _unowned_ external
+place set `^A` does not destroy `^A`:
+
+```carbon
+class Holder(^A of i32) {
+  var i: const ^A i32*;
+}
+
+fn ReturnBoxRefOk(const ref b: Core.Box(i32)) -> const i32* {
+  return &*b;  // ✅ `^b.Elt` is in `^default.any`.
+}
+
+fn ReturnBoxRefDangling(var b: Core.Box(i32)) -> const i32* {
+  // ❌ Error: `var b` is destroyed on return, so `^b.Elt` is excluded from
+  // `^default.any` and invalidated before return.
+  return &*b;
+}
+
+fn ReturnSmuggledOk(const ref b: Core.Box(i32)) -> Holder() {
+  return {.i = &*b};  // ✅ Deduced return place set is `^default.any`.
+}
+
+fn ReturnSmuggledDangling(var b: Core.Box(i32)) -> Holder() {
+  // ❌ Error: `^b.Elt` cannot escape inside a returned class either.
+  return {.i = &*b};
+}
+
+fn ReturnExternalOk[^A](var h: Holder(^A)) -> const ^A i32* {
+  // ✅ Destroying `var h` does not destroy unowned `^A`.
+  return h.i;
+}
+```
+
+**Explanation:** `^default.any` in a return type excludes `var` parameters and
+their transitively owned storage (`^b.Elt`), preventing pointers to heap
+allocations freed during parameter teardown from escaping directly or through
+parameterized return structs. Unowned external place-set parameters (`^A` on
+`var h: Holder(^A)`) remain returnable because tearing down `h` does not free
+`^A`.
+
+## Place sets, aliasing, and deduction
+
+### 4. Loop back-edge invalidation of a loop-local pointer target
+
+**Affected docs and units:**
+[places.md](places.md#local-forward-declarations),
+[temporal_safety.md](temporal_safety.md#invalidation-rules),
+[units/safety_46_place_set_members_of_types.md](units/safety_46_place_set_members_of_types.md).
+
+Unlike a single `if` block where a pointer assigned `&y` stays valid until the
+block closes, a `while` loop creates a back-edge across `y`'s destruction. When
+`p = &y;` is conditional, iteration 1 assigns `&y` and destroys `y` at iteration
+exit, leaving `p` dangling on iteration 2 even _inside_ the loop body:
+
+```carbon
+fn ContinueLoop() -> bool;
+fn TakeBranch() -> bool;
+
+fn LoopBackEdgeUaf() {
+  let ^A of i32;
+  ^A var x: i32 = 0;
+  var p: ^A i32* = &x;
+  while (ContinueLoop()) {
+    ^A var y: i32 = 1;
+    if (TakeBranch()) {
+      p = &y;
+    }
+    // ❌ Error: `y` leaving scope at the end of iteration 1 invalidates
+    // `^y <= ^A` (and thus `p`) along the back-edge into iteration 2.
+    Core.Print(*p);
+  }
+}
+
+fn LoopBackEdgeValid() {
+  let ^A of i32;
+  ^A var x: i32 = 0;
+  var p: ^A i32* = &x;
+  while (ContinueLoop()) {
+    ^A var y: i32 = 1;
+    if (TakeBranch()) {
+      p = &y;
+    } else {
+      p = &x;
+    }
+    // ✅ Valid: every path overwrites `p` through `[[overwrites(^self, ^A)]]`
+    // before reading `*p`, restoring validity on every iteration.
+    Core.Print(*p);
+  }
+}
+```
+
+**Explanation:** Forward-declared `let ^A` (and flow-sensitive `var p: i32*`)
+must propagate invalidation across loop back-edges, not only after the loop
+exits. Unconditional reassignment on all paths into the dereference restores `p`
+to valid because pointer assignment carries `[[overwrites(^self, ^A)]]`.
+
+### 5. Per-parameter tuple return precision preserving default aliasing
+
+**Affected docs and units:**
+[places.md](places.md#parameter-binding-categories),
+[alias_tracking.md](alias_tracking.md#overlap-and-default-aliasing),
+[units/safety_34_place_set_shortcuts.md](units/safety_34_place_set_shortcuts.md),
+[units/safety_summit_2025_07.md](units/safety_summit_2025_07.md).
+
+Naming `^*a` and `^*b` in a tuple return type keeps each returned component
+independently tracked while leaving `a` and `b` in `^default` so aliasing calls
+still compile:
+
+```carbon
+fn SwapPointers(a: const i32*, b: const i32*) -> (const ^*b i32*, const ^*a i32*) {
+  return (b, a);
+}
+
+fn SwappedGood(long: const i32*) -> const ^*long i32* {
+  // ✅ Valid: `a` and `b` stay in `^default`, so aliased calls are permitted.
+  let aliased: (const ^*long i32*, const ^*long i32*) =
+      SwapPointers(long, long);
+  Core.Print(*aliased.0);
+
+  var short: i32 = 0;
+  // ✅ Valid: `.1` has place set `^*long`, independent of local `^short`.
+  return SwapPointers(long, &short).1;
+}
+
+fn SwappedBad(long: const i32*) -> const ^*long i32* {
+  var short: i32 = 0;
+  // ❌ Error: `.0` has place set `^short`, which is destroyed on return.
+  return SwapPointers(long, &short).0;
+}
+```
+
+**Explanation:** An unannotated return type `-> (const i32*, const i32*)`
+defaults both tuple components to `const ^default.any i32*`, entangling `.0` and
+`.1` so `SwappedGood` would fail. Using `^*b` and `^*a` preserves per-slot
+precision without introducing disjoint place-set parameters that would reject
+`SwapPointers(long, long)`.
+
+### 6. Multi-parameter class union returns, union collapse, and shedding local place sets
+
+**Affected docs and units:**
+[places.md](places.md#disjoint--and-overlapping-any-in-parameters),
+[units/safety_34_place_set_shortcuts.md](units/safety_34_place_set_shortcuts.md),
+[units/safety_summit_2025_07.md](units/safety_summit_2025_07.md).
+
+`places.md` declares `Work`, `PendingWork`, and `FromWork`; the callers below
+test branching union returns, `[[may_overlap(^C, ^S)]]` aliasing, flow-sensitive
+union collapse, local escape rejection, and dropping a local place set through
+`^any`:
+
+```carbon
+class Scope {
+  var id: i32;
+}
+
+class Context {
+  private var scopes: Core.Buf(Scope);
+  alias ^Scopes = ^scopes.Elts;
+
+  fn GetExistingParentScope(ref self) -> ^Scopes ref Scope;
+  fn GetExistingGlobalScope(ref self) -> ^Scopes ref Scope;
+  fn UseParent(self) -> bool;
+  fn MakeNewParentScope(self) -> Scope;
+  fn MakeNewGlobalScope(self) -> Scope;
+}
+
+class Work(^C of Context, ^S of Scope) [[may_overlap(^C, ^S)]] {
+  var context: ^C Context*;
+  var scope: const ^S Scope*;
+}
+
+class PendingWork(^C of Context) {
+  var context: ^C Context*;
+  var scope_id: i32;
+}
+
+fn FromWork[^C](work: Work(^C, ^any)) -> PendingWork(^C) {
+  return {.context = work.context, .scope_id = work.scope->id};
+}
+
+fn MakeWork(ref context: Context, const ref parent: Scope,
+            const ref global: Scope) -> Work(^context, ^(parent, global)) {
+  if (context.UseParent()) {
+    return {.context = &context, .scope = &parent};
+  } else {
+    return {.context = &context, .scope = &global};
+  }
+}
+
+fn GoodWork(ref context: Context) -> Work(^context, ^context.Scopes) {
+  let const ref parent: Scope = context.GetExistingParentScope();
+  let const ref global: Scope = context.GetExistingGlobalScope();
+  // ✅ Valid: `^(context.Scopes, context.Scopes)` collapses to
+  // `^context.Scopes`, and `[[may_overlap(^C, ^S)]]` permits aliasing `^context`.
+  let work: Work() = MakeWork(ref context, ref parent, ref global);
+  return work;
+}
+
+fn BadWork(ref context: Context) -> Work(^context, ^context.Scopes) {
+  var parent: Scope = context.MakeNewParentScope();
+  var global: Scope = context.MakeNewGlobalScope();
+  let work: Work() = MakeWork(ref context, ref parent, ref global);
+  // ❌ Error: `work` has type `Work(^context, ^(parent, global))`, which
+  // refers to destroyed locals `parent` and `global`.
+  return work;
+}
+
+fn CarefulWork(ref context: Context) -> PendingWork(^context) {
+  var parent: Scope = context.MakeNewParentScope();
+  var global: Scope = context.MakeNewGlobalScope();
+  let work: Work() = MakeWork(ref context, ref parent, ref global);
+  // ✅ Valid: `FromWork` accepts `^(parent, global)` in `^any` and returns
+  // `PendingWork(^context)`, shedding the short-lived local place set.
+  return FromWork(work);
+}
+```
+
+**Explanation:** `Work` keeps `^C` and `^S` distinct while permitting them to
+overlap (`[[may_overlap(^C, ^S)]]`) so `GoodWork` can store a scope owned by
+`context`. When `^S` holds local variables instead, returning `Work` fails
+(`BadWork`), whereas `FromWork` sheds `^S` through `^any` so
+`PendingWork(^context)` escapes cleanly (`CarefulWork`).
+
+### 7. Mixed `const` and mutable `ref` parameters sharing one deduced `maybe_const` parameter
+
+**Affected docs and units:**
+[places.md](places.md#always-const-and-preserving-const),
+[units/safety_33_place_set_parameter_declarations.md](units/safety_33_place_set_parameter_declarations.md).
+
+When an explicit deduced `maybe_const` place-set parameter `^A` is shared by
+both a `const ^A ref` parameter and a mutable `^A ref` parameter, mutability is
+checked per binding (`^x <= ^A`, `^y <= ^A`) rather than requiring the deduced
+union `^A` itself to be mutable:
+
+```carbon
+fn ExplicitDeduced[^A](const ^A ref x: i32, ^A ref y: i32) -> ^A ref i32 {
+  y += 1;  // ✅ `^y` is mutable.
+  // ❌ Error: `^x` is `const`.
+  // x += 1;
+  return y;
+}
+
+fn Caller[^B const, ^C mutable](const ^B ref z: i32, ^C ref w: i32) {
+  // ✅ Valid: deduced `^A = ^(B, C)` has `const` mutability, while `^y = ^w`
+  // satisfies mutable `^A ref y`. Const-preserving return `^A ref i32` is
+  // `const` because `^A` is `const`.
+  let const ref r1: i32 = ExplicitDeduced(ref z, ref w);
+  Core.Print(r1);
+
+  // ✅ Valid: deduced `^A = ^C` is mutable, so the return stays mutable.
+  let ref r2: i32 = ExplicitDeduced(ref w, ref w);
+  r2 += 1;
+
+  // ❌ Error: `^y = ^z` is `const`, violating mutable `^A ref y`.
+  ExplicitDeduced(ref w, ref z);
+}
+```
+
+**Explanation:** Unioning `^B` (`const`) and `^C` (`mutable`) produces a `const`
+union `^A = ^(B, C)`, yet `y` binds specifically to `^w <= ^C` (mutable).
+Checking mutability per binding lets `ExplicitDeduced(ref z, ref w)` succeed
+just like `^default` while const-preserving `-> ^A ref i32` still prevents
+mutating `r1` when `^A` includes a `const` constituent.
+
+### 8. Two-pass deduction precedence and sequential widening
+
+**Affected docs and units:**
+[alias_tracking.md](alias_tracking.md#two-pass-place-set-deduction),
+[units/safety_30_points-to_and_aliasing.md](units/safety_30_points-to_and_aliasing.md).
+
+Two-pass deduction tracks each deduced parameter in one of three states
+(`at least`, `unknown`, `fixed`). The calls below exercise the transitions not
+shown in [alias_tracking.md](alias_tracking.md#two-pass-place-set-deduction)
+(flow taking precedence over invariant, sequential widening across calls, and
+variant- or flow-before-invariant ordering):
+
+```carbon
+fn F2[^X](q1: ^X i32*, ref q2: ^X i32*, q3: ^X i32*);
+fn F3[^X](ref q1: ^X i32*, q2: ^X i32*);
+fn F4[^X](q1: ^X i32*, ref q2: ^X i32*);
+
+fn DeductionOrderCases() {
+  var a: i32 = 1;
+  var b: i32 = 2;
+  var p1: ^a i32* = &a;
+  var p2: ^b i32* = &b;
+  var p3: i32* = &a;  // Flow-sensitive: initially `^a`.
+
+  // ✅ Pass 1: `q1` sets `at least {^a}`; flow-sensitive `ref p3` takes
+  // precedence over invariant and moves `^X` to `unknown {^a}`; `q3` expands
+  // to `unknown {^a, ^b}`. Pass 2 widens `p3` to `^(a, b)`.
+  F2(p1, ref p3, p2);
+
+  // ❌ Pass 1 succeeds (`^X = fixed {^a}`), then Pass 2 fails because `F2`
+  // widened `p3` to `^(a, b)` (would succeed if `F2` had not run).
+  F3(ref p1, p3);
+
+  // ❌ Pass 1 fails: `q1` sets `at least {^a}`, which conflicts with fixed `^b`.
+  F4(p1, ref p2);
+
+  // ✅ Pass 1 (`q1` sets `unknown {}`, then `q2` sets `fixed {^b}`), then
+  // ❌ Pass 2 fails because `p3` contains `^a` outside fixed `{^b}`.
+  F4(p3, ref p2);
+}
+```
+
+**Explanation:** Giving the flow case precedence over the invariant case allows
+`F2(p1, ref p3, p2)` to widen flow-sensitive `p3` across variant siblings, while
+preserving order-independent checking for invariant static parameters (`F4` in
+pass 1 and `F3`/`F4` in pass 2).
+
+## Mutability, aliasing, and temporal safety
+
+### 9. Aliased mutable container and element references, interleaved value borrows, and cross-type `^default` overlap
+
+**Affected docs and units:**
+[alias_tracking.md](alias_tracking.md#overlap-and-default-aliasing),
+[mutability.md](mutability.md#immutable-borrows-and-value-acquisition),
+[places.md](places.md#introduced-place-set-parameters),
+[units/safety_summit_2025_07.md](units/safety_summit_2025_07.md),
+[units/safety_34_place_set_shortcuts.md](units/safety_34_place_set_shortcuts.md).
+
+Carbon allows simultaneous mutable aliasing through `^default` (for example, a
+generic container alongside a mutable reference into one of its elements) while
+still rejecting conflicts between a deep value borrow and a mutable `ref` across
+distinct types in `^default`:
+
+```carbon
+interface IntContainer {
+  fn Start(self) -> Core.Optional(i32);
+  fn Next(self, cursor: i32) -> Core.Optional(i32);
+  fn Ref(ref self, cursor: i32) -> ref i32;
+}
+
+// ✅ Valid: `v` and `left_ref` share `^default`, allowing aliased mutation.
+// Calling value-`self` `v.Next` borrows `v` only for that call, so mutating
+// `left_ref` and `right_ref` across loop iterations stays valid.
+fn Bubble[T: IntContainer](ref v: T, ref left_ref: i32, var right_cursor: i32) {
+  while (true) {
+    let ref right_ref: i32 = v.Ref(right_cursor);
+    if (right_ref < left_ref) {
+      var temp: i32 = left_ref;
+      left_ref = right_ref;
+      right_ref = temp;
+    }
+    right_cursor = v.Next(right_cursor) else break;
+  }
+}
+
+fn BubbleSort[T: IntContainer](ref v: T) {
+  var left_cursor: i32 = v.Start() else return;
+  while (true) {
+    let ref left_ref: i32 = v.Ref(left_cursor);
+    if let right_cursor: i32 = v.Next(left_cursor) {
+      Bubble(ref v, ref left_ref, right_cursor);  // ✅
+    }
+    left_cursor = v.Next(left_cursor) else return;
+  }
+}
+
+// Struct bundling container and element pointers under one constrained typed
+// place-set parameter (`BubbleParams(^v)` works for owning containers; non-owning
+// views depend on Gap #17 in `soundness_gaps.md`):
+class BubbleParams(^A of T: IntContainer) {
+  var v: ^A T*;
+  var left_ref: ^A.any i32*;
+  var right_cursor: i32;
+}
+
+fn Find[T: IntContainer](v: T, element: i32) -> Core.Optional(i32);
+fn SetToAverage[T: IntContainer](v: T, ref result: i32);
+
+fn CallFind[T: IntContainer](ref v: T, ref element: i32) {
+  // ✅ Valid: two value parameters may overlap in `^default`.
+  Find(v, element);
+}
+
+fn CallSetToAverageSelfError[T: IntContainer](ref v: T) {
+  if let start: i32 = v.Start() {
+    // ❌ Error: value borrow of `v` conflicts with mutable `ref` into `^v.any`.
+    SetToAverage(v, ref v.Ref(start));
+  }
+}
+
+fn CallGenericDefaultError[T: IntContainer](ref v: T, ref result: i32) {
+  // ❌ Error: distinct types `T` and `i32` still overlap in `^default`.
+  SetToAverage(v, ref result);
+}
+
+fn CallGenericDisjointOk[T: IntContainer](ref v: T, ^ ref result: i32) {
+  // ✅ Valid: bare `^` makes `^result` deeply disjoint from `^v`.
+  SetToAverage(v, ref result);
+}
+
+fn AllowedLocalCall(var v: Core.Buf(i32)) {
+  var avg: i32 = 0;
+  // ✅ Valid: distinct local variables `v` and `avg` are disjoint.
+  SetToAverage(v, ref avg);
+}
+```
+
+**Explanation:** `BubbleSort` exercises three Carbon rules at once: mutable
+`ref v` and `ref left_ref` alias safely in `^default`, `v.Ref` has no
+`invalidate` effect, and the temporary value borrow of `v.Next(self)` ends at
+return. `SetToAverage` tests the dual boundary: even across distinct types (`T`
+and `i32`), unannotated parameters in `^default` may overlap, so combining a
+value parameter with a mutable `ref` requires non-overlap (`^` or distinct
+locals).
+
+### 10. Distributive `val`-return field projections and disjoint `const ref self` getters
+
+**Affected docs and units:**
+[mutability.md](mutability.md#immutable-borrows-and-value-acquisition),
+[mutability.md](mutability.md#const-preserving-versus-always-const-apis),
+[units/safety_31_const_and_mutable.md](units/safety_31_const_and_mutable.md).
+
+Field projections on a deduced place-set union distribute across every
+constituent of the union, `val` returns can borrow from both `ref` and `val`
+parameters simultaneously, and a `const ref self` getter returning a disjoint
+member place set preserves mutability even while a sibling field is immutably
+borrowed:
+
+```carbon
+class Big {
+  value_rep = const ref;
+  var x: i32;
+}
+
+class Inner {
+  var m: Big;
+  var other: i32;
+}
+
+class Outer {
+  var d: Big;
+  var e: Inner;
+  var other: i32;
+
+  fn ReadExplicit(ref self, z: Outer) -> ^(self.d, z.e.m) val Big;
+  fn ReadDeduced[^A of Outer](const ^A ref self, const ^A ref z: Outer)
+      -> ^(A.d, A.e.m) val Big;
+}
+
+fn TestValReturnBorrows() {
+  var c1: Outer = {.d = {.x = 1}, .e = {.m = {.x = 2}, .other = 0}, .other = 0};
+  var c2: Outer = {.d = {.x = 3}, .e = {.m = {.x = 4}, .other = 0}, .other = 0};
+
+  // `ReadDeduced` deduces `^A = ^(c1, c2)` and distributes projections to
+  // borrow `{c1.d, c1.e.m, c2.d, c2.e.m}`.
+  let d5: Big = c1.ReadDeduced(ref c2);
+  c1.other += 1;  // ✅ Unborrowed sibling field stays mutable.
+  c2.e.other += 1;  // ✅ Unborrowed nested sibling stays mutable.
+  // ❌ Error: `c2.e.m` is immutably borrowed while `d5` is live.
+  // c2.e.m.x += 1;
+  Core.Print(d5.x);
+
+  // `ReadExplicit` borrows `c1.d` (from `ref self`) and `c2.e.m` (from `val z`),
+  // releasing `c2.d` once the call returns.
+  let d4: Big = c1.ReadExplicit(c2);
+  c2.d.x += 1;  // ✅ `c2.d` is no longer borrowed after the call.
+  // ❌ Error: `c1.d` stays borrowed until `d4`'s last use.
+  // c1.d.x += 1;
+  Core.Print(d4.x);
+}
+
+class SplitBox {
+  let ^MField of Big;
+  var e: Big;
+  fn M(const ref self) -> ^self.MField ref Big { return self.m_; }
+  fn MDefault(const ref self) -> ref Big { return self.m_; }
+  private ^MField var m_: Big;
+}
+
+fn TestDisjointConstPreservingGetter() {
+  var v: SplitBox = {.e = {.x = 1}, .m_ = {.x = 2}};
+  let const ^v ref c: SplitBox = v;
+
+  let eb: Big = v.e;  // Immutably borrows `^v.e` only.
+  // ✅ Valid: `v` is statically mutable and `^v.MField` (`^v.m_`) is disjoint
+  // from borrowed `^v.e`.
+  let ref m_mut: Big = v.M();
+  m_mut.x += 1;
+
+  // ❌ Error: `c` is statically `const`, so `c.M()` returns `const ^v.MField`.
+  // let ref bad1: Big = c.M();
+  // ❌ Error: `MDefault` returns `^v.any`, which overlaps borrowed `^v.e`.
+  // let ref bad2: Big = v.MDefault();
+  Core.Print(eb.x);
+}
+```
+
+**Explanation:** Distributing `^(A.d, A.e.m)` over `^A = ^(c1, c2)` keeps
+borrowed field tracking exact without over-borrowing sibling fields. Likewise,
+checking flow-sensitive borrow overlap against the substituted return place set
+`^v.MField` lets a const-preserving `const ref self` getter return a mutable
+reference to an unborrowed sibling field while rejecting statically `const`
+receivers (`c.M()`) and overlapping `^v.any` returns (`v.MDefault()`).
+
+### 11. Sibling-field non-invalidation across a mutating `ref self` method
+
+**Affected docs and units:**
+[temporal_safety.md](temporal_safety.md#invalidation-rules),
+[places.md](places.md#class-scope-member-shorthand),
+[units/safety_34_place_set_shortcuts.md](units/safety_34_place_set_shortcuts.md).
+
+Exposing distinct public place-set aliases for two private fields of the same
+element type lets a mutating `ref self` method invalidate one field's storage
+without invalidating pointers into the sibling field:
+
+```carbon
+class TwoFields {
+  private var a: array(i32, 10);
+  private var v: Core.Buf(i32);
+
+  alias ^AElts = ^a.Elts;
+  alias ^VElts = ^v.Elts;
+
+  fn GetA(const ref self, index: i32) -> ^AElts i32* { return &self.a[index]; }
+  fn GetV(const ref self, index: i32) -> ^VElts i32* { return &self.v.Ref(index); }
+  fn PushV(ref self, x: i32) invalidate(^VElts) { self.v.PushBack(x); }
+}
+
+fn MutateSiblingField(ref c: TwoFields) {
+  let pa: i32* = c.GetA(2);  // Place set `^c.AElts`.
+  let pb: i32* = c.GetV(0);  // Place set `^c.VElts`.
+  c.PushV(7);                // Emits `invalidate(^c.VElts)`.
+
+  Core.Print(*pa);  // ✅ `^c.AElts` is disjoint from `^c.VElts`.
+  // ❌ Error: `^c.VElts` was invalidated by `PushV`.
+  Core.Print(*pb);
+}
+```
+
+**Explanation:** Even though `c` is passed as mutable `ref self` and both fields
+store `i32`, public aliases `^AElts` and `^VElts` preserve field-level
+non-overlap across encapsulation boundaries so `invalidate(^c.VElts)`
+invalidates only `pb` and preserves `pa`.
+
+### 12. Monotonic place-set widening across dynamic observer unregistration and `[[ignores]]` destruction
+
+**Affected docs and units:**
+[cpp_interop.md](cpp_interop.md#migrating-c-callback-and-observer-patterns),
+[temporal_safety.md](temporal_safety.md#operations-on-objects-with-invalidated-pointers),
+[units/safety_49_cpp_callback_examples.md](units/safety_49_cpp_callback_examples.md).
+
+Registering an observer in a flow-sensitive `ObserverList()` monotonically
+widens its external place-set argument `^Obs`. Two boundaries follow:
+reverse-order scope destruction succeeds only when `Core.Destroy` opts into
+`[[ignores(^Obs)]]`, and dynamically removing an inner-scope observer cannot
+shrink `^Obs` back down:
+
+```carbon
+class Observer {
+  var count: i32;
+  fn OnEvent(ref self) { self.count += 1; }
+}
+
+class ObserverList(^Obs of Observer) {
+  private var list: Core.Buf(^Obs Observer*);
+
+  fn Make() -> Self { return {.list = .Make()}; }
+  fn AddObserver(ref self, obs: ^Obs Observer*) { self.list.PushBack(obs); }
+  fn RemoveObserver(ref self, obs: ^Obs Observer*);
+  fn Notify(ref self) {
+    var i: i32 = 0;
+    while (i < self.list.Size()) {
+      self.list.Ref(i)->OnEvent();
+      i += 1;
+    }
+  }
+
+  impl as Core.Destroy {
+    // Opts into destroying `self.list` without reading pointers in `^Obs`.
+    fn Op(ref self) [[ignores(^Obs)]] invalidate(^list.Elts.any);
+  }
+}
+
+class StrictObserverList(^Obs of Observer) {
+  private var list: Core.Buf(^Obs Observer*);
+  fn Make() -> Self { return {.list = .Make()}; }
+  fn AddObserver(ref self, obs: ^Obs Observer*) { self.list.PushBack(obs); }
+  impl as Core.Destroy {
+    // Does NOT opt into `[[ignores(^Obs)]]`.
+    fn Op(ref self) invalidate(^list.Elts.any);
+  }
+}
+
+fn AcceptedReverseOrderDestruction() {
+  var impl_list: ObserverList() = .Make();
+  var obs: Observer = {.count = 0};
+  impl_list.AddObserver(&obs);
+  impl_list.Notify();  // ✅ `obs` is alive.
+  // ✅ Scope exit destroys `obs` first (invalidating `^Obs`), then runs
+  // `ObserverList`'s destructor cleanly because it declares `[[ignores(^Obs)]]`.
+}
+
+fn RejectedReverseOrderWithoutIgnores() {
+  var strict_list: StrictObserverList() = .Make();
+  var obs: Observer = {.count = 0};
+  strict_list.AddObserver(&obs);
+  // ❌ Error at scope exit: destroying `obs` invalidates `strict_list`'s `^Obs`
+  // before `StrictObserverList`'s non-ignoring destructor runs.
+}
+
+fn RejectedDynamicUnregistration() {
+  var impl_list: ObserverList() = .Make();
+  if (true) {
+    var obs: Observer = {.count = 0};
+    impl_list.AddObserver(&obs);  // Widens `impl_list`'s `^Obs` to include `^obs`.
+    impl_list.Notify();           // ✅
+    impl_list.RemoveObserver(&obs);
+  }  // Destroying `obs` invalidates `^obs <= ^Obs`, invalidating `impl_list`.
+  // ❌ Error: static place sets widen monotonically; dynamic `RemoveObserver`
+  // does not shrink `^Obs`, so `Notify()` is rejected even though dynamically safe.
+  impl_list.Notify();
+}
+```
+
+**Explanation:** Carbon tracks container element lifetimes statically and
+monotonically. `AcceptedReverseOrderDestruction` and
+`RejectedReverseOrderWithoutIgnores` pin down the exact boundary of
+`[[ignores(^Obs)]]` on destructors, while `RejectedDynamicUnregistration`
+documents the intentional conservative static rejection that motivates heap
+multiple ownership (`Core.Rc`/`Core.Weak`) or generational handles for dynamic
+observer lifetimes.
+
+## Generics, specialization, and safety effects
+
+### 13. Checked generics, `final impl`, and specialization changing returned place sets
+
+**Affected docs and units:**
+[type_erasure.md](type_erasure.md#checked-generics),
+[places.md](places.md#explicit-place-set-parameters-and-arguments),
+[units/safety_34_place_set_shortcuts.md](units/safety_34_place_set_shortcuts.md),
+[units/safety_summit_2025_07.md](units/safety_summit_2025_07.md).
+
+Because Carbon checks generic definitions independently of specialization and
+forbids specializing on erased place sets, `final impl` and concrete place-set
+types can prove a returned pointer does not capture a local `ref`, while a
+non-`final` generic `impl` must reject escaping the local at generic-check time:
+
+```carbon
+class E(T: type) {
+  var e: T;
+}
+
+class Ptr(^A of T: type) {
+  var p: ^A T*;
+}
+
+interface Factory(^F of T: type) {
+  let Result: type;
+  fn Make(self, ^F ref f: T) -> Result;
+}
+
+// Non-`final` blanket `impl` (may be specialized for specific `T`):
+impl forall [T: type, ^F] E(T) as Factory(^F i32) where .Result = ^F i32* {
+  fn Make(self, ^F ref f: i32) -> ^F i32* { return &f; }
+}
+
+// Concrete specialization on `E(^A i32*)`: varies only in erased `^A`, so no
+// further specialization can override it.
+impl forall [^A, ^F] E(^A i32*) as Factory(^F i32) where .Result = ^A i32* {
+  fn Make(self, ^F ref _: i32) -> ^A i32* { return self.e; }
+}
+
+// Concrete specialization on `E(i32)`: returns a pointer to local `f` (`^F`).
+impl forall [^F] E(i32) as Factory(^F i32) where .Result = ^F i32* {
+  fn Make(self, ^F ref f: i32) -> ^F i32* { return &f; }
+}
+
+// `final impl`: guarantees no specialization can return `^F`.
+final impl forall [^A, ^F, T: type] Ptr(^A T) as Factory(^F i32)
+    where .Result = ^A T* {
+  fn Make(self, ^F ref _: i32) -> ^A T* { return self.p; }
+}
+
+fn F1(e1: E(i32*)) -> i32* {
+  var i1: i32 = 1;
+  // ✅ Valid: concrete `E(^A i32*)` resolves `.Result = ^A i32*` (no `^i1`).
+  return e1.(Factory(^i1 i32).Make)(ref i1);
+}
+
+fn F2[T: type](p2: Ptr(T)) -> T* {
+  var i2: i32 = 2;
+  // ✅ Valid: `final impl` fixes `.Result = ^A T*` even inside generic `F2`.
+  return p2.(Factory(^i2 i32).Make)(ref i2);
+}
+
+fn F3(e3: E(i32)) -> i32* {
+  var i3: i32 = 3;
+  // ❌ Error: concrete `E(i32)` returns `^i3 i32*`, dangling after return.
+  return e3.(Factory(^i3 i32).Make)(ref i3);
+}
+
+fn F4[T: type](e4: E(T)) -> E(T).(Factory(i32).Result) {
+  var i4: i32 = 4;
+  // ❌ Error at generic definition-check time: without `final impl`, `E(T)` may
+  // specialize (as `E(i32)` does) to return `^i4 i32*`, so `E(T).(Factory(^i4
+  // i32).Result)` depends on local `^i4` and cannot escape `F4`.
+  return e4.(Factory(^i4 i32).Make)(ref i4);
+}
+```
+
+**Explanation:** `F1`–`F4` isolate how Carbon prevents monomorphization-time
+use-after-free under specialization without disabling safe generic pointer code.
+Concrete `E(i32*)` (`F1`) is safe because specialization cannot branch on erased
+place sets; generic `Ptr(T)` (`F2`) is safe because `final impl` rules out
+specializations; non-`final` `E(T)` (`F4`) rejects escaping `^i4` up front so
+instantiating `F4(e3)` with `T = i32` can never dangle.
+
+### 14. Blanket `impl` and specialization safety effects on private owned fields
+
+**Affected docs and units:**
+[higher_order_functions.md](higher_order_functions.md#extension-interface-effects-and-associated-effects),
+[safety_effects.md](safety_effects.md#interface-and-implementation-matching),
+[ownership.md](ownership.md#declaring-owning-place-sets),
+[units/safety_14_interface_effects.md](units/safety_14_interface_effects.md).
+
+A generic function can call a method through a blanket `impl` of an interface
+not named in its own constraints, and a concrete type can specialize that
+interface to invalidate a _private_ owned field unexposed by the constraint
+interface:
+
+```carbon
+interface HasBuf {
+  fn MainBuf(ref self) -> ref Core.Buf(i32);
+}
+
+interface Resettable {
+  // Omitting `invalidate(^self.owned.any)` here would reject both the blanket
+  // `impl` and `Widget`'s specialization under interface effect matching.
+  fn Reset(ref self) invalidate(^self.owned.any);
+}
+
+impl forall [U: HasBuf] U as Resettable {
+  fn Reset(ref self) invalidate(^self.owned.any) {
+    self.MainBuf().Clear();
+  }
+}
+
+// Calls `Resettable.Reset` through the blanket `impl` even though `Resettable`
+// is not in `V`'s constraint list.
+fn RunReset[V: HasBuf](ref x: V) invalidate(^x.owned.any) {
+  x.(Resettable.Reset)();
+}
+
+class Widget {
+  var main_buf: Core.Buf(i32);
+  private var secret_buf: Core.Buf(i32);
+  alias ^SecretElts = ^secret_buf.Elts;
+
+  fn SecretRef(const ref self) -> ^SecretElts ref i32 {
+    return self.secret_buf.Ref(0);
+  }
+
+  impl as HasBuf {
+    fn MainBuf(ref self) -> ref Core.Buf(i32) { return self.main_buf; }
+  }
+
+  // Specializes `Resettable` to clear `secret_buf`, which `HasBuf` never exposes.
+  impl as Resettable {
+    fn Reset(ref self) invalidate(^self.owned.any) {
+      self.secret_buf.Clear();
+    }
+  }
+}
+
+fn Caller(ref w: Widget) {
+  let p: ^w.SecretElts i32* = &w.SecretRef();
+  // Emits `invalidate(^w.owned.any)`, which includes private `^w.secret_buf.Elts`.
+  RunReset(ref w);
+  // ❌ Error: `p` was invalidated even though `HasBuf` does not expose
+  // `secret_buf`.
+  Core.Print(*p);
+}
+```
+
+**Explanation:** Two rules work together to prevent specialization from hiding
+invalidation: interface matching forces `Resettable.Reset` to declare the hazard
+effects of every blanket `impl` and specialization, and `^w.owned.any`
+summarizes all owned place sets of `Widget` (including private `secret_buf`) so
+generic `RunReset` invalidates `p` without inspecting `Widget`'s specialization.
+
+## Data-race safety and threads
+
+### 15. `shared` place sets versus the unstructured `shared` effect
+
+**Affected docs and units:**
+[data_race_safety.md](data_race_safety.md#shared-place-sets-versus-the-shared-effect),
+[data_race_safety.md](data_race_safety.md#corearc),
+[units/safety_43_unstructured_threads_pt_2.md](units/safety_43_unstructured_threads_pt_2.md),
+[units/safety_52_rc_ref-counted_ownership.md](units/safety_52_rc_ref-counted_ownership.md).
+
+A `shared` _place set_ (a read-only thread-safe view) is distinct from a
+_`shared` place_ (a place permanently marked uninvalidatable by a `shared(^A)`
+effect). Capturing an unowned `shared` reference or a type carrying an unowned
+`shared` parameter into `CreateThread` emits `shared(...)` even when the place
+set is already `shared`, whereas moving a `Core.Arc` does not emit `shared(^Q)`
+on its `shared owned` parameter `^Q`:
+
+```carbon
+fn ReadShared(shared ref i: i32) { Core.Print(i); }
+
+class SharedHolder(shared ^A of i32) {
+  var p: shared ^A i32*;
+}
+
+fn UseArcHolder(var a: Core.Arc(SharedHolder(shared ^any)));
+
+fn ArcReadSharedOk() {
+  var a: Core.Arc(i32) = .Make(1);
+  // ✅ Valid: `ReadShared` does not spawn a thread, so `^DefaultArcPlaceSet`
+  // stays destroyable and `a` destroys cleanly at scope exit.
+  ReadShared(shared ref *a);
+}
+
+fn ArcCaptureRefError() {
+  var a: Core.Arc(i32) = .Make(1);
+  let shared ref r: i32 = *a;
+  // Emits `shared(^DefaultArcPlaceSet)` even though `r`'s place set is already
+  // `shared`.
+  CreateThread(fn [shared ref r] => ReadShared(shared ref r));
+  // ❌ Error at scope exit: `Core.Arc.Destroy` (`invalidate(^Q.any)`) fails
+  // because `^DefaultArcPlaceSet` is now a `shared` place.
+}
+
+fn ArcUnownedSharedParamError() {
+  var x: i32 = 1;
+  var a1: Core.Arc(SharedHolder(shared ^x)) = .Make({.p = &x});
+  var a2: Core.Arc(SharedHolder(shared ^x)) = a1;
+  // Does NOT emit `shared(^DefaultArcPlaceSet)` (so `a1` stays destroyable),
+  // yet DOES emit `shared(^x)` because `^x` is an unowned `shared` parameter.
+  CreateThread(fn [~a2] => UseArcHolder(~a2));
+  // ✅ `a1` destroys cleanly; ❌ Error at scope exit: `x` cannot be destroyed
+  // because `^x` is now a `shared` place.
+}
+```
+
+**Explanation:** Treating `shared ^Q ref` as a view lets ordinary functions read
+`Core.Arc` values without blocking `Core.Arc.Destroy` (`ArcReadSharedOk`), while
+emitting `shared(...)` on every unowned pointer or unowned `shared` parameter
+crossing `CreateThread` prevents dangling worker-thread reads in both
+`ArcCaptureRefError` and `ArcUnownedSharedParamError`.
+
+### 16. `Core.Destroy`-on-send invalidating already-`shared` origin-thread references
+
+**Affected docs and units:**
+[data_race_safety.md](data_race_safety.md#sending-values-across-threads),
+[data_race_safety.md](data_race_safety.md#corearc),
+[units/safety_43_unstructured_threads_pt_2.md](units/safety_43_unstructured_threads_pt_2.md).
+
+When moving an owning object across `CreateThread`, applying the owner's
+`Core.Destroy` invalidation effect on the origin thread is required specifically
+to invalidate origin-thread pointers and references whose place sets are
+_already `shared`_ (and would therefore survive a `shared(...)` effect alone):
+
+```carbon
+fn ConsumeArc(var a: Core.Arc(i32));
+
+fn ArcSendInvalidatesSharedRef() {
+  var a: Core.Arc(i32) = .Make(42);
+  // `r` already has a `shared` place set (`shared ^DefaultArcPlaceSet`).
+  let shared ref r: i32 = *a;
+  // Moving `~a` across threads applies `Core.Arc`'s `Core.Destroy` effect
+  // (`invalidate(^DefaultArcPlaceSet.any)`) on the origin thread.
+  CreateThread(fn [~a] => ConsumeArc(~a));
+  // ❌ Error: `r` was invalidated on send. A send check that invalidated only
+  // non-`shared` place sets would leave `r` valid while the worker frees `42`.
+  Core.Print(r);
+}
+```
+
+**Explanation:** Sending a single-owning `Core.Box` (`SendBox` in
+[data_race_safety.md](data_race_safety.md#sending-values-across-threads)) checks
+invalidation on a non-`shared` reference, which would not detect an
+implementation that skipped invalidating `shared` views on thread transfer. In
+`ArcSendInvalidatesSharedRef`, `r` already holds a `shared` view from
+`Core.Arc.Deref`, so only `Core.Destroy`-on-send's `invalidate(^Q.any)` stops
+the origin thread from reading freed memory after the worker drops the last
+`Core.Arc`. (The analogous case for a `Core.Box` moved inside a `Callable` class
+also interacts with upward `shared` propagation in
+[soundness_gaps.md](soundness_gaps.md#34-sharedbelt-does-not-propagate-upward-to-owner-b-or-across-movemix).)
