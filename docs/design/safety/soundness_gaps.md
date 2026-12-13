@@ -3247,24 +3247,23 @@ destructors without emitting `shared`:
     container into itself creates a safe single-owning leak cycle even if
     `Core.Box.Leak` and `Core.Rc` were restricted.
 
-**What to resolve:** Reconcile structured concurrency with Carbon's decision to
-treat memory leaks and ownership cycles as memory-safe without introducing
-non-leakable linear types.
+This leak hazard affects active-execution barriers such as threads and observer
+registrations (Gap #6), not passive borrow handles.
+
+**What to resolve:** Reconcile structured concurrency with Carbon's handling of
+memory leaks and ownership cycles -- deciding between closure-scoped
+structured concurrency and opt-in `noleak` (unforgettable) types (potentially
+extending to linear types).
 
 **Possible solution(s) [Needs deeper design]:**
 
--   **Closure-scoped structured concurrency (revisits 2026-12-04 decision):**
-    Reject linear/non-leakable types (which conflict with Carbon's non-goal of
-    preventing leaks and would virally infect `Core.Box.Leak`, `Core.Rc`,
-    `Core.Arc`, and recursive containers). Instead, tie scoped threads to a
-    scope function `Scope[^Env](fn (ref s: ThreadScope(shared ^Env)) { ... })`
-    that joins all spawned threads unconditionally before `Scope` returns (while
-    still allowing movable `ScopedJoinHandle` objects inside containers within
-    the scope). Note that this leak hazard affects active-execution barriers
-    such as threads and observer registrations (Gap #6), not passive borrow
-    handles.
--   **Three constraints required for soundness in `Scope`:** A naive
-    `Scope(fn (ref s: ThreadScope) { ... })` still breaks in three ways:
+-   **Option A -- Closure-scoped structured concurrency (revisits 2026-12-04
+    decision):** Tie scoped threads to a scope function
+    `Scope[^Env](fn (ref s: ThreadScope(shared ^Env)) { ... })` that joins all
+    spawned threads unconditionally before `Scope` returns (while still allowing
+    movable `ScopedJoinHandle` objects inside containers within the scope). A
+    naive `Scope(fn (ref s: ThreadScope) { ... })` breaks in three ways, so
+    soundness requires:
     1.  **Outer environment bound `^Env`:** Without an outer place-set bound
         `^Env`, the closure can declare `var inner: i32 = 42;` and spawn a
         thread borrowing `shared ref inner`; `inner` is destroyed when the
@@ -3278,9 +3277,77 @@ non-leakable linear types.
         not implement `Core.Move` (preventing moving `~s` into a leak cycle),
         and `Scope` must propagate callback effects `E` while excluding
         `shared(^s)`.
--   **Open design work:** Designing outer-`^Env` scoping in Carbon's closure and
-    effect system and revisiting movable top-level scoped thread handles from
-    2026-12-04. Related to Gaps #6, #9, #24, #27, and #39.
+-   **Option B -- Opt-in `noleak` / `!Forget` capability (revisits the 2025-07
+    non-goal and universal leak-safety rule):** Allow types to opt into being
+    `noleak` (guaranteed destructor execution before scope exit or storage
+    reclamation) and restrict where `noleak` types may be used:
+    1.  **Restriction boundary:** Allow `noleak` types in stack locals and
+        acyclic single-owning containers (`Core.Box`, `Core.Buf`,
+        `Core.Optional`), while rejecting them in leak-capable APIs and
+        structures -- `Core.Box.Leak`, `Core.Rc`, `Core.Arc`, recursive
+        single-owning containers that allow self-swapping cycles, raw-storage
+        overwrites (Gap #58), and unannotated C++ boundaries.
+    2.  **Unforgettable (`noleak`) versus linear (`MustMove` / `!Drop`):**
+        Rust's design discussions distinguish two levels: _unforgettable_
+        (`!Leak` / `!Forget`, guaranteeing the destructor runs -- sufficient
+        for destructor-joining `ScopedThread` and Gap #6 guards without forcing
+        manual consumption on every early return) and _undroppable_ (`!Drop` /
+        `MustMove`, requiring explicit consumption for compiler-enforced
+        protocol or typestate invariants). Niko Matsakis's proposed capability
+        hierarchy (`Move` -> `Destruct` -> `Forget`, with opt-in weaker bounds
+        on generics) treats `noleak` (`Destruct` without `Forget`) as a stepping
+        stone toward full linear types (`Move` without `Destruct`).
+    3.  **How Carbon differs from Rust:** Rust's hardest barrier to retrofitting
+        `!Leak` is backwards compatibility across editions (where older crates
+        assume every generic `T` can be passed to `mem::forget`) and unwinding
+        panics cutting through linear scopes. Carbon has not yet locked down its
+        standard library interfaces (avoiding Rust's cross-edition retrofit
+        firewall) and has no unwinding (fail-stop across FFI per Gap #48).
+        However, significant costs still apply: generic default-bound splits
+        (viral `Leak` / `?Leak`-style annotations across standard containers and
+        interfaces), banning cyclic swaps on generic recursive containers, C++
+        interoperability boundaries, and interaction with non-termination /
+        convergence.
+-   **Rust background references:**
+    -   History and closure-scoped solution:
+        [Rust issue #24292](https://github.com/rust-lang/rust/issues/24292)
+        ("Leakpocalypse"),
+        [RFC 1066: Safe `mem::forget`](https://rust-lang.github.io/rfcs/1066-safe-mem-forget.html),
+        [The Rustonomicon: Leaking](https://doc.rust-lang.org/nomicon/leaking.html),
+        and
+        [RFC 3151: Scoped Threads](https://rust-lang.github.io/rfcs/3151-scoped-threads.html).
+    -   Evaluating `!Leak` / `Forget` and linear types:
+        Aria Beingessner,
+        [The Pain Of Linear Types In Rust](https://faultlore.com/blah/linear-rust/)
+        (2017);
+        Niko Matsakis,
+        [Must move types](https://smallcultfollowing.com/babysteps/blog/2023/03/16/must-move-types/)
+        (2023) and
+        [Move, Destruct, Forget, and Rust](https://smallcultfollowing.com/babysteps/blog/2025/10/21/move-destruct-forget-and-rust/)
+        (2025);
+        Yoshua Wuyts,
+        [Linearity and Control](https://blog.yoshuawuyts.com/linearity-and-control/)
+        (2023),
+        [Linear Types One-Pager](https://blog.yoshuawuyts.com/linear-types-one-pager/)
+        (2023), and
+        [Linear Types Assume Convergence](https://blog.yoshuawuyts.com/linear-types-assume-convergence/);
+        Sabrina Jewson,
+        [Async destructors, async genericity and completion futures](https://sabrinajewson.org/blog/async-drop);
+        and without.boats,
+        [The Scoped Task trilemma](https://without.boats/blog/the-scoped-task-trilemma/)
+        (2023),
+        [Changing the rules of Rust](https://without.boats/blog/changing-the-rules-of-rust/)
+        (2023),
+        [Follow up to "Changing the rules of Rust"](https://without.boats/blog/follow-up-to-changing-the-rules-of-rust/)
+        (2023),
+        [Generic trait methods and new auto traits](https://without.boats/blog/generic-trait-methods-and-new-auto-traits/)
+        (2023), and
+        [Asynchronous clean-up](https://without.boats/blog/asynchronous-clean-up/)
+        (2024).
+-   **Open design work:** Choosing between closure-scoped `Scope` (revisiting
+    2026-12-04) and opt-in `noleak` (revisiting 2025-07 and 2025-10), or
+    combining closure-scoped threads with `noleak` for linear invariants.
+    Related to Gaps #6, #9, #24, #27, #39, #48, and #58.
 
 ### 52. Flow-sensitive omitted inner place sets behind pointers, views, and `Core.Rc` violate invariance
 
