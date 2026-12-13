@@ -62,8 +62,11 @@ does not touch `^B`). The same rule applies to globals (see
 and
 [decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#separate-declaration-and-definition-of-place-sets)).
 
-**Acyclicity restriction:** A variable or field cannot be added to a
-forward-declared place set that appears (directly or transitively) in its own
+**Acyclicity restriction:** Forward-declared and flow-sensitive place sets
+forbid cycles in the place-dependency graph (covering structural containment,
+forward-declared membership, and concrete type references, while excluding
+`abstract` place sets). A variable or field cannot join a forward-declared place
+set or widen a flow-sensitive place set so that a cycle forms through its own
 type. This preserves the non-self-referential invariant for containers and smart
 pointers such as `Optional(Rc(C(^P)))` and `buf(C(^B))` (see
 [safety unit 52](safety_52_rc_ref-counted_ownership.md#smart-pointer-destruction-cycles),
@@ -102,9 +105,9 @@ fn F() {
 ```
 
 This makes such pointers declarable without having to rely on flow-sensitive
-place sets. The same acyclicity restriction applies: a local variable cannot be
-added to a forward-declared place set that appears (directly or transitively) in
-its own type.
+place sets. The same acyclicity restriction applies to both forward-declared and
+flow-sensitive local place sets: neither may introduce a direct, descendant, or
+mutual cycle in the place-dependency graph.
 
 ## **Forward-declaring owning place sets**
 

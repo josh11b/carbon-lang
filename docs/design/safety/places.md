@@ -984,15 +984,30 @@ var p: ^(a, B) C* = &a;
 To preserve the non-self-referential invariant required by containers and smart
 pointers such as `Core.Optional(Core.Rc(C(^P)))` and `Core.Buf(C(^B))` (see
 [multiple ownership](multiple_ownership.md#smart-pointer-destruction-cycles)),
-forward-declared place sets obey an _acyclicity restriction_: a variable or
-field cannot join a forward-declared place set that appears directly or
-transitively in its own type. This avoids mid-reallocation and mid-destruction
-reentrancy hazards (such as a container element's `Move` or `Destroy`
-dereferencing back into the container) while preserving public-before-private
-API ordering, field layout, local pointers before loops, small-buffer
-optimization, forward-declared globals, and heap graphs built with `abstract`
-place sets. Starting from the most restrictive safe rule leaves room to relax it
-later if experience shows a need.
+forward-declared and flow-sensitive place sets obey a unified _acyclicity
+restriction_. Form the directed place-dependency graph at each program point
+with edges for:
+
+-   _structural containment:_ `parent -> child` for every field (`s -> s.f`) and
+    owned member (`b -> b.Elts`, `opt -> opt.Elt`);
+-   _forward-declared membership:_ `^P -> m` for every variable or field `m`
+    joining forward-declared `^P`; and
+-   _type references:_ `x -> target` for every concrete place or
+    forward-declared place set `target` appearing in `x`'s static or current
+    flow-sensitive type (`abstract` place sets are excluded so heap `Core.Rc`
+    graphs remain constructible).
+
+Any declaration, assignment, or pass-2 flow-sensitive expansion that introduces
+a cycle in this graph is rejected (blocking direct self-cycles, descendant
+self-cycles such as `Core.Buf(C())` targeting `^b.Elts`, and mutual cycles
+between variables). This avoids mid-reallocation and mid-destruction reentrancy
+hazards (such as a container element's `Move` or `Destroy` dereferencing back
+into the container) while preserving public-before-private API ordering, field
+layout, earlier locals pointing to later locals, local pointers before loops,
+sibling-field self-references, small-buffer optimization, forward-declared
+globals, and heap graphs built with `abstract` place sets. Starting from the
+most restrictive safe rule leaves room to relax it later if experience shows a
+need.
 
 ### Local forward declarations
 

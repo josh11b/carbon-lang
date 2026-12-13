@@ -283,12 +283,14 @@ fn F() {
 
 To destroy its own owner, `C` needs an unowned place-set parameter `^R`
 containing `^p`, which forces `p`'s own type to mention `^p` before `p` exists.
-Using `auto` or eliding the place set does not bypass this, because the compiler
-still cannot form a place set referring to a place that does not yet exist. The
+Using `auto`, eliding the place set for flow-sensitive tracking, or using a
+forward-declared place set does not bypass this: the
 [acyclicity restriction](places.md#destruction-order-globals-and-acyclicity)
-preserves this invariant for forward-declared place sets, rejecting
-`let ^P; ^P var p: Core.Optional(Core.Rc(C(^P)))` and the analogous
-`Core.Buf(C(^B))` case.
+forbids cycles in the place-dependency graph across both forward-declared place
+sets and flow-sensitive place-set updates, rejecting
+`let ^P; ^P var p: Core.Optional(Core.Rc(C(^P)))`, flow-sensitive
+`var p: Core.Optional(Core.Rc(C()))` widening to include `^p` (or forming a
+mutual cycle across two variables), and the analogous `Core.Buf(C(^B))` cases.
 
 Cyclic `Core.Rc` graphs built solely through `abstract` place sets (such as
 `class Node { var next: Core.Optional(Core.Rc(Node)); }`) remain constructible

@@ -27,17 +27,27 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
     -   [6. Multi-parameter class union returns, union collapse, and shedding local place sets](#6-multi-parameter-class-union-returns-union-collapse-and-shedding-local-place-sets)
     -   [7. Mixed `const` and mutable `ref` parameters sharing one deduced `maybe_const` parameter](#7-mixed-const-and-mutable-ref-parameters-sharing-one-deduced-maybe_const-parameter)
     -   [8. Two-pass deduction precedence and sequential widening](#8-two-pass-deduction-precedence-and-sequential-widening)
+    -   [9. Acyclicity across forward-declared and flow-sensitive place sets](#9-acyclicity-across-forward-declared-and-flow-sensitive-place-sets)
+        -   [Case 9a: Direct flow-sensitive self-cycle through shared outer and inner `^A`](#case-9a-direct-flow-sensitive-self-cycle-through-shared-outer-and-inner-a)
+        -   [Case 9b: Flow-sensitive self-cycle through an owned smart pointer](#case-9b-flow-sensitive-self-cycle-through-an-owned-smart-pointer)
+        -   [Case 9c: Container and descendant self-cycles (`^b` and `^b.Elts`)](#case-9c-container-and-descendant-self-cycles-b-and-belts)
+        -   [Case 9d: Mutual flow-sensitive cycle across two variables](#case-9d-mutual-flow-sensitive-cycle-across-two-variables)
+        -   [Case 9e: Forward-declared membership cycles (static and flow-sensitive)](#case-9e-forward-declared-membership-cycles-static-and-flow-sensitive)
+        -   [Case 9f: Separate outer and inner deduced parameters (valid)](#case-9f-separate-outer-and-inner-deduced-parameters-valid)
+        -   [Case 9g: Earlier flow-sensitive local pointing to a later local (valid)](#case-9g-earlier-flow-sensitive-local-pointing-to-a-later-local-valid)
+        -   [Case 9h: Sibling-field self-reference (valid)](#case-9h-sibling-field-self-reference-valid)
+        -   [Case 9i: Cyclic `Core.Rc` graph through `abstract` place sets (valid)](#case-9i-cyclic-corerc-graph-through-abstract-place-sets-valid)
 -   [Mutability, aliasing, and temporal safety](#mutability-aliasing-and-temporal-safety)
-    -   [9. Aliased mutable container and element references, interleaved value borrows, and cross-type `^default` overlap](#9-aliased-mutable-container-and-element-references-interleaved-value-borrows-and-cross-type-default-overlap)
-    -   [10. Distributive `val`-return field projections and disjoint `const ref self` getters](#10-distributive-val-return-field-projections-and-disjoint-const-ref-self-getters)
-    -   [11. Sibling-field non-invalidation across a mutating `ref self` method](#11-sibling-field-non-invalidation-across-a-mutating-ref-self-method)
-    -   [12. Monotonic place-set widening across dynamic observer unregistration and `[[ignores]]` destruction](#12-monotonic-place-set-widening-across-dynamic-observer-unregistration-and-ignores-destruction)
+    -   [10. Aliased mutable container and element references, interleaved value borrows, and cross-type `^default` overlap](#10-aliased-mutable-container-and-element-references-interleaved-value-borrows-and-cross-type-default-overlap)
+    -   [11. Distributive `val`-return field projections and disjoint `const ref self` getters](#11-distributive-val-return-field-projections-and-disjoint-const-ref-self-getters)
+    -   [12. Sibling-field non-invalidation across a mutating `ref self` method](#12-sibling-field-non-invalidation-across-a-mutating-ref-self-method)
+    -   [13. Monotonic place-set widening across dynamic observer unregistration and `[[ignores]]` destruction](#13-monotonic-place-set-widening-across-dynamic-observer-unregistration-and-ignores-destruction)
 -   [Generics, specialization, and safety effects](#generics-specialization-and-safety-effects)
-    -   [13. Checked generics, `final impl`, and specialization changing returned place sets](#13-checked-generics-final-impl-and-specialization-changing-returned-place-sets)
-    -   [14. Blanket `impl` and specialization safety effects on private owned fields](#14-blanket-impl-and-specialization-safety-effects-on-private-owned-fields)
+    -   [14. Checked generics, `final impl`, and specialization changing returned place sets](#14-checked-generics-final-impl-and-specialization-changing-returned-place-sets)
+    -   [15. Blanket `impl` and specialization safety effects on private owned fields](#15-blanket-impl-and-specialization-safety-effects-on-private-owned-fields)
 -   [Data-race safety and threads](#data-race-safety-and-threads)
-    -   [15. `shared` place sets versus the unstructured `shared` effect](#15-shared-place-sets-versus-the-unstructured-shared-effect)
-    -   [16. `Core.Destroy`-on-send invalidating already-`shared` origin-thread references](#16-coredestroy-on-send-invalidating-already-shared-origin-thread-references)
+    -   [16. `shared` place sets versus the unstructured `shared` effect](#16-shared-place-sets-versus-the-unstructured-shared-effect)
+    -   [17. `Core.Destroy`-on-send invalidating already-`shared` origin-thread references](#17-coredestroy-on-send-invalidating-already-shared-origin-thread-references)
 
 <!-- tocstop -->
 
@@ -606,9 +616,214 @@ fn DeductionOrderCases() {
 preserving order-independent checking for invariant static parameters (`F4` in
 pass 1 and `F3`/`F4` in pass 2).
 
+### 9. Acyclicity across forward-declared and flow-sensitive place sets
+
+**Decisions, affected docs, and units:**
+[decisions/places_and_place_sets.md](decisions/places_and_place_sets.md#acyclicity-of-forward-declared-place-sets),
+[places.md](places.md#destruction-order-globals-and-acyclicity),
+[alias_tracking.md](alias_tracking.md#flow-check-pass),
+[multiple_ownership.md](multiple_ownership.md#smart-pointer-destruction-cycles),
+[units/safety_28_type_equality_and_place_sets.md](units/safety_28_type_equality_and_place_sets.md),
+[units/safety_46_place_set_members_of_types.md](units/safety_46_place_set_members_of_types.md),
+[units/safety_52_rc_ref-counted_ownership.md](units/safety_52_rc_ref-counted_ownership.md).
+
+Forward-declared and flow-sensitive place sets share one acyclicity check on
+the place-dependency graph (edges for structural containment `parent -> child`,
+forward-declared membership `^P -> m`, and concrete type references
+`x -> target`, excluding `abstract` place sets). Each small case below isolates
+one rejected cycle shape or one preserved acyclic pattern.
+
+#### Case 9a: Direct flow-sensitive self-cycle through shared outer and inner `^A`
+
+```carbon
+class PtrBox(^P) {
+  var t: ^P i32*;
+}
+
+fn SameParam[^A](a: ^A PtrBox(^A)*, b: ^A i32*) {}
+
+fn SelfCycleSameParam() {
+  var i: i32 = 0;
+  var t: i32 = 1;
+  var c: PtrBox() = {.t = &t};
+  // ❌ Error: expanding `c`'s `PtrBox()` to `^(c, t, i)` creates self-cycle
+  // `c -> c`.
+  SameParam(&c, &i);
+}
+```
+
+#### Case 9b: Flow-sensitive self-cycle through an owned smart pointer
+
+```carbon
+class SelfDestroyer(^R mutable) {
+  value_rep = const ref;
+  var p: ^R Core.Optional(Core.Rc(SelfDestroyer(^R)))*;
+  var i: i32;
+  fn DestroyMe(self) invalidate(^R.owned.any) {
+    *self.p = .None;  // Would free `self` if reachable.
+    Core.Print(self.i);
+  }
+}
+
+fn TieSelf[^R mutable](^R ref opt: Core.Optional(Core.Rc(SelfDestroyer(^R)))) {
+  opt = .Some(Core.Rc(SelfDestroyer(^R)).Make({.p = &opt, .i = 42}));
+}
+
+fn FlowSensitiveRcSelfCycle() {
+  var opt: Core.Optional(Core.Rc(SelfDestroyer())) = .None;
+  // ❌ Error: expanding `opt`'s `SelfDestroyer()` to `^opt` creates cycle
+  // `opt -> opt.Elt -> opt`.
+  TieSelf(ref opt);
+}
+```
+
+#### Case 9c: Container and descendant self-cycles (`^b` and `^b.Elts`)
+
+```carbon
+class BufHolder(^P) {
+  var back: ^P Core.Buf(BufHolder(^P))*;
+}
+
+fn PushSelfBuf[^B](^B ref b: Core.Buf(BufHolder(^B))) {
+  b.PushBack({.back = &b});
+}
+
+fn BufContainerSelfCycle() {
+  var b: Core.Buf(BufHolder()) = .Make();
+  // ❌ Error: expanding `b`'s element type to `^b` creates `b -> b.Elts -> b`.
+  PushSelfBuf(ref b);
+}
+
+class ElemRef(^P) {
+  var peer: Core.Optional(^P ElemRef(^P)*);
+}
+
+fn PushPeer[^B](ref b: Core.Buf(ElemRef(^B)), p: ^B ElemRef(^B)*) {
+  b.PushBack({.peer = .Some(p)});
+}
+
+fn BufDescendantSelfCycle() {
+  var b: Core.Buf(ElemRef()) = .Make();
+  b.PushBack({.peer = .None});
+  // ❌ Error: `&b.Ref(0)` has place set `^b.Elts`; expanding `b`'s element
+  // type to `^b.Elts` creates self-cycle `b.Elts -> b.Elts`.
+  PushPeer(ref b, &b.Ref(0));
+}
+```
+
+#### Case 9d: Mutual flow-sensitive cycle across two variables
+
+```carbon
+class AnyPtr(^P) {
+  var ptr: ^P Core.CppCompat.VoidBase*;
+}
+
+fn LinkMutual[^A, ^B](^A ref a: AnyPtr(^B), ^B ref b: AnyPtr(^A)) {
+  a.ptr = &b;
+  b.ptr = &a;
+}
+
+fn FlowSensitiveMutualCycle() {
+  var dummy: i32 = 0;
+  var a: AnyPtr() = {.ptr = &dummy};
+  var b: AnyPtr() = {.ptr = &dummy};
+  // ❌ Error: neither variable mentions its own place directly (`a -> b` and
+  // `b -> a`), yet together they form mutual cycle `a -> b -> a`.
+  LinkMutual(ref a, ref b);
+}
+```
+
+#### Case 9e: Forward-declared membership cycles (static and flow-sensitive)
+
+```carbon
+fn ForwardDeclaredSelfCycle() {
+  let ^P;
+  // ❌ Error: static cycle `^P -> p -> p.Elt -> ^P`.
+  ^P var p: Core.Optional(Core.Rc(SelfDestroyer(^P))) = .None;
+}
+
+fn SetAnyPtr[^Q](ref a: AnyPtr(^Q), p: ^Q Core.CppCompat.VoidBase*) {
+  a.ptr = p;
+}
+
+fn ForwardDeclPlusFlowCycle() {
+  var dummy: i32 = 0;
+  let ^P;
+  ^P var a: AnyPtr() = {.ptr = &dummy};  // Edge `^P -> a`.
+  ^P var b: i32 = 0;
+  var p: ^P Core.CppCompat.VoidBase* = &b;
+  // ❌ Error: expanding `a` to `^P` adds `a -> ^P`, closing cycle `^P -> a -> ^P`.
+  SetAnyPtr(ref a, p);
+}
+```
+
+#### Case 9f: Separate outer and inner deduced parameters (valid)
+
+```carbon
+fn SeparateParams[^A, ^B](a: ^B PtrBox(^A)*, b: ^A i32*) {}
+
+fn SeparateOuterInnerParamOk() {
+  var i: i32 = 0;
+  var t: i32 = 1;
+  var c: PtrBox() = {.t = &t};
+  // ✅ Valid: `^B = ^c` and `c` widens to `^A = ^(t, i)` (`c -> t`, `c -> i`).
+  SeparateParams(&c, &i);
+}
+```
+
+#### Case 9g: Earlier flow-sensitive local pointing to a later local (valid)
+
+```carbon
+fn SetPtrBox[^A](ref c: PtrBox(^A), p: ^A i32*) {
+  c.t = p;
+}
+
+fn EarlierToLaterLocalOk() {
+  var first: i32 = 1;
+  var c: PtrBox() = {.t = &first};
+  var later: i32 = 2;
+  // ✅ Valid: `c -> later` has no back-edge, guarding against over-strict
+  // declaration-order rules (`c` has trivial destruction on `^A`).
+  SetPtrBox(ref c, &later);
+}
+```
+
+#### Case 9h: Sibling-field self-reference (valid)
+
+```carbon
+class BoxAndPtr {
+  var b: Core.Box(i32);
+  var p: ^b.Elt i32*;
+}
+
+fn SiblingFieldSelfRefOk() {
+  var b: Core.Box(i32) = .Make(1);
+  // ✅ Valid: `s -> s.p -> s.b.Elt` and `s -> s.b -> s.b.Elt` are acyclic
+  // because `s.b` has no edge back to `s` or `s.p`.
+  var s: BoxAndPtr = {.b = ~b, .p = &b.Ref()};
+  Core.Print(*s.p);
+}
+```
+
+#### Case 9i: Cyclic `Core.Rc` graph through `abstract` place sets (valid)
+
+```carbon
+class RcNode {
+  var next: Core.Optional(Core.Rc(RcNode));
+}
+
+fn AbstractRcCycleOk() {
+  // ✅ Valid: `abstract` place sets (`^DefaultRcPlaceSet`) are excluded from
+  // the acyclicity graph, so heap `Core.Rc` cycles remain constructible.
+  var a: Core.Rc(RcNode) = .Make({.next = .None});
+  var b: Core.Rc(RcNode) = .Make({.next = .Some(a)});
+  a->next = .Some(b);
+}
+```
+
 ## Mutability, aliasing, and temporal safety
 
-### 9. Aliased mutable container and element references, interleaved value borrows, and cross-type `^default` overlap
+### 10. Aliased mutable container and element references, interleaved value borrows, and cross-type `^default` overlap
 
 **Affected docs and units:**
 [alias_tracking.md](alias_tracking.md#overlap-and-default-aliasing),
@@ -704,7 +919,7 @@ and `i32`), unannotated parameters in `^default` may overlap, so combining a
 value parameter with a mutable `ref` requires non-overlap (`^` or distinct
 locals).
 
-### 10. Distributive `val`-return field projections and disjoint `const ref self` getters
+### 11. Distributive `val`-return field projections and disjoint `const ref self` getters
 
 **Affected docs and units:**
 [mutability.md](mutability.md#immutable-borrows-and-value-acquisition),
@@ -793,7 +1008,7 @@ checking flow-sensitive borrow overlap against the substituted return place set
 reference to an unborrowed sibling field while rejecting statically `const`
 receivers (`c.M()`) and overlapping `^v.any` returns (`v.MDefault()`).
 
-### 11. Sibling-field non-invalidation across a mutating `ref self` method
+### 12. Sibling-field non-invalidation across a mutating `ref self` method
 
 **Affected docs and units:**
 [temporal_safety.md](temporal_safety.md#invalidation-rules),
@@ -833,7 +1048,7 @@ store `i32`, public aliases `^AElts` and `^VElts` preserve field-level
 non-overlap across encapsulation boundaries so `invalidate(^c.VElts)`
 invalidates only `pb` and preserves `pa`.
 
-### 12. Monotonic place-set widening across dynamic observer unregistration and `[[ignores]]` destruction
+### 13. Monotonic place-set widening across dynamic observer unregistration and `[[ignores]]` destruction
 
 **Affected docs and units:**
 [cpp_interop.md](cpp_interop.md#migrating-c-callback-and-observer-patterns),
@@ -923,7 +1138,7 @@ observer lifetimes.
 
 ## Generics, specialization, and safety effects
 
-### 13. Checked generics, `final impl`, and specialization changing returned place sets
+### 14. Checked generics, `final impl`, and specialization changing returned place sets
 
 **Affected docs and units:**
 [type_erasure.md](type_erasure.md#checked-generics),
@@ -1006,7 +1221,7 @@ place sets; generic `Ptr(T)` (`F2`) is safe because `final impl` rules out
 specializations; non-`final` `E(T)` (`F4`) rejects escaping `^i4` up front so
 instantiating `F4(e3)` with `T = i32` can never dangle.
 
-### 14. Blanket `impl` and specialization safety effects on private owned fields
+### 15. Blanket `impl` and specialization safety effects on private owned fields
 
 **Affected docs and units:**
 [higher_order_functions.md](higher_order_functions.md#extension-interface-effects-and-associated-effects),
@@ -1081,7 +1296,7 @@ generic `RunReset` invalidates `p` without inspecting `Widget`'s specialization.
 
 ## Data-race safety and threads
 
-### 15. `shared` place sets versus the unstructured `shared` effect
+### 16. `shared` place sets versus the unstructured `shared` effect
 
 **Affected docs and units:**
 [data_race_safety.md](data_race_safety.md#shared-place-sets-versus-the-shared-effect),
@@ -1140,7 +1355,7 @@ emitting `shared(...)` on every unowned pointer or unowned `shared` parameter
 crossing `CreateThread` prevents dangling worker-thread reads in both
 `ArcCaptureRefError` and `ArcUnownedSharedParamError`.
 
-### 16. `Core.Destroy`-on-send invalidating already-`shared` origin-thread references
+### 17. `Core.Destroy`-on-send invalidating already-`shared` origin-thread references
 
 **Affected docs and units:**
 [data_race_safety.md](data_race_safety.md#sending-values-across-threads),

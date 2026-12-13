@@ -498,9 +498,9 @@ from:
     include a place set that gives access to the place owning the `Rc`. It’s not
     possible to write this type at the place that owns the `Rc` since the place
     is currently being declared.
--   If `auto` or elision of the place set is used, the compiler still needs to
-    determine the place set, and it can not since it will have to refer to a
-    place that does not yet exist.
+-   If `auto` or elision of the place set is used for flow-sensitive tracking,
+    the acyclicity restriction forbids widening the flow-sensitive place set to
+    create a cycle through `p` (directly or mutually across variables).
 
 &nbsp;
 
@@ -526,13 +526,15 @@ fn F() {
 
 &nbsp;
 
-This invariant is preserved with forward-declared place sets
-([safety unit 46](safety_46_place_set_members_of_types.md)) because a variable
-or field cannot be added to a forward-declared place set that appears (directly
-or transitively) in its own type, so `let ^P; ^P var p: Optional(Rc(C(^P)))`
-(and the analogous `buf(C(^B))` case from
-[2026-05-18](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.3ifnhz83n73d#heading=h.exmvdaiddvw5))
-is also rejected (see
+This invariant is preserved across both forward-declared place sets
+([safety unit 46](safety_46_place_set_members_of_types.md)) and flow-sensitive
+place-set widening ([safety unit 30](safety_30_points-to_and_aliasing.md)) by
+forbidding cycles in the place-dependency graph, rejecting
+`let ^P; ^P var p: Optional(Rc(C(^P)))`, flow-sensitive
+`var p: Optional(Rc(C()))` widening to include `^p` (or forming a mutual cycle),
+and the analogous `buf(C(^B))` cases from
+[2026-05-18](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.3ifnhz83n73d#heading=h.exmvdaiddvw5)
+(see
 [decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#acyclicity-of-forward-declared-place-sets)).
 Note that cyclic `Rc` graphs built using an `abstract` place set (for example,
 `class Node { var next: Optional(Rc(Node)); }`) can still exist without unowned

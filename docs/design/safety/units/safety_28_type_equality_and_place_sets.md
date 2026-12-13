@@ -105,20 +105,21 @@ However we build on two ideas:
 &nbsp;
 
 ```carbon
-fn F[^A](a: ^A C(i32, ^A)*, b: ^A i32*) {}
+fn F[^A, ^B](a: ^B C(i32, ^A)*, b: ^A i32*) {}
 
 fn G() {
   var i: i32 = 0;
   var t: i32 = 1;
   var c: C(i32) = {.t = &t};
 
-  // The ^A in F becomes ^(c, t, i).
-  // - The ^c comes from the `a` binding pointer.
-  // - The ^t comes from the `C` parameter in the `a` binding.
-  // - The ^i comes from the `b` binding pointer.
-  // Note: `^A` inside `C(i32, ^A)*` is in an invariant position (safety units
-  // 30 and 33), so this call relies on `c`'s place-set argument being
-  // flow-sensitive (expanded to `^(c, t, i)` in the flow-check pass).
+  // `^B` becomes `^c`, and `^A` becomes `^(t, i)`:
+  // - `^t` comes from `c`'s flow-sensitive `C` parameter.
+  // - `^i` comes from the `b` binding pointer.
+  // `^A` inside `C(i32, ^A)*` is invariant (safety units 30 and 33), so this
+  // call expands `c`'s flow-sensitive place-set argument to `^(t, i)` in the
+  // flow-check pass. Reusing one `^A` for both `a` and `C(i32, ^A)` would place
+  // `^c` into `c`'s own type and is rejected by the acyclicity restriction
+  // (safety unit 46; decisions/places_and_place_sets.md).
   F(&c, &i);
 }
 ```

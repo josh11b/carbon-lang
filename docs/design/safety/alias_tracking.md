@@ -327,6 +327,13 @@ and `^A` default to disjoint). Without rerunning deduction after `ref d` expands
 `q` to `^(i, j)`, `^B` would stay `^j` and miss that `d = c` inside `F`
 overwrites `b` with an alias of `*a`.
 
+-   Every flow-sensitive place-set update (direct assignment, control-flow join,
+    or invariant pass-2 expansion) must satisfy the
+    [acyclicity restriction](places.md#destruction-order-globals-and-acyclicity),
+    rejecting any update that creates a direct, descendant, or mutual cycle in
+    the place-dependency graph (such as expanding `var opt:
+    Core.Optional(Core.Rc(C()))` so its inner `C()` parameter includes `^opt`).
+
 ### Forbidden unions in parameters
 
 Unions containing more than one deduced place-set parameter are forbidden in
