@@ -11,6 +11,7 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 ## Table of contents
 
 -   [Overview](#overview)
+    -   [Solution readiness summary](#solution-readiness-summary)
 -   [C++ interoperability and permissive mode](#c-interoperability-and-permissive-mode)
     -   [1. Synthesized C++ classes with a single combined place-set parameter](#1-synthesized-c-classes-with-a-single-combined-place-set-parameter)
     -   [2. Captures into C++ parameters conflict with aliasing and invariance](#2-captures-into-c-parameters-conflict-with-aliasing-and-invariance)
@@ -67,7 +68,55 @@ across [C++ interoperability and permissive mode](cpp_interop.md),
 [Rust interoperability](rust_interop.md),
 [standard library API examples](library_examples.md), and the core safety
 mechanisms. Each entry records the conflicting rules, a concrete counterexample,
-and what needs to be resolved before landing the corresponding proposals.
+what needs to be resolved, and candidate solutions consistent with Carbon's
+safety model.
+
+### Solution readiness summary
+
+Each gap below carries one of three readiness ratings:
+
+-   **Clear solution** (15 gaps): A concrete fix follows directly from Carbon's
+    existing safety model and decided principles, with no major unresolved
+    tradeoffs.
+-   **Clear direction with open choices** (23 gaps): A sound Carbon-aligned
+    mechanism exists, while specific syntax, ergonomic tradeoffs, or coupling to
+    other open questions remains unsettled.
+-   **Needs deeper design** (5 gaps): Resolving the gap touches a fundamental
+    policy tension, revisits an earlier decision, or needs new mechanism design
+    beyond refining existing rules.
+
+| Readiness | Gaps |
+| --- | --- |
+| Clear solution | #13, #18, #19, #21, #22, #23, #28, #29, #30, #32, #33, #34, #36, #37, #43 |
+| Clear direction with open choices | #1, #2, #5, #6, #8, #10, #11, #12, #14, #15, #16, #17, #20, #24, #25, #26, #27, #31, #35, #38, #39, #40, #41 |
+| Needs deeper design | #3, #4, #7, #9, #42 |
+
+Six cross-cutting changes resolve clusters of gaps together:
+
+1.  **Semantic upward propagation and downward-only invalidation:** Semantic
+    overlap for immutable borrows and `shared`, paired with asymmetric
+    invalidation, resolves Gaps #23, #34, and #43 (and unblocks Gap #26).
+2.  **Ownership-transfer and initialization refinements:** Separating
+    `^A.disjoint_owned`, prefix-rewriting `move`/`mix`, singleton checks, and an
+    effect refinement partial order resolve Gaps #18, #21, #22, #32, #33, #36,
+    and #37 (and unblock Gaps #5 and #39).
+3.  **Closure-scoped `Core.ThreadLocal.With` and lock entry/pinning rules:**
+    Replacing `Core.ThreadLocal.Get()`, pinning held lock prefixes, stopping
+    `shared` at `guarded` fields, and tracking distinct lock entries resolve
+    Gaps #24, #25, and #35 (and close parts of Gaps #9, #11, #18, and #40).
+4.  **Deep `shared` at formation, `Core.UnsafeCell`, and `unsafe owned`
+    visibility:** Checking deep `shared` when forming `shared` types, making
+    interior mutability type-visible, and propagating `unsafe owned` across
+    erasure resolve Gaps #8, #15, and #16 (and unblock Gaps #7, #9, and #40).
+5.  **Commuting `^x.erased_external`, `^X.deps`, and `repeat(E)`:** Preserving
+    explicit external place sets at generic call sites, tracking transitive
+    unowned dependencies, and closing higher-order effects under `0..N`
+    repetition resolve Gaps #17, #20, #39, and #40 (and close parts of Gaps
+    #1(2) and #12).
+6.  **Opaque `^unsafe T*` and directional adapter/variance rules:** Requiring
+    `unsafe` to dereference `^unsafe T*` directly and tightening adapter,
+    `maybe_const`, and flow-local alias rules resolve Gaps #19, #27, #28, #29,
+    and #30 (and close Gap #11(3)).
 
 ## C++ interoperability and permissive mode
 
@@ -153,6 +202,33 @@ recursive/nested C++ types and base classes, decide whether `Core.Optional(T*)`
 is covariant, and specify how `_Nonnull` fields and `mutable` members are
 checked or marked `unsafe`.
 
+**Possible solution(s) [Clear direction with open choices]:**
+
+-   **Split synthesized parameters by mutability:** Synthesize up to two
+    external place-set parameters on C++ classes with non-owning pointer or
+    reference fields: `^M mutable` for mutable `T*`/`T&` fields and `^C const`
+    for `const T*`/`const T&` fields (omitting any unused parameter). Open
+    choice: whether always exposing 0, 1, or 2 parameters is acceptable (adding
+    a private `const` pointer field changes class arity and complicates factory
+    return splitting alongside Gap #4(1)), or whether mixed-mutability C++
+    classes fall back to `unsafe`.
+-   **`unknown` reachability:** Make `unknown` traverse explicit mutable class
+    place-set parameters (`^M`) even through `const ref self` (unified with
+    Gap #40).
+-   **C++ base classes and shallow `Core.Optional` covariance:** Recurse
+    synthesis into C++ base classes, and require `unsafe` on derived-to-base
+    upcasts from parameterized synthesized C++ classes to unparameterized C++
+    bases (matching `unsafe extend base`). Make `Core.Optional(^A T*)` shallowly
+    covariant in `^A` by value only, keeping inner place sets invariant (such as
+    `^B` in `Core.Optional(^A (^B T*)*)`).
+-   **`_Nonnull`, `mutable`, and complex fields:** Map unchecked C++ `_Nonnull`
+    fields to `Core.Optional(T*)` (reconciling with Proposal #6357) or require
+    `unsafe` on field reads and default construction; require `unsafe` on
+    `mutable` C++ fields (exempting types mapped to `Core.ThreadGuard` or
+    `Core.Mutex`); and require `unsafe` (or `unsafe adapt` wrappers) for
+    recursive pointer structs, multi-level pointer fields (`int**`), unions, and
+    function pointers.
+
 ### 2. Captures into C++ parameters conflict with aliasing and invariance
 
 **Affected docs and units:**
@@ -189,6 +265,22 @@ an external place-set parameter widen that parameter's place set from other
 arguments, and reconcile that rule with the non-overlap heuristic for mutable
 reference parameters.
 
+**Possible solution(s) [Clear direction with open choices]:**
+
+-   **Shallow non-overlap plus explicit capture bounds:** Do not annotate
+    capture-capable mutable C++ parameters (`ref x: Cpp.X(^A)`) with deep
+    non-overlap (`^`), which contradicts widening `^A` to include `^v`. Emit
+    shallow non-overlap between `^x` and other mutable `ref` parameters paired
+    with an explicit capture constraint `[[^v.any.(as T) <= ^A]]` (or split into
+    `^M` and `^C` under Gap #1), letting pass-2 deduction widen flow-sensitive
+    `x: Cpp.X()` automatically while rejecting non-widening static types.
+-   **Transitive and untyped captures:** For transfer functions such as
+    `CopyPtr(X& dst, const X& src)`, preserve the mutability of `src`'s mutable
+    parameter `^M_src` when widening `dst`'s `^M_dst`, and include `^v.owned`
+    when `^A` is untyped (such as `void*`).
+-   **Open choices:** Surface syntax for shallow non-overlap versus deep `^`,
+    and whether untyped-capture signatures should require `unsafe`.
+
 ### 3. Unannotated `const&` mapping leaves view returns untracked
 
 **Affected docs and units:**
@@ -219,16 +311,38 @@ three gaps:
     `Cpp.F(x, x, ref x, ref y)` either copies `x` (changing C++ address identity
     `&a == &x`) or passes `&x` without enforcing non-overlap with `ref x`.
 3.  **Rvalue overload selection:** Mapping a Carbon value expression to an
-    unqualified C++ rvalue during overload resolution can select `Foo(T&&)` over
-    `Foo(const T&)` (moving from a read-only Carbon value) or hit `= delete`
-    rvalue-blocking overloads such as `std::cref(const T&&) = delete`, unless
-    the C++ rvalue is `const`-qualified.
+    unqualified C++ rvalue (`T&&`) during overload resolution can select
+    `Foo(T&&)` over `Foo(const T&)` (moving from a read-only Carbon value)
+    unless the mapped C++ rvalue is `const`-qualified (`const T&&`), which
+    avoids `Foo(T&&)` while preserving C++'s intentional `= delete` lifetime
+    guards such as `std::cref(const T&&) = delete`.
 
 **What to resolve:** Extend the `const&` open question to cover all return types
 carrying external place-set parameters (views, spans, synthesized classes) and
 constructors, specify `const`-qualification on mapped C++ rvalues for overload
 resolution, and clarify aliasing/copying semantics for copying-value-rep
 `const&` parameters.
+
+**Possible solution(s) [Needs deeper design]:**
+
+-   **Clear sub-fixes:** Map Carbon value arguments to `const T&&` during C++
+    overload resolution, blocking mutating `Foo(T&&)` overloads while
+    preserving `= delete` lifetime guards such as
+    `std::cref(const T&&) = delete`. For copying-value-rep `const&` parameters,
+    pass lvalues by address while enforcing non-overlap with mutable `ref`
+    arguments (copying only rvalues), preserving C++ address identity
+    (`&a == &x`) without aliasing UB.
+-   **Open core tradeoff on view returns:** Mapping unannotated `const&` to
+    `const ref` whenever the return carries an external place-set parameter
+    breaks temporary arguments (such as `unordered_map::at(MakeKey())` or
+    `Find(v, 42)`) and still misses out-parameter view producers
+    (`void MakeView(const std::string& s, std::string_view& out)`). Candidate
+    directions to compare: (a) keep `const ref` when a return or out-parameter
+    carries an external place set while allowing lifetime-extended temporary
+    arguments whose place feeds the return; (b) require
+    `[[clang::lifetimebound]]` on view/span-returning C++ functions and mark
+    unannotated ones `unsafe`; or (c) add a "borrowed value" parameter mode that
+    contributes its place set to returns without rejecting temporaries.
 
 ### 4. Zero-`unsafe` strict-mode hazards on non-buggy C++
 
@@ -296,6 +410,37 @@ global/`static` returns), shallow-`const` smart-pointer parameters, incomplete
 Pimpl types, and precondition-bearing C++ standard methods fit into the
 safe-versus-`unsafe` heuristic and strict-mode soundness claim.
 
+**Possible solution(s) [Needs deeper design]:**
+
+-   **Targeted heuristic fixes:**
+    -   Treat unannotated C++ functions taking shallow-`const` owners or views
+        (`const std::unique_ptr<T>&`, `const std::shared_ptr<T>&`,
+        `const std::span<T>&`) as requiring `unsafe` (or rejecting `const`,
+        `shared`, and value arguments without `unsafe`), because even
+        `void Mutate(const std::unique_ptr<int>&)` can mutate through a `const`
+        handle. Also include explicit mutable external place sets of parameters
+        in mutable return place sets (Gap #17).
+    -   Require `unsafe` on calls and construction involving incomplete Pimpl
+        owners (`std::unique_ptr<IncompleteImpl>`) rather than synthesizing an
+        opaque parameter (which would make type identity depend on translation
+        unit completeness).
+    -   Require `unsafe` on C++ calls whose return has an empty `^default`
+        (`int* Get()`, `Foo& Singleton()`, `std::string_view Name()`) and define
+        their return place set explicitly (`^unsafe` per Gap #27,
+        `^Cpp.globals`, or `^eternal`).
+    -   Mark known precondition-bearing C++ standard methods (`operator[]`,
+        `optional::operator*`, `unique_ptr::operator*`) `unsafe`, while avoiding
+        a blanket exemption for `std::string_view` (which would reopen captures
+        into `static std::string_view`).
+-   **Policy decision on hidden global/`static` mutation (`BumpCounter`,
+    `Service::GetBuf`):** Carbon cannot inspect C++ function bodies and has
+    decided not to mark every strict-to-C++ call `unsafe`. Strict mode must
+    therefore either (a) explicitly scope its soundness guarantee for
+    unannotated C++ calls (treating hidden C++ global/static mutation and
+    aliasing as an unverified C++ trust boundary), or (b) require `unsafe` (or
+    explicit header annotations / allow-lists) for unannotated C++ calls that
+    can mutate globals or return non-parameter references.
+
 ### 5. Permissive mode, `destroy(^A)`, `unsafe return`, and `^Cpp.any`
 
 **Affected docs and units:**
@@ -349,6 +494,38 @@ define how permissive wrappers discharge `unknown` effects, define cumulative
 destroyed-set tracking and subobject/`owned` behavior for `destroy`, clarify
 `destroy`'s interface polarity, and separate or unify the two meanings of
 `^Cpp.any`.
+
+**Possible solution(s) [Clear direction with open choices]:**
+
+-   **Category 3 strict validation:** Require Category 3 ("compiler-validated")
+    permissive functions to pass strict checking on returns, caller-visible
+    `ref`/out-parameters, and hazard effects -- disallowing silent calls to
+    `unsafe` or unvalidated C++ functions and rejecting returns of
+    conservatively invalidated pointers without an explicit `unsafe` contract.
+-   **Function-level `unsafe` marker:** Discharge omitted `unknown` effects and
+    unverified parameter captures using a function-level `unsafe` contract
+    marker rather than relying solely on `unsafe return` (which cannot annotate
+    `void` functions).
+-   **Per-pointer live-constituent tracking for `destroy`:** Track for each
+    pointer `p` the live subset `Live(p) <= ^*p` instead of a flat cumulative
+    destroyed set (which breaks when a local is reinitialized, as in
+    `b = .Make(2); p = &b.Ref();`). Remove `^A` from `Live(p)` on `destroy(^A)`,
+    reset `Live(p)` on reassignment, union at control-flow joins, and diagnose
+    definite UB when `^*p != ^none` and `Live(p)` is empty. Propagate
+    `destroy(^x)` downward to `^x.fields` and `may_overlap owned` members, and
+    have uniquely owning destructors (`Core.Box`, `Core.Buf`) emit `destroy` on
+    their `disjoint owned` storage (never on `unsafe owned` multi-owners like
+    `Core.Rc` or `erased_external`).
+-   **Refinement polarity for `destroy`:** Place `destroy` in the effect
+    refinement partial order alongside `move` (Gap #33): `destroy(^A)` refines
+    `invalidate(^A)`, an interface declaring `destroy(^A)` requires every `impl`
+    to emit `destroy(^A)`, and an effect-free interface forbids adding
+    `destroy(^A)`.
+-   **Split `^Cpp.any`:** Separate `^Cpp.permissive_unknown` (permissive unsafe
+    C++ returns) from `^Cpp.globals` (tracked C++ globals). Open choice: whether
+    permissive mode preserves strict `^unsafe` in `auto`-deduced static types
+    while relaxing dereference checks, avoiding strict-versus-permissive type
+    divergence.
 
 ### 6. Exploratory observer-list migration patterns
 
@@ -405,6 +582,27 @@ be built on heap-allocated multiple ownership (`Core.Rc` / `Core.Weak` with
 `abstract` place sets), indices/tokens, or a dedicated non-relocatable/pinned
 weak-pointer primitive.
 
+**Possible solution(s) [Clear direction with open choices]:**
+
+-   **Drop both exploratory sketches as general safe patterns:** Safe Carbon
+    accepts memory leaks and ownership cycles as memory-safe (ruling out
+    must-destroy registration witness handles), and a non-movable (`!Core.Move`)
+    `WeakPointerFactory` with a heap control block remains unsound in safe
+    Carbon (`abstract ^W` is disjoint from an observer's own fields,
+    `Core.Box(MyObserver)` can still cross `CreateThread`, and re-entrant
+    custom destructors can drop the observer mid-callback).
+-   **Adopt two sound Carbon patterns:**
+    1.  **Heap `Core.Rc` / `Core.Weak` with `abstract` place sets:** Sound when
+        observers are `Core.Rc`-managed, paired with cycle-safe dispatch
+        (Gap #41).
+    2.  **Generation-indexed slot maps or handle tables:** Store observers in an
+        owning container and register opaque generational handles, avoiding
+        pointer aliasing and `abstract` place-set scoping at the cost of
+        explicit table lookup.
+-   **Open choice:** Treat intrusive C++ stack-observer lists as a permissive or
+    `unsafe`-encapsulated migration boundary unless Carbon later adds a
+    dedicated pinning/non-relocatable primitive.
+
 ## Rust interoperability
 
 ### 7. Mapping `&T` to Carbon `shared` breaks on `!Sync` Rust types
@@ -431,6 +629,28 @@ threads under `shared` (and `!Send` Rust types from moving across
 `CreateThread`) without breaking Carbon's trait-free concurrency model for
 native Carbon types.
 
+**Possible solution(s) [Needs deeper design]:**
+
+-   **Clear direction for `!Send` Rust types:** Have Crubit attach a synthetic
+    non-`shared`, **unowned** external place-set parameter (such as
+    `^CurrentThread`) to imported `!Send` Rust types and propagate it across
+    enclosing Carbon wrappers and base classes. Unlike an `unsafe owned`
+    parameter (which `MoveSoleRc`-style rules allow moving when unaliased), an
+    unowned non-`shared` parameter is unconditionally rejected by `CreateThread`
+    and `shared` globals without introducing a `Send` marker trait for native
+    Carbon types.
+-   **Open design tradeoff for `!Sync` Rust `&T`:** Crubit can safely map Rust
+    `&T` to Carbon `shared ref T` only when `T: Sync`. For `!Sync` Rust types
+    (`Cell<T>`, `RefCell<T>`, `Rc<T>`, or generic `fn f<T>(x: &T)` without
+    `T: Sync`), mapping `&T` to `ref self` conflicts with Rust `Freeze` fields
+    inside composite structs (`struct Pair { a: i32, c: Cell<i32> }`), and
+    Carbon currently has no single-thread-only deep-immutable borrow distinct
+    from cross-thread `shared`. Carbon must choose between (a) restricting safe
+    `&T` interop to `T: Sync` (requiring `unsafe` or wrapper APIs for `!Sync`
+    Rust types), or (b) introducing a single-thread-only immutable borrow mode
+    (paired with `UnsafeCell` tracking from Gap #8 and `^CurrentThread`) for
+    `!Sync` Rust APIs.
+
 ### 8. Mapping `&T` to Carbon `shared` conflicts with Rust `UnsafeCell` and `Freeze`
 
 **Affected docs and units:**
@@ -455,6 +675,24 @@ be passed as Rust `&i32`.
 **What to resolve:** Specify how Carbon types containing `guarded`, atomic,
 mutex, or `unsafe=`-written storage map to Rust `UnsafeCell` (or are rejected at
 the `&T` boundary).
+
+**Possible solution(s) [Clear direction with open choices]:**
+
+-   **Make interior mutability declaration-visible:** Introduce a type-visible
+    primitive in Carbon (such as `Core.UnsafeCell(T)` or a field modifier) and
+    require all `unsafe=` writes through `shared` or `const` places to target
+    storage inside `Core.UnsafeCell(T)` (or built-in `guarded`, `Core.Atomic`,
+    and `Core.Mutex` wrappers). Because `unsafe=` is a body expression invisible
+    across `.carbon`/`.impl.carbon` separate compilation, a declaration-visible
+    wrapper is already needed for Carbon's own LLVM `readonly`/`noalias`
+    lowering as well as Rust interop.
+-   **Crubit projection and locked globals:** Project `Core.UnsafeCell(T)`,
+    `guarded` fields, `Core.Atomic`, and `Core.Mutex` to Rust `UnsafeCell`
+    wrappers, and forbid passing a bare `guarded(global_mu) var x: i32` as Rust
+    `&i32` unless `global_mu` stays held across the Rust call and no callback
+    can re-enter or unlock it (paired with Gaps #11 and #25).
+-   **Open choices:** Surface spelling (`Core.UnsafeCell(T)` versus a field
+    modifier) and how imported C++ `mutable` fields bridge into it.
 
 ### 9. Scoped sharing for `&T` versus `Core.Rc`, `Core.ThreadLocal`, and borrow-returning APIs
 
@@ -481,6 +719,24 @@ Rust `&T`:
 
 **What to resolve:** Ensure scoped-sharing mechanics cover `Core.Rc`,
 `Core.ThreadLocal`, and return-bound borrows from `&T`.
+
+**Possible solution(s) [Needs deeper design]:**
+
+-   **Sub-problems resolved by core Carbon fixes:** `Core.ThreadLocal`
+    re-entrancy closes under closure-scoped `Core.ThreadLocal.With` (Gap #24),
+    single-owner upward sharing closes under Gap #34, and `Core.Rc` behind
+    `shared -> value` closes under deep `shared` enforcement (Gaps #15 and #16).
+-   **Remaining deeper design problems:**
+    1.  **Temporary suspension for `Core.Rc`:** Scoped sharing of a `Core.Rc`
+        argument cannot permanently mark `^DefaultRcPlaceSet` `shared` (and
+        should not freeze unrelated `Core.Rc`s indefinitely), requiring either a
+        scoped non-permanent sharing state or rejecting `Core.Rc` at `&T`
+        boundaries unless backed by a dedicated `abstract` place set.
+    2.  **Borrow-returning Rust APIs (`fn get<'a>(&'a Foo) -> &'a Bar`):**
+        Extending a scoped share past the call return requires tying the
+        temporary share to the returned handle's lifetime in the type system
+        (matching Carbon's rule that lifetime-scoped temporary properties live
+        in types rather than effects; tracked in open leads issue #8149).
 
 ### 10. `&mut T` invalidation conflicts with ownership rules and misses owned subobjects
 
@@ -525,6 +781,28 @@ contradictions with Carbon's invalidation rules:
 `invalidate` for Rust `&mut T` boundaries) that invalidates overlapping aliases
 of non-owned places as well as owned subobjects (`^x.any`), and verify how it
 interacts with concrete external place sets.
+
+**Possible solution(s) [Clear direction with open choices]:**
+
+-   **Option A (preferred if Tree Borrows permits):** Avoid non-owner alias
+    invalidation entirely. During the Rust call, deep non-overlap
+    (`[[disjoint]]` over `^x`, `^x.fields`, and `^x.owned` -- excluding unowned
+    external place sets) paired with Gap #11 prevents Carbon aliases from
+    executing while Rust's `&mut T` is active, satisfying LLVM `noalias`. After
+    the call, standard owner-gated `invalidate(^x.owned.any)` invalidates any
+    allocations Rust may have freed or replaced, provided borrow-returning
+    `&mut` APIs return scoped handles (or launder provenance) rather than raw
+    Carbon pointers.
+-   **Option B (dedicated boundary effect):** If Tree Borrows requires
+    invalidating pre-existing Carbon pointers to `^x` itself even after the call
+    returns, introduce a boundary-only effect (`invalidate_aliases`) separate
+    from owner `invalidate` that invalidates overlapping aliases of `^x` and
+    `^x.owned.any` without touching unowned external place sets (avoiding
+    `Core.Slice`/`unknown` breakage and Gap #17) and honoring downward-only
+    invalidation (Gap #43).
+-   **Open choice:** Confirm against Tree Borrows (Gap #13) whether Option A
+    suffices for non-escaping `&mut T` calls, and integrate concrete external
+    place-set handling (Gap #17).
 
 ### 11. `&mut T` global non-overlap bypassed by `Core.ThreadLocal`, locked globals, and `Core.Box.Leak`
 
@@ -571,6 +849,26 @@ places (or make thread-local access disjoint from callbacks), forbid
 lock-precondition callbacks across Rust FFI, and reject `^unsafe` pointers at
 safe `&mut T` boundaries.
 
+**Possible solution(s) [Clear direction with open choices]:**
+
+-   **`Core.ThreadLocal`:** Adopting closure-scoped `Core.ThreadLocal.With`
+    (Gap #24) dynamically traps re-entrant access across Rust callbacks --
+    including indirect paths like `Core.ThreadLocal(Core.Rc(i32))` whose inner
+    pointer carries `^DefaultRcPlaceSet` rather than a thread-local place set.
+    If `Get()` is retained instead, both `&mut T` and `&T` (Gap #9) boundaries
+    must reject non-`shared` places reachable from `Core.ThreadLocal` or
+    `Core.Rc` whenever Rust can re-enter Carbon (including through `Drop`, trait
+    impls, or `extern "C"`, not only explicit callback parameters).
+-   **Locked globals:** Reject callbacks carrying `where locked(...)` or
+    `where readlocked(...)` preconditions across Rust FFI (or forbid passing a
+    `guarded(lock)` place into Rust whenever Rust can invoke a callback holding
+    `lock`).
+-   **`^unsafe` pointers:** Reject `^unsafe` and any `^unsafe.any` descendant at
+    safe Rust reference boundaries (following directly from requiring `unsafe`
+    to dereference `^unsafe T*` in Gap #27).
+-   **Open choice:** Coupled to whether `Core.ThreadLocal` moves to `With`
+    globally (Gap #24).
+
 ### 12. Callback safety effects across the Rust boundary
 
 **Affected docs and units:**
@@ -590,6 +888,25 @@ valid, causing use-after-free in Carbon.
 
 **What to resolve:** Integrate `Core.Effect` propagation and excluded-effect
 constraints into the Rust callback boundary design.
+
+**Possible solution(s) [Clear direction with open choices]:**
+
+-   **Propagate repetition-safe `effect(E)`:** Parameterize Rust callback
+    boundaries with `effect(E)` and apply the `0..N` repetition rules from
+    Gap #39:
+    1.  Because Rust may invoke `FnOnce`, `FnMut`, or `Fn` callbacks zero times,
+        drop or weaken guarantee and invariant effects (`init` to empty, `move`
+        to `mix`, `destroy` to `invalidate`, and forbid `Lock`/`Unlock`).
+    2.  For multi-call callbacks (`Fn`, `FnMut`, and `FnOnce + Clone`/`Copy`),
+        exclude `invalidate`, `move`, `mix`, `move_from`, and `shared` on
+        `^F.deps` and active captures (Gaps #20 and #39).
+    3.  Even for single-call `FnOnce(&mut T)`, forbid `move_from(^y)` and
+        non-`'static` `shared(^y)` on Rust-supplied references.
+    4.  For `Fn + Sync` or `Send` Rust callback traits, require captures to be
+        `shared` (or sendable under Gap #7); for type-erased `dyn FnMut` or
+        `fn()`, bound `E` statically.
+-   **Open choice:** Surface syntax for Crubit-generated `effect(E)` parameters
+    on imported Rust generic functions taking closures.
 
 ### 13. Tree Borrows inclusion direction
 
@@ -620,6 +937,20 @@ superset of safe Rust (with boundary checks keeping Rust-observed executions
 within Tree Borrows), or Carbon's own operational aliasing model being more
 permissive than Tree Borrows while Rust FFI enforces Tree Borrows preconditions
 at the boundary.
+
+**Possible solution(s) [Clear solution]:**
+
+-   **State two operational inclusions instead of static superset phrasing:**
+    Static safe Carbon and safe Rust are incomparable (Carbon permits safe
+    aliased handles and `IdPool` that safe Rust rejects; Rust permits `!Sync`
+    `&T` patterns Carbon's `shared` rejects). Interoperability soundness
+    requires two operational inclusions:
+    1.  `Rust_observed_executions <= Defined_TreeBorrows`, enforced by Rust FFI
+        boundary checks (Gaps #7 through #12).
+    2.  `Defined_TreeBorrows_at_Carbon_FFI <= Defined_Carbon`, ensuring Carbon's
+        optimizer never treats a Tree-Borrows-valid cross-boundary execution as
+        undefined behavior (for example, respecting `Core.UnsafeCell` from
+        Gap #8).
 
 ## Standard library APIs and core safety model
 
@@ -665,6 +996,30 @@ mutability and `shared`, define how `^self.erased_external` carries `const` and
 `shared` in generic bodies, or split mutable, `const`, and `shared` deref and
 indexing interfaces.
 
+**Possible solution(s) [Clear direction with open choices]:**
+
+-   **Associated target place sets with instance-level constraints:** Add
+    `let ^Target of Result;` on `Core.Deref` (plus `Core.IndirectDeref` and
+    `Core.SharedDeref`) and `let ^Element of ElementType;` on `Core.IndexWith`
+    (plus `Core.IndirectIndexWith`), returning `^self.Target ref Result` and
+    `^self.Element ref ElementType`.
+-   **Strict qualifier matching:** Require `impl` return qualifiers (`const`,
+    `shared`) to match the interface signature rather than silently dropping
+    them, and check generic mutability using **instance-level** constraints
+    (`where ^p.Target mutable`, where `Core.Box`'s `^p.Elt` inherits `^p`'s
+    mutability while `Core.Slice(const ^x)` remains `const ^x` even on mutable
+    `ref p`). Avoid type-level `where .^Target mutable` on `Core.Deref` (which
+    would allow mutating an active borrow through `const ref p: Core.Box(i32)`);
+    type-level constraints remain sound on indirect interfaces
+    (`Core.IndirectDeref`, `Core.IndirectIndexWith`).
+-   **Consistent `self` bindings and `shared ^A T*`:** Align `self` binding
+    categories across `Core.Deref` and its implementations (either `const ref
+    self` uniformly or value `self` on `Core.IndirectDeref`) and add an `impl`
+    for `shared ^A T*`.
+-   **Open choices:** Surface syntax for example-level qualifier constraints
+    (`where ^p.Target mutable`) and whether `shared` dereferencing uses
+    `Core.Deref` directly or a dedicated `Core.SharedDeref`.
+
 ### 15. `shared` to value conversion feeds value-`self` mutators and strips `shared`
 
 **Affected docs:**
@@ -705,6 +1060,32 @@ operations are read-only and cannot expose `guarded` fields. In pure Carbon
 or non-`shared`-returning value-`self` methods (such as `Core.Rc.Deref`,
 `Core.Rc.Copy`, `Core.Buf.ValueSpan`, and `Core.Slice.Ref`), and specify how
 `shared` propagates onto external place-set parameters of contained types.
+
+**Possible solution(s) [Clear direction with open choices]:**
+
+-   **Enforce deep `shared` at formation time:** Because checked generics can
+    perform `shared -> value` on an opaque type parameter `T` (such as
+    `fn CloneFromArc[T: Core.Copy](a: Core.Arc(T)) -> T { return *a; }`), check
+    deep `shared` whenever forming a `shared` place or container (`shared ref
+    T`, `Core.Arc(T)`, `OnceCell(T)`, globals). Reject any `T` carrying
+    non-`shared` `unsafe owned` place sets (`Core.Rc`'s `^Q`, coupled with
+    Gap #16) or **any** non-`shared` external place-set parameter (both
+    `mutable` and `const`, because non-`shared` `const` allows unlocked reads of
+    `guarded` fields and shallow traversal to mutable pointers or `Core.Rc`).
+-   **Forbid value-`self` methods from minting non-`shared` references or
+    views:** Because a value place set erases whether the caller started from a
+    `shared` place, a value-`self` method must never return a non-`shared`
+    reference, pointer, or view derived from `self`. Change `Core.Buf.ValueSpan`
+    to take `const ref self` (paired with `SharedSpan(shared ref self)` or a
+    `shared`-preserving view), and keep `Core.Slice.Ref` and `RingQueue.Front`
+    preserving `shared` from their place-set parameter.
+-   **Forbid value copying on internally mutable types and fix `OnceCell.Get`:**
+    Disallow copying value representations and synthesized `Core.Copy` on types
+    containing `guarded` fields, `Core.Atomic`, or `Core.Mutex`. Change
+    `OnceCell(T).Get(shared ref self)` to return `shared ref T` instead of
+    invoking `(T as Core.Copy).Op` concurrently by value.
+-   **Open choice:** Whether `Core.Copy` splits into a `shared`-safe copy
+    interface or takes `shared ref self` for types satisfying deep `shared`.
 
 ### 16. `Core.Rc` hidden behind wrappers or base classes escapes `shared(^Q)`
 
@@ -750,6 +1131,28 @@ emitting `invalidate(^DefaultRcPlaceSet.any)`) as well as immutable borrows.
 (such as `Core.Rc`'s `^Q`) across enclosing types, base classes, and `dyn`
 interfaces just like external place-set parameters, or synthesize an implicit
 multi-owner place-set summary visible across separate compilation and erasure.
+
+**Possible solution(s) [Clear direction with open choices]:**
+
+-   **Cover all `unsafe owned` place sets (`Core.Rc` and `Core.Arc`):** Hiding
+    `Core.Arc` (`shared unsafe owned ^DefaultArcPlaceSet`) behind an
+    unparameterized base class or separately compiled wrapper causes
+    single-threaded use-after-free when destroying the wrapper drops the last
+    reference without emitting `invalidate(^DefaultArcPlaceSet.any)`. The fix
+    must cover all `unsafe owned` parameters, not only non-`shared` `Core.Rc`.
+-   **Explicit forwarding across erasure boundaries:** For `base class`, `dyn`
+    interfaces, and incomplete/Pimpl classes, require explicit safe-forwarding
+    `owned` place-set parameters covering `unsafe owned` members. Making
+    unparameterized `base class` implicitly carry `^DefaultRcPlaceSet` would
+    block sending any `Core.Box(Base)` across threads whenever any `Core.Rc` is
+    live and invalidate all `Core.Rc`/`Core.Arc` pointers on destruction, while
+    a global compiler summary fails on incomplete types.
+-   **Open choices:** Whether concrete classes defined in `.carbon` API files
+    propagate `unsafe owned` members implicitly through `^x.owned` (preserving
+    `^DefaultRcPlaceSet`'s ergonomic default) or require explicit header
+    parameters (preserving API stability across private field changes), plus
+    safe syntax for forwarding `unsafe owned` without writing `unsafe` on safe
+    wrappers.
 
 ### 17. Concrete `^x.any` excludes explicit external place sets during destruction and generic returns
 
@@ -824,6 +1227,28 @@ soundness gaps and a direct rule contradiction:
 external-owner invalidation or propagates `T`'s destruction effects through
 generic containers.
 
+**Possible solution(s) [Clear direction with open choices]:**
+
+-   **Make generic substitution commute with erasure (do not expand concrete
+    `^x.any` globally):** Adding `^x.external.any` to concrete `^x.any`
+    everywhere would `const`-poison mutable getters on any class holding a
+    `Core.Str` and cause dropping a local `var bp: Core.Buf(i32)* = &buf` to
+    invalidate `^buf.Elts`. Instead, keep concrete `^x.any` unchanged in
+    non-generic code, substitute a concrete argument's explicit external place
+    sets (preserving `const` and `shared`) wherever a generic signature mentions
+    `^x.erased_external` (directly or through `^x.any`), and treat
+    `^x.erased_external` as `const` inside checked generic bodies (disallowing
+    mutable or `shared`-stripping returns from it unless bounded).
+-   **Open choice for `Core.Destroy`:** Choose between two consistent rules:
+    1.  _Option A (matches current `Core.Destroy.Op`):_ Forbid `Core.Destroy`
+        implementations from invalidating external owners (restricting
+        destructors to `invalidate(^self.owned.any)`), using explicit close or
+        flush methods for guards that clear external containers.
+    2.  _Option B (associated effect):_ Add an associated
+        `DestroyEffect: Core.Effect` on `Core.Destroy` defaulting to
+        `invalidate(^self.owned.any)` and propagate it through generic
+        containers (`Core.Box`, `Core.Buf`, `Core.Optional`).
+
 ### 18. Moving (`~` / `move_from`) from non-singleton or container-owned references
 
 **Affected docs:**
@@ -857,6 +1282,27 @@ ref Core.MaybeUnformed(T)` calls carrying `move_from`) to trackable singleton
 local variables and temporarily unformed fields whose type is restored before
 escape, rejecting references derived from containers, slices, and `Core.Rc`.
 
+**Possible solution(s) [Clear solution]:**
+
+-   **Restrict substituted `move_from` targets to trackable singletons:** Check
+    every place in the substituted `move_from(^E)` argument (including
+    `move_from(^p.a)` on field projections, `move_from(^*p)` on pointer
+    parameters, and calls converting `ref T -> ref Core.MaybeUnformed(T)` with
+    `move_from`), permitting only:
+    1.  Direct local `var` bindings and their field projections, tracing through
+        local `let ref` and pattern bindings (such as
+        `if let ref x: Handle = h`) back to their underlying root local place.
+    2.  A `ref` parameter (or its field) when either the function declares
+        `move_from` on that place or the field is temporarily unformed and
+        re-initialized before return or escape -- while blocking calls that can
+        observe the temporarily unformed place through aliasing globals,
+        `Core.ThreadLocal`, or `Core.Rc` (Gaps #24 and #41).
+-   **Reject container/slice/`Core.Rc` targets and guard destruction:** Reject
+    moving from container elements (`Core.Buf`, `HeapArray`), slices/views
+    (`Core.Slice`), multi-place pointer dereferences, or `Core.Rc`, and require
+    moved-from targets either to have a valid no-op unformed destructor or to
+    skip destruction under 3-state tracking (PR #7640).
+
 ### 19. Mutable adapter place-set compatibility strips `Core.MaybeUnformed` and C++ `const`
 
 **Affected docs:**
@@ -887,6 +1333,26 @@ prove the targeted element is formed.
 mutability (requiring `unsafe` or `const` where converting between `T` and
 `Core.MaybeUnformed(T)` or `Core.CppCompat.Const(T)` would violate invariants).
 
+**Possible solution(s) [Clear solution]:**
+
+-   **Directional, mutability-aware adapter rules:**
+    1.  **`Core.CppCompat.Const(T)` to `T`:** Permit reading a
+        `Core.CppCompat.Const(T)` place as `T` only through an
+        **always-`const`** place set (never `mutable` and never `maybe_const`,
+        preventing const-stripping through `Id(ref s.k)`); require `unsafe` for
+        mutable conversions.
+    2.  **`T` to `Core.MaybeUnformed(T)`:** Permit read-only/always-`const`
+        conversions freely; permit mutable `T` to `Core.MaybeUnformed(T)`
+        pointer or reference formation only on trackable singleton places
+        allowed by Gap #18, and require every unformed-writing operation
+        (including `Core.AssignWith(Core.MaybeUnformed(T))`) to emit
+        `move_from(^self)` and `invalidate(^self)` (Gap #36).
+    3.  **`Core.MaybeUnformed(T)` to `T`:** Keep `^A.(as T)` safe strictly as a
+        place-set subset in `alias` declarations (preserving `RingBuffer`'s
+        `alias ^Elts = ^alloc.Elts.(as T);`), while gating actual `T*` or
+        `ref T` formation from `Core.MaybeUnformed(T)` behind flow proof of
+        formed state, a dynamic check, or `unsafe`.
+
 ### 20. Higher-order effect exclusions miss cross-element multi-owners, `move`/`mix`, and globals
 
 **Affected docs:**
@@ -916,6 +1382,28 @@ callbacks can still mutate per-element owned containers
 multi-owner place sets, external place sets of element types, `move`/`mix`
 effects, and uncaptured global/thread-local aliases while still permitting
 per-element single-owner mutation in `Transform`.
+
+**Possible solution(s) [Clear direction with open choices]:**
+
+-   **Exclude `invalidate`, `move`, and `mix` on transitive unowned dependencies
+    (`^X.deps`):** Define `^X.deps` as `^X` plus every transitively reachable
+    **unowned** external place-set argument inside `X`'s fields and owned
+    storage (stopping at external boundaries -- not expanding `.owned` of
+    external owners and not including `unsafe owned` `^Q` itself unless an
+    unowned pointer targets `^Q`). Exclude `invalidate`, `move`, and `mix` on
+    `^(S, S.Elts, S.Elts.deps, F.deps)` for repeated callbacks (paired with
+    Gap #24 for globals/`Core.ThreadLocal` and Gap #39 for non-`invalidate`
+    effects).
+-   **Precision check:** This allows `Core.Buf(Core.Buf(i32))` per-element
+    `PushBack`, `b.Transform(fn [ref a] { a.PushBack($0.Size()); })`,
+    `BigEffects` (`$0->Clear()` on `Core.Buf(^a*)`), and
+    `Core.Buf(Core.Rc(i32))` replacing handles when no unowned
+    `^DefaultRcPlaceSet` pointer exists; it rejects `RcAndPtr`,
+    `Core.Box(RcAndPtr)`, `Pair(^a, ^a.Elts)`, and
+    `Core.Box(Pair(^a, ^a.Elts))`.
+-   **Open choice:** Surface syntax and separate-compilation visibility of
+    `^X.deps` across erased and generic element types (coupled with Gaps #16
+    and #17).
 
 ### 21. `mix` and `move` conflict with `may_overlap owned` inline storage
 
@@ -955,6 +1443,20 @@ such as `Core.Optional(T).Elt`:
 `^A.disjoint_owned`), and invalidate `may_overlap owned` inline storage whenever
 an owner is moved or swapped.
 
+**Possible solution(s) [Clear solution]:**
+
+-   **Recursive `^A.disjoint_owned` projection:** Define `^A.disjoint_owned` by
+    recursively traversing `^A`'s fields and `may_overlap owned` members to
+    collect every outermost `disjoint owned` descendant (collecting
+    `Core.Box.Elt` inside `Core.Optional(Core.Box(i32))` while excluding
+    `Core.Optional.Elt` itself).
+-   **Restrict `move` and `mix` to `disjoint owned` and invalidate inline
+    storage:** Use `^Elt[s].disjoint_owned` in `PopBack`, `PopFront`, and `Take`
+    (refining [decisions/ownership.md](decisions/ownership.md)). Require
+    `move(^A, ^B)` and swaps to invalidate `^A`'s `may_overlap owned`
+    descendants (without invalidating `^A` itself per Gap #43) while remapping
+    nested `disjoint owned` descendants underneath them (Gap #32).
+
 ### 22. `move(^A, ^B)` replacing on non-singleton `ref` arguments causes use-after-free
 
 **Affected docs:**
@@ -985,6 +1487,19 @@ Core.Print(*fsb);  // Use-after-free.
 `mix`) whenever the caller's argument place set for `^A` is non-singleton,
 paralleling
 [non-singleton place-set updates](alias_tracking.md#non-singleton-place-set-updates).
+
+**Possible solution(s) [Clear solution]:**
+
+-   **Strict singleton-and-containment condition for replacement:** Allow
+    `move(^A, ^B)` to replace a flow-sensitive pointer's constituent `^p` with
+    `^B` **if and only if** `^A` is a statically known singleton **and**
+    `^p <= ^A` is statically proven.
+-   **Widen on non-singleton or uncertain overlap:** Whenever `^A` is
+    non-singleton, or when `^A` is a singleton that merely `may_overlap`s `^p`
+    without `^p <= ^A` (such as aliasing `ref x` and `ref y` parameters in
+    `^default`), degrade `move(^A, ^B)` to widening (`^(P, B)`) on
+    flow-sensitive pointers and invalidate narrow static pointers that do not
+    cover `^B`.
 
 ### 23. Immutable borrows on `disjoint owned` storage do not block owner mutation
 
@@ -1017,6 +1532,17 @@ ha.Grow(10, ha.Val(0));  // `Grow` reallocates `^ha.Elts` while copying `init_wi
 any owned place `^h.owned` revokes write access on `^h` (or prevents mutable
 `ref h` arguments that can access or invalidate `^h.owned`), and check aliasing
 between `self` and `init_with` on container resizing methods.
+
+**Possible solution(s) [Clear solution]:**
+
+-   **Semantic upward borrow revocation:** Express immutable-borrow write
+    revocation semantically rather than by syntactic prefix: while any place set
+    `^B` is immutably borrowed (including through `Val` or a value parameter),
+    revoke write permission (marking flow-sensitively `const`) on every place
+    set `^X` such that `^X` or `^X.owned.any` may overlap `^B`. This covers
+    direct owners (`^h` for `Core.Buf`), multi-owners (`^Q` for `Core.Rc`), and
+    symbolic `^default` arguments whose place set lacks a syntactic `^h.Elts`
+    prefix, blocking `MutateElem(ref h)` and `ha.Grow(10, ha.Val(0))` uniformly.
 
 ### 24. `Core.ThreadLocal` and locked globals break pure-Carbon immutable borrows and temporal safety
 
@@ -1053,6 +1579,32 @@ fn UafLocked(b: Core.Buf(i32)) -> i32
 globals in overlap and immutable-borrow checking (or require explicit overlap or
 non-overlap with value parameters).
 
+**Possible solution(s) [Clear direction with open choices]:**
+
+-   **Locked places (clear solution):** Apply overlap checking to every
+    `where locked(path)` precondition (both globals like `where locked(g_mu)`
+    and member locks like `where locked(h.mu)`): treat `^path.Guarded` as an
+    implicit mutable argument checked for overlap against value parameters,
+    local immutable borrows, `^` disjoint parameters, and temporarily unformed
+    places (Gap #18), and include `^path.Guarded` in `^any.mutable.owned` (so
+    `invalidate` and `unknown` under `where locked(path)` remain sound). In
+    addition, require write permission on `^h.mu.Guarded` when forming
+    `shared ref h` from a non-`shared` object `h` with `guarded` fields
+    (blocking single-threaded interior-mutability UAF such as
+    `ClearViaShared(shared ref h)` while `h.buf` is immutably borrowed).
+-   **`Core.ThreadLocal` (clear direction):** Replace
+    `Core.ThreadLocal(T).Get()` with a closure-scoped accessor
+    `g.With(fn (ref x: T) { ... })` backed by a per-slot dynamic re-entrancy
+    trap (rejecting nested `With` on the same slot) and excluding `shared(^x)`
+    from the callback's effect `E(^x)`. Unlike a movable borrow guard (unsound
+    because Carbon lacks a `!Send` trait to stop `CreateThread` from moving the
+    guard) or viral read/write effects (rejected in
+    [decisions/safety_effects.md](decisions/safety_effects.md)), `With` needs no
+    `!Send` trait or unshareable place type, composes with structured
+    concurrency, and closes Gaps #9 and #11(1).
+-   **Open choice:** Ergonomics of `With` and whether to add a `WithConst`
+    variant allowing re-entrant read-only access.
+
 ### 25. `Core.Mutex.Unlock` and `locked(path)` prefix mutation
 
 **Affected docs:**
@@ -1087,6 +1639,29 @@ Three gaps affect lock tracking beyond the open question in
 scoped invalidation covering `^Guarded.any` (including `shared` references
 derived during the critical section), pin/forbid mutating any prefix of a
 `locked(path)` while held, and forbid destroying a held lock.
+
+**Possible solution(s) [Clear direction with open choices]:**
+
+-   **Stop `shared(^A)` at `guarded` fields:** Refine `shared(^A)` so marking an
+    enclosing object or global `shared` makes the object and its mutex
+    permanently `shared` while leaving `guarded` fields lock-protected rather
+    than permanently unstructured-shared. Without this boundary, `Unlock()`'s
+    scoped invalidation (and `g_state.buf.PushBack(1)` while locked) would
+    conflict with `shared` on every global or thread-shared `SyncState`, whereas
+    direct `CreateThread` captures of `shared ref s.i` still mark `^s.i`
+    unstructured-shared and get rejected at `Unlock()`.
+-   **Scoped `Unlock()` invalidation of `^Guarded.any`:** Replace permanent
+    `shared(^Guarded)` on `Unlock()` with a scoped invalidation over
+    `^Guarded.any` that invalidates every reference (including `shared ref`s)
+    derived during the critical section without permanently freezing `^Guarded`.
+-   **Pin `path`, every prefix, and reject overlapping `invalidate`:** While
+    `locked(path)` is held, forbid mutating, moving, destroying, or invalidating
+    `path` itself (preventing `mu.Lock(); var mu2 = ~mu;`), any prefix of `path`
+    (preventing `sc1->mu.Lock(); sc1 = sc2;`), or any enclosing lock whose
+    `Unlock()` would invalidate a held inner lock (`o.mu1.Unlock()` while
+    `o.box.Ref().mu` is held).
+-   **Open choice:** Coordinating pinned-path tracking with distinct lock-entry
+    identity in Gap #35.
 
 ### 26. Arena-backed `Core.Box` leaves `^b.Elt` unlinked from `^arena.Elts`
 
@@ -1125,6 +1700,23 @@ for arena-backed `Core.Rc` in
 [multiple ownership future work](multiple_ownership.md#future-work)) so
 `Reset()` invalidates `^b.Elt` directly.
 
+**Possible solution(s) [Clear direction with open choices]:**
+
+-   **Bind public `^b.Elt` to the allocator's external place set:** Link the
+    box's public `^Elt` (not only its private pointer) to the arena -- either by
+    adding an associated `let ^Backing;` on `BoxDeallocate` (defaulting to an
+    independent heap set for the global allocator and `^Elts` for
+    `BumpArenaAllocator.Deallocator(^Elts)`) or by introducing an
+    `ArenaBox(T, ^A)` declaring `disjoint owned ^Elt <= ^A of T;`.
+-   **Companion rules for sibling boxes:** Pair this with downward-only
+    invalidation (Gap #43, so destroying `b2` invalidates `^b2.Elt` without
+    invalidating `^arena.Elts` or sibling `^b1.Elt`) and treat distinct
+    `disjoint owned` subsets `^b1.Elt` and `^b2.Elt` as non-overlapping even
+    when both satisfy `<= ^arena.Elts`.
+-   **Open choice:** Generalizing `Core.Box` with an allocator-supplied
+    `^Backing` bound versus using a dedicated `ArenaBox` type (and extending the
+    same subset bound to arena-backed `Core.Rc`).
+
 ### 27. `^unsafe` cross-thread sends, nested lifetimes, and unconditional `Core.MaybeUnformed` `Core.UnformedInit`
 
 **Affected docs:**
@@ -1159,6 +1751,26 @@ whether `Core.Box.Leak()` forbids non-`^eternal` external place sets (or
 whether invalidating `^a` invalidates `^unsafe C(^a)*`), and resolve the
 `Core.MaybeUnformed(T)` `Core.UnformedInit` constraint.
 
+**Possible solution(s) [Clear direction with open choices]:**
+
+-   **Require `unsafe` to dereference `^unsafe T*` directly
+    ([decisions/ownership.md](decisions/ownership.md#boxleak-and-converting-unsafe-place-sets)):**
+    Merely rejecting `CreateThread` captures of `^unsafe T*` is bypassed by
+    wrapping `private var p: ^unsafe i32*` in a parameterless class or capturing
+    `shared ref u` (since `^unsafe` is never invalidated, a sibling pointer
+    stays mutable). Treating `^unsafe T*` as opaque until attached to a safe
+    place set with `unsafe as` closes #27(1), #27(2) (alongside invalidating
+    `^unsafe C(^a)*` on `invalidate(^a)`), Gap #11(3), and the open
+    leaked-`Core.Buf` UAF together. If safe immutable leaks are desired, add a
+    separate `Core.Box.LeakEternal()` requiring `^T.external <= ^eternal` and
+    returning `shared ^eternal T*` (or `const ^eternal T*`).
+-   **Constrain `Core.MaybeUnformed(T) as Core.UnformedInit`:** Restrict the
+    `impl` to `T:! Core.UnformedInit` (types with a valid unformed state), and
+    use `Core.Storage(T)` (or an `unsafe` constructor) for types such as
+    `OnceCell.value` that manage initialization manually.
+-   **Open choice:** Whether to provide `Core.Box.LeakEternal()` alongside
+    opaque `^unsafe T*`.
+
 ### 28. Pointer parameters naming an enclosing `maybe_const` class parameter
 
 **Affected docs:**
@@ -1190,6 +1802,21 @@ matching mutability.
 mutability (or require deduced free factory functions such as
 `Core.SliceFromRawParts`), and parameterize pointer `Core.AssignWith` by a
 separate valid `^B <= ^A` so `other` does not inherit `^A`'s invalidation.
+
+**Possible solution(s) [Clear solution]:**
+
+-   **Inherit enclosing `maybe_const` mutability:** Specify that a pointer
+    parameter `ptr: ^A T*` whose `^A` names an already-bound `maybe_const`
+    parameter of an enclosing `class` or `impl forall [^A]` inherits `^A`'s
+    exact instantiated mutability (making `Core.Slice.FromRawParts` work for
+    both mutable and `const` slices), while `ptr: const ^A T*` on an enclosing
+    `maybe_const ^A` remains always-`const`.
+-   **Separate valid source parameter on `Core.AssignWith`:** Declare
+    `impl forall [^A, ^B <= ^A, T: type] ^A T* as Core.AssignWith(^B T*)`
+    requiring compatible mutability (`^B <= ^A`, allowing `mutable <= const` so
+    `const_ptr = mut_ptr` compiles while rejecting `mut_ptr = const_ptr`),
+    keeping `other` free of `^A`'s invalidation under
+    `[[overwrites(^self, ^A)]]`.
 
 ### 29. Const-preserving `maybe_const` breaks covariant `const ref` and `const (...*)*` parameters
 
@@ -1235,6 +1862,16 @@ inner pointer place sets whenever the outer place set is `maybe_const` (allowing
 covariance only on always-`const` parameters), or forbid const-preserving
 returns from forwarding a covariantly widened parameter as mutable.
 
+**Possible solution(s) [Clear solution]:**
+
+-   **Restrict inner-pointer covariance to always-`const` outer layers:** Allow
+    covariance in an inner pointer place set `^A` if and only if **every**
+    enclosing pointer or `ref` layer is either a value position or an
+    **always-`const`** place set (`[^M const]`, never `maybe_const` `const ref`
+    or `const ^M`, never `mutable`, and keeping `shared` invariant). This keeps
+    covariance working on true read-only parameters while closing
+    const-preserving widening leaks at any nesting depth.
+
 ### 30. Persistent aliases to flow-sensitive locals break strong updates
 
 **Affected docs:**
@@ -1273,6 +1910,17 @@ still assumes `p` has its pre-call place set.
 with omitted (flow-sensitive) place sets, or freeze a local's place set to a
 fixed static set once its address is taken (and invalidate existing aliases on
 strong updates).
+
+**Possible solution(s) [Clear solution]:**
+
+-   **Forbid persistent aliases to flow-sensitive locals:** Reject forming any
+    persistent pointer or reference (`&local`, escaping `ref` returns, and
+    lambda `[ref]`/`[const ref]` captures) targeting a local variable or
+    subobject whose type carries an omitted flow-sensitive place set (including
+    `var p: i32*`, `var c: C()`, `Core.Optional(i32*)`, and structs with
+    flow-sensitive fields), while continuing to allow non-escaping call-site
+    `ref` arguments (handled by two-pass deduction). Locals that need `&p`
+    declare an explicit static place set such as `var p: ^(a, b) i32* = &a;`.
 
 ### 31. Erased place sets make dynamic downcasts (`^A.(as T)`) unsound
 
@@ -1322,6 +1970,22 @@ place set `^W` (preserving `const`/`shared` and disallowing narrowed or
 disjoint parameters), or reject downcasting to parameterized derived types
 unless place-set arguments are statically unique or verified.
 
+**Possible solution(s) [Clear direction with open choices]:**
+
+-   **Restrict safe downcasts to exact, invertible base mappings:** Note that
+    reconstructing `const D(^W, ^W)*` remains unsound under shallow `const`
+    (`var pp: ^X (^Y i32*)*; *(dp->pp) = dp->pz;`) and `Core.Rc(^X i32*)`, and
+    even single-parameter `D(^X)` extending `B(^(X, buf.Elts))` or `B(const ^X)`
+    is not invertible. Permit safe dynamic downcasts from `B(^W1, ..., ^Wk)` to
+    `D` only when `D`'s `extend base: B(...)` mapping is exact and invertible --
+    specifically, parameterless `D`, or `D(^X1, ..., ^Xk)` extending
+    `B(^X1, ..., ^Xk)` with matching qualifiers, no merging, widening, or local
+    captures, and invariant `B`. Require `unsafe` for downcasts to derived types
+    whose base mapping merges or widens place-set parameters.
+-   **Open choice:** Whether to later allow a safe read-only downcast for
+    derived classes whose fields are transitively deep-`const` with no inner
+    mutable pointers or `Core.Rc`.
+
 ### 32. `move` and `mix` miss nested `disjoint owned` paths
 
 **Affected docs:**
@@ -1360,6 +2024,20 @@ transitive operations covering all nested `disjoint owned` suffixes
 nested owned paths are invalidated unless their static place set covers the
 remapped nested path.
 
+**Possible solution(s) [Clear solution]:**
+
+-   **Prefix rewriting across inline prefixes and arbitrary suffixes:** Define
+    `move(^A, ^B)` to rewrite any path matching `^A.<inline_prefix>.d.<rest>`
+    (where `<inline_prefix>` is zero or more field or `may_overlap owned`
+    segments and `d` is the outermost `disjoint owned` segment per Gap #21) to
+    `^B.<inline_prefix>.d.<rest>`, applying equally to external place-set
+    arguments on wrappers such as `Cursor(^ba.Elt.Elt)`.
+-   **`mix`, static pointers, and loop paths:** Define `mix` correspondingly to
+    preserve nested suffixes across type-compatible places, invalidate fixed
+    static pointers whose static place set does not cover the remapped nested
+    path, and conservatively invalidate infinite regular paths whose `.any.`
+    precedes `d`.
+
 ### 33. `move(^A, ^B)` contradicts binary interface and virtual effect polarity
 
 **Affected docs:**
@@ -1388,6 +2066,24 @@ destroying `var a`):
 **What to resolve:** Add an invariant matching polarity (or exact-effect rule)
 for `move(^A, ^B)` across interface/`impl` and virtual/`override` boundaries,
 and define how `mix` and `invalidate` subsume `move` in interface matching.
+
+**Possible solution(s) [Clear solution]:**
+
+-   **General effect refinement partial order:** Replace the binary
+    hazard/guarantee split with an effect refinement order across
+    interface/`impl` and virtual/`override` boundaries (covering `move` here and
+    `destroy` in Gap #5):
+    -   `move(^A, ^B1)` refines `move(^A, ^B2)` when `^B1 <= ^B2` (invariant in
+        `^A`, covariant in `^B`).
+    -   `move(^A, ^B)` refines `mix(^(A, B).disjoint_owned)` paired with
+        `invalidate(^A.may_overlap_owned)` (Gap #21).
+    -   `move(^A, ^B)` refines deep `invalidate(^A.owned.any)` (shallow
+        `invalidate(^A.disjoint_owned)` is insufficient because `move` also
+        relocates nested `^A.Elt.Elt` and invalidates `may_overlap owned`
+        members).
+    -   An `impl` cannot omit an interface's `move` unless the interface
+        declared a weaker effect (`mix` or `invalidate`), and cannot add `move`
+        to an effect-free interface.
 
 ### 34. `shared(^b.Elt)` does not propagate upward to owner `^b` or across `move`/`mix`
 
@@ -1435,6 +2131,21 @@ non-`shared` access to any owner `^b` whose owned place `^b.owned` is `shared`)
 and propagate `shared` status across `move` and `mix` effects (or reject
 `move`/`mix` on `shared` places).
 
+**Possible solution(s) [Clear solution]:**
+
+-   **Transitive semantic upward propagation (unified with Gap #23):** Marking
+    any place set `^S` `shared` (permanently or scoped) revokes write permission
+    on every place set `^X` whose `^X` or `^X.owned.any` may overlap `^S`,
+    transitively across arbitrary nesting (`^items.Elts.Elt` blocks mutating
+    both `^items.Elts` and `^items`). Block passing any value whose type carries
+    a mutable place-set argument overlapping an affected ancestor (preventing
+    `MutateIntInRcBox(r1)` on `Core.Rc(Core.Box(i32))` by value).
+-   **Reject `move`/`mix` overlapping `shared`:** Forbid `move` and `mix`
+    whenever any affected owned place overlaps a `shared` place (preferring
+    rejection over propagation because effects are unordered, `~b` is already
+    forbidden on owners of `shared` places, and rejection covers scoped sharing
+    uniformly).
+
 ### 35. Aliased locks and non-singleton `*p` lock paths break mutual exclusion
 
 **Affected docs:**
@@ -1460,6 +2171,28 @@ Carbon:
 **What to resolve:** Require distinct `where locked(...)` guard parameters to
 be non-aliasing (or reject unlocking one guard when another held lock path may
 alias it), and restrict lock-acquire/release paths to immutable singleton paths.
+
+**Possible solution(s) [Clear direction with open choices]:**
+
+-   **Track distinct lock-acquisition entries `(L_id, pinned_path)`:** Rejecting
+    non-singleton lock place sets or requiring disjoint place sets across
+    `where locked(...)` parameters would break `Core.Arc(Counter)`
+    (`sc->mu.Lock()`) and `Transfer(a: Core.Arc(Account), b: Core.Arc(Account))`
+    because all `Core.Arc`s share `^DefaultArcPlaceSet` (and `Core.Buf` elements
+    share `^accounts.Elts`). Instead, require **pinned paths** (immutable
+    prefixes per Gap #25) rather than singleton place sets, record each
+    `Lock()` as a distinct flow entry `(L_id, pinned_path)`, and require
+    distinct `where locked(...)` preconditions at a call site to match distinct
+    held entries `L_i != L_j`. Because `Core.Mutex` is non-reentrant, two live
+    acquisitions dynamically guarantee two distinct mutexes even when static
+    place sets overlap, while `TwoLocks(shared ref s, shared ref s)` under one
+    lock fails. `Unlock()` removes only the matched `L_i` (while its scoped
+    `invalidate(^Guarded.any)` in Gap #25 still invalidates overlapping derived
+    references).
+-   **Open choices:** Extending distinct entry tracking to `where
+    readlocked(...)` (where two `ReadLock()` calls on the same lock legitimately
+    produce two entries needing two `ReadUnlock()`s) and specifying pinned-path
+    equivalence at control-flow joins.
 
 ### 36. `move_from` and `~` on locals and fields leave existing pointers and wrappers valid
 
@@ -1490,6 +2223,20 @@ temporarily unformed window in `Swap(ref p: PairOfBoxes)`.
 targeting `^A`, while leaving `Core.MaybeUnformed(T)*` pointers valid if
 desired), and ensure `move(^b, ^q)` preserves `^b.Elt` pointers when `^b`
 itself is invalidated.
+
+**Possible solution(s) [Clear solution]:**
+
+-   **Emit non-owner invalidation of `^A.any` on `~` and bare `move_from(^A)`:**
+    Require `~` and bare `move_from(^A)` to invalidate `^A` itself (using
+    non-owner place invalidation, shared with Gap #10) as well as `^A.owned.any`
+    (so `TakeBox(ref b)` invalidates `^b.Elt` when not paired with
+    `move`/`mix`). When explicitly paired with `move(^A, ^B)` or `mix`, preserve
+    remapped `disjoint owned` descendants while still invalidating `^A` and its
+    `may_overlap owned` members (Gap #21).
+-   **Gate access to unformed places:** Reject any expression overlapping an
+    unformed place, except `Core.MaybeUnformed(T)` operations targeting that
+    exact unformed place (allowing `DoesInit(ref p.a)` while rejecting
+    `Core.MaybeUnformed(Pair)` on enclosing `p` when only `p.a` is unformed).
 
 ### 37. `init(^A)` and `init(^*p)` on non-singleton places mark uninitialized places formed
 
@@ -1526,6 +2273,19 @@ definitely initialized only when the caller's substituted argument place set
 for `^A` is a known singleton naming that exact local (`^a`), treating
 multi-place substitutions as no-ops for initialization state (or rejecting
 non-singleton arguments to `init`).
+
+**Possible solution(s) [Clear solution]:**
+
+-   **Enforce singleton guarantees on both caller and callee sides:**
+    1.  **Caller side:** Transition a local variable, field, or `ref` parameter
+        (or its field) to definitely initialized only when the substituted
+        argument for `^A` is a statically known singleton naming that exact
+        place; treat multi-place substitutions as no-ops for initialization
+        state (or reject non-singleton arguments).
+    2.  **Callee side:** Reject declaring `init(^A)` on a non-singleton
+        parameter `^A`, and verify `init(^*p)` strictly through the **entry
+        pointer value of `p`** (never through a reassigned `p = q` or an
+        aliasing parameter `q` in the same place set).
 
 ### 38. Self-referential owning types break under relocation, copying, sends, and initialization
 
@@ -1574,6 +2334,30 @@ field-targeting self-references, forbid default shallow-pointer `Core.Copy` on
 self-referential types, and define aggregate initialization typing when moving
 an owner alongside a pointer into its `disjoint owned` storage.
 
+**Possible solution(s) [Clear direction with open choices]:**
+
+-   **Publicly visible relocatability for default `Core.Move`:** Synthesize
+    default bitwise `Core.Move` only when every internal `^self.<path>`
+    reference across all field types (recursively) crosses at least one
+    `disjoint owned` segment. Classes with field-targeting self-references
+    (`Context`, `PacketValidation`) omit default `Core.Move` (making
+    non-movability visible in public class declarations for separate
+    compilation; `PacketValidation` may still provide a custom `Core.Move` that
+    resets or recomputes `first_invalid`).
+-   **Suppress default `Core.Copy` and enforce valid-field exit invariants:**
+    Forbid synthesized shallow-pointer `Core.Copy` on any self-referential
+    class (requiring custom `Core.Copy`), and require methods that mutate an
+    internal owner (such as `g.b` in `BoxAndPtr`) to restore dependent
+    self-referential pointer fields (`g.p`) before returning or escaping.
+-   **Left-to-right aggregate initialization:** Evaluate aggregate initializers
+    such as `{.b = ~b, .p = &p}` left-to-right, applying `move(^b, ^target.b)`
+    for any target place `^target` (`^grouped`, `^return`, `^temp`,
+    `^outer.inner`) so `&p` updates to `^target.b.Elt` before type-checking
+    `.p`.
+-   **Open choice:** How non-movable (`!Core.Move`) self-referential classes
+    compose with factory functions and guaranteed return-slot / in-place
+    initialization.
+
 ### 39. Higher-order exclusions, `E(^none)`, `E(^self.Elts)`, and deduction tie-breakers drop live effects
 
 **Affected docs:**
@@ -1614,6 +2398,30 @@ repeated callbacks (or define an idempotent/repeatable effect constraint), keep
 external place sets of local arguments when substituting `E(^none)`, degrade or
 reject singleton effects (`move`, `init`) under multi-place substitution, and
 avoid unsound tie-breakers on ambiguous effect deduction.
+
+**Possible solution(s) [Clear direction with open choices]:**
+
+-   **Repetition-safe effect closure `repeat(E)` for `0..N` callbacks:** Because
+    `Map` and `Transform` may invoke a callback zero, one, or many times,
+    propagating raw `effect(E)` is unsound even for captured (non-`^y`) effects
+    (`empty_buf.Map(fn { g_mu.Lock(); })`, `init(^uninit)`, or `b1.Swap(ref
+    b2)`). Either exclude `init`, `lock_acquire`, `lock_release`, `move`, and
+    `destroy` from `E`, or propagate a closure `repeat(E)` (`init` to empty,
+    `move` to `mix`, `destroy` to `invalidate`, forbidding `lock_acquire` and
+    `lock_release`) alongside excluding `invalidate`, `move`, `mix`,
+    `move_from`, and `shared` on `^(S, S.Elts, S.Elts.deps, F.deps)` (Gap #20).
+-   **Reject caller-reachable places under `E(^none)`:** Because `E(^none)` in a
+    signature cannot name body locals, body checking must reject invoking
+    `f(ref local)` under `E(^none)` whenever `local` carries any
+    caller-reachable external or `unsafe owned` place set, requiring the
+    signature to pass those reachable place sets to `E(...)`.
+-   **Multi-place `E(^self.Elts)` and deduction ambiguity:** Multi-place
+    substitution degrades or rejects singleton effects (`move`, `init`) under
+    Gaps #22 and #37 (and `repeat(E)`). Reject ambiguous effect deductions (or
+    combine hazards by union and guarantees by intersection while rejecting
+    ambiguous `move` -- never union `init` guarantees).
+-   **Open choice:** Surface syntax for `repeat(E)` / repeatable-effect
+    constraints versus explicit exclusion lists on standard library HOFs.
 
 ### 40. Pure-Carbon `unknown` misses shallow-`const` pointers and `Core.Rc` behind `const ref` or values
 
@@ -1666,6 +2474,22 @@ transitively through mutable pointers, explicit external place sets, and
 reconcile [temporal_safety.md](temporal_safety.md#preventing-invalidation)'s
 guarantee for shallow-`const` and multiple-ownership wrappers.
 
+**Possible solution(s) [Clear direction with open choices]:**
+
+-   **Transitive traversal through mutable pointers and `Core.Rc`:** Define
+    `^any.mutable.owned` in `unknown` to traverse transitively from all
+    arguments (including through `const ref`, value parameters, and owned
+    storage) into every reachable mutable external place set and mutable
+    `Core.Rc` (`unsafe owned`) place set, stopping at `shared` boundaries (and
+    using Gaps #16 and #17 so explicit and hidden place sets are visible).
+    Narrow [temporal_safety.md](temporal_safety.md#preventing-invalidation)'s
+    isolation guarantee to single owners reached strictly through `const` or
+    value paths containing no mutable external pointers or `Core.Rc`.
+-   **Open choice for `Core.ThreadLocal`:** Zero-field `TlsClearer` still
+    reaches `Core.ThreadLocal` storage; close this either by adopting
+    re-entrancy-trapping `Core.ThreadLocal.With` (Gap #24) or by having
+    `unknown` invalidate `Core.ThreadLocal` owned data.
+
 ### 41. `Core.Rc` self-destruction cycles and function-local `abstract` place sets
 
 **Affected docs:**
@@ -1690,20 +2514,23 @@ Two gaps affect `Core.Rc`'s `abstract` place sets:
       var next: Core.Optional(Core.Rc(Node));
       var val: i32;
       fn BreakAndRead(ref self) invalidate(^DefaultRcPlaceSet.any) {
-        // Frees the cycle including `self` if `self` had refcount 1 from the
-        // cycle; `^self` is not statically known to overlap
+        // In a 2-node cycle `a -> b -> a` where caller holds only `a`
+        // (`rc(b) == 1` solely from `a.next`), calling
+        // `a->next.Ref()->BreakAndRead()` clears `a.next`, freeing `self` (`b`)
+        // because `^self` is not statically known to overlap
         // `^DefaultRcPlaceSet`.
-        self.next = .None;
+        self.next.Ref()->next = .None;
         Core.Print(self.val);  // Zero-`unsafe` heap use-after-free.
       }
     }
     ```
 
-    At the call site `r->BreakAndRead()`, `r` keeps a reference count alive
-    only if `r` is not itself dropped during the call; if `r` is the last
-    external handle or moved into a temporary (`(~r)->BreakAndRead()` or
-    clearing an enclosing `Core.Buf(Core.Rc(Node))`), `self.next = .None` drops
-    `self` to refcount 0 while `self` is still in use inside `BreakAndRead`.
+    Even while `a` stays alive for the entire call, `a->next` holds the sole
+    reference to `b` (`self`), so clearing `self.next.Ref()->next` drops `self`
+    to refcount 0 while `self` is still in use inside `BreakAndRead`. The same
+    issue arises whenever a second parameter drops an enclosing owner (for
+    example, clearing a `Core.Rc(Core.Buf(Node))` passed alongside
+    `ref r->Ref(0)`).
 
 2.  **Function-local `abstract ^G;` across recursion and escaping `auto`:**
     [multiple_ownership.md](multiple_ownership.md#abstract-place-sets) allows
@@ -1718,6 +2545,34 @@ immutable borrow or pin on `r` (preventing `r` from being dropped during the
 call, or propagating `^self <= ^DefaultRcPlaceSet` overlap for recursive
 `Core.Rc` types), and define recursion and escape-checking rules for
 function-scoped `abstract` place sets.
+
+**Possible solution(s) [Clear direction with open choices]:**
+
+-   **Cyclic `Core.Rc` self-destruction (open ergonomic tradeoff):** Caller-side
+    pinning of the root handle alone misses both `a->next.Ref()->BreakAndRead()`
+    and `Evil(ref r->Ref(0), r)` where `r2->Clear()` frees the target while `r`
+    stays alive, whereas making `^default` unconditionally `may_overlap` all
+    `abstract` place sets breaks ordinary code
+    (dropping a temporary `Core.Rc` inside any function taking unannotated
+    `ref x: i32` would invalidate `x`, and `User.ClearCache(ref self)` would
+    fail unless marked `^ ref self`, which then rejects
+    `rc_user->ClearCache()`). Two viable directions:
+    1.  _Type-directed overlap:_ Make `^default` for type `T` `may_overlap` an
+        `abstract` place set `^Q` only when `^Q` can store `T` (for example,
+        typed `Core.Rc(T, abstract ^Q)` where `^Q of T` overlaps only compatible
+        `^default` parameters, including erased `abstract` sets in generics).
+    2.  _Pinned dereference plus explicit `^Q` on cyclic mutators:_ Keep an
+        active pin on `r` across `r->Foo()` calls and require methods that can
+        break a `Core.Rc` cycle containing `self` to name `^Q` (or break cycles
+        through `Core.Weak` / non-re-entrant helpers).
+-   **Function-local `abstract ^G;`:** Forbid `^G` from escaping into the
+    function's return type (including `auto` deduction), returned closures, or
+    caller-visible parameter or global types -- while still permitting moving a
+    sole `Core.Rc(T, abstract ^G)` into `CreateThread` (`MoveSoleRc`). Treat
+    function-local `abstract ^G;` as shared across recursive calls of the same
+    function, and scope declarations to their enclosing block so an
+    `abstract ^G;` declared inside a loop body does not poison later iterations
+    after `CreateThread`.
 
 ### 42. Unrestricted global initializers contradict thread-spawn and initialization-order safety
 
@@ -1744,6 +2599,29 @@ guarantee that dynamic global initialization finishes before thread spawning
 and before any global is read (for example, using lazy/once initialization,
 acyclic initialization-order checking, or forbidding thread spawning before
 global initialization completes).
+
+**Possible solution(s) [Needs deeper design]:**
+
+-   **Compile-time constant static globals plus thread-safe lazy dynamic
+    globals (revisits prior decision):** Restricting _safe_ Carbon global
+    initializers to non-spawning, acyclic code while allowing `unsafe` global
+    initialization remains unsound: a non-buggy C++ global initializer (such as
+    a watchdog thread) can spawn a thread before Carbon's eager global
+    initializers finish and invoke a strict safe Carbon function reading an
+    uninitialized Carbon global, and separate compilation cannot verify
+    cross-file acyclicity or non-spawning without whole-program analysis and
+    viral `no_spawn` effects.
+-   Restricting eager static globals to compile-time constants and backing
+    dynamic globals with thread-safe lazy once-initialization (`OnceCell`-like,
+    returning `shared ref T` per Gap #15, trapping dynamically on same-thread
+    cyclic initialization, and never destroyed) stays sound even alongside
+    unrestricted C++ global initializers, needs no whole-program analysis, and
+    aligns with
+    [decisions/threads.md](decisions/threads.md#dynamic-initialization-of-globals-before-the-first-thread-starts)'s
+    rationale for rejecting both `Run()`-deferred init and effect-restricted
+    eager init. Open tradeoffs: C++-style eager side-effecting registration
+    globals (requiring explicit `unsafe` init hooks) and an atomic-load fast
+    path on dynamic globals.
 
 ### 43. Symmetric overlap in `invalidate` falsely self-invalidates `may_overlap owned` owners
 
@@ -1779,3 +2657,19 @@ invalidating `^A` invalidates subobjects and `may_overlap owned` descendants of
 owned` descendant `^o.Elt` does not invalidate pointers to the enclosing owner
 `^o` or its parent `^s` (except pointers specifically targeting `^o.Elt` or its
 subobjects).
+
+**Possible solution(s) [Clear solution]:**
+
+-   **Semantic downward-only invalidation:** Keep aliasing overlap symmetric,
+    and define invalidation propagation asymmetrically without relying on a
+    syntactic prefix check: `invalidate(^A)` invalidates every place set `^P`
+    that is **neither statically proven disjoint from `^A` nor statically proven
+    to be a strict ancestor of `^A`**. Thus `o.Reset()`
+    (`invalidate(^o.Elt.any)`) leaves `^o` and `^s` valid while still
+    invalidating a symbolic `p: i32*` in `^default` that may alias `&o.Ref()`.
+-   **Close the separate-compilation wrapper hole:** Forbid a class
+    parameterized by `^A` from storing an unowned pointer into `^A.owned` (such
+    as `^A.Elt` or `^A.Elts`) unless that owned place set is itself passed as an
+    external place-set parameter (`HoldsElt(^o.Elt)` rather than
+    `HoldsElt(^o)`), matching `Cursor(^box.Elt)` and `Core.Slice(^buf.Elts)` and
+    enabling Gap #26.
