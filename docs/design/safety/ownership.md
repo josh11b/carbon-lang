@@ -203,7 +203,7 @@ encapsulating both steps behind a safe API.
 
 > **Open question:** Dereferencing a mutable `^unsafe T*` (such as
 > `^unsafe Core.Buf(i32)*`) can mutate and invalidate owned subobjects
-> (`^(*p).Elts`) without calling an `unsafe` allocator API. Should we allow safe
+> (`^p->Elts`) without calling an `unsafe` allocator API. Should we allow safe
 > dereferencing of `^unsafe T*` (leaning toward limiting "never invalidated" to
 > `^unsafe` itself while still tracking and invalidating owned subobjects across
 > `^unsafe` aliases, if viable and sound alongside `shared` global `^unsafe`

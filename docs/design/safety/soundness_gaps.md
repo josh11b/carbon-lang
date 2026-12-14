@@ -3152,8 +3152,8 @@ Four gaps affect higher-order effect checking beyond Gap #20:
 2.  **`E(^none)` drops effects on caller-reachable targets inside locals:**
     When a higher-order function creates a local holding a caller-reachable
     pointer or slice (`var local_ptr: ^caller_buf* = &caller_buf;`) and invokes
-    a callback `f(ref local_ptr)` whose effect is `invalidate(^*x.Elts.any)`,
-    substituting `^none` for `^x` turns `^*x.Elts.any` into `^*none...` = empty
+    a callback `f(ref local_ptr)` whose effect is `invalidate(^x->Elts.any)`,
+    substituting `^none` for `^x` turns `^x->Elts.any` into `^none->...` = empty
     rather than preserving `invalidate(^caller_buf.Elts.any)` -> caller UAF.
 3.  **Multi-place substitution `E(^self.Elts)` breaks singleton effects:**
     Substituting multi-place `^self.Elts` for `^y` in `Core.Buf.Transform`

@@ -314,12 +314,12 @@ allocators construct `Core.Box(T, Dealloc)` through `unsafe FromRaw`.
 
 ```carbon
 interface BoxDeallocate {
-  unsafe fn Op[T: Core.Destroy](p: T*) invalidate(^*p.any);
+  unsafe fn Op[T: Core.Destroy](p: T*) invalidate(^p->any);
 }
 
 class DefaultBoxDeallocate {
   impl as BoxDeallocate {
-    unsafe fn Op[T: Core.Destroy](p: T*) invalidate(^*p.any) {
+    unsafe fn Op[T: Core.Destroy](p: T*) invalidate(^p->any) {
       unsafe Allocator.Delete(p);
     }
   }
@@ -753,7 +753,7 @@ class BumpArenaAllocator {
 
   class Deallocator(^A) {
     impl as BoxDeallocate {
-      unsafe fn Op[T: Core.Destroy](p: T*) invalidate(^*p.any) {
+      unsafe fn Op[T: Core.Destroy](p: T*) invalidate(^p->any) {
         unsafe Core.SelfDestruct(ref *p);
       }
     }

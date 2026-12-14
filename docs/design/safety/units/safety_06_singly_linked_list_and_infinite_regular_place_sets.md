@@ -68,7 +68,7 @@ class ListNode {
       ??? {
     var e: ListNode* = &*n;
     // Place set for `e` is the _infinite set_
-    // {^*n, ^*n.A, ^*n.A.A, ...}.
+    // {^*n, ^n->A, ^n->A.A, ...}.
     // Is that represented or approximated?
     while let .Some(ref f: Box(ListNode)) = e->next {
       e = &*f;
@@ -126,13 +126,13 @@ For example, tracking `e` in `InsertAfter` with `^A.B.any.(as C).M`:
     // ^*e = ^n.Elt
 
     while let .Some(ref f: Box(ListNode)) = e->next {
-      // ^*f = ^*e.A, which is ^n.Elt.any.(as ListNode).A
+      // ^*f = ^e->A, which is ^n.Elt.any.(as ListNode).A
 
       e = &*f;
       // ^*e = ^*f = ^n.Elt.any.(as ListNode).A
     }
     // ^*e = ^(n.Elt, n.Elt.any.(as ListNode).A)
-    // `^*e.A` is `^(n.Elt, n.Elt.any.(as ListNode).A).A`
+    // `^e->A` is `^(n.Elt, n.Elt.any.(as ListNode).A).A`
     //          = `^(n.Elt.A, n.Elt.any.(as ListNode).A.A)`
     //          = `^n.Elt.any.(as ListNode).A`
 

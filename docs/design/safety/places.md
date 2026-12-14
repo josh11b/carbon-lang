@@ -224,21 +224,30 @@ subtyping `C(^X) <: C(^Y)` can be defined relative to the same context of facts.
 
 ### Prefix `const` and `^` syntax
 
-Carbon writes `const` and `^` expressions to the left of pointer pointee types,
-`ref`, and `val` (matching the C++ "`const` West" convention, where `const`
-precedes the type it qualifies rather than following it):
+Carbon writes `shared`, `const`, and `^` expressions to the left of pointer
+pointee types, `ref`, and `val` (matching the C++ "`const` West" convention,
+where `const` precedes the type it qualifies rather than following it):
 
--   Pointer type: `[const] [^<expr>] [<pointee type>] *`
+-   Pointer type: `[shared] [const] [^<place-expr>] [<pointee type>] *`
 -   [`ref`](/docs/design/values.md#reference-types) binding or return:
-    `[const] [^<expr>] ref <id>: <type>` or `-> [const] [^<expr>] ref <type>`
+    `[shared] [const] [^<place-expr>] ref <id>: <type>` or
+    `-> [shared] [const] [^<place-expr>] ref <type>`
 -   [`val`](/docs/design/values.md#function-calls-and-returns) return:
-    `-> [^<expr>] val <type>` (implicitly `const`; see
+    `-> [^<place-expr>] val <type>` (implicitly `const`; see
     [Value returns](#value-returns))
+
+Because Carbon's `TypePrefix` precedence level (`const`, `partial`) is
+non-associative (to reject `const const T`) and binds tighter than `TypePostfix`
+(`*`), `[shared] [const] [^<place-expr>]` parses as an ordered type-prefix
+sequence binding tighter than postfix `*` rather than making `TypePrefix`
+right-associative.
 
 ```carbon
 x: const ^A i32*
 x: ^B (const ^A i32*)*
+x: ^A (i32, i32)*
 x: const ^A*
+shared ^A ref x: i32
 const ^A ref x: i32
 ref x: const ^A i32*
 ^B ref x: const ^A i32*
@@ -258,8 +267,8 @@ appear on a value parameter for deep non-overlap.
 ### Place-set expressions
 
 The expression to the left of `*` in a pointer type is a _place-set expression_
-with three optional components in order: `const`, an expression starting with
-`^`, and a type expression. At least one component must appear, subject to two
+with optional prefix components in order: `shared`, `const`, a `^<place-expr>`,
+and a type expression. At least one component must appear, subject to two
 context rules:
 
 -   In contexts with no default place set (such as class fields), the `^`
@@ -289,8 +298,8 @@ Combining these rules:
 -   `const` alone is a valid untyped place-set expression where a default
     exists.
 
-Before `ref`, only the first two components (`const` and `^<expr>`) may appear,
-and both are optional.
+Before `ref`, only the leading components (`shared`, `const`, and
+`^<place-expr>`) may appear, and all are optional.
 
 ### Type compatibility and `^A.(as T)`
 
@@ -316,8 +325,40 @@ arenas), and dynamic downcasts from a base class or `dyn` interface (see
 
 Place-set names live in the same lexical namespace as other names in scope.
 Introducing `^A` also introduces a notional `A` representing an arbitrary object
-in `^A`. The prefix operator `^` parses an ordinary expression argument, with
-special member names such as `.any` permitted only inside `^` expressions.
+in `^A`.
+
+Rather than taking an arbitrary Carbon expression (whose postfix loop would
+greedily parse adjacent parenthesized or tuple types such as
+`^B (const ^A i32*)*` and `^A (i32, i32)*` as function calls), `^` parses a
+restricted `place-expr` grammar that excludes bare postfix `(` call syntax:
+
+```ebnf
+place-expr    ::= '^' place-path              // no whitespace after '^'
+place-path    ::= '*'* place-primary place-postfix*
+place-primary ::= identifier | 'self' | 'Self' | 'Core' | 'Cpp' | 'package'
+                | 'default' | 'any' | 'none' | 'return' | 'eternal' | 'unsafe'
+                | '(' place-item (',' place-item)* ')'
+place-item    ::= ['abstract' | 'const' | 'shared'] place-path
+place-postfix ::= '.' member-or-projection | '->' member-or-projection
+                | '.' '(' projection-list ')'
+                | '.' '(' interface-expr '.' member ')'
+                | '.(as' type ')'
+```
+
+-   `place-path` must immediately follow `^` with no whitespace, disambiguating
+    `^(A, B)` and `^C*` from whitespace-delimited bare disjoint `^` (such as
+    `^ (i32, i32)*` and `^ C*`).
+-   Postfix `.` and `->` bind tighter than prefix `*`, matching Carbon's
+    ordinary expression precedence: `^*a.b` dereferences field `a.b`, while
+    accessing a member or projection on a pointee writes `^p->any` or
+    `^p->Elts` (equivalent to `^(*p).any` or `^(*p).Elts`).
+-   Excluding bare postfix `(` from `place-postfix` keeps juxtaposed
+    parenthesized and tuple types unambiguous, while `.(...)` still permits
+    parameterized interface projections (`^x.(Core.IndexWith(i32).Elts)`),
+    member projection lists (`^packet.(header.Elts, body.Elts)`), and
+    `.(as <type>)` type subsets.
+-   Special member names such as `.any` are permitted only inside `^`
+    expressions.
 
 Tuple syntax forms place-set unions: `^(A, B)` is the union of `^A` and `^B`,
 where `(A, B)` is an ordinary tuple of the notional objects `A` and `B`.
@@ -1066,7 +1107,7 @@ public contract rather than a private implementation detail.
 ## Infinite regular place sets
 
 A loop over a recursive data structure can visit an unbounded chain of places
-(`^*n`, `^*n.A`, `^*n.A.A`, and so on). While we may not recommend implementing
+(`^*n`, `^n->A`, `^n->A.A`, and so on). While we may not recommend implementing
 linked lists this way, developers can write such code and the compiler must
 handle it. Carbon computes a finite fixed point automatically using the
 prefix/suffix form `^A.B.any.(as C).M`, preserving both the entry-path prefix
@@ -1093,7 +1134,7 @@ class ListNode {
     // `^*e` is `^n.Elt`.
 
     while let .Some(ref f: Core.Box(ListNode)) = e->next {
-      // `^*f` is `^*e.A`, which widens to `^n.Elt.any.(as ListNode).A`.
+      // `^*f` is `^e->A`, which widens to `^n.Elt.any.(as ListNode).A`.
       e = &*f;
     }
     // After the loop, `^*e = ^(n.Elt, n.Elt.any.(as ListNode).A)`.

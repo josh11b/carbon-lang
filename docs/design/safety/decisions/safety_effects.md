@@ -25,7 +25,7 @@ signatures when assigning pointers through pointers (`dst = src`).
         (see also
         [proposal #8118](/proposals/p008118-memory-safety-intro.md#safety-effects-model-with-flow-sensitive-checking)
         on effect catalog verbosity).
-2.  **Require `^*dst.any` to already overlap `^*src.any` on `dst = src`**
+2.  **Require `^dst->any` to already overlap `^src->any` on `dst = src`**
     (similar to Rust requiring `src`'s lifetime not be shorter than `dst`'s;
     note `safety_24` wrote "overlap", while
     [safety_30](../units/safety_30_points-to_and_aliasing.md) requires the LHS

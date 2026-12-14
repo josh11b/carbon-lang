@@ -443,7 +443,7 @@ carries `^Elts` as an unowned external place-set argument (using a provisional
 
 ```carbon
 interface BoxDeallocate {
-  unsafe fn Op[T: Core.Destroy](p: T*) invalidate(^*p.any);
+  unsafe fn Op[T: Core.Destroy](p: T*) invalidate(^p->any);
 }
 
 class Core.Box(T: Core.Destroy,
@@ -458,7 +458,7 @@ class BumpArenaAllocator {
 
   class Deallocator(^A) {
     impl as BoxDeallocate {
-      unsafe fn Op[T: Core.Destroy](p: T*) invalidate(^*p.any) {
+      unsafe fn Op[T: Core.Destroy](p: T*) invalidate(^p->any) {
         unsafe Core.SelfDestruct(ref *p);
       }
     }

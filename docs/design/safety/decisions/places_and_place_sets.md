@@ -20,7 +20,7 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
 Loops iterating through recursive data structures (such as `ListNode` with
 `e = e.next`) produce unbounded place sets such as
-`{^*n, ^*n.A, ^*n.A.A, ...}`.
+`{^*n, ^n->A, ^n->A.A, ...}`.
 
 ### Options considered
 
@@ -30,7 +30,7 @@ Loops iterating through recursive data structures (such as `ListNode` with
         which branch was taken for conditionals (`safety_06`). Shape analysis to
         derive a loop's summary/automaton/regular expression is heavyweight,
         especially for users to understand its limitations (`2025-10-06`).
-2.  **Conservative `.any` (`^*n.any`)**
+2.  **Conservative `.any` (`^n->any`)**
     -   **Pluses:** Conservatively includes everything possible.
     -   **Minuses:** Not recorded beyond being conservative.
 3.  **Prefix/suffix middle ground (`^A.B.any.(as C).M`, originally sketched as
@@ -583,14 +583,20 @@ placeholder `|`...`|` pipe and `^A + ^B` notation introduced in `safety_24` and
         nest well (for example, a slice of a slice associates much more clearly
         inside parentheses, `chandlerc`, `2026-01-12`); `MyType|^A|` without a
         space precludes an infix `|` operator (`2025-12-01`).
-2.  **`const` West prefix syntax (`[const] [^<expr>] [<type>] *`,
-    `[const] [^<expr>] ref`, `-> [^<expr>] val`) and `^(A, B)` tuple unions**
-    (`safety_32`, `2026-01-08`, `2026-01-20`; adopted)
+2.  **`const` West prefix syntax (`[shared] [const] [^<place-expr>] [<type>] *`,
+    `[shared] [const] [^<place-expr>] ref`, `-> [^<place-expr>] val`) and
+    `^(A, B)` tuple unions** (`safety_32`, `2026-01-08`, `2026-01-20`; adopted)
     -   Place-set names share the scope's single namespace (`^A` introduces a
-        notional object `A`), and `^` is a prefix operator over ordinary
-        expressions (so `^(A, B)` is an ordinary tuple expression of notional
-        objects; special member names such as `.any` are parsed in all name
-        paths and rejected outside `^` expressions during checking).
+        notional object `A`). `[shared] [const] [^<place-expr>]` parses as an
+        ordered type-prefix sequence tighter than postfix `*`, and `^` parses a
+        restricted `place-expr` grammar (requiring no whitespace after `^` so
+        bare disjoint `^` stays unambiguous, matching Carbon's `.` > `*`
+        precedence, and excluding bare postfix `(` call syntax so adjacent
+        parenthesized and tuple types such as `^B (const ^A i32*)*` and
+        `^A (i32, i32)*` do not parse as calls; see
+        [places.md](../places.md#single-namespace-and-unions)). Special member
+        names such as `.any` are parsed in all name paths and rejected outside
+        `^` expressions during checking.
     -   Type compatibility for `^A T` / `^A ref x: T` allows same type, adapter
         conversions, derived-to-base plus adapter, or base-to-derived plus
         adapter (rejecting unrelated types or sibling derived types).

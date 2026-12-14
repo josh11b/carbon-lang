@@ -457,7 +457,7 @@ allocator API). Three options remain open:
 -   **Safe dereference with invalidatable owned subobjects (leaning, if viable
     and sound):** Limit "never invalidated" to `^unsafe` itself (the outer
     leaked allocation), while owned subobjects reachable through `^unsafe` (such
-    as `^(*p).Elts` / `^unsafe.owned`) remain tracked and invalidated across
+    as `^p->Elts` / `^unsafe.owned`) remain tracked and invalidated across
     aliases of `^unsafe`. Soundness requires ensuring `^unsafe` aliases overlap
     for owned-subobject invalidation, checking how `safety_52`'s no-union rule
     interacts with calling multi-parameter functions on `*p`, and keeping
