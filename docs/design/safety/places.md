@@ -98,7 +98,10 @@ var p: ^A i32*;
 -   `^none` is the empty place set, containing no places (for example, in
     `var p: Core.Optional(i32*) = .None;`, the inner pointer's place set is
     `^none`, typed `Core.Optional(^none i32*)`).
--   `^A.mutable` is the subset of places in `^A` that are mutable.
+-   `^A.mutable` is the subset of mutable places in `^A`, valid only in
+    [safety effect](safety_effects.md) expressions (such as
+    `invalidate(^any.mutable.owned)`), where it filters each constituent before
+    forming a union's view qualifier.
 -   `^default` is a compiler-declared, implicit `maybe_const` deduced place-set
     parameter (`default` is a reserved keyword) that collects unannotated
     parameter place sets in a function signature.
@@ -397,7 +400,11 @@ where `(A, B)` is an ordinary tuple of the notional objects `A` and `B`.
 
 -   If `^A` and `^B` have the same type, `^(A, B)` has that type.
 -   If either constituent is `const`, the union is `const`; `mutable` union
-    `maybe_const` is `maybe_const`.
+    `maybe_const` is `maybe_const`. Because a place-set union in a type carries
+    a single combined mutability qualifier, `.mutable` is valid only in
+    [safety effect](safety_effects.md) expressions (where it filters individual
+    constituents, as in `^any.mutable.owned`) and invalid in pointer, reference,
+    and other type expressions (such as `^A.mutable i32*`).
 -   `^unsafe` (defined in [ownership](ownership.md#unsafe-and-coreboxleak)) can
     be unioned only with `^unsafe`.
 
