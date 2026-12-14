@@ -586,17 +586,23 @@ placeholder `|`...`|` pipe and `^A + ^B` notation introduced in `safety_24` and
 2.  **`const` West prefix syntax (`[shared] [const] [^<place-expr>] [<type>] *`,
     `[shared] [const] [^<place-expr>] ref`, `-> [^<place-expr>] val`) and
     `^(A, B)` tuple unions** (`safety_32`, `2026-01-08`, `2026-01-20`; adopted)
-    -   Place-set names share the scope's single namespace (`^A` introduces a
-        notional object `A`). `[shared] [const] [^<place-expr>]` parses as an
-        ordered type-prefix sequence tighter than postfix `*`, and `^` parses a
-        restricted `place-expr` grammar (requiring no whitespace after `^` so
-        bare disjoint `^` stays unambiguous, matching Carbon's `.` > `*`
-        precedence, and excluding bare postfix `(` call syntax so adjacent
-        parenthesized and tuple types such as `^B (const ^A i32*)*` and
-        `^A (i32, i32)*` do not parse as calls; see
-        [places.md](../places.md#single-namespace-and-unions)). Special member
-        names such as `.any` are parsed in all name paths and rejected outside
-        `^` expressions during checking.
+    -   Place-set names share the scope's single namespace (`^A` reserves `A`
+        in that lexical scope and introduces a notional object `A` valid only
+        inside `^` expressions, not in `typeof(A)` or value expressions).
+        `[shared] [const] [^<place-expr>]` parses as an ordered type-prefix
+        sequence tighter than postfix `*`, and `^` parses a restricted
+        `place-expr` grammar (requiring no whitespace after `^` so bare
+        disjoint `^` stays unambiguous, matching Carbon's `.` > `*` precedence,
+        and excluding bare postfix `(` call syntax so adjacent parenthesized
+        and tuple types such as `^B (const ^A i32*)*` and `^A (i32, i32)*` do
+        not parse as calls; see
+        [places.md](../places.md#single-namespace-and-unions)). Special
+        place-set roots and projections (`any`, `none`, `eternal`, `fields`,
+        `owned`, `erased_external`, `mutable`) are global keywords rather than
+        contextual keywords, resolving as projections only inside `^` while
+        leaving ordinary member lookup (including `r#` raw identifiers)
+        untouched outside `^` (with an open question on less collision-prone
+        keyword spellings or distinct syntax such as `^x.^any`).
     -   Type compatibility for `^A T` / `^A ref x: T` allows same type, adapter
         conversions, derived-to-base plus adapter, or base-to-derived plus
         adapter (rejecting unrelated types or sibling derived types).

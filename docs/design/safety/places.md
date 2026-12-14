@@ -324,8 +324,10 @@ arenas), and dynamic downcasts from a base class or `dyn` interface (see
 ### Single namespace and unions
 
 Place-set names live in the same lexical namespace as other names in scope.
-Introducing `^A` also introduces a notional `A` representing an arbitrary object
-in `^A`.
+Introducing `^A` reserves `A` in that lexical scope (preventing a parameter or
+local with the same name) and introduces a notional `A` representing an
+arbitrary object in `^A`; referencing notional `A` outside `^` expressions
+(including in `typeof(A)`) is an error.
 
 Rather than taking an arbitrary Carbon expression (whose postfix loop would
 greedily parse adjacent parenthesized or tuple types such as
@@ -357,8 +359,23 @@ place-postfix ::= '.' member-or-projection | '->' member-or-projection
     parameterized interface projections (`^x.(Core.IndexWith(i32).Elts)`),
     member projection lists (`^packet.(header.Elts, body.Elts)`), and
     `.(as <type>)` type subsets.
--   Special member names such as `.any` are permitted only inside `^`
-    expressions.
+-   Special place-set roots (`any`, `none`, `eternal`, alongside existing
+    keywords `default`, `return`, `unsafe`) and special projections (`any`,
+    `fields`, `owned`, `erased_external`, `mutable`) are reserved as global
+    keywords rather than contextual keywords (consistent with Carbon's rule
+    against contextual keywords, and preserving
+    [raw identifiers](/docs/design/lexical_conventions/words.md#raw-identifiers)
+    uniformly). Special projections resolve only inside `^` expressions, where
+    their keyword status prevents a local variable or struct field from
+    silently shadowing `^any` or `.any`. Member lookup outside `^` stays
+    untouched; Carbon or C++ fields and variables sharing one of those names
+    use standard `r#` raw identifiers everywhere (for example, `x.r#any`,
+    `^x.r#any`, and `^r#none`).
+
+> **Open question:** Reserving common words such as `any`, `none`, or `fields`
+> as global keywords causes identifier collisions (for example, C++ `std::any`).
+> Should we choose less collision-prone keyword spellings, or move special
+> projections and roots to distinct syntax (such as `^x.^any`)?
 
 Tuple syntax forms place-set unions: `^(A, B)` is the union of `^A` and `^B`,
 where `(A, B)` is an ordinary tuple of the notional objects `A` and `B`.

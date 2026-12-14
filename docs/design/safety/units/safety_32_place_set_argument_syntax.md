@@ -198,13 +198,15 @@ expression, as in `^A ref x: i32`.
 
 -   The names used in place set expressions are in the same namespace as other
     names in the current scope.
--   Introducing a new place set `^A` also introduces a notional `A` that
-    represents a reference to a prototypical object in `^A`.
--   The `^` symbol is a prefix operator with an ordinary expression argument.
-    -   In such an argument, some special member names are allowed, like
-        `.any`. We accomplish this by allowing `.any` for all name paths
-        during parsing, and rejecting those outside of a `^` expression in the
-        check step.
+-   Introducing a new place set `^A` also reserves `A` in that scope as a
+    notional reference valid only inside `^` expressions (not outside `^`, such
+    as in `typeof(A)`).
+-   The `^` symbol parses a restricted `place-expr` grammar (see
+    [places.md](../places.md#single-namespace-and-unions)).
+    -   Special place-set roots and projections (such as `any`, `none`,
+        `fields`, `owned`) are global keywords resolved as projections only
+        inside `^`, leaving ordinary member lookup (including `r#` raw
+        identifiers) untouched outside `^`.
 
 ### **Union**
 
