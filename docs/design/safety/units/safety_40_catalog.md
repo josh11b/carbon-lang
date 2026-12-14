@@ -124,11 +124,11 @@ In parameters
 -   `^any`: means a place set that may overlap other parameter place sets
     (including parameters marked `^`); see
     [safety unit 34](https://docs.google.com/document/d/1J3P_uEKtLFscz2zw1VWsBm4EBiHXd6yGJvjCLSeojJ8/edit?tab=t.0#heading=h.ynlktizbt11x).
--   `[shared] unsafe owned ^A` (on class parameters): allows a class to treat a
-    parameter place set as owned (for example, invalidating it on destruction)
-    without invalidating fields typed with that place set; adding `shared` (as
-    on `Arc`) exempts `^A` from receiving a `shared` effect when the owning
-    object is moved across threads; see
+-   `abstract [shared] unsafe disjoint owned ^A` (on class parameters): allows a
+    class to treat a parameter place set as owned (for example, invalidating it
+    on destruction) without invalidating fields typed with that place set;
+    adding `shared` (as on `Arc`) exempts `^A` from receiving a `shared` effect
+    when the owning object is moved across threads; see
     [safety unit 52](safety_52_rc_ref-counted_ownership.md) and
     [decisions/ownership.md](../decisions/ownership.md#shared-ownership-with-abstract-and-unsafe-owned-place-set-parameters).
 

@@ -944,8 +944,6 @@ pointers into it.
 
 ```carbon
 class Core.MaybeUnformed(T: Core.Destroy) {
-  may_overlap owned ^Elt of T;
-
   // Exact constraint on `T` (whether `T` must have an unformed state) is open.
   fn MakeUnformed() -> Self;
 

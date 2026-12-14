@@ -667,11 +667,11 @@ impl E(^A i32*) as Factory(^F i32) where .Result = ^A i32* {
 // Using defaults, this is equivalent to:
 //   fn F1(e1: E(^A i32*)) -> ^A i32* {
 fn F1(e1: E(i32*)) -> i32* {
-  var i1: i32 = 1;
+  var v1: i32 = 1;
   // Returns the specific `Result` type from the impl.
-  // Doesn't seem likely that we could leave off the `^i1` here.
-  // r1's flow type includes the place set from `e1` not `i1`.
-  let r1: i32* = e1.(Factory(^i1 i32).Make)(ref i1);
+  // Doesn't seem likely that we could leave off the `^v1` here.
+  // r1's flow type includes the place set from `e1` not `v1`.
+  let r1: i32* = e1.(Factory(^v1 i32).Make)(ref v1);
   return r1;
 }
 
@@ -700,9 +700,9 @@ final impl forall [T: type] Ptr(^A T) as Factory(^F i32)
 //   fn F2[T: type](p2: Ptr(T)) -> ^p2.*p T*
 //   fn F2[T: type](p2: Ptr(^A T)) -> ^A T*
 fn F2[T: type](p2: Ptr(T)) -> T* {
-  var i2: i32 = 2;
+  var v2: i32 = 2;
   // Can use the specific `Result` from the impl since it is `final`.
-  let r2: T* = p2.(Factory(^i2 i32).Make)(ref i2);
+  let r2: T* = p2.(Factory(^v2 i32).Make)(ref v2);
   // Flow state: ^*r2 = ^p2.*p
 
   // Okay. Returning an input pointer.
@@ -721,32 +721,32 @@ impl E(i32) as Factory(^F i32) where .Result = ^F i32* {
 // ❌ Invalid: only value place sets in parameters, so nothing for
 // the default place set in the return pointer.
 fn F3(e3: E(i32)) -> i32* {
-  var i3: i32 = 3;
-  let r3: i32* = e3.(Factory(^i3 i32).Make)(ref i3);
-  // Flow state: ^*r3 = ^i3
-  // BAD! Returning the address of the local `i3`, which is
+  var v3: i32 = 3;
+  let r3: i32* = e3.(Factory(^v3 i32).Make)(ref v3);
+  // Flow state: ^*r3 = ^v3
+  // BAD! Returning the address of the local `v3`, which is
   // being invalidated when the function returns.
   return r3;
-  // ❌ Error: return value may reference local variable `i3`.
+  // ❌ Error: return value may reference local variable `v3`.
 }
 
 // ❌ Invalid! Can't specify the relevant place set in the argument
-// to `Factory(i32)`. And we don't want to allow specifying `^i4`
+// to `Factory(i32)`. And we don't want to allow specifying `^v4`
 // since it won't live long enough to be used in the return.
 // In the generic associated type approach, the issue would arise
 // from not being able to supply an argument to `.Result`.
 fn F4[T: type](e4: E(T)) -> E(T).impl(Factory(i32).Result) {
-  var i4: i32 = 4;
+  var v4: i32 = 4;
   // Can only use the `Result` from the interface.
-  let r4: E(T).impl(Factory(^i4 i32).Result) = e4.(Factory(^i4 i32).Make)(ref i4);
+  let r4: E(T).impl(Factory(^v4 i32).Result) = e4.(Factory(^v4 i32).Make)(ref v4);
   // If we used the generic associated type approach, this would instead be:
-  // let r4: E(T).impl(Factory(i32).Result(^i4)) = e4.(Factory(i32).Make)(ref i4);
+  // let r4: E(T).impl(Factory(i32).Result(^v4)) = e4.(Factory(i32).Make)(ref v4);
 
   // Goal is to reject because we didn't prove this to be safe.
-  // Returns the address of the local `i4` if `T == i32` but not if `T == i32*`.
+  // Returns the address of the local `v4` if `T == i32` but not if `T == i32*`.
   return r4;
-  // Error: return value may reference local variable `i4` (since type of `r4`
-  // includes `^i4`).
+  // Error: return value may reference local variable `v4` (since type of `r4`
+  // includes `^v4`).
 }
 ```
 

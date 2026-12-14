@@ -1339,29 +1339,29 @@ final impl forall [^A, ^F, T: type] Ptr(^A T) as Factory(^F i32)
 }
 
 fn F1(e1: E(i32*)) -> i32* {
-  var i1: i32 = 1;
-  // ✅ Valid: concrete `E(^A i32*)` resolves `.Result = ^A i32*` (no `^i1`).
-  return e1.(Factory(^i1 i32).Make)(ref i1);
+  var v1: i32 = 1;
+  // ✅ Valid: concrete `E(^A i32*)` resolves `.Result = ^A i32*` (no `^v1`).
+  return e1.(Factory(^v1 i32).Make)(ref v1);
 }
 
 fn F2[T: type](p2: Ptr(T)) -> T* {
-  var i2: i32 = 2;
+  var v2: i32 = 2;
   // ✅ Valid: `final impl` fixes `.Result = ^A T*` even inside generic `F2`.
-  return p2.(Factory(^i2 i32).Make)(ref i2);
+  return p2.(Factory(^v2 i32).Make)(ref v2);
 }
 
 fn F3(e3: E(i32)) -> i32* {
-  var i3: i32 = 3;
-  // ❌ Error: concrete `E(i32)` returns `^i3 i32*`, dangling after return.
-  return e3.(Factory(^i3 i32).Make)(ref i3);
+  var v3: i32 = 3;
+  // ❌ Error: concrete `E(i32)` returns `^v3 i32*`, dangling after return.
+  return e3.(Factory(^v3 i32).Make)(ref v3);
 }
 
 fn F4[T: type](e4: E(T)) -> E(T).(Factory(i32).Result) {
-  var i4: i32 = 4;
+  var v4: i32 = 4;
   // ❌ Error at generic definition-check time: without `final impl`, `E(T)` may
-  // specialize (as `E(i32)` does) to return `^i4 i32*`, so `E(T).(Factory(^i4
-  // i32).Result)` depends on local `^i4` and cannot escape `F4`.
-  return e4.(Factory(^i4 i32).Make)(ref i4);
+  // specialize (as `E(i32)` does) to return `^v4 i32*`, so `E(T).(Factory(^v4
+  // i32).Result)` depends on local `^v4` and cannot escape `F4`.
+  return e4.(Factory(^v4 i32).Make)(ref v4);
 }
 ```
 
@@ -1369,7 +1369,7 @@ fn F4[T: type](e4: E(T)) -> E(T).(Factory(i32).Result) {
 use-after-free under specialization without disabling safe generic pointer code.
 Concrete `E(i32*)` (`F1`) is safe because specialization cannot branch on erased
 place sets; generic `Ptr(T)` (`F2`) is safe because `final impl` rules out
-specializations; non-`final` `E(T)` (`F4`) rejects escaping `^i4` up front so
+specializations; non-`final` `E(T)` (`F4`) rejects escaping `^v4` up front so
 instantiating `F4(e3)` with `T = i32` can never dangle.
 
 ### 15. Blanket `impl` and specialization safety effects on private owned fields

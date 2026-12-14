@@ -441,24 +441,24 @@ fn G[^A](ref c: C(^A), a: const ^A i32*) {
 }
 
 fn H() {
-  var f: i32 = 0;
-  // `c` has a flow-sensitive place-set argument, initially `^f`.
-  var c: C() = {.p = &f};
-  var f2: i32 = 1;
+  var v1: i32 = 0;
+  // `c` has a flow-sensitive place-set argument, initially `^v1`.
+  var c: C() = {.p = &v1};
+  var v2: i32 = 1;
 
-  G(ref c, &f);   // ✅ `^f` is in `C(^f)`.
-  G(ref c, &f2);  // ✅ Flow-sensitive place set widens to `^(f, f2)`.
+  G(ref c, &v1);  // ✅ `^v1` is in `C(^v1)`.
+  G(ref c, &v2);  // ✅ Flow-sensitive place set widens to `^(v1, v2)`.
 
   if (true) {
-    var f3: i32 = 1;
-    G(ref c, &f3);  // Widens `c` to `^(f, f2, f3)`.
-  }  // Exiting scope invalidates `^f3`, invalidating `c` and `c.p`.
+    var v3: i32 = 1;
+    G(ref c, &v3);  // Widens `c` to `^(v1, v2, v3)`.
+  }  // Exiting scope invalidates `^v3`, invalidating `c` and `c.p`.
 
-  // ❌ Error: `c.p` was invalidated when `f3` went out of scope.
+  // ❌ Error: `c.p` was invalidated when `v3` went out of scope.
   c.p;
 
   // If `C` defines a custom destructor that does not opt into running with an
-  // invalidated `^A`, destroying `f2` before `c` also causes an error when
+  // invalidated `^A`, destroying `v2` before `c` also causes an error when
   // `c`'s destructor runs.
 }
 ```

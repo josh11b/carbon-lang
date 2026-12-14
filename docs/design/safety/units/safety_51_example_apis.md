@@ -41,7 +41,8 @@ private abstract ^DefaultRcPlaceSet;
 // place associated with it, initially an empty place set).
 // See safety_52 (named `^Q` there) and
 // decisions/ownership.md#shared-ownership-with-abstract-and-unsafe-owned-place-set-parameters.
-class Rc(T: type, abstract unsafe disjoint owned ^A = ^DefaultRcPlaceSet) {
+class Rc(T: type,
+         abstract unsafe disjoint owned ^A = abstract ^DefaultRcPlaceSet) {
   private class Data {
     var t: T;
     var refs: i32;
@@ -57,23 +58,22 @@ class Rc(T: type, abstract unsafe disjoint owned ^A = ^DefaultRcPlaceSet) {
   private var data: ^A Data*;
 
   fn Make(var t: T) -> Self {
-    var db: box(Data) = .Make({ .t = ~t, .refs = 1 } as Data);
+    var db: Core.Box(Data) = .Make({ .t = ~t, .refs = 1 } as Data);
     return {
       // Per safety_52 (see decisions/ownership.md#boxleak-and-converting-unsafe-place-sets),
       // `Leak()` returns `^unsafe Data*` and attaching it to `^A` requires `unsafe as`.
-      .data = db.Leak() unsafe as ^A Data*;
+      .data = (~db).Leak() unsafe as ^A Data*
     };
   }
 
-  impl as Destroy {
+  impl as Core.Destroy {
     // Must invalidate the output of `Deref` (and anything `T` transitively
     // owns or mutates on destruction) but not `^self.data`.
     // Decrements `refs` and deletes `data` if `refs` goes to 0.
-    fn Op(ref self: partial Self) invalidate(^A.any);
+    fn Op(ref self) invalidate(^A.any);
   }
 
-  impl as Deref {
-    where Result = T;
+  impl as Core.Deref where .Result = T {
     // Under #8118's copy-depth immutability, `Rc` is borrowed shallowly, so
     // `^A` does not inherit `const` from `self` (see decisions/capabilities.md).
     // External `^A` references are invalidated on cross-thread send by `Destroy`
@@ -81,7 +81,7 @@ class Rc(T: type, abstract unsafe disjoint owned ^A = ^DefaultRcPlaceSet) {
     fn Op(self) -> ^A ref T;
   }
 
-  impl as Copy {
+  impl as Core.Copy {
     // Copies the `data` pointer to the returned `Self` and increments `refs`.
     fn Op(self) -> Self;
   }

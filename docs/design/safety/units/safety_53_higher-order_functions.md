@@ -721,8 +721,8 @@ argument to the 2nd
 FIXME: recursive if two arguments are the same, but no way to declare that:
 
 ```carbon
-fn F[FN1: call(❌), FN2: call(_: FN1)](f1: FN1, f2: FN2) -> FN2.ReturnT {
-  return f2(f1);
+fn F[FN1: call(❌), FN2: call(_: FN1)](cb1: FN1, cb2: FN2) -> FN2.ReturnT {
+  return cb2(cb1);
 }
 ```
 

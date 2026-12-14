@@ -961,20 +961,24 @@ Forward-declared place sets stay sound under reverse-order destruction. If an
 earlier field of type `C(^B)` has a destructor that accesses `^B` and a later
 field belongs to `^B`, destroying the later field invalidates `^B`, so safety
 checking rejects the enclosing class's destructor unless `C(^B)`'s destructor
-does not access `^B`.
-
-The same rule applies at file scope under reverse-order destruction (note that
-globals otherwise become `shared` after initialization and global pointers use
-`^unsafe`; see [globals](data_race_safety.md#globals)):
+does not access `^B`:
 
 ```carbon
-var a: C;
-let ^B of C;
-var p: ^(a, B) C* = &a;
+class Pair {
+  var a: C;
+  let ^B of C;
+  var p: ^(a, B) C*;
 
-// Destroying `b` invalidates `^B`, so any later use of `p` is an error.
-^B var b: C;
+  // Destroying `b` invalidates `^B`, so a custom destructor on `Pair` cannot
+  // use `self.p` after `b` is destroyed.
+  ^B var b: C;
+}
 ```
+
+At file scope, globals become `shared` after initialization and global pointers
+use `^unsafe` (see [globals](data_race_safety.md#globals)). If file-scope
+globals are destroyed in reverse order, the same invalidation rule rejects using
+any reference into a later-declared global during destruction of an earlier one.
 
 > **Open question:** Should globals be destroyed at all? If so, how does global
 > destruction interact with globals being `shared` (since ordinary destruction

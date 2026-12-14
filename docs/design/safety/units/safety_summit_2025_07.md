@@ -462,8 +462,8 @@ impl E(i32*) as Factory(i32) where .Result = i32* {
 }
 
 fn F1(e1: E(i32*)) -> i32* {
-  var i1: i32 = 1;
-  let r1: i32* = e1.Make(ref i1);
+  var v1: i32 = 1;
+  let r1: i32* = e1.Make(ref v1);
   // Okay. Returning an input pointer.
   return r1;
 }
@@ -479,8 +479,8 @@ final impl forall [T: type] Ptr(T) as Factory(i32)
 }
 
 fn F2[T: type](p2: Ptr(T)) -> T* {
-  var i2: i32 = 2;
-  let r2: T* = p2.Make(ref i2);
+  var v2: i32 = 2;
+  let r2: T* = p2.Make(ref v2);
   // Okay. Returning an input pointer.
   return r2;
 }
@@ -491,19 +491,19 @@ impl E(i32) as Factory(i32) where .Result = i32* {
 }
 
 fn F3(e3: E(i32)) -> i32* {
-  var i3: i32 = 3;
-  let r3: i32* = e3.Make(ref i3);
-  // BAD! Returning the address of the local `i3`.
+  var v3: i32 = 3;
+  let r3: i32* = e3.Make(ref v3);
+  // BAD! Returning the address of the local `v3`.
   return r3;
 }
 
 
 fn F4[T: type](e4: E(T)) -> E(T).impl(Factory(i32).Result) {
-  var i4: i32 = 4;
-  let r4: E(T).impl(Factory(i32).Result) = e4.Make(ref i4);
+  var v4: i32 = 4;
+  let r4: E(T).impl(Factory(i32).Result) = e4.Make(ref v4);
   // BAD for definition checking, it can be bad!
   // Goal is to reject because we didn't prove this to be safe.
-  // Returns the address of the local `i4` if `T == i32` but not if `T == i32*`.
+  // Returns the address of the local `v4` if `T == i32` but not if `T == i32*`.
   return r4;
 }
 ```

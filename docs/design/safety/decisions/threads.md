@@ -616,8 +616,8 @@ while `Arc`'s `data` pointer and `Deref` reference use `shared ^Q`?
         parameters (not private fields) and runs its `Destroy` invalidation
         effects on the origin thread. Because `Arc` marks its owned parameter
         `shared`
-        (`abstract shared unsafe disjoint owned ^Q = ^DefaultArcPlaceSet`), a
-        `shared` effect does not mark `^Q`'s place as `shared`/uninvalidatable
+        (`abstract shared unsafe disjoint owned ^Q = abstract ^DefaultArcPlaceSet`),
+        a `shared` effect does not mark `^Q`'s place as `shared`/uninvalidatable
         when moving an `Arc` across threads; `Rc` omits `shared` on `^Q`, so
         sending `Rc` still invalidates sibling `Rc` objects on the origin
         thread.

@@ -216,8 +216,9 @@ scoped `var`'s place set to an `Rc` that outlives it, and pointers to both
         rationale for `disjoint` is not separately restated in `safety_52`
         beyond `safety_39`'s `disjoint`/`may_overlap` requirement on `owned`
         place sets).
-3.  **Separate untyped `abstract unsafe disjoint owned ^Q = ^DefaultRcPlaceSet`
-    with `private abstract ^DefaultRcPlaceSet;`** (`safety_52`)
+3.  **Separate untyped
+    `abstract unsafe disjoint owned ^Q = abstract ^DefaultRcPlaceSet` with
+    `private abstract ^DefaultRcPlaceSet;`** (`safety_52`)
     -   **Pluses:**
         -   Untyped `^Q` separated from `T` supports pointers to both `Data` and
             `T`.
@@ -428,7 +429,7 @@ managed place set (such as `Rc`'s `^Q`).
         memory could cause a memory safety bug through the pointer
         (`safety_52`).
 2.  **Safe `Leak()` returning `^unsafe T*` plus explicit `unsafe as`
-    conversion** (`safety_52`, "Box.Leak", `db.Leak() unsafe as ^Q Data*`;
+    conversion** (`safety_52`, "Box.Leak", `(~db).Leak() unsafe as ^Q Data*`;
     matches `safety_33b`'s `unsafe as` rule for `^unsafe` in strict Carbon)
     -   **Pluses:** Requires `unsafe as` at the point of converting `^unsafe` to
         another place set (where the compiler cannot guarantee invalidation will
@@ -536,7 +537,8 @@ how `Arc` enables safe cross-thread sharing.
     safety" and "Arc", refined `2026-12-11`)
     -   Cross-thread sending inspects class place-set parameters (not private
         fields) and runs `Destroy` invalidation effects on the origin thread.
-    -   For `Rc` (`abstract unsafe disjoint owned ^Q = ^DefaultRcPlaceSet`,
+    -   For `Rc`
+        (`abstract unsafe disjoint owned ^Q = abstract ^DefaultRcPlaceSet`,
         `private var data: ^Q Data*;`, `Deref -> ^Q ref T`): because `^Q` is
         `owned` without `shared`, sending `Rc` across threads applies `shared`
         to `^Q` (invalidating non-`shared` `data` fields in sibling `Rc` objects
@@ -544,7 +546,7 @@ how `Arc` enables safe cross-thread sharing.
         (`invalidate(^Q.any)`) on the origin thread (invalidating external
         pointers and non-copying values overlapping `^Q.any`).
     -   For `Arc`
-        (`abstract shared unsafe disjoint owned ^Q = ^DefaultArcPlaceSet`,
+        (`abstract shared unsafe disjoint owned ^Q = abstract ^DefaultArcPlaceSet`,
         `private var data: shared ^Q Data*;`, atomic `refs`,
         `Deref -> shared ^Q ref T`): because `^Q` is `shared owned`, moving an
         `Arc` across threads does not emit a `shared` effect on `^Q` itself

@@ -50,31 +50,31 @@ fn G[^A](ref c: C(^A), a: const ^A i32*) {
 }
 
 fn H() {
-  var f: i32 = 0;
-  // `c` has a flow-sensitive place-set argument (initially `^f`) for field `p`.
-  var c: C = { .p = &f };
-  var f2: i32 = 1;
+  var v1: i32 = 0;
+  // `c` has a flow-sensitive place-set argument (initially `^v1`) for field `p`.
+  var c: C = { .p = &v1 };
+  var v2: i32 = 1;
 
-  // Ok. Place set `^f` is contained in `C(^f)`.
-  G(ref c, &f);
+  // Ok. Place set `^v1` is contained in `C(^v1)`.
+  G(ref c, &v1);
   // `G` requires the place set of `a` to be contained in `c`'s place set.
-  // `c` has a flow-sensitive place set, which widens to `^(f, f2)`.
+  // `c` has a flow-sensitive place set, which widens to `^(v1, v2)`.
   //
   // Stops being Ok if `C` is not trivially destructible (see bottom of scope).
-  G(ref c, &f2);
+  G(ref c, &v2);
 
   {
-    let f3: i32 = 1;
-    // `c`'s flow-sensitive place set widens to `^(f, f2, f3)`.
-    G(ref c, &f3);
-    // Exiting scope invalidates `^f3` (and `^f3.owned`), invalidating `c` and `c.p`.
+    let v3: i32 = 1;
+    // `c`'s flow-sensitive place set widens to `^(v1, v2, v3)`.
+    G(ref c, &v3);
+    // Exiting scope invalidates `^v3` (and `^v3.owned`), invalidating `c` and `c.p`.
   }
 
-  // error: `^f3` was invalidated, invalidating `c.p`.
+  // error: `^v3` was invalidated, invalidating `c.p`.
   c.p;
 
   // If `C` defines a custom `Core.Destroy` impl (not `Core.TrivialDestroy`):
-  // error: exiting `f2`'s scope invalidates `^f2`, invalidating `c` before
+  // error: exiting `v2`'s scope invalidates `^v2`, invalidating `c` before
   // `c`'s destructor runs (unless `Destroy.Op` opts into being called with an
   // invalidated `^A`; exact opt-in syntax is open per safety unit 40).
 }

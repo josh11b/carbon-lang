@@ -68,12 +68,12 @@ with other regular place sets. Writing the name of the `abstract` place set,
 without modifying it, makes a regular place set from the `abstract` one. Given
 the definitions `abstract ^A; abstract ^B;` we get
 
--   `(abstract ^A, abstract ^B) T*` \=\> `abstract (^A, ^B) T*`
-    -   The resulting place set is abstract.
--   `(abstract ^A, ^B) T*` \=\> `(^A, ^B) T*`
-    -   The resulting place set is _not_ abstract.
--   `^A T*` \=\> `^A T*`
-    -   The resulting place set is _not_ abstract.
+-   `^(abstract A, abstract B)`
+    -   The resulting place set is `abstract`.
+-   `^(abstract A, B)`
+    -   The resulting place set is _not_ `abstract`.
+-   `^A`
+    -   The resulting place set is _not_ `abstract`.
 
 &nbsp;
 
@@ -174,7 +174,8 @@ global `^unsafe` pointers in
 ```carbon
 private abstract ^DefaultRcPlaceSet;
 
-class Rc(T: type, abstract unsafe disjoint owned ^Q = ^DefaultRcPlaceSet);
+class Rc(T: type,
+         abstract unsafe disjoint owned ^Q = abstract ^DefaultRcPlaceSet);
 ```
 
 &nbsp;
@@ -195,8 +196,8 @@ into its own parameter from `T`.
 &nbsp;
 
 ```carbon
-impl as Destroy {
-  fn Op(ref self: partial Self) invalidate(^Q.any);
+impl as Core.Destroy {
+  fn Op(ref self) invalidate(^Q.any);
 }
 ```
 
@@ -248,8 +249,7 @@ and continue to be used after another `Rc` object is destroyed.
 &nbsp;
 
 ```carbon
-impl as Deref {
-  where Result = T;
+impl as Core.Deref where .Result = T {
   fn Op(self) -> ^Q ref T;
 }
 
@@ -276,7 +276,7 @@ are invalidated.
 &nbsp;
 
 ```carbon
-impl as Copy {
+impl as Core.Copy {
   fn Op(self) -> Self {
     self.data->refs += 1;
     return { .data = self.data };
@@ -297,8 +297,8 @@ reference count is incremented.
 
 ```carbon
 fn Make(var t: T) -> Self {
-  var db: box(Data) = .Make({ .t = ~t, .refs = 1 });
-  return { .data = db.Leak() unsafe as ^Q Data* };
+  var db: Core.Box(Data) = .Make({ .t = ~t, .refs = 1 } as Data);
+  return { .data = (~db).Leak() unsafe as ^Q Data* };
 }
 ```
 
@@ -332,8 +332,9 @@ constructor on `T` and forwards them through.
 ```carbon
 // TODO: Correct variadic syntax
 fn Make(... fwd args: ... Args) -> Self {
-  var db: box(Data) = .Make({ .t = .Make(...each fwd args), .refs = 1 });
-  return { .data = db.Leak() unsafe as ^Q Data* };
+  var db: Core.Box(Data) =
+      .Make({ .t = .Make(...each fwd args), .refs = 1 } as Data);
+  return { .data = (~db).Leak() unsafe as ^Q Data* };
 }
 ```
 
@@ -421,8 +422,9 @@ thread-safe reference counted class. We need the following modifications:
 ```carbon
 private abstract ^DefaultArcPlaceSet;
 
-class Arc(T: type,
-          abstract shared unsafe disjoint owned ^Q = ^DefaultArcPlaceSet) {
+class Arc(
+    T: type,
+    abstract shared unsafe disjoint owned ^Q = abstract ^DefaultArcPlaceSet) {
   private class Data {
     var t: T;
     // Placeholder name for an atomic integer.
@@ -554,7 +556,8 @@ rather than by cycle impossibility.
 ```carbon
 private abstract ^DefaultRcPlaceSet;
 
-class Rc(T: type, abstract unsafe disjoint owned ^Q = ^DefaultRcPlaceSet) {
+class Rc(T: type,
+         abstract unsafe disjoint owned ^Q = abstract ^DefaultRcPlaceSet) {
   private class Data {
     var t: T;
     var refs: i32;
@@ -562,12 +565,12 @@ class Rc(T: type, abstract unsafe disjoint owned ^Q = ^DefaultRcPlaceSet) {
   private var data: ^Q Data*;
 
   fn Make(var t: T) -> Self {
-    var db: box(Data) = .Make({ .t = ~t, .refs = 1 });
-    return { .data = db.Leak() unsafe as ^Q Data* };
+    var db: Core.Box(Data) = .Make({ .t = ~t, .refs = 1 } as Data);
+    return { .data = (~db).Leak() unsafe as ^Q Data* };
   }
 
-  impl as Destroy {
-    fn Op(ref self: partial Self) invalidate(^Q.any) {
+  impl as Core.Destroy {
+    fn Op(ref self) invalidate(^Q.any) {
       self.data->refs -= 1;
       if (self.data->refs == 0) {
         // Placeholder syntax to delete `Data`.
@@ -576,12 +579,11 @@ class Rc(T: type, abstract unsafe disjoint owned ^Q = ^DefaultRcPlaceSet) {
     }
   }
 
-  impl as Deref {
-    where Result = T;
+  impl as Core.Deref where .Result = T {
     fn Op(self) -> ^Q ref T { return self.data->t; }
   }
 
-  impl as Copy {
+  impl as Core.Copy {
     fn Op(self) -> Self {
       self.data->refs += 1;
       return { .data = self.data };

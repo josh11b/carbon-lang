@@ -713,20 +713,20 @@ atomic) inside the `Arc` payload.
 ```carbon
 private abstract ^DefaultArcPlaceSet;
 
-class Arc(T: type,
-          abstract shared unsafe disjoint owned ^A = ^DefaultArcPlaceSet) {
+class Arc(
+    T: type,
+    abstract shared unsafe disjoint owned ^A = abstract ^DefaultArcPlaceSet) {
   private class Data {
     var t: T;
     var refs: Atomic(i32);
   }
   private var data: shared ^A Data*;
 
-  impl as Destroy {
-    fn Op(ref self: partial Self) invalidate(^A.any);
+  impl as Core.Destroy {
+    fn Op(ref self) invalidate(^A.any);
   }
 
-  impl as Deref {
-    where Result = T;
+  impl as Core.Deref where .Result = T {
     fn Op(self) -> shared ^A ref T;
   }
 }
@@ -805,19 +805,19 @@ invalidated.
 ```carbon
 private abstract ^DefaultRcPlaceSet;
 
-class Rc(T: type, abstract unsafe disjoint owned ^A = ^DefaultRcPlaceSet) {
+class Rc(T: type,
+         abstract unsafe disjoint owned ^A = abstract ^DefaultRcPlaceSet) {
   private class Data {
     var t: T;
     var refs: i32;
   }
   private var data: ^A Data*;
 
-  impl as Destroy {
-    fn Op(ref self: partial Self) invalidate(^A.any);
+  impl as Core.Destroy {
+    fn Op(ref self) invalidate(^A.any);
   }
 
-  impl as Deref {
-    where Result = T;
+  impl as Core.Deref where .Result = T {
     fn Op(self) -> ^A ref T;
   }
 }

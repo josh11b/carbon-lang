@@ -34,21 +34,29 @@ and
 Per the
 [2026-05-26 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.3ifnhz83n73d#heading=h.zo1oeawdwpd),
 forward-declared place sets (from
-[Safety Unit No. 46](safety_46_place_set_members_of_types.md)) are sound with
-globals under reverse-order destruction: if a global pointer references a
-forward-declared place defined later, destroying the later global invalidates
+[Safety Unit No. 46](safety_46_place_set_members_of_types.md)) stay sound under
+reverse-order destruction: if an earlier field or object holds a pointer into a
+forward-declared place defined later, destroying the later object invalidates
 its place set, making any subsequent use of the pointer (in a destructor or
 otherwise) a compile-time error:
 
 ```carbon
-var a: C;
-let ^B of C;
+class Pair {
+  var a: C;
+  let ^B of C;
+  var p: ^(a, B) C*;
 
-var p: ^(a, B) C* = &a;
-
-// When `b` is destroyed, `^B` is invalidated; any later use of `p` is an error.
-^B var b: C;
+  // When `b` is destroyed, `^B` is invalidated; any later use of `self.p` in
+  // `Pair`'s destructor is an error.
+  ^B var b: C;
+}
 ```
+
+At file scope, globals instead become `shared` after initialization and global
+pointers use `^unsafe` (see
+[Shared globals, global pointers, and unsafe writes](#shared-globals-global-pointers-and-unsafe-writes)).
+If file-scope globals are destroyed in reverse order, the same invalidation
+rule applies.
 
 **Open question (`2026-05-26`):** Whether globals are destroyed at all (which
 affects global pointers and their invalidation), and if so how destruction
