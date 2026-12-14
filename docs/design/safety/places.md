@@ -154,13 +154,12 @@ var p: ^o.owned i32* = &o.Ref();
 
 ## Place sets in types
 
-Carbon's constant evaluation model represents each type as a canonical constant
-ID and checks type equality by comparing IDs. Place-set parameters are part of a
-type, so distinct place sets produce distinct types: when `^A` and `^B` differ,
-`C(^A)` and `C(^B)` are different types. Integrating place sets directly into
-types lets checked generics preserve place-set relationships automatically --
-for example, when an interface method returns `Self`, type equality preserves
-input place sets in the return without extra constraints.
+Place-set parameters are part of a type, so distinct place sets produce distinct
+types: when `^A` and `^B` differ, `C(^A)` and `C(^B)` are different types.
+Integrating place sets directly into types lets checked generics preserve
+place-set relationships automatically -- for example, when an interface method
+returns `Self`, type equality preserves input place sets in the return without
+extra constraints.
 
 Any class that holds unowned pointers declares at least one explicit place-set
 parameter in `(...)`, such as `class C(^A)` or `class C(T: type, ^A)`. A
@@ -207,18 +206,34 @@ from [alias tracking](alias_tracking.md) keep that friction low:
 -   Flow-sensitive local place sets widen or update across calls, assignments,
     and control-flow joins without requiring casts.
 
-Whether `C(^X)` and `C(^Y)` are the same type depends on what is known about
-`^X` and `^Y`. The two names differ, so on their own the types differ. They are
-equal when facts in scope show that `^X` and `^Y` are equivalent, and different
-when the two are known to be disjoint. Facts have two sources: declarations
-state some of them (as lifetime bounds do in Rust), and the compiler infers
-others from code (for example, a place set becomes invalid after a move).
-Checking `fn F[^X, ^Y](x: C(^X), y: C(^Y)) { G(x, y); }` needs only the
-declarations of `F` and `G`. Facts inferred from code can differ from one
-program point to the next; where control-flow paths join, the compiler widens
-them (usually by union) to match declared static types so flow-sensitive state
-never reaches `impl` selection. In future work with user-defined variance,
-subtyping `C(^X) <: C(^Y)` can be defined relative to the same context of facts.
+Two types that differ only in their place-set arguments, such as `C(^X)` and
+`C(^Y)`, are the same type if and only if those arguments simplify to the same
+place-set expression under:
+
+-   syntactic equivalences (such as `^p->f` and `^(*p).f`, or class-member
+    shorthand `^Elts` and `^self.Elts`),
+-   set-union identities: order (`^(A, B)` and `^(B, A)`), grouping
+    (`^((A, B), C)` and `^(A, B, C)`), duplicates (`^(A, A)` and `^A`), and
+    empty elements (`^(A, none)` and `^A`),
+-   `alias` and associated place-set expansion (for example,
+    `alias ^Elts = ^alloc.Elts;`), and
+-   any future `[[^A == ^B]]` equality rewrite constraints (see
+    [Future work](#future-work)).
+
+Distinct place-set parameters `^X` and `^Y` therefore produce distinct types
+`C(^X)` and `C(^Y)` even when constraints or flow analysis relate them.
+Aliasing constraints (`[[may_overlap(^X, ^Y)]]`), mutual subset constraints
+(`[[^X <= ^Y, ^Y <= ^X]]`), and flow-sensitive facts never equate `C(^X)` and
+`C(^Y)`.
+
+Constraints and flow-sensitive facts instead govern aliasing, implicit widening,
+and safety checking. Declarations state static relationships (such as
+`[[disjoint]]`, `[[may_overlap]]`, and `[[<=]]`), so checking
+`fn F[^X, ^Y](x: C(^X), y: C(^Y)) { G(x, y); }` depends only on the
+declarations of `F` and `G`. Flow analysis tracks per-point state (such as local
+pointer targets and invalidation) and widens it at control-flow joins without
+affecting type equality or `impl` selection. In future work with user-defined
+variance, subtyping `C(^X) <: C(^Y)` can build on those same relationships.
 
 ## Place-set argument syntax
 
