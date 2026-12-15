@@ -320,6 +320,25 @@ questions and future work:
     inline C++ accessors that only perform operations from an allow-list per
     `2026-03-03`).
 
+### Agent analysis
+
+-   **Aspirational strict-mode soundness wording (`2026-12-15`):** Agent
+    conflict auditing noted that [cpp_interop.md](../cpp_interop.md#overview)
+    stated `2026-03-18`'s relative soundness goal unconditionally ("never in
+    strict Carbon") even though shallow-`const` C++ types (`std::unique_ptr`,
+    `std::shared_ptr`, `std::span`), zero-parameter returns, Pimpl opacity, and
+    global mutation can violate it without `unsafe`. Human review aligned
+    `cpp_interop.md` with the `2026-03-18` aspirational-goal framing while
+    leaving those heuristic gaps open in `soundness_gaps.md` gap 4.
+-   **Translated signature consistency (`2026-12-13`):** Agent review updated
+    [cpp_interop.md](../cpp_interop.md#parameter-aliasing) and
+    [cpp_interop.md](../cpp_interop.md#returns) to show `unknown` consistently
+    on translated C++ signatures, noted `Cpp.X()` capture narrowing from
+    `^v.any` to `^v` through typed `^A of Cpp.std.vector(i32)`, and narrowed
+    [mutability.md](../mutability.md#mutability-on-place-sets) so the `const&`
+    value-parameter rule applies to functions not returning `const&` or `const*`
+    (marking C++ `const` methods and `const&`-returning functions as open).
+
 ## Related decisions in other topic files
 
 -   Default return place set (`^default.any`) versus narrow, `^permissive`,

@@ -724,9 +724,10 @@ safety effects encompassing all derived `override` implementations (using
 
 ### Decision and rationale
 
-Adopted the core inheritance and `dyn` model in `safety_36` (encompassing base
+Adopted the core inheritance and `dyn` model (`2026-12-12` human review,
+updating `safety_36` and [inheritance.md](../inheritance.md)): encompassing base
 and `dyn` place-set parameters, `unknown`/bounded virtual method effects, and
-`unsafe extend base` for unparameterized/C++ bases). Five follow-up questions
+`unsafe extend base` for unparameterized/C++ bases. Five follow-up questions
 remain open in [safety_36](../units/safety_36_inheritance.md#open-questions):
 
 1.  How `const`, `maybe_const`, `mutable`, and `shared` on `B(^W)` constrain
@@ -741,3 +742,12 @@ remain open in [safety_36](../units/safety_36_inheritance.md#open-questions):
 5.  Concrete `dyn <interface>` syntax (pending Carbon's general `dyn` design)
     and interaction with interface associated place-set constants
     (`safety_35`).
+
+### Agent analysis
+
+`safety_36` originally left inheritance and `dyn` marked `FIXME`. Agent analysis
+(`2026-12-12`) reconciled `safety_36`'s sketch with `safety_11` (local derived
+classes capturing enclosing places), `safety_33b` (external place-set
+containment), and `24_erased.md` (virtual method effect bounds), and enumerated
+the five open follow-up questions above; human review adopted the core model in
+`safety_36` and [inheritance.md](../inheritance.md).

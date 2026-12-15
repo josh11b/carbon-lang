@@ -345,6 +345,18 @@ Adopted option 1 (`safety_31`). Note: specializing on `const` under place-set
 erasure remains open per
 [safety_47](../units/safety_47_separate_compilation.md).
 
+### Agent analysis
+
+Agent consistency review (`2026-12-13`) provisionally updated `Core.Deref.Op`
+and `Core.IndexWith.Ref` in
+[library_examples.md](../library_examples.md#core-safety-relevant-interfaces)
+from `ref self` to `const ref self` so single-owning containers (`Core.Box`,
+`Core.Buf`, `HeapArray`, `Core.Array`, `Core.Optional`, `Matrix`, `RingBuffer`)
+act as const-preserving under `maybe_const`. That review flagged reconciling
+value `self` receivers (`Core.Rc`, `Core.Arc`, built-in pointers) with
+`const ref self` as open, and `soundness_gaps.md` gap 14 tracks remaining
+mismatches for `const` and `shared` returns.
+
 ## Not extending value acquisitions into non-value returns
 
 -   **Status:** decided
@@ -570,9 +582,8 @@ For const-generic forwarding (`2026-01-12`):
     `safety_31`)
     -   **Pluses:** Reuses the same `const ^A` versus `^A` distinction used for
         always-`const` versus const-preserving returns (`safety_33b`).
-    -   **Minuses:** Under Model B pointer parameters (`safety_33`), `p: ^A T*`
-        requires `mutable` while `p: const ^A T*` cannot be passed to
-        `call(^A T*)`, leaving case 3 without a single signature.
+    -   **Minuses:** Not separately recorded on `2026-01-12` (Model B
+        pointer-parameter conflict noted below).
 
 For restricting mutations through callback captures (`safety_53`):
 
@@ -594,6 +605,15 @@ Both sub-questions remain open: how (or whether) to support single-signature
 const-generic callback forwarding (case 3) under Model B pointer parameters,
 and concrete syntax for a non-disjoint `const`-overlap constraint on callback
 captures.
+
+### Agent analysis
+
+Agent cross-unit analysis (`2026-12-12`, updating `safety_31` and
+[mutability.md](../mutability.md#callbacks)) identified that under Model B
+pointer parameters (`safety_33`), `p: ^A T*` requires `mutable` while
+`p: const ^A T*` cannot be passed to `call(^A T*)`, leaving option 3
+(`CallsCallbackThatCanMutate`, case 3) without a single signature, and unified
+this question with `safety_53`'s callback-capture overlap open question.
 
 ## Templates and `const` or flow-sensitive mutability
 
@@ -644,6 +664,16 @@ borrow state (`safety_29`). Confirming that declared `const` and `maybe_const`
 parameters remain read-only inside templates, and choosing between
 instantiation-dependent pass-2 borrow checking and conservative signature-based
 checking for mutable template parameters, remain open.
+
+### Agent analysis
+
+Agent cross-unit analysis (`2026-12-12`, updating `safety_31` and
+[mutability.md](../mutability.md#templates)) noted that `safety_29`'s two-pass
+order (pass-1 type checking and template instantiation before pass-2
+flow-sensitive checking) already establishes that templates observe static types
+rather than flow-sensitive borrow state at instantiation time, narrowing the
+remaining open questions to `const` / `maybe_const` template parameters and
+mutable-parameter borrow checking.
 
 ## Open const and borrow refinements
 

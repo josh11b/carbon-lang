@@ -358,6 +358,24 @@ how `Core.Destroy`, `Core.DynamicDestroy`, and `Core.SelfDestruct` represent
 destructor effects invalidating external owners beyond placeholder
 `invalidate(^self.owned.any)`.)
 
+### Agent analysis
+
+-   **Three `invalidate(^Q)` soundness counterexamples (`2026-12-12`):** Agent
+    auditing of the category design docs surfaced all three use-after-free cases
+    above (`Core.Rc` holding a `disjoint owned` owner, `Core.Arc` holding a
+    `disjoint owned` owner with a non-copying value borrow, and `T`'s destructor
+    mutating an external owner through a mutable pointer). Human review adopted
+    `invalidate(^Q.any)` paired with untyped `^A.erased_external` across the
+    design docs and units.
+-   **`Core.Destroy` placeholder bound conflict (`2026-12-15`):** Follow-up
+    agent auditing caught that `library_examples.md`'s placeholder
+    `invalidate(^self.owned.any)` bound on `Core.Destroy`,
+    `Core.DynamicDestroy`, and `Core.SelfDestruct` rejected external-owner
+    destructors such as `ClearOnDrop(^buf)` under interface-and-`impl` matching.
+    Human review updated `library_examples.md` to mark that bound placeholder
+    and record the open question (`invalidate(^self.any)`, an associated effect,
+    or revisiting external-owner destructors).
+
 ## Arena-backed `Rc` combining owning and non-owning place sets
 
 -   **Status:** open _(expected direction from 2026-10-08 memory safety
@@ -472,6 +490,26 @@ allocator API). Three options remain open:
     `unsafe as` (or accessed inside `unsafe`).
 -   **Make `Box.Leak()` `unsafe`** (or restrict safe `Leak()` to deeply
     immutable data).
+
+### Agent analysis
+
+Agent reviews while drafting `library_examples.md` and auditing the design docs
+(`2026-12-13`) led to two design-doc tightenings not yet separately ratified in
+the source units:
+
+-   **Restricting `Core.Box.Leak()` to default heap allocation:**
+    [ownership.md](../ownership.md#unsafe-and-coreboxleak) and
+    [library_examples.md](../library_examples.md#corebox) restrict `Leak()` to
+    `Core.Box(U, DefaultBoxDeallocate)` rather than custom arena-backed boxes,
+    because leaking an arena-backed `Core.Box` lets `arena.Reset()` reclaim the
+    backing storage while `^unsafe` claims the pointer is never invalidated.
+-   **`BoxDeallocate.Op` safety and arena `^Elt` linkage:**
+    [single_ownership.md](../single_ownership.md#arenas) and
+    [library_examples.md](../library_examples.md#corebox) mark
+    `BoxDeallocate.Op` as `unsafe fn` with `invalidate(^p->any)` (whereas
+    `safety_39` left `Op` safe with no `invalidate`), and add an open question
+    on linking an arena-backed `Core.Box`'s `^Elt` to the arena's `^Elts` when
+    the box never runs its destructor.
 
 ## Non-intrusive versus intrusive reference counting
 
@@ -748,7 +786,18 @@ suggested `Alloc`; the
 [2026-07-07 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.k8f9m2vciixb#heading=h.z71f5qkaw0jv)
 noted reserving `alloc` for the function and naming the type `AllocArray` or
 `HeapArray` (noting a C++ heapify algorithm name conflict with "heap array").
-Standardized on `HeapArray` (matching `presentation/09_ownership.md`).
+Standardized on `HeapArray` (matching `presentation/09_ownership.md`). On
+`2026-12-12`, human review confirmed `buf` is planned as a keyword alias for
+`Core.Buf` ([single_ownership.md](../single_ownership.md#corebuf)).
+
+### Agent analysis
+
+Agent review while drafting `library_examples.md` (`2026-12-13`) dropped
+unconfirmed `slice` and `box` keyword aliases from `library_examples.md`'s
+provisional-spellings table (keeping `buf` and `str`) and added open questions
+in [single_ownership.md](../single_ownership.md#unsafealloc-and-heaparray) on
+initializing non-copyable elements in `UnsafeAlloc` and running non-trivial
+destructors without an inline size field.
 
 ## Raw storage versus HeapArray of MaybeUnformed for buf
 

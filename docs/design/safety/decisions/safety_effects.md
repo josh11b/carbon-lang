@@ -142,6 +142,16 @@ specifying the invalidated place set, gated by write access to an owner (see
 also `p008118` on limiting invalidation by way of `const` or non-owning view
 types).
 
+### Agent analysis
+
+Agent consistency review (`2026-12-13`) noted that
+[rust_interop.md](../rust_interop.md#invalidate-effect-on-the-passed-place)'s
+`invalidate` effect on the passed mutable place for Rust `&mut T` goes beyond
+proposal #8118's owner-gated `^any.mutable.owned` rule, and updated
+`rust_interop.md` to label it explicitly as an FFI-boundary extension. No human
+decision has yet authorized extending `invalidate` beyond `^any.mutable.owned`
+(tracked in `soundness_gaps.md` gap 10).
+
 ## Function effect annotation syntax
 
 -   **Status:** decided _(proposed resolution pending acceptance on
@@ -342,6 +352,22 @@ invalidating all pointers to the transferred owned objects.
 Adopted both `mix(^A)` and `move(^A, ^B)` (`safety_39`, 2026-03-14 update) to
 cover both conditional/partial transfers and precise singleton moves.
 
+### Agent analysis
+
+Agent reviews (`2026-12-13`) introduced two tightenings in the design docs not
+separately decided in `safety_39`:
+
+-   Changed multi-argument `mix(^A, ..., ^Z)` from `safety_39`'s tentative
+    "could also support" to a declarative shorthand for `mix(^(A, ..., Z))` in
+    [single_ownership.md](../single_ownership.md#conditional-transfer-with-mix)
+    and [safety_effects.md](../safety_effects.md#catalog-of-safety-effects), and
+    stated in the catalog that `mix(^A)` acts on owned places in
+    `^any.mutable.owned`.
+-   Required disjoint place sets with bare `^` on `SwapBoxes`, `SwapBoxes2`,
+    `MaybeSwap`, and container `Swap` signatures in `single_ownership.md` and
+    `library_examples.md` so overlapping self-swaps do not break transfer
+    examples.
+
 ## Assignment overwrite contracts and operations on invalidated pointers
 
 -   **Status:** open _(default is no method calls on a parameter with an
@@ -466,6 +492,22 @@ destructors or assignment) to opt into being called on a parameter that has a
 place parameter that has been invalidated, while what that looks like (such as
 `[[ignores(^A)]]` and `[[overwrites(^self, ^A)]]` from `safety_30` and
 `safety_40`, an `out` parameter, or `MaybeInvalid(T)`) remains open.
+
+### Agent analysis
+
+Agent reviews (`2026-12-13`) tightened two provisional details in the design
+docs while keeping the underlying mechanism open:
+
+-   Narrowed `[[overwrites(^self, ^A)]]` in
+    [temporal_safety.md](../temporal_safety.md#operations-on-objects-with-invalidated-pointers)
+    so a call is permitted only when `^A` is invalidated in `self` (not when
+    another argument such as `rhs` is invalidated) and restores only a singleton
+    `^self` to valid.
+-   Added provisional `invalidate(^self.owned.any)` on `Core.AssignWith.Op` in
+    [library_examples.md](../library_examples.md#coreimplicitas-and-coreassignwith)
+    (noting that move-only `var other` assignment on `Core.Box` and
+    `Core.Optional` needs extended-type support; conflicts with unformed targets
+    and `move` stay open in `soundness_gaps.md` gap 63).
 
 ## Alternative return paths, error returns, and per-branch effects
 

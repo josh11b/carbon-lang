@@ -166,8 +166,8 @@ No competing alternatives were enumerated in `safety_27`.
 
 ### Decision and rationale
 
-Resolved for safe code by `safety_43`'s `shared` place-set model
-(proposal #8118) and `safety_55`:
+Resolved for safe code (`2026-12-12` human review, following `safety_43`'s
+`shared` place-set model in proposal #8118 and `safety_55`):
 
 1.  **Where `unsafe` and diagnostics belong (`SwapWithAtomicGuard`):** Under
     `safety_43`, references passed across threads must be `shared ref`, which
@@ -186,10 +186,17 @@ Resolved for safe code by `safety_43`'s `shared` place-set model
     counter) while `^b` is temporarily unformed is sound. Conversely, safe code
     cannot make a `shared` place unformed at all; in `unsafe` lock-free code,
     preventing another thread from observing an unformed `shared` place across
-    `atomic.Release(1)` is part of the `unsafe` soundness contract. (By
-    contrast, `Core.ThreadGuard.Unlock()` exposes `^Guarded` to other threads
-    and per `safety_26` must require non-`MaybeUnformed` `guarded` places to be
-    initialized before unlocking; to confirm with `danakj`.)
+    `atomic.Release(1)` is part of the `unsafe` soundness contract.
+
+### Agent analysis
+
+Agent analysis (`2026-12-12`, updating `safety_27` and carried into
+[data_race_safety.md](../data_race_safety.md#unformed-state-and-threads))
+derived both safe-code resolutions above from `safety_43` and `safety_55` and
+noted an open point to confirm with `danakj`: unlike unrelated atomic operations
+on non-`shared` locals, `Core.ThreadGuard.Unlock()` exposes `^Guarded` to other
+threads and should require non-`Core.MaybeUnformed` `guarded` places to be
+initialized before unlocking per `safety_26`.
 
 ### Initialization and move-from effects on MaybeUnformed parameters
 

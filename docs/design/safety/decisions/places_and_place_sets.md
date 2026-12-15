@@ -290,6 +290,18 @@ language specification supports alternative toolchain implementations without
 exposing internal representation details. (Note: `safety_28`'s older "Type
 equality and constraints/facts" text has not yet been updated to match.)
 
+### Agent analysis
+
+Prototype-compiler and agent review (`2026-12-14`) identified the contradiction
+in [places.md](../places.md#type-equality) between canonical constant-ID
+equality and `safety_28`'s present-tense scope-fact equivalence sentence, and
+noted that `[[may_overlap(^X, ^Y)]]` was omitted from the equal-versus-disjoint
+framing. That review proposed canonicalizing set-union identities, `alias`
+expansion, and future `[[^A == ^B]]` rewrites while excluding mutual `[[<=]]`,
+`[[may_overlap]]`, and flow facts; human review adopted those rules and replaced
+the toolchain-specific "canonical constant ID" wording with language-level
+simplification rules.
+
 ## Implicit class `PlaceSet` parameter versus explicit class place-set parameters
 
 -   **Status:** proposed (#8118)
@@ -544,8 +556,20 @@ already-freed or mid-reallocation storage even with read-only destructors.
 
 ### Decision and rationale
 
-Adopted option 1 as the most restrictive safe option, preserving options 2 and 3
-as future relaxations if experience deems them necessary.
+Adopted option 1 (`2026-12-13`) as the most restrictive safe option, preserving
+options 2 and 3 as future relaxations if experience deems them necessary.
+
+### Agent analysis
+
+Agent cross-document auditing (`2026-12-13`) surfaced the conflict between
+unrestricted forward-declared or flow-sensitive cycles (`safety_46`,
+`safety_30`, `safety_28`) and the non-self-referential invariant assumed by
+`safety_52` and `2026-05-18`. That audit enumerated all four cycle-forming paths
+above (untyped forward declarations, pass-2 widening, `move`/`mix` rewrites, and
+unowned pointers targeting `abstract ^Q` such as `Core.Rc(Outer(^Q), abstract
+^Q)` and cross-`abstract` cycles) and framed options 1 through 3; human review
+adopted option 1 and extended the rule across `places.md`, `alias_tracking.md`,
+`single_ownership.md`, `multiple_ownership.md`, and `test_cases.md`.
 
 ## Interface associated place-set constants and containment
 
@@ -582,7 +606,7 @@ external place sets are erased.
         (contrasting with Rust, which puts lifetimes only in interface
         parameters and requires no unset associated constants for `dyn`).
 2.  **Purely type-level associated place-set constants (`^T.impl(I.B)`)**
-    (earlier `safety_33b` sketch)
+    (earlier `safety_33b` sketch; evaluated `2026-12-12`)
     -   **Pluses:** Simpler projection syntax when an `impl` only references
         type-level external place sets such as `Slice(^A)`.
     -   **Minuses:** Unsound when an `impl` binds to `^self`, `^self.fields`, or
@@ -592,10 +616,11 @@ external place sets are erased.
 
 ### Decision and rationale
 
-Adopted option 1 (`safety_35`, `safety_33b`, `safety_40`): associated place-set
-constants are associated with the receiver instance rather than only the type,
-and `impl` bindings are restricted to `^self.any` or arguments to the interface
-itself. Four follow-up questions remain open in
+Adopted option 1 (`2026-12-12` human review, reconciling `safety_35`,
+`safety_33b`, and `safety_40`): associated place-set constants are associated
+with the receiver instance rather than only the type, and `impl` bindings are
+restricted to `^self.any` or arguments to the interface itself. Four follow-up
+questions remain open in
 [safety_35](../units/safety_35_place_set_associated_constants.md#open-questions):
 
 1.  Cross-instance overlap and whether interfaces or generic bounds can specify
@@ -605,6 +630,25 @@ itself. Four follow-up questions remain open in
 3.  Whether an `impl` may bind an associated place set to `^eternal`.
 4.  Exact surface syntax for receiver projection, `impl` binding, generic
     `where` constraints, and `dyn` compatibility.
+
+### Agent analysis
+
+-   **Instance association and open follow-ups (`2026-12-12`):** `safety_35`
+    originally carried a `FIXME` without enumerating alternatives. Agent
+    analysis surfaced the two-instance (`x: T`, `y: T`) soundness counterexample
+    against purely type-level `^T.impl(I.B)` and enumerated the four open
+    follow-up questions above; human review confirmed instance association and
+    kept the four open questions in `safety_35` and [places.md](../places.md).
+-   **Type-level `C(^Self.Elts)` in `higher_order_functions.md`
+    (`2026-12-15`):** Agent conflict auditing caught that
+    [higher_order_functions.md](../higher_order_functions.md#extension-interface-effects-and-associated-effects)
+    wrote `impl Core.Buf(i32) as I where .I1 = C(^Self.Elts)`, which would
+    equate distinct instances `u1.F()` and `u2.F()` under an unparameterized
+    associated type `U.I1` and permit heap use-after-free when `u2` is
+    destroyed. `higher_order_functions.md` was updated to mark that snippet as
+    placeholder shorthand that must remain instance-scoped, pending the open
+    choice between place-parameterized associated types and interface place-set
+    parameters.
 
 ## Const-West syntax and tuple unions versus pipes and plus
 
@@ -638,26 +682,16 @@ placeholder `|`...`|` pipe and `^A + ^B` notation introduced in `safety_24` and
         nest well (for example, a slice of a slice associates much more clearly
         inside parentheses, `chandlerc`, `2026-01-12`); `MyType|^A|` without a
         space precludes an infix `|` operator (`2025-12-01`).
-2.  **`const` West prefix syntax (`[shared] [const] [^<place-expr>] [<type>] *`,
-    `[shared] [const] [^<place-expr>] ref`, `-> [^<place-expr>] val`) and
-    `^(A, B)` tuple unions** (`safety_32`, `2026-01-08`, `2026-01-20`; adopted)
-    -   Place-set names share the scope's single namespace (`^A` reserves `A`
-        in that lexical scope and introduces a notional object `A` valid only
-        inside `^` expressions, not in `typeof(A)` or value expressions).
-        `[shared] [const] [^<place-expr>]` parses as an ordered type-prefix
-        sequence tighter than postfix `*`, and `^` parses a restricted
-        `place-expr` grammar (requiring no whitespace after `^` so bare
-        disjoint `^` stays unambiguous, matching Carbon's `.` > `*` precedence,
-        and excluding bare postfix `(` call syntax so adjacent parenthesized
-        and tuple types such as `^B (const ^A i32*)*` and `^A (i32, i32)*` do
-        not parse as calls; see
-        [places.md](../places.md#single-namespace-and-unions)). Special
-        place-set roots and projections (`any`, `none`, `eternal`, `fields`,
-        `owned`, `erased_external`, `mutable`) are global keywords rather than
-        contextual keywords, resolving as projections only inside `^` while
-        leaving ordinary member lookup (including `r#` raw identifiers)
-        untouched outside `^` (with an open question on less collision-prone
-        keyword spellings or distinct syntax such as `^x.^any`).
+2.  **`const` West prefix syntax (`[const] [^<expr>] [<type>] *`,
+    `[const] [^<expr>] ref`, `-> [^<expr>] val`) and `^(A, B)` tuple unions**
+    (`safety_32`, `2026-01-08`, `2026-01-20`; adopted, refined `2026-12-14`
+    below)
+    -   Place-set names share the scope's single namespace (`^A` introduces a
+        notional object `A`), and `^` was originally sketched as a prefix
+        operator over ordinary expressions (so `^(A, B)` is an ordinary tuple
+        expression of notional objects, with special member names such as `.any`
+        parsed in name paths and rejected outside `^` expressions during
+        checking).
     -   Type compatibility for `^A T` / `^A ref x: T` allows same type, adapter
         conversions, derived-to-base plus adapter, or base-to-derived plus
         adapter (rejecting unrelated types or sibling derived types).
@@ -724,13 +758,60 @@ Adopted option 2 (`safety_32`). Named place sets on value bindings are
 disallowed (`safety_33`), though bare `^` is allowed on `val` parameters for
 deep non-overlap (see
 [alias_tracking.md#deep-versus-shallow-disjoint-rules-for-place-set-parameters-and-explicit-annotations](alias_tracking.md#deep-versus-shallow-disjoint-rules-for-place-set-parameters-and-explicit-annotations)).
-Open sub-questions in `safety_32`: omitting the space before `^` (`const^A`),
-and replacing `^` for bit-flip / bit-xor (pending
+
+On `2026-12-14`, human review refined the grammar and keyword rules in
+[places.md](../places.md#prefix-const-and--syntax) and
+[places.md](../places.md#single-namespace-and-unions):
+
+-   `[shared] [const] [^<place-expr>]` parses as an ordered type-prefix sequence
+    tighter than postfix `*`, and `^` parses a restricted `place-expr` grammar
+    (requiring no whitespace after `^`, matching Carbon's `.` > `*` precedence
+    so pointee projections write `^p->any` or `^p->Elts` instead of `^*p.any`,
+    and excluding bare postfix `(` call syntax so adjacent parenthesized and
+    tuple types parse unambiguously).
+-   Introducing `^A` reserves `A` in that lexical scope as a notional reference
+    valid only inside `^` expressions (not in `typeof(A)` or value expressions).
+-   Special place-set roots and projections (`any`, `none`, `eternal`, `fields`,
+    `owned`, `erased_external`, `mutable`) are global keywords rather than
+    contextual keywords -- consistent with Carbon's rule against contextual
+    keywords -- resolving as projections only inside `^` while leaving ordinary
+    member lookup (with `r#` raw identifiers for colliding names) untouched
+    outside `^`.
+
+Open sub-questions: omitting the space before `^` (`const^A`), replacing `^` for
+bit-flip / bit-xor (pending
 [proposal #8133](https://github.com/carbon-language/carbon-lang/pull/8133); see
 [2026-11-12](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.uvyw2c4zrz9e#heading=h.8iwpeulxc8hd)
 and
 [2026-12-01](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.6un82re27krq#heading=h.t2n1oeayebcy)
-discussions).
+discussions), and whether to choose less collision-prone keyword spellings or
+distinct syntax such as `^x.^any`.
+
+### Agent analysis
+
+Prototype-compiler and agent verification against the Carbon parser and lexer
+(`2026-12-14`) drove both grammar refinements above:
+
+-   **Restricted `place-expr` grammar and ordered prefixes:** Checking
+    `HandleExprInPostfixLoop` (`toolchain/parse/handle_expr.cpp`) showed that
+    treating `^` as taking an ordinary expression causes `(` in
+    `^B (const ^A i32*)*` and `^A (i32, i32)*` to parse greedily as function
+    calls; checking `toolchain/parse/precedence.cpp` showed `TypePrefix` is
+    non-associative (to reject `const const T`), requiring an ordered prefix
+    sequence rather than right-associative `TypePrefix`. Follow-up agent review
+    also caught four omissions in the initial restricted grammar: including
+    `Core`, `Cpp`, and `package` keyword roots; forbidding whitespace after `^`
+    so bare `^ (i32, i32)*` stays unambiguous; permitting `(` inside
+    parameterized interface projections (`^x.(Core.IndexWith(i32).Elts)`); and
+    fixing `^*p.any` examples to `^p->any` under `.` > `*` precedence.
+-   **Global keywords and shadowing:** Checking `toolchain/lex/token_kind.def`
+    showed that `any`, `none`, `eternal`, `fields`, `owned`, `erased_external`,
+    and `mutable` were unreserved. Agent review noted that allowing a local
+    variable or struct field named `any` to shadow `^any` or `.any` inside `^`
+    is a soundness hazard (silently narrowing `invalidate(^x.any)`), and flagged
+    notional `A` escaping into `typeof(A)` or value expressions. Human review
+    chose global keywords over contextual keywords to match Carbon's keyword
+    policy and added the open question on alternative spellings or `^x.^any`.
 
 ## Restricting `^A.mutable` to safety-effect expressions
 
@@ -773,6 +854,15 @@ expressions or also in pointer, reference, and other type expressions (such as
 Adopted option 1 (`2026-12-14`) in [places.md](../places.md#terminology) and
 [places.md](../places.md#single-namespace-and-unions), because a place-set union
 in a type carries a single combined mutability qualifier.
+
+### Agent analysis
+
+Prototype-compiler and agent review (`2026-12-14`) flagged that `places.md`
+defined `^A.mutable` without stating whether pointer or reference types such as
+`fn G[^A](p: ^A.mutable i32*)` are allowed, noting that permitting `.mutable` in
+type expressions conflicts with place-set unions carrying a single combined
+mutability qualifier. Human review adopted restricting `.mutable` strictly to
+safety-effect expressions.
 
 ## Single `^default` eliminating `^mutable_default`
 
@@ -975,6 +1065,36 @@ they evolve).
     (`CallsCallbackThatCanMutate`) under Model B pointer parameters is tracked
     in
     [capabilities.md#callback-mutability-and-const-overlap-constraints](capabilities.md#callback-mutability-and-const-overlap-constraints).
+
+### Agent analysis
+
+Agent reviews (`2026-12-13` and `2026-12-15`) led to three updates in the design
+docs:
+
+-   **Omitted place sets in invariant parameter positions:** In
+    [places.md](../places.md#explicit-place-set-parameters-and-arguments) and
+    [places.md](../places.md#comparison-with-rust-lifetime-elision), agent
+    consistency review changed `Core.Str()` in an invariant parameter position
+    from `Core.Str(const ^default)` to a fresh `^_1 const <= ^default` (matching
+    [alias_tracking.md](../alias_tracking.md#variance-and-implicit-conversions),
+    because binding an invariant parameter directly to `^default` breaks when
+    multiple arguments contribute to `^default`, while returns still default to
+    `const ^default.any`).
+-   **Pointer parameters naming an enclosing `maybe_const` parameter:** While
+    drafting [library_examples.md](../library_examples.md#coreslice), agent
+    review surfaced that under Model B inside a `maybe_const`-parameterized
+    class (`Core.Slice(^Elt of T: type)`) or `impl forall [^A]`, `ptr: ^Elt T*`
+    requires `mutable` while `ptr: const ^Elt T*` makes `^*ptr` `maybe_const`,
+    preventing a single member constructor from matching `^Elt`'s instantiated
+    mutability. That review added `Core.SliceFromRawParts` in
+    `library_examples.md` and recorded the open question in
+    [places.md](../places.md#explicit-place-set-parameters-and-arguments).
+-   **Signature-only `maybe_const`-to-`mutable` scope:** Agent conflict auditing
+    (`2026-12-15`) caught that `alias_tracking.md` omitted `safety_33`'s
+    signature-parameter-type scope (`fn G[^A](x: RingQueue(^A u8))`) and thereby
+    contradicted `mutability.md`'s body-level ban on converting `maybe_const` to
+    `mutable`; human review approved restoring the explicit signature-only scope
+    in `alias_tracking.md`.
 
 ## Always-`const` `str` versus `maybe_const` `slice`
 
@@ -1429,6 +1549,15 @@ naming return place sets for effects (`^return` from `safety_39` versus
 return-only deduced place sets); and undecided `^eternal` (and whether
 `const ^any` includes `^eternal`).
 
+### Agent analysis
+
+The `2026-12-12` agent soundness audit identified that leaving untyped
+`^A.erased_external` unresolved would make `Core.Rc` and `Core.Arc`'s
+`invalidate(^Q.any)` unsound whenever a payload destructor mutates an external
+owner (`T` holding `^buf Core.Buf(i32)*` and calling `self.buf->Clear()`). Human
+review adopted defining untyped `^A.erased_external` to include all external
+place sets of places in `^A`.
+
 ## Existential return place sets for disjoint subsets
 
 -   **Status:** decided _(Carbon will support existential return place sets
@@ -1601,6 +1730,28 @@ interface place-set parameters (`Factory(^F of T: type)`) versus generic
 associated types (`Result(^F)`, scoping `^F` to only methods that need it at the
 cost of adding GATs); omitting `^F` in `impl` to use `^default`; and omitting
 `forall [T: type]` in `final impl Ptr(^A) as Factory(^F i32)`.
+
+### Agent analysis
+
+Agent conflict auditing (`2026-12-15`) led to two updates in
+[places.md](../places.md#place-set-shortcuts):
+
+-   **Symmetric overlap between `^any` and bare `^`:** The audit found that
+    allowing `^any` to overlap bare `^` at call sites without exempting `^any`
+    from bare `^`'s callee-side disjoint guarantee enabled heap use-after-free
+    (`fn BreakDisjoint(^ ref x: Core.Box(i32), p: ^any i32*) { x = .Make(2);
+    Core.Print(*p); }`). Human review kept `2026-02-23`'s decision and rationale
+    allowing `^any` to overlap `^` and updated `places.md` so the exemption
+    applies symmetrically at call sites and inside the callee (remaining
+    parameter-`^any` edge cases -- value borrows, desugaring, and
+    `Pair(^C, ^any)` -- stay open in `soundness_gaps.md`).
+-   **Implicit `^A` mutability:** The audit caught that `places.md`'s rule
+    ("acts as `mutable` if never used with `const` in any parameter", carried
+    over from `safety_34`) forced `^A` to `mutable` on
+    `fn ReadSlice(s: Core.Slice(^A i32)) -> ^A ref i32` and left mixed-parameter
+    void functions unclassified. Human review approved rewriting `places.md`
+    strictly around `[^A]` and each use's mutability requirement, matching the
+    `2026-02-04` decision.
 
 ## Related decisions in other topic files
 
