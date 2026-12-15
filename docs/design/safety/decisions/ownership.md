@@ -352,7 +352,11 @@ destructors. Paired with resolving untyped `^A.erased_external` in
 [places_and_place_sets.md#erased_external-recursive-any-and-return-mutability-rules](places_and_place_sets.md#erased_external-recursive-any-and-return-mutability-rules)
 to include all external place sets of places in `^A`, `invalidate(^Q.any)`
 handles all three cases soundly without invalidating surviving `Core.Rc` or
-`Core.Arc` handles.
+`Core.Arc` handles. (Open follow-up tracked in
+[library_examples.md](../library_examples.md#coredestroy-coretrivialdestroy-coreselfdestruct-and-coredynamicdestroy):
+how `Core.Destroy`, `Core.DynamicDestroy`, and `Core.SelfDestruct` represent
+destructor effects invalidating external owners beyond placeholder
+`invalidate(^self.owned.any)`.)
 
 ## Arena-backed `Rc` combining owning and non-owning place sets
 

@@ -235,6 +235,61 @@ infer place-set arguments when passed to constrained generics.
 Adopted option 1 (`safety_28`, 2025-12-04), because making place sets part of
 types is needed to replace the `call` effect in generics.
 
+## Place-set type equality rules
+
+-   **Status:** decided _(2026-12-14)_
+-   **Units:**
+    [safety_28](../units/safety_28_type_equality_and_place_sets.md)
+-   **Related:**
+    [#place-set-parameters-as-part-of-types-versus-layered-annotations](#place-set-parameters-as-part-of-types-versus-layered-annotations),
+    [#wideningunion-versus-flow-sensitive-type-identity](#wideningunion-versus-flow-sensitive-type-identity),
+    [places.md](../places.md#type-equality)
+
+### Problem
+
+Given that place-set parameters are part of types, when are two types differing
+only in their place-set arguments (such as `C(^X)` and `C(^Y)`) considered equal
+-- specifically, whether scope facts, `[[may_overlap]]`, mutual `[[<=]]`, or
+flow-sensitive facts can equate them.
+
+### Options considered
+
+1.  **Simplification-based equality** (`2026-12-14`, adopted)
+    -   Two types differing only in place-set arguments are equal if and only if
+        those arguments simplify to the same place-set expression under:
+        syntactic equivalences (`^p->f` and `^(*p).f`, or class-member shorthand
+        `^Elts` and `^self.Elts`), set-union identities (order, grouping,
+        duplicates, and empty elements `^(A, none)`), `alias` and associated
+        place-set expansion, and any future `[[^A == ^B]]` equality rewrite
+        constraints.
+    -   Distinct place-set parameters stay distinct types even when
+        `[[may_overlap(^X, ^Y)]]`, mutual `[[^X <= ^Y, ^Y <= ^X]]`, or
+        flow-sensitive facts relate them; those facts instead govern aliasing,
+        implicit widening, and safety checking.
+    -   **Pluses:** Keeps `[[may_overlap]]`, mutual `[[<=]]`, and flow-sensitive
+        facts out of type equality and `impl` selection, and specifies the rule
+        at the language level rather than in terms of a toolchain's internal
+        constant-ID representation.
+    -   **Minuses:** Not separately recorded.
+2.  **Scope-fact equivalence** (`safety_28`, "Type equality and
+    constraints/facts"; not adopted)
+    -   Treat `C(^X)` and `C(^Y)` as equal whenever facts or constraints in
+        scope (including flow-inferred facts or mutual `[[<=]]`) show `^X` and
+        `^Y` equivalent.
+    -   **Pluses:** Not separately recorded beyond matching semantic equivalence
+        under constraints.
+    -   **Minuses:** Conflicts with deferring `[[^A == ^B]]` constraints and
+        with keeping `[[may_overlap]]`, mutual `[[<=]]`, and flow-sensitive
+        facts out of type equality and `impl` selection.
+
+### Decision and rationale
+
+Adopted option 1 (`2026-12-14`) in [places.md](../places.md#type-equality), also
+removing the implementation-specific "canonical constant ID" phrasing so the
+language specification supports alternative toolchain implementations without
+exposing internal representation details. (Note: `safety_28`'s older "Type
+equality and constraints/facts" text has not yet been updated to match.)
+
 ## Implicit class `PlaceSet` parameter versus explicit class place-set parameters
 
 -   **Status:** proposed (#8118)
@@ -677,6 +732,48 @@ and
 [2026-12-01](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.6un82re27krq#heading=h.t2n1oeayebcy)
 discussions).
 
+## Restricting `^A.mutable` to safety-effect expressions
+
+-   **Status:** decided _(2026-12-14)_
+-   **Units:** [safety_40](../units/safety_40_catalog.md),
+    [safety_32](../units/safety_32_place_set_argument_syntax.md)
+-   **Related:**
+    [#const-west-syntax-and-tuple-unions-versus-pipes-and-plus](#const-west-syntax-and-tuple-unions-versus-pipes-and-plus),
+    [places.md](../places.md#terminology),
+    [places.md](../places.md#single-namespace-and-unions)
+
+### Problem
+
+Whether `^A.mutable` (the subset of mutable places in `^A`, used in expressions
+such as `invalidate(^any.mutable.owned)`) is valid only in safety-effect
+expressions or also in pointer, reference, and other type expressions (such as
+`fn G[^A](p: ^A.mutable i32*)`).
+
+### Options considered
+
+1.  **Restrict `^A.mutable` to safety-effect expressions** (`2026-12-14`,
+    adopted)
+    -   Valid only in safety-effect expressions, where it filters individual
+        constituents before forming a union's view qualifier. Invalid in
+        pointer, reference, and other type expressions (such as
+        `^A.mutable i32*`).
+    -   **Pluses:** Consistent with a place-set union in a type carrying a
+        single combined mutability qualifier (`const` if either constituent is
+        `const`; `maybe_const` for `mutable` union `maybe_const`).
+    -   **Minuses:** Not separately recorded.
+2.  **Allow `^A.mutable` in pointer and reference types** (`2026-12-14`, not
+    adopted)
+    -   **Pluses:** Not separately recorded.
+    -   **Minuses:** Would require defining per-constituent semantics when `^A`
+        is `const` or `maybe_const`, conflicting with types carrying a single
+        combined mutability qualifier on place-set unions.
+
+### Decision and rationale
+
+Adopted option 1 (`2026-12-14`) in [places.md](../places.md#terminology) and
+[places.md](../places.md#single-namespace-and-unions), because a place-set union
+in a type carries a single combined mutability qualifier.
+
 ## Single `^default` eliminating `^mutable_default`
 
 -   **Status:** decided
@@ -806,6 +903,14 @@ place-set parameters together.
     -   Explicit in `(...)`, deduced in `[...]`; default mutability of the
         parameter is `maybe_const` (no mutation in body); omitted / type-only
         arguments default to `mutable` unless the parameter is `const`.
+    -   Per `safety_33` (clarified `2026-12-15` in
+        [alias_tracking.md](../alias_tracking.md#variance-and-implicit-conversions)),
+        a `maybe_const` parameter may satisfy a `mutable` place-set constraint
+        inside a function signature's parameter type (for example,
+        `fn G[^A](x: RingQueue(^A u8))`), constraining the caller's argument to
+        carry a `mutable` place set; inside a function or `impl` body, `const`
+        and `maybe_const` never convert to `mutable` (see
+        [capabilities.md#two-type-versus-three-type-approach-for-const-and-mutable](capabilities.md#two-type-versus-three-type-approach-for-const-and-mutable)).
     -   **Pluses (`2026-01-29`, `safety_33`):** Commonly specified together;
         avoids positional ambiguity when omitting parts (letting callers omit
         the place set and write only the type like C++); matches pointer syntax
@@ -1474,8 +1579,12 @@ file, `safety_34`).
         `^any` means "may overlap anything" (the opposite of a fresh disjoint
         name). Caveat noted: the name `^any` can be misleading in cases where it
         excludes something (such as `val` places in `ref` returns).
-    -   `^any` may overlap parameters marked `^` (excluding `^` compromises the
-        accuracy of the name "any" and yields confusing returns).
+    -   `^any` may overlap parameters marked `^` both at the call site and
+        inside the callee, so bare `^` is deeply disjoint from all other
+        parameters except `^any` (excluding `^` compromises the accuracy of the
+        name "any" and yields confusing returns; symmetric rule clarified
+        `2026-12-15` in
+        [places.md](../places.md#disjoint--and-overlapping-any-in-parameters)).
 4.  **`^X` shorthand for `^self.X` in `class` scope**
     ([2026-01-06 to -07 discussions](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.1j0j60hx0kfg)):
     member names are already in scope inside the class, have no standalone
