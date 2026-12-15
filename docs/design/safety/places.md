@@ -862,17 +862,19 @@ declarations.
 Two anonymous forms adjust parameter aliasing without introducing a name:
 
 -   Bare `^` followed by a required space acts like a fresh place-set parameter
-    that is deeply disjoint from all other parameters (`^y.any` disjoint from
-    others), while staying in `^default` for return aliasing. It avoids
-    inventing a throwaway name or creating two names for one object, and makes
-    non-overlap immediately visible without checking whether a name repeats. The
-    space disambiguates `p: ^ C*` (disjoint pointer to `C`) from `p: ^C*`
-    (pointer with named place set `^C`). Bare `^` may also appear on value
-    parameters for deep non-overlap.
+    that is deeply disjoint from all other parameters except `^any` (`^y.any`
+    disjoint from others), while staying in `^default` for return aliasing. It
+    avoids inventing a throwaway name or creating two names for one object, and
+    makes non-overlap immediately visible without checking whether a name
+    repeats. The space disambiguates `p: ^ C*` (disjoint pointer to `C`) from
+    `p: ^C*` (pointer with named place set `^C`). Bare `^` may also appear on
+    value parameters for deep non-overlap.
 -   `^any` accepts any place set with compatible mutability, overlapping even
-    parameters marked `^`. On a `ref` binding, `^any` excludes value places
-    just as other `ref` bindings do. It is useful when a parameter holds an
-    unowned pointer that the function does not restrict.
+    parameters marked `^` both at the call site and inside the callee. Excluding
+    `^` would compromise the accuracy of the name "any" and yield confusing
+    returns. On a `ref` binding, `^any` excludes value places just as other
+    `ref` bindings do. It is useful when a parameter holds an unowned pointer
+    that the function does not restrict.
 
 ```carbon
 // `^y` is deeply disjoint from `^x` and `^z`, yet included in `^default`.

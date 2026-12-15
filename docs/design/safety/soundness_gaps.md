@@ -4847,13 +4847,13 @@ constraints, parameter `^any`, and C++ reverse interop:
     }
     ```
 
-3.  **Parameter `^any` contradicts `^`, value borrows, and invariant
-    deduction:**
-    [places.md](places.md#disjoint--and-overlapping-any-in-parameters) allows
-    parameter `^any` to overlap `^`-marked parameters without overriding `^`'s
-    callee-side non-overlap
-    (`fn BreakDisjoint(^ ref x: Core.Box(i32), p: ^any i32*) { x = .Make(2); Core.Print(*p); }`
-    causes heap UAF), lacks a rule keeping mutable `p: ^any Big*` disjoint from
+3.  **Parameter `^any` underspecification (value borrows, desugaring, and
+    invariant deduction):** Allowing parameter `^any` to overlap `^`-marked
+    parameters is intentional (`2026-02-23` decision: excluding `^` compromises
+    the accuracy of the name "any" and yields confusing returns), and
+    [places.md](places.md#disjoint--and-overlapping-any-in-parameters) exempts
+    `^any` symmetrically from bare `^` both at call sites and inside the callee.
+    However, it still lacks a rule keeping mutable `p: ^any Big*` disjoint from
     immutably borrowed value parameters
     (`fn BreakValBorrow(v: Big, p: ^any Big*)`), and leaves desugaring,
     `maybe_const` versus `mutable` in `Work(^C, ^any)`, `shared` rejection, and
