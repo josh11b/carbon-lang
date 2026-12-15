@@ -533,7 +533,11 @@ supplying their values in `impl`s) to gain precision at the cost of more verbose
 signatures.
 
 Consider moving a generic object `u` after extracting a pointer from it (using
-placeholder `^Self.Elts`, `^Self.Elt`, and `^u.(I.F)()` syntax):
+placeholder `^Self.Elts`, `^Self.Elt`, and `^u.(I.F)()` syntax; a full
+declaration must tie the returned place set to the receiver instance per
+[associated place-set constants](places.md#associated-place-set-constants) so
+distinct instances do not share one type `U.I1`, with place-parameterized
+associated types versus interface place-set parameters still open):
 
 ```carbon
 interface J {

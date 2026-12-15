@@ -195,9 +195,13 @@ A `const` place-set parameter cannot satisfy a `mutable` type parameter
 constraint. For example, given
 [`RingQueue(^Elt mutable of T: type)`](places.md#explicit-place-set-parameters-and-arguments),
 `fn G[^A const](x: RingQueue(^A u8))` is rejected. A `mutable` place-set
-parameter can flow into `const`, `maybe_const`, or `mutable` positions; a
-`maybe_const` parameter can flow into `const` or `maybe_const` positions, and
-into a `mutable` position when the caller passes a mutable place set.
+parameter satisfies `const`, `maybe_const`, or `mutable` constraints. A
+`maybe_const` parameter satisfies `const` or `maybe_const` constraints, and may
+also satisfy a `mutable` place-set constraint inside a function signature's
+parameter type (for example, `fn G[^A](x: RingQueue(^A u8))`), constraining the
+caller's argument to carry a `mutable` place set. Inside a function or `impl`
+body, a `const` or `maybe_const` place set never converts to `mutable` (see
+[two-type checking and `impl` lookup](mutability.md#two-type-checking-and-impl-lookup)).
 
 ## Two-pass place-set deduction
 

@@ -57,10 +57,11 @@ place-set parameter, exempting the place set introduced by reference parameters
 and implicit `this`. When C++ code is already buggy on its own, forcing `unsafe`
 on Carbon callers adds little value because the fix belongs in C++; and when C++
 code could be replaced by safe Carbon with the same signature and behavior,
-strict Carbon requires no extra `unsafe` markers. Strict mode's soundness goal
-is relative to C++: the [initial](terminology.md#initial-bug)
-[memory-safety bug](terminology.md#memory-safety-bug) in an execution occurs in
-`unsafe` code or in buggy C++, never in strict Carbon. This document also
+strict Carbon requires no extra `unsafe` markers. Strict mode's aspirational
+soundness goal is relative to C++: the [initial](terminology.md#initial-bug)
+[memory-safety bug](terminology.md#memory-safety-bug) in an execution should
+occur in `unsafe` code or in buggy C++, rather than in strict Carbon. This
+document also
 examines exploratory migration patterns for dynamic C++ callback designs such as
 observer lists.
 

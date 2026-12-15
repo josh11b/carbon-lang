@@ -1248,9 +1248,11 @@ interface Core.IndirectIndexWith(SubscriptType: type) {
 
 Accepted destructor syntax uses `fn destroy`; the safety documents use
 `impl as Core.Destroy` as placeholder interface syntax to attach trailing
-`invalidate(...)` effects (bounded by `invalidate(^self.owned.any)` so owning
-implementations satisfy
-[interface and implementation matching](safety_effects.md#interface-and-implementation-matching)).
+`invalidate(...)` effects (shown below with `invalidate(^self.owned.any)` so
+owning implementations satisfy
+[interface and implementation matching](safety_effects.md#interface-and-implementation-matching),
+though that placeholder bound does not cover destructors that invalidate
+external owners).
 `Core.TrivialDestroy` uses a compiler-verified marker interface
 (`Core.TrivialDestroyImpl`), `unsafe Core.SelfDestruct(ref t)` performs explicit
 static destruction, and `Core.DynamicDestroy` handles safe dynamic-type
@@ -1278,6 +1280,14 @@ constraint Core.TrivialDestroy {
 unsafe fn Core.SelfDestruct[T: Core.Destroy](ref t: T)
     invalidate(^t.owned.any);
 ```
+
+> **Open question:** Destructors may also mutate and invalidate external owners
+> (see
+> [`unsafe owned` place-set parameters](multiple_ownership.md#unsafe-owned-place-set-parameters)),
+> which falls outside `invalidate(^self.owned.any)`. How `Core.Destroy`,
+> `Core.DynamicDestroy`, and `Core.SelfDestruct` should represent those effects
+> (for example, broadening the bound to `invalidate(^self.any)` versus adding an
+> associated effect) remains open.
 
 ### `Core.Default` and `Core.UnformedInit`
 

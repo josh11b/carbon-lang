@@ -409,9 +409,10 @@ resolution, and clarify aliasing/copying semantics for copying-value-rep
 [units/safety_44_calling_cpp.md](units/safety_44_calling_cpp.md).
 
 Several idiomatic, non-buggy C++ patterns require no `unsafe` under the current
-heuristics yet cause use-after-free or data races in strict Carbon, conflicting
-with the strict-mode soundness goal in
-[cpp_interop.md](cpp_interop.md#overview):
+heuristics yet cause use-after-free or data races in strict Carbon, falling
+short of the aspirational strict-mode soundness goal in
+[cpp_interop.md](cpp_interop.md#overview) (aligned with the `2026-03-18`
+framing; the heuristic gaps below remain open):
 
 1.  **Shallow-`const` smart pointers break mutable-return `const`-exclusion:**
     C++ `const` is shallow on `std::unique_ptr::operator*() const -> T&`,
@@ -1832,9 +1833,10 @@ soundness gaps and a direct rule contradiction:
     permit destructors to mutate and invalidate external owners, whereas
     `Core.Destroy.Op` in
     [library_examples.md](library_examples.md#coredestroy-coretrivialdestroy-coreselfdestruct-and-coredynamicdestroy)
-    declares `invalidate(^self.owned.any)` (which forbids `ClearOnDrop`'s
-    `invalidate(^A.Elts.any)` under
-    [interface and implementation matching](safety_effects.md#interface-and-implementation-matching)).
+    uses placeholder `invalidate(^self.owned.any)` (which forbids
+    `ClearOnDrop`'s `invalidate(^A.Elts.any)` under
+    [interface and implementation matching](safety_effects.md#interface-and-implementation-matching),
+    now noted there as not yet covering external-owner invalidation).
     If `Core.Destroy` permits external-owner invalidation, instantiating any
     container with a typed owning place set (`Core.Box`, `Core.Buf`,
     `HeapArray`, `Core.Optional`, `Matrix`, `RingBuffer`) on `ClearOnDrop(^buf)`
@@ -1883,10 +1885,13 @@ generic containers.
     and `First(ref buf)` always-`const`) inside checked generic bodies, and
     forbid binding non-`shared` associated place sets to `shared` place sets.
 -   **Open choice for `Core.Destroy`:** Choose between two consistent rules:
-    1.  _Option A (matches current `Core.Destroy.Op`):_ Forbid `Core.Destroy`
-        implementations from invalidating external owners (restricting
-        destructors to `invalidate(^self.owned.any)`), using explicit close or
-        flush methods for guards that clear external containers.
+    1.  _Option A (matches current placeholder `Core.Destroy.Op`):_ Forbid
+        `Core.Destroy` implementations from invalidating external owners
+        (restricting destructors to `invalidate(^self.owned.any)`), using
+        explicit close or flush methods for guards that clear external
+        containers. This would revisit the decision in
+        [decisions/ownership.md](decisions/ownership.md#corerc-and-corearc-destruction-invalidating-qany)
+        permitting destructors to mutate and invalidate external owners.
     2.  _Option B (associated effect):_ Add an associated
         `DestroyEffect: Core.Effect` on `Core.Destroy` defaulting to
         `invalidate(^self.owned.any)` and propagate it through generic
@@ -4424,13 +4429,18 @@ and define owned by-value transfer at the Rust FFI boundary.
 
 Three cross-document conflicts break instance-level place-set tracking:
 
-1.  **Type-level `U.I1 = C(^Self.Elts)` equates distinct instances:**
+1.  **Type-level `U.I1 = C(^Self.Elts)` placeholder syntax:** Purely type-level
+    associated place sets (`^T.impl(I.B)`) are already rejected in
+    [decisions/places_and_place_sets.md](decisions/places_and_place_sets.md#interface-associated-place-set-constants-and-containment)
+    in favor of instance-associated place sets
+    ([places.md](places.md#associated-place-set-constants)).
     [higher_order_functions.md](higher_order_functions.md#extension-interface-effects-and-associated-effects)
-    binds `impl Core.Buf(i32) as I where .I1 = C(^Self.Elts)`, violating
-    [places.md](places.md#associated-place-set-constants)'s rule that
-    associated place sets belong to instances (`^x.(I.P)`), never types
-    (`^Self.Elts`). Because `u1.F()` and `u2.F()` share the same type `U.I1`,
-    assigning `p = u2.F();` lets `p` outlive destroyed `u2` (heap UAF).
+    now notes that `impl Core.Buf(i32) as I where .I1 = C(^Self.Elts)` is
+    placeholder shorthand and must keep `u1.F()` and `u2.F()` distinct (sharing
+    an unparameterized type `U.I1` would let `p = u2.F();` outlive destroyed
+    `u2`). Only concrete syntax -- `^self.Elts` versus `^Self.Elts` in `impl`
+    bindings, and place-parameterized associated types versus interface
+    place-set parameters -- remains open.
 
 2.  **Narrowing `Core.Move` to `invalidate(^self)` misses moved-to
     destruction:** The open questions in
@@ -4810,13 +4820,15 @@ Four cross-document rule contradictions affect place-set mutability, overlap
 constraints, parameter `^any`, and C++ reverse interop:
 
 1.  **Place-set mutability contradictions:**
-    -   [alias_tracking.md](alias_tracking.md#variance-and-implicit-conversions)
-        states that a `maybe_const` parameter can flow into a `mutable`
-        position when the caller passes a mutable place set -- directly
-        contradicting
-        [mutability.md](mutability.md#two-type-checking-and-impl-lookup)
-        ("Inside a function or `impl` body, a `const` or `maybe_const` place
-        set never converts to `mutable`") and breaking checked generics.
+    -   _Resolved (`maybe_const` in signature parameter types):_
+        [alias_tracking.md](alias_tracking.md#variance-and-implicit-conversions)
+        now scopes `maybe_const` satisfying `mutable` to a function signature's
+        parameter type (requiring the caller's argument to carry a `mutable`
+        place set, matching `safety_33`), keeping
+        [mutability.md](mutability.md#two-type-checking-and-impl-lookup)'s rule
+        that `const` or `maybe_const` never converts to `mutable` inside bodies.
+        Const-generic callback forwarding under Model B remains open in
+        [decisions/capabilities.md](decisions/capabilities.md#callback-mutability-and-const-overlap-constraints).
     -   [places.md](places.md#explicit-place-set-parameters-and-arguments) and
         [mutability.md](mutability.md#mutability-on-place-sets) default omitted
         arguments on `maybe_const` class parameters (such as `Core.Slice(i32)`)
@@ -4824,11 +4836,12 @@ constraints, parameter `^any`, and C++ reverse interop:
         [places.md](places.md#always-const-and-preserving-const)'s rule that
         omitting `const` in returns is const-preserving
         (`fn MakeSlice(const ref b: Core.Buf(i32)) -> Core.Slice(i32)`).
-    -   [places.md](places.md#implicit-introduction-on-first-use) makes an
-        implicitly introduced `^A` `mutable` whenever `const` is omitted in all
-        parameters, breaking `fn ReadSlice(s: Core.Slice(^A i32)) -> ^A ref i32`
-        (forcing `^A` to `mutable` and rejecting `const` slices) and leaving
-        mixed-parameter void functions unclassified.
+    -   _Resolved (implicit `^A` mutability):_
+        [places.md](places.md#implicit-introduction-on-first-use) now defines
+        implicitly introduced `^A` strictly through `[^A]` (`maybe_const`) and
+        each use's mutability requirement (per the `2026-02-04` decision),
+        keeping `fn ReadSlice(s: Core.Slice(^A i32)) -> ^A ref i32`
+        const-preserving and covering mixed-parameter signatures.
 
 2.  **`[[may_overlap(^A, ^B)]]` shallow versus deep ambiguity:**
     [alias_tracking.md](alias_tracking.md#overlap-and-default-aliasing) defines
@@ -4870,24 +4883,18 @@ constraints, parameter `^any`, and C++ reverse interop:
     C++ callers; and opting into `const` specialization produces two specifics,
     contradicting [cpp_interop.md](cpp_interop.md#calling-carbon-from-c).
 
-**What to resolve:** Fix the three place-set mutability contradictions, define
-`[[may_overlap]]` as deep, formalize parameter `^any` desugaring (including
-return `^default` membership), and specify how `maybe_const` Carbon APIs
-project to C++ (including multi-parameter, virtual, and function-pointer cases).
+**What to resolve:** Fix the remaining place-set mutability contradiction,
+define `[[may_overlap]]` as deep, formalize parameter `^any` desugaring
+(including return `^default` membership), and specify how `maybe_const` Carbon
+APIs project to C++ (including multi-parameter, virtual, and function-pointer
+cases).
 
 **Possible solution(s) [Clear direction with open choices]:**
 
--   **Place-set mutability rules (clear solution):**
-    1.  Delete the erroneous `maybe_const`-to-`mutable` clause in
-        [alias_tracking.md](alias_tracking.md#variance-and-implicit-conversions).
-    2.  Scope
-        [places.md](places.md#explicit-place-set-parameters-and-arguments)'s
-        `mutable` default for omitted non-pointer arguments to non-return
-        positions; returns default to const-preserving `^default.any`.
-    3.  Replace [places.md](places.md#implicit-introduction-on-first-use)'s
-        rule so implicitly introduced `^A` is always `[^A]` (`maybe_const`),
-        requiring `mutable` only when a parameter binding specifically demands
-        `mutable` (not merely omits `const`).
+-   **Place-set mutability rule (clear solution):** Scope
+    [places.md](places.md#explicit-place-set-parameters-and-arguments)'s
+    `mutable` default for omitted non-pointer arguments to non-return positions;
+    returns default to const-preserving `^default.any`.
 -   **Define `[[may_overlap(^X, ^Y)]]` as deep with `[[disjoint]]` subtraction
     (clear solution):** Specify that `[[may_overlap(^X, ^Y)]]` permits `^X.any`
     to overlap `^Y.any`, matching the distinct-parameter deep default while

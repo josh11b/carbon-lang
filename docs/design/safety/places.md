@@ -834,10 +834,18 @@ fn F[^A mutable of i32](^A ref x: i32, ^A ref y: i32) -> ^A ref i32;
 
 Its effective mutability and type follow from all uses in the signature:
 
--   It acts as `mutable` if never used with `const` in any parameter, as `const`
-    if always used with `const` in parameters and returns, and as
-    const-preserving if used with `const` in some or all parameters and without
-    `const` in returns.
+-   Because `^A` is equivalent to `[^A]` (`maybe_const`), its effective
+    mutability follows from each use's mutability requirement, not from whether
+    `const` appears syntactically. A `ref` or pointer parameter adds `^x <= ^A`
+    or `^*p <= ^A` (`mutable` when unannotated, `maybe_const` with `const`). A
+    non-pointer type argument checks `^A` (or `const ^A`) against the target
+    parameter's declared mutability: `Core.Slice(^A i32)` keeps `^A`
+    `maybe_const` and const-preserving, while `RingQueue(^A u8)` constrains the
+    caller to pass a `mutable` place set. In a mixed signature such as
+    `fn G(const ^A ref x: i32, ^A ref y: i32)`, `^y` requires a `mutable`
+    argument, `^x` stays `maybe_const`, and an unannotated `^A` return remains
+    const-preserving. When every parameter accepts `const` and no return uses
+    `^A` without `const`, `^A` acts as `const`.
 -   It is typed if every use gives the same type, and untyped if uses give
     different types (such as `^X ref a: C, ^X ref b: D`). Simple member access
     (`^X.y`) requires `^X` to appear earlier and have one consistent type across
