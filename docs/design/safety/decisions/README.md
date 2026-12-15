@@ -8,9 +8,12 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
 This directory collects decision packets (options considered, pluses and
 minuses, and rationale) recorded while updating
-[safety units](../units/index.md) to match the final design. When drafting
-proposals, each topic file serves as the staging input for that proposal's
-"Alternatives considered" section.
+[safety units](../units/index.md) and safety design documents to match the final
+design. When drafting proposals, each topic file serves as the staging input for
+that proposal's "Alternatives considered" section. Each packet keeps
+human-considered options and rationale separate from agent analysis so proposal
+authors can reproduce what humans actually weighed while still retaining
+agent-surfaced perspectives.
 
 GitHub leads issues live separately in `../issues/` (one file per issue); link
 to them from here rather than duplicating them.
@@ -40,11 +43,24 @@ decisions to whichever topic file fits best. Add, split, or merge topic files
 
 ## Conventions
 
--   **Record only what was actually considered — do not invent rationale:**
-    Document only options, pluses, minuses, and justifications explicitly
-    present in the source units, proposals, issues, or discussions. Do not add
-    new or post-hoc justifications; if the source does not state a rationale or
-    trade-off, say that it was not recorded.
+-   **Keep human-considered rationale strict — do not invent rationale:** In
+    **Options considered** and **Decision and rationale**, document only
+    options, pluses, minuses, and justifications explicitly present in human
+    sources (units, proposals, issues, discussions, or human review decisions).
+    Do not mix post-hoc or agent-originated justifications into those sections;
+    if the human source does not state a rationale or trade-off, say that it was
+    not recorded.
+-   **Put agent-originated considerations in a separate section:** Record
+    additional options, trade-offs, soundness counterexamples, or other
+    considerations raised by agent analysis in an optional **Agent analysis**
+    section at the end of the packet rather than inside **Options considered**
+    or **Decision and rationale**. When a topic has not yet been discussed by
+    humans, set `**Status:** open (agent analysis)` and note in **Options
+    considered** and **Decision and rationale** that no human discussion is
+    recorded yet. Once humans review and weigh an agent-raised point, move the
+    parts humans actually considered into **Options considered** and **Decision
+    and rationale** with the date and source, and drop the redundant text from
+    **Agent analysis**.
 -   **Update instead of duplicating:** Before adding a new heading, check the
     topic file for an existing entry covering the same decision and merge or
     update it (for example, when a later unit supersedes an earlier one).
@@ -64,7 +80,8 @@ section per decision:
 ```markdown
 ## <Short decision title>
 
--   **Status:** open | decided | proposed (#NNNN) | superseded by <link>
+-   **Status:** open | open (agent analysis) | decided | proposed (#NNNN) |
+    superseded by <link>
 -   **Units:** [safety_NN](../units/safety_NN_slug.md)
 -   **Related:** [issue #NNNN](../issues/i00NNNN-slug.md) _(optional: leads
     issues, Discord/Google Doc links, cross-topic decision links)_
@@ -84,5 +101,11 @@ Describe the design question or conflict.
 
 ### Decision and rationale
 
-State the chosen option and the reasons for selecting it.
+State the chosen option and the reasons humans selected it.
+
+### Agent analysis
+
+_(Optional; omit when none.)_ Record additional options, pluses and minuses,
+soundness counterexamples, or trade-offs brought up by agent analysis that were
+not part of the human decision above.
 ```
