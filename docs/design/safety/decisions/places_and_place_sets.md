@@ -257,9 +257,13 @@ flow-sensitive facts can equate them.
 1.  **Simplification-based equality** (`2026-12-14`, adopted)
     -   Two types differing only in place-set arguments are equal if and only if
         those arguments simplify to the same place-set expression under:
-        syntactic equivalences (`^p->f` and `^(*p).f`, or class-member shorthand
-        `^Elts` and `^self.Elts`), set-union identities (order, grouping,
-        duplicates, and empty elements `^(A, none)`), `alias` and associated
+        syntactic equivalences (`^p->f` and `^(*p).f`, class-member shorthand
+        `^Elts` and `^self.Elts`, projection-list expansion `^pair.(a, b)` and
+        `^(pair.a, pair.b)`), set-union and qualifier identities (order,
+        grouping, duplicates, empty elements `^(A, none)` and `^(A, const none)`
+        in non-empty unions, and union qualifier normalization), projection
+        distribution over unions (`^(A, B).f` and `^(A.f, B.f)`), `.any`
+        idempotence (`^A.any.any` and `^A.any`), `alias` and associated
         place-set expansion, and any future `[[^A == ^B]]` equality rewrite
         constraints.
     -   Distinct place-set parameters stay distinct types even when
@@ -763,12 +767,16 @@ On `2026-12-14`, human review refined the grammar and keyword rules in
 [places.md](../places.md#prefix-const-and--syntax) and
 [places.md](../places.md#single-namespace-and-unions):
 
--   `[shared] [const] [^<place-expr>]` parses as an ordered type-prefix sequence
-    tighter than postfix `*`, and `^` parses a restricted `place-expr` grammar
-    (requiring no whitespace after `^`, matching Carbon's `.` > `*` precedence
-    so pointee projections write `^p->any` or `^p->Elts` instead of `^*p.any`,
-    and excluding bare postfix `(` call syntax so adjacent parenthesized and
-    tuple types parse unambiguously).
+-   `[shared | const] [<place-expr>]` (with whitespace-delimited bare disjoint
+    `^` also allowed in parameter positions, and `[abstract] [const | shared]
+    <place-expr>` in non-pointer place-set argument positions) parses as an
+    ordered type-prefix sequence tighter than postfix `*`, and `^` parses a
+    restricted `place-expr` grammar (requiring no whitespace after `^`, matching
+    Carbon's `.` > `*` precedence so pointee projections write `^p->any` or
+    `^p->Elts` instead of `^*p.any`, including `'base'` and numeric tuple
+    projections, requiring two or more paths in `projection-list` to
+    disambiguate `^x.(I.Elts)`, and excluding bare postfix `(` call syntax so
+    adjacent parenthesized and tuple types parse unambiguously).
 -   Introducing `^A` reserves `A` in that lexical scope as a notional reference
     valid only inside `^` expressions (not in `typeof(A)` or value expressions).
 -   Special place-set roots and projections (`any`, `none`, `eternal`, `fields`,

@@ -213,11 +213,16 @@ Two types that differ only in their place-set arguments, such as `C(^X)` and
 `C(^Y)`, are the same type if and only if those arguments simplify to the same
 place-set expression under:
 
--   syntactic equivalences (such as `^p->f` and `^(*p).f`, or class-member
-    shorthand `^Elts` and `^self.Elts`),
--   set-union identities: order (`^(A, B)` and `^(B, A)`), grouping
-    (`^((A, B), C)` and `^(A, B, C)`), duplicates (`^(A, A)` and `^A`), and
-    empty elements (`^(A, none)` and `^A`),
+-   syntactic equivalences (such as `^p->f` and `^(*p).f`, class-member
+    shorthand `^Elts` and `^self.Elts`, and projection-list expansion
+    `^pair.(a, b)` and `^(pair.a, pair.b)`),
+-   set-union and qualifier identities: order (`^(A, B)` and `^(B, A)`),
+    grouping (`^((A, B), C)` and `^(A, B, C)`), duplicates (`^(A, A)` and `^A`),
+    empty elements in non-empty unions (`^(A, none)` and `^(A, const none)`
+    simplify to `^A`), and union qualifier normalization under the single
+    combined mutability rule (`const ^(A, B)` and `^(const A, B)`),
+-   projection distribution over unions (`^(A, B).f` and `^(A.f, B.f)`) and
+    `.any` idempotence (`^A.any.any` and `^A.any`),
 -   `alias` and associated place-set expansion (for example,
     `alias ^Elts = ^alloc.Elts;`), and
 -   any future `[[^A == ^B]]` equality rewrite constraints (see
@@ -246,17 +251,31 @@ Carbon writes `shared`, `const`, and `^` expressions to the left of pointer
 pointee types, `ref`, and `val` (matching the C++ "`const` West" convention,
 where `const` precedes the type it qualifies rather than following it):
 
--   Pointer type: `[shared] [const] [^<place-expr>] [<pointee type>] *`
+-   Pointer type (general): `[shared | const] [<place-expr>] [<pointee type>] *`
+    (in parameter positions, `<place-expr>` may also be whitespace-delimited
+    bare disjoint `^`, as in `^ (i32, i32)*` and `const ^ i32*`)
 -   [`ref`](/docs/design/values.md#reference-types) binding or return:
-    `[shared] [const] [^<place-expr>] ref <id>: <type>` or
-    `-> [shared] [const] [^<place-expr>] ref <type>`
+    `[shared | const] [<place-expr>] ref <id>: <type>` or
+    `-> [shared | const] [<place-expr>] ref <type>` (in parameter positions,
+    `<place-expr>` may also be bare disjoint `^`, as in `^ ref x: i32`)
 -   [`val`](/docs/design/values.md#function-calls-and-returns) return:
-    `-> [^<place-expr>] val <type>` (implicitly `const`; see
+    `-> [<place-expr>] val <type>` (implicitly `const`; see
     [Value returns](#value-returns))
+-   Value parameter: `[^ ] <id>: <type>` (bare disjoint `^` only; named place
+    sets are disallowed on value bindings)
+-   Non-pointer place-set argument (such as `Core.Rc(T, abstract ^MyGroup)` or
+    `Core.Arc(T, abstract shared ^MyGroup)`):
+    `[abstract] [const | shared] <place-expr>` (validating semantically that
+    `abstract const` is rejected and `abstract` is forbidden on pointer, `ref`,
+    and `val` types; in parameter types, `<place-expr>` may also be bare
+    disjoint `^`)
 
-Because Carbon's `TypePrefix` precedence level (`const`, `partial`) is
-non-associative (to reject `const const T`) and binds tighter than `TypePostfix`
-(`*`), `[shared] [const] [^<place-expr>]` parses as an ordered type-prefix
+Because `shared` and `const` are mutually exclusive
+([data-race safety](data_race_safety.md#shared-place-sets-and-the-shared-effect)),
+only one may appear in a prefix. Because Carbon's `TypePrefix` precedence level
+(`const`, `partial`) is non-associative (to reject `const const T`) and binds
+tighter than `TypePostfix` (`*`), `[shared | const] [<place-expr>]` (or
+`[shared | const] ^` in parameter positions) parses as an ordered type-prefix
 sequence binding tighter than postfix `*` rather than making `TypePrefix`
 right-associative.
 
@@ -285,9 +304,9 @@ appear on a value parameter for deep non-overlap.
 ### Place-set expressions
 
 The expression to the left of `*` in a pointer type is a _place-set expression_
-with optional prefix components in order: `shared`, `const`, a `^<place-expr>`,
-and a type expression. At least one component must appear, subject to two
-context rules:
+with optional prefix components in order: `shared` or `const`, a `<place-expr>`
+(or bare disjoint `^` in parameter positions), and a type expression. At least
+one component must appear, subject to two context rules:
 
 -   In contexts with no default place set (such as class fields), the `^`
     component is required.
@@ -316,8 +335,9 @@ Combining these rules:
 -   `const` alone is a valid untyped place-set expression where a default
     exists.
 
-Before `ref`, only the leading components (`shared`, `const`, and
-`^<place-expr>`) may appear, and all are optional.
+Before `ref`, only the leading components (`shared` or `const`, and
+`<place-expr>` or bare disjoint `^` in parameters) may appear, and all are
+optional.
 
 ### Type compatibility and `^A.(as T)`
 
@@ -353,21 +373,40 @@ greedily parse adjacent parenthesized or tuple types such as
 restricted `place-expr` grammar that excludes bare postfix `(` call syntax:
 
 ```ebnf
-place-expr    ::= '^' place-path              // no whitespace after '^'
-place-path    ::= '*'* place-primary place-postfix*
-place-primary ::= identifier | 'self' | 'Self' | 'Core' | 'Cpp' | 'package'
-                | 'default' | 'any' | 'none' | 'return' | 'eternal' | 'unsafe'
-                | '(' place-item (',' place-item)* ')'
-place-item    ::= ['abstract' | 'const' | 'shared'] place-path
-place-postfix ::= '.' member-or-projection | '->' member-or-projection
-                | '.' '(' projection-list ')'
-                | '.' '(' interface-expr '.' member ')'
-                | '.(as' type ')'
+place-expr           ::= '^' place-path              // no whitespace after '^'
+place-path           ::= '*'* place-primary place-postfix*
+place-primary        ::= identifier | 'self' | 'Self' | 'base'
+                       | 'Core' | 'Cpp' | 'package'
+                       | 'default' | 'any' | 'none' | 'return'
+                       | 'eternal' | 'unsafe'
+                       | '(' place-item (',' place-item)* ')'
+place-item           ::= ['abstract'] ['const' | 'shared'] place-path
+place-postfix        ::= '.' member-or-projection | '->' member-or-projection
+                       | '.' '(' projection-list ')'
+                       | '.' '(' interface-expr '.' member ')'
+                       | '.' '(' 'as' type ')'
+member-or-projection ::= identifier | integer-literal | 'base'
+                       | 'any' | 'fields' | 'owned' | 'erased_external'
+                       | 'mutable'
+projection-list      ::= projection-path ',' projection-path
+                         (',' projection-path)*
+projection-path      ::= member-or-projection
+                         (('.' | '->') member-or-projection)*
 ```
 
 -   `place-path` must immediately follow `^` with no whitespace, disambiguating
-    `^(A, B)` and `^C*` from whitespace-delimited bare disjoint `^` (such as
-    `^ (i32, i32)*` and `^ C*`).
+    `^(A, B)` and `^C*` from whitespace-delimited bare disjoint `^` in
+    parameters (such as `^ (i32, i32)*`, `const ^ i32*`, and `^ ref x: i32`).
+-   `place-item` accepts optional `abstract` followed by at most one of `const`
+    or `shared` (supporting `^(abstract shared A, abstract shared B)`), with
+    semantic checking rejecting `abstract const` and rejecting `abstract`
+    outside `abstract`-parameter positions.
+-   `member-or-projection` includes `'base'` (a keyword in Carbon's lexer) and
+    `integer-literal` for tuple element projections (such as `^return.0`).
+    `projection-list` requires at least two comma-separated paths so a single
+    interface projection `^x.(I.Elts)` or `^x.(Core.IndexWith(i32).Elts)`
+    parses unambiguously as `'.' '(' interface-expr '.' member ')'` (where
+    `interface-expr` is a Carbon interface expression).
 -   Postfix `.` and `->` bind tighter than prefix `*`, matching Carbon's
     ordinary expression precedence: `^*a.b` dereferences field `a.b`, while
     accessing a member or projection on a pointee writes `^p->any` or
@@ -673,9 +712,9 @@ C++ reference or pointer return excludes `const` parameters from its place set,
 because C++ is not const-preserving.) `^default` collects unnamed
 parameter place sets; giving a parameter an explicit name removes it from
 `^default` so syntactic additions narrow overlap step by step and every use of a
-named place set stays explicit. An unannotated return is an error when no
-parameter contributes to `^default` (for example, `fn ReturnDangling() ->
-i32*;`).
+named place set stays explicit. Naming `^default` explicitly (or relying on an
+unannotated return) is an error when no parameter contributes to `^default` (for
+example, `fn ReturnDangling() -> i32*;`).
 
 Using `^default.any` uniformly as the return default has several benefits:
 
