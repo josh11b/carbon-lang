@@ -183,7 +183,7 @@ fn RcExternalOwnerDestructorUaf() {
 _(Note: whether `Core.Destroy` itself should permit external-owner invalidation
 or propagate `T`'s destruction effects through concrete generic containers
 remains tracked in
-[soundness_gaps.md](soundness_gaps.md#17-concrete-xany-excludes-explicit-external-place-sets-during-destruction-and-generic-returns).)_
+[soundness_gaps.md](process/soundness_gaps.md#17-concrete-xany-excludes-explicit-external-place-sets-during-destruction-and-generic-returns).)_
 
 #### Preserved valid cases
 
@@ -1019,7 +1019,7 @@ fn BubbleSort[T: IntContainer](ref v: T) {
 
 // Struct bundling container and element pointers under one constrained typed
 // place-set parameter (`BubbleParams(^v)` works for owning containers; non-owning
-// views depend on Gap #17 in `soundness_gaps.md`):
+// views depend on Gap #17 in `process/soundness_gaps.md`):
 class BubbleParams(^A of T: IntContainer) {
   var v: ^A T*;
   var left_ref: ^A.any i32*;
@@ -1540,12 +1540,12 @@ fn ArcSendInvalidatesSharedRef() {
 ```
 
 **Explanation:** Sending a single-owning `Core.Box` (`SendBox` in
-[data_race_safety.md](data_race_safety.md#sending-values-across-threads)) checks
-invalidation on a non-`shared` reference, which would not detect an
+[data_race_safety.md](data_race_safety.md#sending-values-across-threads))
+checks invalidation on a non-`shared` reference, which would not detect an
 implementation that skipped invalidating `shared` views on thread transfer. In
 `ArcSendInvalidatesSharedRef`, `r` already holds a `shared` view from
 `Core.Arc.Deref`, so only `Core.Destroy`-on-send's `invalidate(^Q.any)` stops
 the origin thread from reading freed memory after the worker drops the last
 `Core.Arc`. (The analogous case for a `Core.Box` moved inside a `Callable` class
 also interacts with upward `shared` propagation in
-[soundness_gaps.md](soundness_gaps.md#34-sharedbelt-does-not-propagate-upward-to-owner-b-or-across-movemix).)
+[soundness_gaps.md](process/soundness_gaps.md#34-sharedbelt-does-not-propagate-upward-to-owner-b-or-across-movemix).)

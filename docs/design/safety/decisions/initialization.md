@@ -49,7 +49,7 @@ Open — being decided in
 -   **Units:**
     [safety_26](../units/safety_26_initialized_and_unformed_state.md)
 -   **Related:**
-    [issue #6739](../issues/i006739-default-initialization.md),
+    [issue #6739](https://github.com/carbon-language/carbon-lang/issues/6739),
     [PR #7640](https://github.com/carbon-language/carbon-lang/pull/7640)
 
 ### Problem

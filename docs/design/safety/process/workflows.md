@@ -1,0 +1,240 @@
+# Safety design workflows and adversarial checks
+
+<!--
+Part of the Carbon Language project, under the Apache License v2.0 with LLVM
+Exceptions. See /LICENSE for license information.
+SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+-->
+
+<!-- toc -->
+
+## Table of contents
+
+-   [Core rule: separate authoring from adversarial verification](#core-rule-separate-authoring-from-adversarial-verification)
+-   [Soundness attack checklist](#soundness-attack-checklist)
+-   [Workflow 1: Resolve a contradiction or soundness gap](#workflow-1-resolve-a-contradiction-or-soundness-gap)
+-   [Workflow 2: Audit cross-document consistency and soundness](#workflow-2-audit-cross-document-consistency-and-soundness)
+-   [Workflow 3: Design the proposal dependency DAG](#workflow-3-design-the-proposal-dependency-dag)
+-   [Workflow 4: Draft and verify an incremental proposal](#workflow-4-draft-and-verify-an-incremental-proposal)
+
+<!-- tocstop -->
+
+This document defines repeatable procedures and adversarial verification gates
+for Carbon's memory safety design docs and evolution proposals. Read
+[README.md](README.md) and [vision_and_invariants.md](vision_and_invariants.md)
+before starting any workflow below.
+
+## Core rule: separate authoring from adversarial verification
+
+Every substantive design edit and every proposal draft must pass an adversarial
+review run in a **fresh context** (a separate subagent that did not author the
+change). The reviewer tries to break the change — constructing counterexamples,
+checking invariants, and auditing provenance — rather than summarizing what
+reads well.
+
+Whenever an edit addresses adversarial findings, re-run every gate affected by
+that edit before finishing. Never claim a verification you did not run directly;
+attribute subagent findings explicitly or re-verify primary files and commands
+yourself.
+
+## Soundness attack checklist
+
+Apply this thirteen-point checklist whenever proposing or adversarially checking
+a design rule, library signature, or gap fix:
+
+1.  **Aliasing and self-overlap:** Call the API with aliased arguments
+    (`Swap(x, x)`), overlapping `^default` inputs, or `^any` overlapping bare
+    `^`.
+2.  **Single ownership (`disjoint owned` versus `may_overlap owned`):** Test
+    relocation (`Core.Buf.PushBack`), inline storage and sum types
+    (`Core.Optional`), nested owners (`Core.Buf(Core.Box(i32))`), and
+    `move`/`mix` on non-singleton `ref` parameters.
+3.  **Multiple ownership (`Core.Rc`, `Core.Arc`) and cycles:** Test a payload
+    holding a `disjoint owned` container, a payload destructor mutating an
+    external owner (`ClearOnDrop(^buf)`), custom `abstract ^Q`, and
+    self-destruction cycles.
+4.  **Mutability and `maybe_const`:** Test mixed `const` and mutable arguments
+    deducing one `^A`, invariant parameter positions (`Core.Slice(^A T)`),
+    pointer parameters naming an enclosing `maybe_const` class parameter, and
+    active immutable borrows (`let v: T = x;`) across mutations or callbacks.
+5.  **Checked generics and erasure:** Instantiate generic `T` with a type
+    carrying hidden external place sets (`erased_external`), unknown value
+    representation (copy versus reference), unknown destructor effects,
+    `final impl`, or specialization.
+6.  **Higher-order functions and effect parameters:** Test `Core.Effect`,
+    place-parameterized `E(^y)`, excluded effects (`- invalidate(...)`),
+    `E(^none)`, `^return` parameterization, and associated effects.
+7.  **Inheritance and dynamic polymorphism:** Test `base class` place-set
+    parameters, `dyn` interfaces, `^A.(as T)` downcast erasure, virtual effect
+    polarity, and `Core.DynamicDestroy`.
+8.  **Flow sensitivity and two-pass checking:** Take the address (`&p`) of a
+    local pointer with an omitted place set, test loop back-edges and
+    control-flow joins, and check that pass-1 `impl` selection and templates
+    rely only on static types.
+9.  **Initialization, unformed state, and leaks:** Test `~` / `move_from` on
+    locals, fields, and non-singleton `ref`s; `Core.MaybeUnformed(T)` adapter
+    conversions; `Core.Destroy` and `Core.AssignWith` on unformed or
+    invalidated objects; and leaking the object (`Core.Box.Leak` or cycles) so
+    its destructor never runs.
+10. **Raw storage and `unsafe` boundaries:** Test `Core.Storage`,
+    `init(ref storage)`, `^unsafe`, `unsafe as`, and `[[ignores]]` /
+    `[[overwrites]]` pointer laundering or sum-type overwrites.
+11. **Threads and data races:** Test `shared` versus non-`shared` exclusivity,
+    `shared` place versus `shared` place set, `CreateThread` sending `Core.Box`,
+    `Core.Rc`, `Core.Arc`, or self-referential classes, `guarded` fields across
+    `Unlock()` and locked path-prefix mutation, and globals.
+12. **Syntax, lexing, and parsing:** Check new keywords or tokens against
+    `toolchain/lex/token_kind.def` and grammar precedence or ambiguity against
+    `toolchain/parse/` (`precedence.cpp`, `handle_expr.cpp`,
+    `handle_binding_pattern.cpp`, `handle_function.cpp`); test identifier
+    shadowing inside `^` expressions.
+13. **C++ and Rust interop:** Test shallow-`const` C++ types (`std::unique_ptr`,
+    `std::span`), C++ non-destructive moves, `unknown` effects, and Rust
+    `&T`/`&mut T` aliasing, `!Sync`, and `UnsafeCell` boundaries.
+
+## Workflow 1: Resolve a contradiction or soundness gap
+
+1.  **Check authority and history first:** Search `decisions/` and
+    [vision_and_invariants.md](vision_and_invariants.md) before inventing a
+    solution. Classify the issue as:
+    -   _Doc drift_ against an existing human decision in `decisions/`.
+    -   _External-owner question_ (such as `danakj` on threads, data races, or
+        lock-initialization).
+    -   _Open design issue_ requiring a new semantic decision.
+2.  **Build a minimal counterexample:** Write the smallest Carbon snippet
+    demonstrating the contradiction or memory-safety failure, citing the exact
+    rules involved.
+3.  **Evaluate options against invariants:** Check every candidate fix against
+    all ten invariants in
+    [vision_and_invariants.md](vision_and_invariants.md). For any semantic
+    change not already settled by a human decision in `decisions/`, present the
+    counterexample and options to a human and wait for approval before editing
+    landing-target design docs.
+4.  **Adversarially attack the approved fix:** In a fresh reviewer context, run
+    the [Soundness attack checklist](#soundness-attack-checklist) against the
+    change and verify no cases in [test_cases.md](../test_cases.md) regress.
+5.  **Propagate updates across all coupled files:** Follow the
+    [Change-propagation contract](README.md#change-propagation-contract) and run
+    `prek` per [the prek skill](/.agents/skills/prek/SKILL.md) until clean.
+
+## Workflow 2: Audit cross-document consistency and soundness
+
+1.  **Shard by orthogonal invariant, not only by file:** Assign separate passes
+    for:
+    -   Syntax and grammar versus `toolchain/lex/` and `toolchain/parse/`.
+    -   [library_examples.md](../library_examples.md) declarations versus topic
+        docs.
+    -   `decisions/` human decisions versus landing-target specification docs.
+    -   One safety category (ownership, mutability, initialization, threads,
+        interop) checked against all core mechanisms using the
+        [Soundness attack checklist](#soundness-attack-checklist).
+2.  **Require concrete evidence per finding:** Cite exact file paths and lines,
+    quote the conflicting rules or supply a minimal counterexample, and separate
+    confirmed contradictions from intentional provisional spellings or style
+    nits.
+3.  **Do not alter specification semantics during an audit:** Record unreviewed
+    findings in [soundness_gaps.md](soundness_gaps.md) only. Never rewrite
+    design-doc semantics during a read-only audit without explicit human
+    approval.
+
+## Workflow 3: Design the proposal dependency DAG
+
+When creating `proposal_roadmap.md`, decompose the landing-target docs into
+incremental proposals satisfying four constraints:
+
+1.  **Closed-world decision inputs (top priority):** Every concept, place-set
+    form, capability, effect, relative file link, and rationale input used in
+    proposal `P` must exist on `trunk` or be defined in `P` or its transitive
+    prerequisites.
+2.  **Incremental size target (250–1,200 lines):** Count proposal prose,
+    alternatives considered, and living design-doc diffs together. Split large
+    docs (`library_examples.md`, `places.md`, `data_race_safety.md`,
+    `cpp_interop.md`, `higher_order_functions.md`, `mutability.md`,
+    `alias_tracking.md`) and build cross-cutting docs incrementally (for
+    example, seeding an empty catalog in `safety_effects.md` and adding rows as
+    each safety category lands). For [test_cases.md](../test_cases.md)
+    (currently >1,500 lines), either split it across proposals or grant an
+    explicit size-budget exception when landing it at the end (stripping all
+    `process/`, `decisions/`, and `units/` links first).
+3.  **Complete coverage:** Map every landing-target design-doc section and every
+    relevant packet in `decisions/` to an owning proposal so no rationale or
+    alternative is dropped.
+4.  **Explicit gap triage:** Tag every active entry in
+    [soundness_gaps.md](soundness_gaps.md) with the proposal it blocks, or mark
+    it explicitly as a documented open question deferred past that proposal.
+
+Adversarially check the DAG in a fresh context for cycles, unintroduced forward
+concepts or links, orphan `decisions/` packets, oversized slices (>1,200 lines
+without explicit exemption), and late-stage gaps that retroactively invalidate
+early mechanism proposals.
+
+## Workflow 4: Draft and verify an incremental proposal
+
+Follow [the proposals skill](/.agents/skills/proposals/SKILL.md) and
+[the proposal template](/proposals/scripts/template.md).
+
+**Leave PR creation to the human:** Draft the proposal and living design-doc
+diffs locally and pass all four adversarial gates first. Leave running
+`./proposals/scripts/new_proposal.py` and creating or updating the GitHub PR to
+the human (provide the proposed `Abstract` text plus an `Assisted-by:` tag for
+the PR description).
+
+Keep the living-design versus proposal split clean:
+
+-   **Living design-doc diffs** state the end-state design concisely (BLUF
+    style, Carbon design-doc voice) and carry the detailed rules and commented
+    Carbon examples.
+-   **The proposal document** explains what is changing and why, connects both
+    `## Rationale` and each rejected alternative to
+    [/docs/project/goals.md](/docs/project/goals.md) and
+    [/docs/project/principles](/docs/project/principles), and gives each
+    alternative its own subsection under `Alternatives considered` describing
+    the option, advantages, disadvantages, core rejection reason, and public
+    provenance links. Because these proposals specifically add to the living
+    design, keep `## Proposal` and `## Details` short — using
+    [proposal #8118](/proposals/p008118-memory-safety-intro.md#proposal) (~30
+    lines for `## Proposal`, ~20 lines for `## Details` pointing to the living
+    design-doc sections) as an approximate upper bound rather than duplicating
+    the design-doc prose.
+-   **Leads-issue provenance:** Query live leads issues and all comments with
+    `gh` (per [the GitHub CLI skill](/.agents/skills/github_cli/SKILL.md)), link
+    public GitHub URLs, and ask the user whenever rationale is missing rather
+    than inventing it.
+-   **Neither proposals nor living design-doc diffs** may link into `process/`,
+    `decisions/`, `units/`, or internal-only URLs (`jots/`), or include the
+    working-branch-only `AGENTS.md` pointer.
+
+Before handing a proposal draft to a human, run **four adversarial gates in a
+fresh reviewer context** and record each gate's required output:
+
+1.  **Closed-world dependency gate** _(required output: concept/effect/link
+    inventory)_: List every safety concept, keyword, type, constraint, effect,
+    and relative file link appearing in the proposal and its living design-doc
+    diffs. Fail if any is absent from `trunk` + declared prerequisites + this
+    proposal. Future-work notes may name deferred topics conceptually but must
+    not introduce unlanded syntax or links into normative rules or examples.
+2.  **Provenance and grounding gate** _(required output: `decisions/`-to-
+    subsection coverage map + URL audit)_: Verify every owned `decisions/`
+    packet maps to dedicated subsections under `Alternatives considered`. Fail
+    on: missing tradeoff framing, missing `/docs/project/` goal/principle
+    connection, unreviewed `### Agent analysis` presented as human rationale,
+    non-public or local working links, or non-standalone text that forces
+    readers to open external links to follow the argument.
+3.  **Soundness and consistency gate** _(required output: attempted
+    counterexamples + `test_cases.md` check)_: Attack the proposal's rules and
+    examples with the [Soundness attack checklist](#soundness-attack-checklist),
+    verify consistency with [vision_and_invariants.md](vision_and_invariants.md)
+    and [test_cases.md](../test_cases.md), confirm documented open questions do
+    not affect this proposal's own decisions, and verify any new syntax against
+    `toolchain/lex/` and `toolchain/parse/`.
+4.  **Size, style, and hygiene gate** _(required output: measured line count +
+    `prek` result)_: Report total lines (proposal + living design-doc diffs;
+    target 250–1,200) and verify `## Proposal` and `## Details` stay concise
+    (bounded roughly by
+    [proposal #8118](/proposals/p008118-memory-safety-intro.md#proposal)), check
+    BLUF / inverted-pyramid structure, Strunk's conciseness rules (active voice,
+    positive form, concrete language, omit needless words; reject AI puffery
+    such as `leverage`, `crucial`, `seamless`, `robust`, or empty `-ing`
+    clauses), template completeness, `decisions/` `Status` and design-doc
+    `Alternatives considered`/`References` sync, and a clean `prek` run per
+    [the prek skill](/.agents/skills/prek/SKILL.md).

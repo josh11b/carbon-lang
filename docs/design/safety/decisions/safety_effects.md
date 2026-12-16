@@ -150,7 +150,7 @@ Agent consistency review (`2026-12-13`) noted that
 proposal #8118's owner-gated `^any.mutable.owned` rule, and updated
 `rust_interop.md` to label it explicitly as an FFI-boundary extension. No human
 decision has yet authorized extending `invalidate` beyond `^any.mutable.owned`
-(tracked in `soundness_gaps.md` gap 10).
+(tracked in `process/soundness_gaps.md` gap 10).
 
 ## Function effect annotation syntax
 
@@ -507,7 +507,7 @@ docs while keeping the underlying mechanism open:
     [library_examples.md](../library_examples.md#coreimplicitas-and-coreassignwith)
     (noting that move-only `var other` assignment on `Core.Box` and
     `Core.Optional` needs extended-type support; conflicts with unformed targets
-    and `move` stay open in `soundness_gaps.md` gap 63).
+    and `move` stay open in `process/soundness_gaps.md` gap 63).
 
 ## Alternative return paths, error returns, and per-branch effects
 

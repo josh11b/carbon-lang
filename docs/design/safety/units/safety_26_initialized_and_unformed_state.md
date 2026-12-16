@@ -75,8 +75,8 @@ way of `(T as Core.Default).Op()` and starts "definitely initialized" if `T`
 implements `Core.Default`; otherwise, if `T` implements `Core.UnformedInit`, it
 is initialized by way of `(T as Core.UnformedInit).Op()` and starts "maybe
 unformed" (otherwise the declaration is an error; see
-[issue #6739](../issues/i006739-default-initialization.md)). Once "maybe
-unformed", it becomes "definitely initialized" when initialized with a
+[issue #6739](https://github.com/carbon-language/carbon-lang/issues/6739)). Once
+"maybe unformed", it becomes "definitely initialized" when initialized with a
 non-`MaybeUnformed` value, or when calling a function with an `init` effect that
 contains its place. It becomes "maybe unformed" when moved from (using some
 future `~` operator) or after calling a function with a `move_from` effect that

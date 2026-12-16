@@ -329,7 +329,7 @@ questions and future work:
     `std::shared_ptr`, `std::span`), zero-parameter returns, Pimpl opacity, and
     global mutation can violate it without `unsafe`. Human review aligned
     `cpp_interop.md` with the `2026-03-18` aspirational-goal framing while
-    leaving those heuristic gaps open in `soundness_gaps.md` gap 4.
+    leaving those heuristic gaps open in `process/soundness_gaps.md` gap 4.
 -   **Translated signature consistency (`2026-12-13`):** Agent review updated
     [cpp_interop.md](../cpp_interop.md#parameter-aliasing) and
     [cpp_interop.md](../cpp_interop.md#returns) to show `unknown` consistently

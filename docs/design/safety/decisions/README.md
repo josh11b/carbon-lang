@@ -7,22 +7,23 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 -->
 
 This directory collects decision packets (options considered, pluses and
-minuses, and rationale) recorded while updating
-[safety units](../units/index.md) and safety design documents to match the final
-design. When drafting proposals, each topic file serves as the staging input for
-that proposal's "Alternatives considered" section. Each packet keeps
-human-considered options and rationale separate from agent analysis so proposal
-authors can reproduce what humans actually weighed while still retaining
-agent-surfaced perspectives.
+minuses, and rationale) recorded while evolving Carbon's memory safety design
+documents (`docs/design/safety/*.md`) from the historical
+[safety units](../units/index.md). When drafting proposals, each topic file
+serves as the staging input for that proposal's "Alternatives considered"
+section. Each packet keeps human-considered options and rationale separate from
+agent analysis so proposal authors can reproduce what humans actually weighed
+while still retaining agent-surfaced perspectives. See
+[process/README.md](../process/README.md) for overall directory authority and
+sync rules.
 
-GitHub leads issues live separately in `../issues/` (one file per issue); link
-to them from here rather than duplicating them.
+Link public GitHub leads-issue URLs directly (checking live comments with `gh`)
+rather than duplicating leads issues locally.
 
 ## Topic files
 
-Create files lazily as decisions are recorded, seeded from the mechanisms and
-safety categories in
-[Carbon's memory safety model](../README.md#carbons-memory-safety-model):
+Current topic files (seeded from the mechanisms and safety categories in
+[Carbon's memory safety model](../README.md#carbons-memory-safety-model)):
 
 | File | Primary safety units |
 | :--- | :--- |
@@ -66,11 +67,15 @@ decisions to whichever topic file fits best. Add, split, or merge topic files
     update it (for example, when a later unit supersedes an earlier one).
 -   **Cross-cutting decisions:** Place the full packet in one primary topic
     file and add a one-line link stub in any secondary topic file.
--   **Back-links from units:** When updating a unit to reflect a decision, add
-    a short relative link at the changed spot (for example,
-    `(see [decisions/threads.md#<anchor>](../decisions/threads.md#<anchor>))`).
--   **Track proposal coverage:** Update **Status** to "proposed (#NNNN)" once a
-    decision has been folded into a proposal PR.
+-   **Frozen units:** `../units/` is frozen as read-only historical provenance
+    (see [units/index.md](../units/index.md)). Keep citing relevant units in
+    `**Units:**` here (alongside active design docs in `../` and public Google
+    Doc URLs), but do not edit files in `../units/` to add back-links.
+-   **Public provenance only:** Record public Google Doc and GitHub URLs. Never
+    add internal-only URLs (such as `jots/` or internal corp links).
+-   **Track proposal coverage:** Update **Status** to `proposed (#NNNN)` once a
+    decision is folded into an open proposal PR, and `accepted (#NNNN)` once
+    that proposal merges to `trunk` (for example, `#8118`).
 
 ## Decision packet template
 
@@ -81,10 +86,11 @@ section per decision:
 ## <Short decision title>
 
 -   **Status:** open | open (agent analysis) | decided | proposed (#NNNN) |
-    superseded by <link>
+    accepted (#NNNN) | superseded by <link>
 -   **Units:** [safety_NN](../units/safety_NN_slug.md)
--   **Related:** [issue #NNNN](../issues/i00NNNN-slug.md) _(optional: leads
-    issues, Discord/Google Doc links, cross-topic decision links)_
+-   **Related:** [issue #NNNN](https://github.com/carbon-language/carbon-lang/issues/NNNN)
+    _(optional: public leads issues, Discord/Google Doc links, cross-topic
+    decision links)_
 
 ### Problem
 

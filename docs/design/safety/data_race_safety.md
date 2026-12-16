@@ -397,14 +397,13 @@ We omit deadlock prevention (such as Clang's `EXCLUDES` constraint) because
 tracking every unheld lock across all signatures is verbose, does not prevent
 data races or memory-safety bugs, and can live in an external linter.
 
-We do not support reentrant mutex locks in the type system for now. They are
-rare in practice and perform poorly, and unlike non-reentrant locks -- which
-work with
-[toggle safety effects](mechanisms.md#when-to-use-safety-effects) -- safe
-reentrant locks require a
+Locking reentrant mutexes does not use
+[safety effects](mechanisms.md#when-to-use-safety-effects) at all. Because
+reentrant mutexes are rare in practice and perform poorly, lock acquire/release
+safety effects cover only non-reentrant locks; safe reentrant mutexes instead
+enforce their contract in the type system through a
 [lifetime-scoped object](mechanisms.md#when-to-use-type-capabilities)
-representing the locked state. Callers needing reentrancy can pass a lock guard
-or track a `bool` alongside an `unsafe` escape hatch.
+representing the locked state (exact type-system mechanics remain open below).
 
 > **Open questions:**
 >
@@ -422,6 +421,9 @@ or track a `bool` alongside an `unsafe` escape hatch.
 > 3.  How should `TryAcquireLock` express per-branch lock effects on alternative
 >     return paths (see
 >     [alternative return paths](safety_effects.md#future-work))?
+> 4.  What exact type-system design should lifetime-scoped locked-state objects
+>     use to enforce safe reentrant mutex contracts (alongside scoped threads
+>     and first-class immutable borrows)?
 
 ## Sending values across threads
 

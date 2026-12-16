@@ -532,7 +532,9 @@ Adopted option 1 (`safety_43`, confirmed by `danakj` on `2026-12-10`):
 
 ## Reentrant mutex locks
 
--   **Status:** decided _("for now" in `safety_43`)_
+-   **Status:** decided _(locking reentrant mutexes does not use safety effects;
+    safe reentrant mutexes use a lifetime-scoped locked-state object in the type
+    system, with exact mechanics open)_
 -   **Units:** [safety_43](../units/safety_43_unstructured_threads_pt_2.md)
 -   **Related:**
     [2026-04-20 discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.h6lecvcwu214#heading=h.4t01bksawn2p),
@@ -568,18 +570,31 @@ already holding its lock.
         a `bool` for whether the mutex is already locked, with an `unsafe` way
         to access guarded fields without locking (`safety_43`).
     -   **Minuses:** No safe built-in reentrant mutex.
+3.  **Do not use safety effects for locking reentrant mutexes; enforce safe
+    reentrant mutex contracts in the type system with a lifetime-scoped
+    locked-state object** (`2026-12-04` _Ending safety effects_, confirmed
+    `2026-12-16` human review)
+    -   **Pluses:** Avoids adding reference-counted lock safety effects while
+        still letting safe code express and enforce reentrant mutex safety
+        contracts through a lifetime-scoped type capability (consistent with
+        scoped threads and first-class immutable borrows).
+    -   **Minuses:** Less flexible than effect-based `Lock()`/`Unlock()` on
+        non-reentrant locks (tied to a locked-state object's lifetime); exact
+        type-system mechanics remain open.
 
 ### Decision and rationale
 
-Adopted option 2 for now (`safety_43`), noting reentrant mutexes are very rarely
-used (1000:1) and have bad performance implications (Carbon uses "reentrant"
-rather than "recursive" terminology for these locks per the
-[2026-12-10 Discord discussion](https://discord.com/channels/655572317891461132/963846118964350976/1580467409544941609)).
-Following
-[2026-12-04 Ending safety effects](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.6un82re27krq#heading=h.u4ps3cecezvt),
-unlike non-reentrant locks (which can use toggle safety effects on `Lock()` /
-`Unlock()`), reentrant locks require an object representing the locked state to
-track the lifetime-scoped capability in the type system.
+Adopted option 3 (`2026-12-04` _Ending safety effects_ and `2026-12-16` human
+review, refining `safety_43` / `2026-04-20`): locking reentrant mutexes does not
+use safety effects at all — lock acquire/release safety effects cover only
+non-reentrant locks (since reentrant mutexes are rare — roughly 1000:1 — and
+perform poorly; Carbon uses "reentrant" rather than "recursive" terminology per
+the
+[2026-12-10 Discord discussion](https://discord.com/channels/655572317891461132/963846118964350976/1580467409544941609))
+— while safe reentrant mutexes enforce their contract in the type system through
+a lifetime-scoped object representing the locked state. Exact type-system
+mechanics remain open alongside scoped threads and first-class immutable
+borrows.
 
 ## Lifetime and invalidation of `shared` places in unstructured threads
 

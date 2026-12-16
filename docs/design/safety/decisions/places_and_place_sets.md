@@ -1744,7 +1744,7 @@ Agent conflict auditing (`2026-12-15`) led to two updates in
     allowing `^any` to overlap `^` and updated `places.md` so the exemption
     applies symmetrically at call sites and inside the callee (remaining
     parameter-`^any` edge cases -- value borrows, desugaring, and
-    `Pair(^C, ^any)` -- stay open in `soundness_gaps.md`).
+    `Pair(^C, ^any)` -- stay open in `process/soundness_gaps.md`).
 -   **Implicit `^A` mutability:** The audit caught that `places.md`'s rule
     ("acts as `mutable` if never used with `const` in any parameter", carried
     over from `safety_34`) forced `^A` to `mutable` on

@@ -6,18 +6,29 @@ Exceptions. See /LICENSE for license information.
 SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 -->
 
+> [!NOTE] This directory is **frozen as read-only historical provenance**. Do
+> not edit files in `units/` to reflect new design changes. For the active
+> specification, read the landing-target design documents in
+> `docs/design/safety/` (starting at [Safety README](../README.md)); for
+> decision rationale and provenance, read [decisions/](../decisions/README.md);
+> for authority and workflow rules, read
+> [process/README.md](../process/README.md).
+
 [Proposal #8118](/proposals/p008118-memory-safety-intro.md) adopted the hybrid
 memory safety model (Model 3, introduced in Unit 25; see
-[Safety README](../README.md#carbons-memory-safety-model)) and rejected Model 1
-(Ante-inspired pointer modes) and Model 2 (pure flow-sensitive safety effects).
+[Safety README](../README.md#carbons-memory-safety-model)), put Model 1
+(Ante-inspired pointer modes) on hold as a backup, and rejected Model 2 (pure
+flow-sensitive safety effects).
 
-The local Markdown copies of superseded or partially superseded units (Model 1,
-Model 2, and early Model 3 Units 27 and 37) have been pruned of superseded
-designs and updated to Model 3 syntax, while the linked Google Docs preserve the
-original unpruned history and `../decisions/` records rejected alternatives.
-Every local file in this table retains active Model 3 rules, caveats, open
-questions, or motivating examples and should be included when reading or
-proposing the design.
+Before being frozen, the local Markdown copies of superseded or partially
+superseded units (Model 1, Model 2, and early Model 3 Units 27 and 37) were
+pruned of superseded designs and updated to Model 3 syntax, while the linked
+Google Docs preserve the original unpruned history and
+[decisions/](../decisions/README.md) records decision packets and alternatives
+considered. Use this table to trace public Google Doc provenance URLs and
+original human discussions when drafting proposals. For units without a
+standalone Google Doc (`—` below, Units 54 and 55), cite the public
+open-discussion Google Doc URLs linked inside those files.
 
 | Google Doc URL | Local Markdown | Status |
 | :--- | :--- | :--- |

@@ -354,8 +354,8 @@ from `ref self` to `const ref self` so single-owning containers (`Core.Box`,
 `Core.Buf`, `HeapArray`, `Core.Array`, `Core.Optional`, `Matrix`, `RingBuffer`)
 act as const-preserving under `maybe_const`. That review flagged reconciling
 value `self` receivers (`Core.Rc`, `Core.Arc`, built-in pointers) with
-`const ref self` as open, and `soundness_gaps.md` gap 14 tracks remaining
-mismatches for `const` and `shared` returns.
+`const ref self` as open, and `process/soundness_gaps.md` gap 14 tracks
+remaining mismatches for `const` and `shared` returns.
 
 ## Not extending value acquisitions into non-value returns
 

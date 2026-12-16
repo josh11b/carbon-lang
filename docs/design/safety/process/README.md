@@ -1,0 +1,132 @@
+# Safety design and proposal process
+
+<!--
+Part of the Carbon Language project, under the Apache License v2.0 with LLVM
+Exceptions. See /LICENSE for license information.
+SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+-->
+
+<!-- toc -->
+
+## Table of contents
+
+-   [Goals and pipeline](#goals-and-pipeline)
+-   [Reading order for new agent sessions](#reading-order-for-new-agent-sessions)
+-   [Directory map](#directory-map)
+-   [Authority hierarchy](#authority-hierarchy)
+-   [Change-propagation contract](#change-propagation-contract)
+
+<!-- tocstop -->
+
+This directory holds working documents for developing Carbon's memory safety
+design and slicing it into incremental evolution proposals. Files in `process/`
+never land in upstream Carbon; they guide work on the landing-target design
+documents in `docs/design/safety/` and the proposals that land them.
+
+## Goals and pipeline
+
+This effort has two goals:
+
+1.  **A coherent memory safety design** that is sound, expressive, and ergonomic
+    and upholds the principles in
+    [vision_and_invariants.md](vision_and_invariants.md).
+2.  **A sequence of incremental Carbon proposals** landing that design, where
+    each proposal:
+    -   Documents all alternatives considered, their tradeoffs, and the decision
+        rationale, grounded in public human provenance (public Google Docs,
+        GitHub leads issues, or accepted proposals — never local `units/`,
+        `decisions/`, `process/`, or internal URLs such as `jots/`).
+    -   Introduces or depends on every input needed to evaluate its decisions
+        (no unintroduced forward dependencies or forward links to unlanded
+        docs).
+    -   Targets **250–1,200 lines**, counting proposal prose, alternatives
+        considered, and living design-doc diffs (large collections such as
+        [test_cases.md](../test_cases.md) either split across proposals or take
+        an explicit exception).
+    -   May leave open questions documented when none of the proposal's own
+        decisions depend on the answer.
+
+Work proceeds in three stages:
+
+1.  **Stabilize the end-state design docs** (`docs/design/safety/*.md`): resolve
+    contradictions and blocking soundness gaps while keeping `decisions/`,
+    [test_cases.md](../test_cases.md), and
+    [soundness_gaps.md](soundness_gaps.md) in sync.
+2.  **Design the proposal dependency DAG** (future `proposal_roadmap.md`):
+    slice landing-target design docs, `decisions/` packets, and open gaps into
+    incremental proposals. Large or cross-cutting docs (such as
+    `safety_effects.md`'s effect catalog and `library_examples.md`) land
+    incrementally across multiple proposals, and
+    [test_cases.md](../test_cases.md) lands at the end to guide implementation.
+3.  **Draft and adversarially verify each proposal** using
+    [workflows.md](workflows.md),
+    [the proposals skill](/.agents/skills/proposals/SKILL.md), and
+    [the proposal template](/proposals/scripts/template.md).
+
+## Reading order for new agent sessions
+
+Load context in this order to stay grounded without exhausting context:
+
+1.  This document ([README.md](README.md)) for directory roles, authority rules,
+    and sync obligations.
+2.  [vision_and_invariants.md](vision_and_invariants.md) for load-bearing design
+    invariants, non-goals, settled versus provisional boundaries, and
+    human-authority rules.
+3.  The matching playbook and adversarial rubric in
+    [workflows.md](workflows.md).
+4.  Only the specific landing-target design docs, `decisions/` packets, and
+    entries in [soundness_gaps.md](soundness_gaps.md) or
+    [test_cases.md](../test_cases.md) needed for the active task.
+
+## Directory map
+
+Every top-level Markdown file in `docs/design/safety/` is a landing-target
+document. Every subdirectory holds working or historical material.
+
+| Path | Role | Mutable? | May landed docs or proposals link here? |
+| :--- | :--- | :--- | :--- |
+| `docs/design/safety/*.md` except `test_cases.md` (21 files) | Landing-target specification docs (`README.md`, `terminology.md`, mechanisms, categories, interop, `library_examples.md`) | Yes | Yes, when already on `trunk` or introduced by the proposal or its prerequisites (plus `/docs/design/`, `/docs/project/`, accepted proposals, and public specs) |
+| `docs/design/safety/test_cases.md` | Landing-target regression and implementation test suite (lands last; currently holds temporary links into `process/`, `decisions/`, and `units/` that must be stripped before landing) | Yes | **No** from earlier specification docs or earlier proposals |
+| `docs/design/safety/process/` | Working process docs, invariants, playbooks, `soundness_gaps.md`, future `proposal_roadmap.md` | Yes | **No** |
+| `docs/design/safety/decisions/` | Decision and provenance ledger staging proposal `Alternatives considered` sections (see [decisions/README.md](../decisions/README.md)) | Yes | **No** |
+| `docs/design/safety/units/` | Frozen historical safety units and Google Doc provenance index (see [units/index.md](../units/index.md)) | **Frozen** | **No** — link public Google Doc URLs instead |
+| `docs/design/safety/presentation/`, `model_1_ante/`, `model_2_effects/` | Superseded models and talk slides | Read-only | **No** |
+| `AGENTS.md` (`Memory safety design work` section) | Working-branch-only pointer to `process/` | Branch-only | **Do not include** in upstream PRs to `trunk` |
+
+No repository file or proposal may link internal-only URLs (such as `jots/` or
+internal corp links).
+
+## Authority hierarchy
+
+When documents disagree, resolve precedence in this order:
+
+1.  **Accepted Carbon proposals and `/docs/project/`** — immutable baseline
+    unless a new proposal explicitly amends them.
+2.  **Landing-target specification docs** (`docs/design/safety/*.md` excluding
+    [test_cases.md](../test_cases.md)) — sole active specification of the target
+    design.
+3.  **Decision packets (`docs/design/safety/decisions/*.md`)** — authoritative
+    for human-considered options, human rationale, and provenance links. If a
+    specification doc contradicts a recorded human decision, treat that
+    disagreement as a bug to resolve rather than silently overriding either
+    document. An unreviewed `### Agent analysis` section never overrides a human
+    decision.
+4.  **Regression oracle ([test_cases.md](../test_cases.md)) and open backlog
+    ([soundness_gaps.md](soundness_gaps.md))** — active verification inputs and
+    unresolved issues.
+5.  **Frozen `units/` and historical archives** — provenance only. Never import
+    stale rules from `units/` over newer specification or human decisions.
+
+## Change-propagation contract
+
+When editing safety documentation, update every coupled artifact in the same
+change:
+
+| Trigger | Required updates |
+| :--- | :--- |
+| Doc-drift fix matching an existing human decision | 1. Affected specification docs and [library_examples.md](../library_examples.md).<br>2. Minimal valid and invalid cases in [test_cases.md](../test_cases.md).<br>3. Matching entry in [soundness_gaps.md](soundness_gaps.md).<br>4. Note in `decisions/` `### Agent analysis` if the drift exposed new analysis. |
+| Semantic rule change in a specification doc _(requires human approval first)_ | All items above, plus promoting the human-weighed options and rationale into `decisions/` with date and source and dropping redundant text from `### Agent analysis`. |
+| Syntax or keyword change _(requires human approval first)_ | All items above, plus updating [library_examples.md](../library_examples.md#provisional-spellings-and-conventions) and verifying against `toolchain/lex/token_kind.def` and relevant `toolchain/parse/` handlers (`precedence.cpp`, `handle_expr.cpp`, `handle_binding_pattern.cpp`, `handle_function.cpp`). |
+| Unreviewed soundness gap or conflict found | Add to [soundness_gaps.md](soundness_gaps.md) with a concrete counterexample and candidate options. Do **not** alter specification-doc semantics; update `decisions/` only when design docs change or when opening a standalone `open (agent analysis)` packet. |
+| Proposal drafted or accepted | Update owned `decisions/` packet `**Status:**` to `proposed (#NNNN)` or `accepted (#NNNN)`, and populate the landed design docs' `## Alternatives considered` and `## References` sections. |
+| Any Markdown edit | Run `prek` per [the prek skill](/.agents/skills/prek/SKILL.md) until clean (`./scripts/jj_prek.sh` when `.jj/` exists, `prek run --files ...` in Git checkouts; re-run after auto-wraps). |
