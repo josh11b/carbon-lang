@@ -16,6 +16,7 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 -   [Workflow 2: Audit cross-document consistency and soundness](#workflow-2-audit-cross-document-consistency-and-soundness)
 -   [Workflow 3: Design the proposal dependency DAG](#workflow-3-design-the-proposal-dependency-dag)
 -   [Workflow 4: Draft and verify an incremental proposal](#workflow-4-draft-and-verify-an-incremental-proposal)
+-   [Workflow 5: Update the trajectory log](#workflow-5-update-the-trajectory-log)
 
 <!-- tocstop -->
 
@@ -238,3 +239,33 @@ fresh reviewer context** and record each gate's required output:
     clauses), template completeness, `decisions/` `Status` and design-doc
     `Alternatives considered`/`References` sync, and a clean `prek` run per
     [the prek skill](/.agents/skills/prek/SKILL.md).
+
+## Workflow 5: Update the trajectory log
+
+Update [trajectories.md](trajectories.md) at natural checkpoints (after a major
+design batch, gap-resolution cluster, proposal draft, or session handoff — not
+on every commit):
+
+1.  **Read only the incremental delta:** Check the `last_step_index` cursor in
+    [trajectories.md](trajectories.md#overview-and-update-cursors) for the
+    active conversation, then read only `USER_INPUT` turns with
+    `step_index > last_step_index` from the current conversation's
+    `transcript.jsonl` alongside the matching `jj log` commit range. (If
+    starting a new conversation, add a new row to the cursor table.)
+2.  **Select milestone prompts and condense routine turns:** Quote verbatim only
+    prompts that set direction, change methodology, make notable design calls,
+    or redirect agent mistakes; condense routine back-and-forth into concise
+    phase summaries tied to commit IDs.
+3.  **Strip internal-only references:** Never include internal-only URLs (such
+    as `jots/`, `/corp/` Drive links, or internal `google3/` paths) or corporate
+    email addresses; replace them in verbatim quotes with short bracketed
+    descriptions.
+4.  **Update lessons learned and advance the cursor:** Add genuinely new
+    cross-session lessons or recurring agent failure modes to
+    [Cross-session lessons learned](trajectories.md#cross-session-lessons-learned)
+    (and consider updating [workflows.md](workflows.md) or user rules when a
+    failure repeats), update the cursor table (`Turns`, `last_step_index`,
+    `Commit range`), and run `prek` per
+    [the prek skill](/.agents/skills/prek/SKILL.md).
+    If [trajectories.md](trajectories.md) grows past ~1,000 lines, split
+    historical sessions into `process/trajectories/`.
