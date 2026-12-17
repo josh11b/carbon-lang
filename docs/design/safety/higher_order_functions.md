@@ -354,8 +354,12 @@ and rejects `UseAfterInvalidate` at the call site.
 > for effect exclusion (such as `^F` in `MapWithEffectsFixed` and `^COMPARE` in
 > `DeduplicateInvalid`), given that
 > [places and place sets](places.md#prefix-const-and--syntax) currently forbids
-> named place sets on value bindings? Could signatures refer to `^f.any`
-> directly instead?
+> named place sets on value bindings? Referring to `^f.any` inside `[...]` names
+> runtime parameter `f` before it is declared, while moving `E` after `(...)`
+> creates a cycle between `f`, its type `FT`, and `E`; candidate directions are
+> allowing named place sets on value parameters (`^F f: FT`) or keeping an
+> unconstrained `E` in `[...]` and moving the exclusion to a trailing clause
+> after `(...)`.
 
 ## Generic effect parameters
 

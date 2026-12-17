@@ -311,6 +311,22 @@ needing a separate keyword on `2026-04-20`) or live in function-level `where`
 clauses, indentation style, terse `=>` handling, and exact effect keyword
 spellings remain open.
 
+### Agent analysis
+
+-   **Parse collision of `where` directly after a type (`toolchain/parse/`):**
+    Under Carbon's operator precedence (`toolchain/parse/handle_expr.cpp`,
+    `precedence.cpp`, `handle_function.cpp`, `handle_impl.cpp`), writing a
+    safety `where` clause immediately after `-> <Type>` or
+    `impl ... as <FacetType>` parses as Carbon's binary `WhereExpr` operator on
+    the type or facet type. That gives a concrete grammar reason for striking
+    ~~`where`~~ after `-> <return>` above, and applies equally to lock
+    preconditions written after a return type (such as
+    `-> i32 where locked(g_mu)`) and to constraints on `impl ... as <FacetType>`
+    (which has no trailing `)` and therefore requires a dedicated keyword if
+    safety constraints appear there). Restricting `where` strictly to
+    immediately after `)` (Option 3 above) or adopting a dedicated safety
+    keyword avoids the collision.
+
 ## Ownership transfer effects (`mix` versus `move`)
 
 -   **Status:** decided _(both `mix` and `move` adopted)_

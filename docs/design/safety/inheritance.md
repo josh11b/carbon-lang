@@ -174,8 +174,10 @@ class D(^X, ^Y, ^Z) {
 > 1.  How should `const`, `maybe_const`, `mutable`, and `shared` qualifiers on
 >     `B(^W)` constrain derived fields and `override` methods (for example,
 >     preventing a derived override from mutating through a mutable `^X i32*`
->     field when `^W` is `const` or immutably borrowed, and ensuring `shared ^W`
->     enforces `shared` on derived external pointers)?
+>     field when `^W` is `const` or immutably borrowed, and checking `const`,
+>     `shared`, and `unsafe owned` compatibility directly at `extend base:`
+>     rather than only in overrides so a derived class holding non-`shared` `^X`
+>     cannot extend `Base(shared ^W)` and cross threads)?
 > 2.  How should `^b.owned`, `^b.fields`, and `^b.any` on a base class cover
 >     derived classes' owned members and fields (matching private
 >     [owned place sets](ownership.md#declaring-owning-place-sets)), and how
@@ -197,10 +199,13 @@ class D(^X, ^Y, ^Z) {
 }
 ```
 
-> **Open question:** Should `unsafe` be required on the `extend base`
-> declaration only, on every derived-to-base conversion from `D` to `Cpp.Base`,
-> or on both, and how does this differ between permissive and strict mode for
-> C++ base classes (see
+> **Open question:** Should `unsafe` be required at derived-to-base upcasts from
+> `D` to `Cpp.Base`, at construction of `D`, or on `extend base` plus upcasts
+> (note that requiring `unsafe` on `extend base` alone lets a safe caller in
+> another file construct `D(^local)`, implicitly upcast it to `Cpp.Base`, and
+> return `Core.Box(Cpp.Base)` past `local`'s scope with no auditable `unsafe` at
+> the upcast site), and how does this differ between permissive and strict mode
+> for C++ base classes (see
 > [permissive mode](cpp_interop.md#permissive-mode))?
 
 ## Virtual method safety effects

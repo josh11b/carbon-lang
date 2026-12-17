@@ -83,6 +83,16 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
     -   [66. Concrete owning containers in `library_examples.md` lack `shared ref self` accessors](#66-concrete-owning-containers-in-library_examplesmd-lack-shared-ref-self-accessors)
     -   [67. Place-set mutability, `maybe_const` C++ reverse interop, `[[may_overlap]]`, and parameter `^any` contradictions](#67-place-set-mutability-maybe_const-c-reverse-interop-may_overlap-and-parameter-any-contradictions)
     -   [68. Uninitialized non-local `var` declarations fall back to `Core.UnformedInit`](#68-uninitialized-non-local-var-declarations-fall-back-to-coreunformedinit)
+-   [Unspecified compiler rules and open-question refinements](#unspecified-compiler-rules-and-open-question-refinements)
+    -   [69. Two-pass deduction omits subset constraints (`<=`)](#69-two-pass-deduction-omits-subset-constraints-)
+    -   [70. Pre-call re-deduction can fail to terminate on projected invariant references](#70-pre-call-re-deduction-can-fail-to-terminate-on-projected-invariant-references)
+    -   [71. Static factory methods lack checked constraints](#71-static-factory-methods-lack-checked-constraints)
+    -   [72. Infinite regular place sets lack containment-aware overlap, multi-branch, and canonical-form rules](#72-infinite-regular-place-sets-lack-containment-aware-overlap-multi-branch-and-canonical-form-rules)
+    -   [73. Body verification for `mix` and `move` through temporaries is unspecified](#73-body-verification-for-mix-and-move-through-temporaries-is-unspecified)
+    -   [74. Constant-condition branch pruning and unreachable-code diagnostics are unspecified](#74-constant-condition-branch-pruning-and-unreachable-code-diagnostics-are-unspecified)
+    -   [75. `SwapWith` needs covariant widening back-propagation into generic type parameters](#75-swapwith-needs-covariant-widening-back-propagation-into-generic-type-parameters)
+    -   [76. Multi-alternative `choice` types need ownership, pattern-binding, and invalidation rules](#76-multi-alternative-choice-types-need-ownership-pattern-binding-and-invalidation-rules)
+    -   [77. `unsafe extend base` declaration-only escape hole and `extend base:` qualifier checking](#77-unsafe-extend-base-declaration-only-escape-hole-and-extend-base-qualifier-checking)
 
 <!-- tocstop -->
 
@@ -100,10 +110,10 @@ safety model.
 
 Each gap below carries one of three readiness ratings:
 
--   **Clear solution** (17 gaps): A concrete fix follows directly from Carbon's
+-   **Clear solution** (23 gaps): A concrete fix follows directly from Carbon's
     existing safety model and decided principles, with no major unresolved
     tradeoffs.
--   **Clear direction with open choices** (43 gaps): A sound Carbon-aligned
+-   **Clear direction with open choices** (46 gaps): A sound Carbon-aligned
     mechanism exists, while specific syntax, ergonomic tradeoffs, or coupling to
     other open questions remains unsettled.
 -   **Needs deeper design** (8 gaps): Resolving the gap touches a fundamental
@@ -112,8 +122,8 @@ Each gap below carries one of three readiness ratings:
 
 | Readiness | Gaps |
 | --- | --- |
-| Clear solution | #13, #18, #19, #21, #22, #23, #28, #29, #32, #33, #34, #36, #37, #43, #48, #60, #68 |
-| Clear direction with open choices | #1, #2, #5, #6, #8, #10, #11, #12, #14, #15, #16, #17, #20, #24, #25, #26, #27, #30, #31, #35, #38, #39, #40, #41, #44, #45, #46, #47, #49, #52, #54, #55, #56, #57, #58, #59, #61, #62, #63, #64, #65, #66, #67 |
+| Clear solution | #13, #18, #19, #21, #22, #23, #28, #29, #32, #33, #34, #36, #37, #43, #48, #60, #68, #69, #70, #72, #73, #75, #76 |
+| Clear direction with open choices | #1, #2, #5, #6, #8, #10, #11, #12, #14, #15, #16, #17, #20, #24, #25, #26, #27, #30, #31, #35, #38, #39, #40, #41, #44, #45, #46, #47, #49, #52, #54, #55, #56, #57, #58, #59, #61, #62, #63, #64, #65, #66, #67, #71, #74, #77 |
 | Needs deeper design | #3, #4, #7, #9, #42, #50, #51, #53 |
 
 Seven cross-cutting changes resolve clusters of gaps together:
@@ -2354,7 +2364,10 @@ non-overlap with value parameters).
     no `!Send` trait or unshareable place type, composes with structured
     concurrency, and closes Gaps #9 and #11(1).
 -   **Open choice:** Ergonomics of `With` and whether to add a `WithConst`
-    variant allowing re-entrant read-only access.
+    variant allowing re-entrant read-only access. Note also that placeholder
+    `-> i32 where locked(g_mu)` above places `where` directly after a return
+    type, colliding with Carbon's binary `where` operator (see
+    [decisions/safety_effects.md](../decisions/safety_effects.md#function-effect-annotation-syntax)).
 
 ### 25. `Core.Mutex.Unlock` and `locked(path)` prefix mutation
 
@@ -5181,3 +5194,242 @@ falling back to `Core.UnformedInit`.
     applies only to `guarded` globals or synchronized wrappers such as
     `OnceCell` that encapsulate `Core.Storage` with `unsafe`. Related to Gaps
     #27(3), #42, and #58.
+
+## Unspecified compiler rules and open-question refinements
+
+The entries below track compiler-specification gaps and unresolved open-question
+hazards identified during implementation review where independent compiler
+implementations would otherwise diverge.
+
+### 69. Two-pass deduction omits subset constraints (`<=`)
+
+**Affected docs:**
+[alias_tracking.md](../alias_tracking.md#overlap-constraints),
+[alias_tracking.md](../alias_tracking.md#two-pass-place-set-deduction).
+
+[alias_tracking.md](../alias_tracking.md#overlap-constraints) states that
+`[[^A <= ^B]]` participates in deducing `^B`, yet the two-pass deduction
+algorithm omits subset constraints. In
+`fn Widen[^A, ^B](p: ^A i32*) -> ^B i32* [[^A <= ^B]]` called with a
+flow-sensitive pointer, the typecheck pass leaves `^A` unknown and locks `^B` to
+the empty set, causing the flow-check pass to reject `^x <= {}`.
+
+**What to resolve:** Incorporate `<=` subset constraints into both passes of
+place-set deduction.
+
+**Possible solution(s) [Clear solution]:**
+
+-   In the typecheck pass, close over the `<=` constraint graph -- handling
+    compound constraints (`[[^A.Next <= ^B]]`), mutability propagation, cycles
+    (with regular-set widening), and immediate diagnosis of known violations
+    against fixed `^B` -- carrying known lower bounds and `unknown` from `^A`
+    into any unfixed `^B` before locking `at least` parameters. In the
+    flow-check pass, propagate widening along `<=`.
+
+### 70. Pre-call re-deduction can fail to terminate on projected invariant references
+
+**Affected docs:**
+[alias_tracking.md](../alias_tracking.md#flow-check-pass),
+[places.md](../places.md#infinite-regular-place-sets).
+
+Re-running call deduction whenever an invariant flow-sensitive argument grows
+can loop indefinitely within a single call, both with union parameters (`fn
+Loop[^A mutable of Node](ref p: ^A Node*, ref q: ^(A, A.Next) Node*)` called as
+`Loop(ref p, ref p)`) and without union parameters paired with Gap #69's `<=`
+closure (`fn Loop2[^A mutable of Node, ^B mutable of Node](ref p: ^A Node*, ref
+q: ^B Node*) [[^A.Next <= ^B, may_overlap(^A, ^B)]]`).
+
+**What to resolve:** Specify a termination rule for single-call pre-call
+re-deduction.
+
+**Possible solution(s) [Clear solution]:**
+
+-   Specify that pre-call re-deduction applies the same infinite regular
+    place-set widening (`^(n, n.any.(as Node).Next)`) as loop back edges
+    (coupled with Gap #72).
+
+### 71. Static factory methods lack checked constraints
+
+**Affected docs:**
+[library_examples.md](../library_examples.md#corebox),
+[library_examples.md](../library_examples.md#heaparray),
+[library_examples.md](../library_examples.md#matrix).
+
+Static factory methods in `library_examples.md` currently express type
+requirements only in comments -- including `Core.Box(T, Dealloc).Make`
+(`Dealloc == DefaultBoxDeallocate`), `HeapArray.Make` / `Matrix.Make`
+(`T: Core.Copy`), and `HeapArray.MakeUnformed` (`T: Core.UnformedInit`). The
+conditional-`self` mechanism used on `Core.Box.Leak` cannot constrain a static
+factory that has no `self` parameter to deduce and equate the class parameter
+from.
+
+**What to resolve:** Give static factory constraints a checked Carbon spelling.
+
+**Possible solution(s) [Clear direction with open choices]:**
+
+-   Either rely on checked method-level `where` constraints on static methods (a
+    general Carbon generics feature) or move constrained factories to free
+    generic factory functions taking the constrained type explicitly.
+
+### 72. Infinite regular place sets lack containment-aware overlap, multi-branch, and canonical-form rules
+
+**Affected docs:**
+[places.md](../places.md#infinite-regular-place-sets),
+[decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#representing-infinite-recursive-place-sets).
+
+[places.md](../places.md#infinite-regular-place-sets) illustrates
+`^A.B.any.(as C).M` only on a singly linked list, leaving three compiler rules
+unspecified:
+
+1.  **Overlap:** Checking non-overlap on raw prefixes misses disjoint prefixes
+    whose `.any` closures overlap (`^a` versus `^a.Elts`). Syntactic `(C, M)`
+    comparison fails when `Outer.inner` contains `Inner.y` or when an unexpanded
+    `alias` masks a matching member (`^root.any.(as Node).Next` versus
+    `^root.any.(as Core.Box(Node)).Elt` under `alias ^Next = ^next.Elt.Elt;`).
+2.  **Multiple branches:** Multi-branch structures such as binary trees walking
+    `.left` and `.right` have no single common member suffix.
+3.  **Canonical form:** General normalization rules for zero-segment subsetting
+    and repeated-`.any` absorption are unspecified.
+
+**What to resolve:** Specify overlap, multi-branch widening, and
+canonicalization rules for infinite regular place sets.
+
+**Possible solution(s) [Clear solution]:**
+
+-   Specify that `^P1.any.(as C1).M1` and `^P2.any.(as C2).M2` are disjoint only
+    when `^P1.any` and `^P2.any` are disjoint, or when they name distinct
+    concrete `(C, M)` suffixes after expanding `alias` declarations and
+    accounting for `base`/derived subobjects, forward-declared member sets, and
+    `backed_by` (Gap #26), with neither member's type transitively containing
+    the other's enclosing type `C` through fields or `may_overlap owned`
+    (conservatively assuming overlap on symbolic, untyped, or incomplete types).
+    Specify a fallback to `^P.any.(as C)` or `^P.any` for multiple branches and
+    a finite-height canonical form with a single `.any`.
+
+### 73. Body verification for `mix` and `move` through temporaries is unspecified
+
+**Affected docs:**
+[single_ownership.md](../single_ownership.md#conditional-transfer-with-mix),
+[single_ownership.md](../single_ownership.md#unconditional-transfer-with-move),
+[safety_effects.md](../safety_effects.md#composition-ordering-and-subsumption).
+
+[single_ownership.md](../single_ownership.md#unconditional-transfer-with-move)
+verifies `SwapBoxes` and `SwapBoxes2` using local temporaries
+(`var temp = ~b1; b1 = ~b2; b2 = ~temp;`), yet neither document specifies how
+body checking tracks and composes ownership transfers through locals into the
+declared exit `move` or `mix` signature.
+
+**What to resolve:** Specify CFG body checking for `move` and `mix` effects.
+
+**Possible solution(s) [Clear solution]:**
+
+-   Track symbolic entry-to-exit origin tokens across the control-flow graph
+    over `disjoint owned` slots (`^A.disjoint_owned`), applying callee `move`,
+    `mix`, and `invalidate` transfer functions (integrated with Gap #63's
+    pre/post semantics) and checking the exit mapping against the declared
+    signature.
+
+### 74. Constant-condition branch pruning and unreachable-code diagnostics are unspecified
+
+**Affected docs:**
+[flow_sensitivity.md](../flow_sensitivity.md#two-pass-checking),
+[cpp_interop.md](../cpp_interop.md#permissive-mode-and-definite-destruction),
+[test_cases.md](../test_cases.md).
+
+Examples across
+[cpp_interop.md](../cpp_interop.md#permissive-mode-and-definite-destruction),
+[test_cases.md](../test_cases.md), and Gap #26 rely on `while (true)` or `if
+(true)` pruning unreachable paths, yet
+[flow_sensitivity.md](../flow_sensitivity.md#two-pass-checking) does not specify
+when the flow-check pass prunes constant branches (boolean literals, arbitrary
+concrete constant `bool`s, or a dedicated unconditional loop construct) or
+whether safety diagnostics still run inside statically unreachable code (such as
+after `return;` or inside `if (false)`).
+
+**What to resolve:** Specify branch pruning and dead-code safety checking in the
+flow-check pass.
+
+**Possible solution(s) [Clear direction with open choices]:**
+
+-   Prune branches on concrete Pass-1 constant `bool`s (never symbolic generic
+    booleans), keeping Pass-1 static checks running in unreachable code while
+    deciding explicitly whether Pass-2 flow checks skip bottom-state unreachable
+    blocks or seed them conservatively.
+
+### 75. `SwapWith` needs covariant widening back-propagation into generic type parameters
+
+**Affected docs:**
+[alias_tracking.md](../alias_tracking.md#impl-selection-and-coreimplicitas),
+[flow_sensitivity.md](../flow_sensitivity.md#impl-lookup-rules).
+
+In [alias_tracking.md](../alias_tracking.md#impl-selection-and-coreimplicitas),
+calling `FSwap(pa, pb)` widens `pa: ^a i32*` and `pb: ^b i32*` to `^(a, b) i32*`
+to match `impl forall [^A] ^A i32* as SwapWith(^A i32*)`, yet neither document
+specifies how `impl`-head unification pushes widening back into already-deduced
+generic type parameters `T`, `U`, and return `(T, U)` (unsound if `T` appears in
+an invariant parameter position such as `ref p: T`) or how it handles
+flow-sensitive locals unknown during Pass 1.
+
+**What to resolve:** Specify covariant back-propagation from `impl`-head
+unification into generic type parameters across both passes.
+
+**Possible solution(s) [Clear solution]:**
+
+-   Represent covariant pointer place-set slots of `T` and `U` as deducible
+    `at least` / `unknown` variables (and `fixed` whenever `T` or `U` appears in
+    an invariant parameter position), reusing Gap #69's two-pass `<=` closure.
+
+### 76. Multi-alternative `choice` types need ownership, pattern-binding, and invalidation rules
+
+**Affected docs:**
+[ownership.md](../ownership.md#declaring-owning-place-sets),
+[places.md](../places.md#place-set-expressions).
+
+Multi-alternative `choice` types are relied on to invalidate pointers into their
+active payloads when the active alternative changes (see Gaps #58 and #63), yet
+neither `ownership.md` nor `places.md` specifies their synthesized owning place
+sets, pattern-binding place derivation, or alternative-change invalidation.
+
+**What to resolve:** Specify `choice` ownership, pattern binding, and
+invalidation semantics.
+
+**Possible solution(s) [Clear solution]:**
+
+-   Synthesize per-alternative typed
+    `may_overlap owned ^<AltName> of <PayloadType>;` place sets (avoiding
+    untyped `^Elt.erased_external` over-approximation and keeping tuple-payload
+    fields disjoint), derive `^v.<AltName>` on `match` / `if let` `ref`
+    bindings, and emit `invalidate(^self.owned.any)` (plus permissive `destroy`)
+    on alternative-replacing assignment and `Core.Destroy` (sparing `^v` itself
+    under Gap #43's downward-only invalidation without falsely invalidating
+    pointers during in-place mutation of the active alternative).
+
+### 77. `unsafe extend base` declaration-only escape hole and `extend base:` qualifier checking
+
+**Affected docs:**
+[inheritance.md](../inheritance.md#base-class-place-set-parameters),
+[inheritance.md](../inheritance.md#unsafe-extend-base).
+
+Two open questions in [inheritance.md](../inheritance.md) carry concrete
+soundness hazards:
+
+1.  **Declaration-only `unsafe extend base`:** Requiring `unsafe` only on
+    `unsafe extend base: Cpp.Base;` lets a safe caller in another file construct
+    `D(^local)`, implicitly upcast it to unparameterized `Cpp.Base`, and return
+    `Core.Box(Cpp.Base)` past `local`'s scope with no auditable `unsafe` at the
+    upcast site.
+2.  **Override-only qualifier checking:** Checking `const`, `shared`, and
+    Gap #16 `unsafe owned` compatibility only inside `override` methods misses a
+    derived class holding non-`shared` `^X` (or `Core.Rc`) that extends
+    `Base(shared ^W)` and is sent across threads without calling an override.
+
+**What to resolve:** Decide where `unsafe` is required for unparameterized base
+extensions and enforce qualifier compatibility directly at `extend base:`.
+
+**Possible solution(s) [Clear direction with open choices]:**
+
+-   Check `const`, `shared`, and Gap #16 `unsafe owned` compatibility directly
+    at `extend base:`.
+-   Drop the declaration-only `unsafe extend base` option; require `unsafe`
+    either at derived-to-base upcasts (narrower, matching Gap #1) or at
+    construction of `D`. Related to Gaps #1 and #16.
