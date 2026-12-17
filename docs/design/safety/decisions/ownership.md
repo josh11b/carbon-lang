@@ -320,9 +320,9 @@ emit `invalidate(^Q)` or `invalidate(^Q.any)`?
             `^DefaultArcPlaceSet.Elts` and `invalidate(^Q)` does not overlap
             `^DefaultArcPlaceSet.Elts`.
         3.  _`T`'s destructor mutating an external owner:_ If `T` holds a
-            mutable pointer `^buf Core.Buf(i32)*` whose destructor calls
-            `self.buf->Clear()`, destroying `Core.Rc(T)` (or single-threaded
-            `Core.Arc(T)`) invalidates `^buf.Elts.any`, which bare
+            mutable pointer `^items Core.Buf(i32)*` whose destructor calls
+            `self.items->Clear()`, destroying `Core.Rc(T)` (or single-threaded
+            `Core.Arc(T)`) invalidates `^items.Elts.any`, which bare
             `invalidate(^Q)` misses.
 2.  **`invalidate(^Q.any)`** (adopted)
     -   `^Q.any` expands recursively to `^Q`, `^Q.fields.any`, `^Q.owned.any`,
@@ -371,10 +371,10 @@ destructor effects invalidating external owners beyond placeholder
     agent auditing caught that `library_examples.md`'s placeholder
     `invalidate(^self.owned.any)` bound on `Core.Destroy`,
     `Core.DynamicDestroy`, and `Core.SelfDestruct` rejected external-owner
-    destructors such as `ClearOnDrop(^buf)` under interface-and-`impl` matching.
-    Human review updated `library_examples.md` to mark that bound placeholder
-    and record the open question (`invalidate(^self.any)`, an associated effect,
-    or revisiting external-owner destructors).
+    destructors such as `ClearOnDrop(^items)` under interface-and-`impl`
+    matching. Human review updated `library_examples.md` to mark that bound
+    placeholder and record the open question (`invalidate(^self.any)`, an
+    associated effect, or revisiting external-owner destructors).
 
 ## Arena-backed `Rc` combining owning and non-owning place sets
 
@@ -786,15 +786,19 @@ suggested `Alloc`; the
 [2026-07-07 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.k8f9m2vciixb#heading=h.z71f5qkaw0jv)
 noted reserving `alloc` for the function and naming the type `AllocArray` or
 `HeapArray` (noting a C++ heapify algorithm name conflict with "heap array").
-Standardized on `HeapArray` (matching `presentation/09_ownership.md`). On
-`2026-12-12`, human review confirmed `buf` is planned as a keyword alias for
-`Core.Buf` ([single_ownership.md](../single_ownership.md#corebuf)).
+Standardized on `HeapArray` (matching `presentation/09_ownership.md`). Proposal
+[#8336](https://github.com/carbon-language/carbon-lang/pull/8336) establishes
+`str` (`Core.Str`), `strbuf` (`Core.StrBuf`), `buf` (`Core.Buf`), `box`
+(`Core.Box`), `map` (`Core.Map`), and `set` (`Core.Set`) as prelude keyword
+aliases ([single_ownership.md](../single_ownership.md#corebuf)).
 
 ### Agent analysis
 
-Agent review while drafting `library_examples.md` (`2026-12-13`) dropped
-unconfirmed `slice` and `box` keyword aliases from `library_examples.md`'s
-provisional-spellings table (keeping `buf` and `str`) and added open questions
+Agent review while drafting `library_examples.md` (`2026-12-13`) originally
+dropped unconfirmed `slice` and `box` keyword aliases from
+`library_examples.md`'s provisional-spellings table (proposal #8336 subsequently
+established `box`, `buf`, `str`, `strbuf`, `map`, and `set`, leaving `slice`
+unconfirmed) and added open questions
 in [single_ownership.md](../single_ownership.md#unsafealloc-and-heaparray) on
 initializing non-copyable elements in `UnsafeAlloc` and running non-trivial
 destructors without an inline size field.

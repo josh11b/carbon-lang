@@ -1585,8 +1585,8 @@ returns, and how returns determine `const` versus const-preserving mutability.
     -   **Untyped `^A.erased_external`:** Including all external place sets of
         places in an untyped place set `^A` is required so `Core.Rc` and
         `Core.Arc`'s `invalidate(^Q.any)` covers external owners mutated by a
-        payload's destructor (such as `T` holding `^buf Core.Buf(i32)*` and
-        calling `self.buf->Clear()` on destruction; see
+        payload's destructor (such as `T` holding `^items Core.Buf(i32)*` and
+        calling `self.items->Clear()` on destruction; see
         [ownership.md#corerc-and-corearc-destruction-invalidating-qany](ownership.md#corerc-and-corearc-destruction-invalidating-qany)).
         Excluding external place sets from untyped `^A.erased_external` would
         leave `invalidate(^Q.any)` unsound for that case unless `Core.Destroy`
@@ -1645,9 +1645,9 @@ return-only deduced place sets); and undecided `^eternal` (and whether
 The `2026-12-12` agent soundness audit identified that leaving untyped
 `^A.erased_external` unresolved would make `Core.Rc` and `Core.Arc`'s
 `invalidate(^Q.any)` unsound whenever a payload destructor mutates an external
-owner (`T` holding `^buf Core.Buf(i32)*` and calling `self.buf->Clear()`). Human
-review adopted defining untyped `^A.erased_external` to include all external
-place sets of places in `^A`.
+owner (`T` holding `^items Core.Buf(i32)*` and calling `self.items->Clear()`).
+Human review adopted defining untyped `^A.erased_external` to include all
+external place sets of places in `^A`.
 
 ## Existential return place sets for disjoint subsets
 

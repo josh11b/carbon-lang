@@ -157,7 +157,7 @@ fn ArcHoldingBufValUaf(var a: Core.Arc(Core.Buf(Big))) {
 
 When `T`'s destructor mutates an external owner through a mutable pointer field,
 destroying `Core.Rc(T)` (or single-threaded `Core.Arc(T)`) invalidates that
-external owner's storage. Because `^Q` is untyped, `^Q.any` covers `^buf.Elts`
+external owner's storage. Because `^Q` is untyped, `^Q.any` covers `^items.Elts`
 only because untyped `^Q.erased_external` includes all external place sets of
 places in `^Q`:
 
@@ -170,13 +170,13 @@ class ClearOnDrop(^A mutable of Core.Buf(i32)) {
 }
 
 fn RcExternalOwnerDestructorUaf() {
-  var buf: Core.Buf(i32) = (1, 2, 3);
-  var p: ^buf.Elts i32* = &buf.Ref(0);
+  var items: Core.Buf(i32) = (1, 2, 3);
+  var p: ^items.Elts i32* = &items.Ref(0);
   if (true) {
-    var r: Core.Rc(ClearOnDrop(^buf)) = .Make({.target = &buf});
-  }  // Destroys `r`, running `ClearOnDrop`'s destructor and clearing `buf`.
+    var r: Core.Rc(ClearOnDrop(^items)) = .Make({.target = &items});
+  }  // Destroys `r`, running `ClearOnDrop`'s destructor and clearing `items`.
   // ❌ Error: `invalidate(^DefaultRcPlaceSet.any)` expands untyped
-  // `^DefaultRcPlaceSet.erased_external.any`, reaching `^buf.Elts.any` and
+  // `^DefaultRcPlaceSet.erased_external.any`, reaching `^items.Elts.any` and
   // invalidating `p`.
   Core.Print(*p);
 }
@@ -197,8 +197,8 @@ properties:
     surviving `Core.Rc` or `Core.Arc` objects sharing `^Q`.
 2.  **Unowned element pointers inside `T` do not falsely invalidate their
     container:** Invalidation remains gated on `^any.mutable.owned`, so
-    destroying a `Core.Rc` holding a pointer to an element (`^buf.Elts i32*`)
-    does not invalidate `^buf.Elts` itself (because `i32` owns nothing):
+    destroying a `Core.Rc` holding a pointer to an element (`^items.Elts i32*`)
+    does not invalidate `^items.Elts` itself (because `i32` owns nothing):
 
 ```carbon
 class ElemPtr(^A of i32) {
@@ -206,14 +206,14 @@ class ElemPtr(^A of i32) {
 }
 
 fn RcPreservedValidCases() {
-  var buf: Core.Buf(i32) = (1, 2, 3);
-  var p: ^buf.Elts i32* = &buf.Ref(0);
-  var r1: Core.Rc(ElemPtr(^buf.Elts)) = .Make({.ptr = p});
+  var items: Core.Buf(i32) = (1, 2, 3);
+  var p: ^items.Elts i32* = &items.Ref(0);
+  var r1: Core.Rc(ElemPtr(^items.Elts)) = .Make({.ptr = p});
   if (true) {
-    var r2: Core.Rc(ElemPtr(^buf.Elts)) = r1;
+    var r2: Core.Rc(ElemPtr(^items.Elts)) = r1;
   }  // Emits `invalidate(^DefaultRcPlaceSet.any)`.
   // Valid: `r1` survives because `^DefaultRcPlaceSet` is `unsafe owned`.
-  // Valid: `p` survives because `^buf.Elts` has no `.owned` storage for
+  // Valid: `p` survives because `^items.Elts` has no `.owned` storage for
   // `^any.mutable.owned` to invalidate.
   Core.Print(*p + *(r1->ptr));
 }
@@ -236,7 +236,7 @@ and owned subobjects. Bare `invalidate(^Q)` only invalidated places overlapping
     set `^A` inside `^A.erased_external` lets `invalidate(^Q.any)` reach mutable
     external owners cleared by `T`'s destructor (Case 1c) while
     `^any.mutable.owned` filtering keeps non-owning element pointers
-    (`ElemPtr(^buf.Elts)`) from falsely invalidating their backing container.
+    (`ElemPtr(^items.Elts)`) from falsely invalidating their backing container.
 
 Changing `Core.Destroy.Op` to `invalidate(^Q.any)` aligns multiple-ownership
 destruction with single-ownership destruction (`Core.Box`, `Core.Buf`,
@@ -865,14 +865,14 @@ abstract ^BufGroup;
 
 class RcBufElem {
   var container: ^BufGroup Core.Buf(RcBufElem)*;
-  var box: Core.Box(i32);
+  var item: Core.Box(i32);
 }
 
 fn UnownedAbstractContainerCycleUaf() {
   // ❌ Error: `^BufGroup.Elts` holds an unowned pointer targeting ancestor
   // `^BufGroup`, violating acyclicity (would allow `Core.Buf` reentrancy).
   var rc: Core.Rc(Core.Buf(RcBufElem), abstract ^BufGroup) = .Make(.Make());
-  rc->PushBack({.container = &*rc, .box = .Make(1)});
+  rc->PushBack({.container = &*rc, .item = .Make(1)});
 }
 ```
 

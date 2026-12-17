@@ -52,7 +52,7 @@ a design rule, library signature, or gap fix:
     `move`/`mix` on non-singleton `ref` parameters.
 3.  **Multiple ownership (`Core.Rc`, `Core.Arc`) and cycles:** Test a payload
     holding a `disjoint owned` container, a payload destructor mutating an
-    external owner (`ClearOnDrop(^buf)`), custom `abstract ^Q`, and
+    external owner (`ClearOnDrop(^items)`), custom `abstract ^Q`, and
     self-destruction cycles.
 4.  **Mutability and `maybe_const`:** Test mixed `const` and mutable arguments
     deducing one `^A`, invariant parameter positions (`Core.Slice(^A T)`),

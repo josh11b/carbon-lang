@@ -207,7 +207,12 @@ Every type in an imported C++ signature maps to a Carbon type:
     Owning standard types such as `std::string`, `std::vector`, and
     `std::unique_ptr` own their storage and add no external place-set parameter
     of their own (an instantiation such as `std::vector<int*>` still carries an
-    external place-set parameter from its element type).
+    external place-set parameter from its element type). `Cpp.std.unique_ptr`
+    remains directly usable in Carbon while
+    [proposal #8336](https://github.com/carbon-language/carbon-lang/pull/8336)
+    establishes `box` (`Core.Box`, with null as its unformed state and
+    `Core.Optional(box(T))` niche) as Carbon's counterpart, leaving C++
+    `std::unique_ptr` mapping rules to future work.
 -   _Synthesized classes._ When a C++ class has no explicit translation, the
     compiler recursively translates its fields (for non-recursive complete
     types, terminating at primitive types). If any field carries an external
@@ -691,3 +696,5 @@ TODO: Add links to alternatives considered.
     [#6358: C++ Interop: API importing and semantics](https://github.com/carbon-language/carbon-lang/pull/6358)
 -   Proposal
     [#8118: Memory safety intro](https://github.com/carbon-language/carbon-lang/pull/8118)
+-   Proposal
+    [#8336: `Core` library keyword aliases](https://github.com/carbon-language/carbon-lang/pull/8336)

@@ -99,8 +99,8 @@ class Cursor(^A of i32) {
 }
 
 fn ScopeAndWrapperInvalidation(cond: bool) {
-  var box: Core.Box(i32) = .Make(1);
-  var p: i32* = &box.Ref();
+  var b: Core.Box(i32) = .Make(1);
+  var p: i32* = &b.Ref();
   if (cond) {
     var local: i32 = 10;
     p = &local;
@@ -108,10 +108,10 @@ fn ScopeAndWrapperInvalidation(cond: bool) {
   // ❌ Error: `p` may point to destroyed `local`.
   Core.Print(*p);
 
-  var cursor: Cursor(^box.Elt) = .Make(&box.Ref());
-  // Replacing `box` destroys its old allocation (`invalidate(^box.Elt.any)`).
-  box = Core.Box(i32).Make(99);
-  // ❌ Error: `cursor` carries `^box.Elt` and was invalidated.
+  var cursor: Cursor(^b.Elt) = .Make(&b.Ref());
+  // Replacing `b` destroys its old allocation (`invalidate(^b.Elt.any)`).
+  b = Core.Box(i32).Make(99);
+  // ❌ Error: `cursor` carries `^b.Elt` and was invalidated.
   Core.Print(cursor.Read());
 }
 ```

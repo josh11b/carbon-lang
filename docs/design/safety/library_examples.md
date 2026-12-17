@@ -24,6 +24,7 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
     -   [`HeapArray`](#heaparray)
     -   [`Core.Buf`](#corebuf)
     -   [`Core.RelBuf`](#corerelbuf)
+    -   [`Core.Map` and `Core.Set`](#coremap-and-coreset)
     -   [`Matrix`](#matrix)
     -   [`RingBuffer`](#ringbuffer)
     -   [Arenas](#arenas)
@@ -77,7 +78,7 @@ proposals:
 
 | Category | Accepted or existing Carbon | Provisional safety or library spellings |
 | :-- | :-- | :-- |
-| Types and aliases | `Core.Str` (`str`), `Core.Optional`, `Core.MaybeUnformed`, `Core.Array` (`array(T, N)`), `Core.Int`, `Core.IntLiteral`, `Core.CppCompat.VoidBase`, `Core.CppCompat.NullptrT` | `Core.Slice`, `Core.View`, `Core.Buf` (`buf`), `Core.RelBuf`, `Core.BufWriter`, `Core.Box`, `DefaultBoxDeallocate`, `UnsafeAlloc`, `HeapArray`, `Matrix`, `RingBuffer`, `RingQueue`, `BumpArenaAllocatorTrivialDestroy`, `BumpArenaAllocator`, `Core.Rc`, `Core.Arc`, `Core.Storage`, `Core.Mutex`, `Core.Atomic`, `Core.AtomicInt`, `OnceCell`, `Core.ThreadLocal`, `Core.CppCompat.Const` |
+| Types and aliases | `Core.Str` (`str`), `Core.StrBuf` (`strbuf`), `Core.Buf` (`buf`), `Core.Box` (`box`), `Core.Map` (`map`), `Core.Set` (`set`) (names, keywords, prelude placement, and basic roles from #8336; full APIs and safety annotations remain provisional), `Core.Optional`, `Core.MaybeUnformed`, `Core.Array` (`array(T, N)`), `Core.Int`, `Core.IntLiteral`, `Core.CppCompat.VoidBase`, `Core.CppCompat.NullptrT` | `Core.Slice`, `Core.View`, `Core.RelBuf`, `Core.BufWriter`, `DefaultBoxDeallocate`, `DefaultHasher`, `UnsafeAlloc`, `HeapArray`, `Matrix`, `RingBuffer`, `RingQueue`, `BumpArenaAllocatorTrivialDestroy`, `BumpArenaAllocator`, `Core.Rc`, `Core.Arc`, `Core.Storage`, `Core.Mutex`, `Core.Atomic`, `Core.AtomicInt`, `OnceCell`, `Core.ThreadLocal`, `Core.CppCompat.Const` |
 | Interfaces and helpers | `Core.Deref`, `Core.IndexWith`, `Core.IndirectIndexWith`, `Core.Copy`, `Core.Default`, `Core.UnformedInit`, `Core.Iterate`, `Core.ImplicitAs`, `Core.AssignWith`, `Core.Call`, `Core.Destroy` (as a prelude constraint; accepted destructor syntax uses `fn destroy`), `Core.TrivialDestroy`, `Core.SelfDestruct` | `impl as Core.Destroy` (destructor-interface effect syntax), `unsafe Core.SelfDestruct`, `Core.DynamicDestroy`, `Core.Move`, `Core.Effect`, `Core.ThreadGuard`, `BoxDeallocate`, `Core.SliceFromRawParts`, `Allocator.Delete`, `CreateThread`, `Callback(...)` |
 | Syntax and annotations | `ref`, `val`, `var`, `unsafe as`, `choice`, `adapt`, conditional methods | Place-set `const` / `mutable` / `of`, `^A`, unparenthesized `->` and numeric segments in `^` paths (`^p->any`, `^return.0`), `^unsafe`, `^return`, `alias ^X = ...`, `^(A.(as T))`, `disjoint owned`, `may_overlap owned`, `unsafe disjoint owned`, `abstract`, `shared`, `guarded ^Guarded;`, `guarded(...)`, `~`, `unsafe fn`, prefix `unsafe`, `unsafe interface` / `unsafe impl`, `unsafe=`, `init(ref storage) = ...`, trailing `invalidate(...)` / `move(...)` / `mix(...)` / `shared(...)`, `call(...)`, `E(^y)`, `effect(E)`, `- invalidate(...)`, `^F f: FT`, `[[overwrites]]`, `[[ignores]]`, `[[disjoint]]`, `where locked(...)` / `where readlocked(...)`, `if let`, leading-dot `.Make(...)` / `.Unset`, class-parameter defaults |
 
@@ -301,12 +302,17 @@ destroying emits `invalidate(^Elts)` (see
 
 ### `Core.Box`
 
-`Core.Box` provides unique heap ownership of a single `T`, with a provisional
-`Dealloc` type parameter supporting custom deallocators such as
-[arenas](#arenas). `BoxDeallocate.Op` is `unsafe` because calling it on a live
-or already-freed pointer causes use-after-free or double-free. Both `Make` and
-`Leak` require `DefaultBoxDeallocate`: allocating through the global heap with a
-custom deallocator would mismatch allocation and deallocation, and leaking an
+`Core.Box` (aliased by the `box` keyword) provides non-null unique heap
+ownership of a single `T`, with a provisional `Dealloc` type parameter
+supporting custom deallocators such as [arenas](#arenas). Its null pointer
+representation serves as its
+[unformed state](initialization.md#unformed-state-and-runtime-enforcement) and
+`Core.Optional(box(T))` niche, matching the single-pointer representation of
+C++'s `std::unique_ptr<T>` (with default deleter). `BoxDeallocate.Op` is
+`unsafe` because calling it on a live or already-freed pointer causes
+use-after-free or double-free. Both `Make` and `Leak` require
+`DefaultBoxDeallocate`: allocating through the global heap with a custom
+deallocator would mismatch allocation and deallocation, and leaking an
 arena-backed `Core.Box` would let safe `Reset` free the backing bytes behind a
 never-invalidated `^unsafe` pointer (see
 [`^unsafe` and `Core.Box.Leak`](ownership.md#unsafe-and-coreboxleak)). Custom
@@ -355,6 +361,8 @@ class Core.Box(T: Core.Destroy,
   impl as Core.AssignWith(Self) {
     fn Op(ref self, var other: Self) invalidate(^Elt.any);
   }
+
+  impl as Core.UnformedInit {}
 
   impl as Core.Destroy {
     // Calls `unsafe Dealloc.Op(self.ptr)` when `self` is formed.
@@ -482,7 +490,7 @@ class HeapArray(T: Core.Move) {
 ### `Core.Buf`
 
 `Core.Buf` is Carbon's dynamically resizable contiguous container (analogous to
-C++'s `std::vector`, with `buf` planned as a keyword alias). On growth it
+C++'s `std::vector`, aliased by the `buf` keyword). On growth it
 allocates raw uninitialized tail storage and initializes newly pushed elements
 directly (see
 [raw-storage initialization](initialization.md#double-initialization-and-raw-storage-initialization));
@@ -599,6 +607,77 @@ across moves and outer growth (see
 class Core.RelBuf(T: Core.Move) {
   disjoint owned ^Elts of T;
   // Same methods and interface implementations as `Core.Buf(T)`.
+}
+```
+
+### `Core.Map` and `Core.Set`
+
+`Core.Map` (`map`) and `Core.Set` (`set`) are Carbon's unordered hash containers
+with an overridable fast, weak default hasher (`DefaultHasher` and exact method
+names below are provisional). Their weak handle-invalidation guarantees map
+directly to Carbon's invalidation effects:
+
+-   Any structural mutation (`Reserve`, `Insert`, `Erase`, `Clear`) invalidates
+    all existing handles into the container (`invalidate(^(Keys, Vals))` when
+    entries may relocate without destruction, and
+    `invalidate(^((Keys, Vals).any))` when entries are destroyed).
+-   Updating the mapped value of an existing entry in `Core.Map` is not a
+    structural mutation and emits no invalidation: `Lookup` returns a
+    const-preserving `^Vals` pointer, so mutating `*v` leaves handles to other
+    entries valid.
+-   Keys cannot be mutated in place (`LookupKey` and `Core.Set.Lookup` always
+    return `const ^Keys`); changing a key requires removal and insertion.
+
+```carbon
+class Core.Map(K: Core.Move, V: Core.Move, Hasher: type = DefaultHasher) {
+  disjoint owned ^Keys of K;
+  disjoint owned ^Vals of V;
+
+  fn Make() -> Self;
+  fn Size(self) -> i32;
+
+  // Structural mutations invalidate all existing handles into the map.
+  fn Reserve(ref self, capacity: i32) invalidate(^(Keys, Vals));
+  fn Insert(ref self, var key: K, var val: V) -> bool invalidate(^(Keys, Vals));
+  fn Erase(ref self, key: K) -> bool invalidate(^((Keys, Vals).any));
+  fn Clear(ref self) invalidate(^((Keys, Vals).any));
+
+  // Non-structural lookup: updating an existing mapped value does not
+  // invalidate handles, while keys are always `const`.
+  fn Contains(self, key: K) -> bool;
+  fn Lookup(const ref self, key: K) -> Core.Optional(^Vals V*);
+  fn LookupKey(const ref self, key: K) -> Core.Optional(const ^Keys K*);
+
+  fn Swap(ref self, ^ ref other: Self)
+      move(^self, ^other) move(^other, ^self);
+
+  impl as Core.Destroy {
+    fn Op(ref self) invalidate(^((Keys, Vals).any));
+  }
+}
+
+class Core.Set(K: Core.Move, Hasher: type = DefaultHasher) {
+  disjoint owned ^Keys of K;
+
+  fn Make() -> Self;
+  fn Size(self) -> i32;
+
+  // Structural mutations invalidate all existing handles into the set.
+  fn Reserve(ref self, capacity: i32) invalidate(^Keys);
+  fn Insert(ref self, var key: K) -> bool invalidate(^Keys);
+  fn Erase(ref self, key: K) -> bool invalidate(^Keys.any);
+  fn Clear(ref self) invalidate(^Keys.any);
+
+  // Keys are always `const` and cannot be mutated in place.
+  fn Contains(self, key: K) -> bool;
+  fn Lookup(const ref self, key: K) -> Core.Optional(const ^Keys K*);
+
+  fn Swap(ref self, ^ ref other: Self)
+      move(^self, ^other) move(^other, ^self);
+
+  impl as Core.Destroy {
+    fn Op(ref self) invalidate(^Keys.any);
+  }
 }
 ```
 
@@ -887,14 +966,14 @@ relocating.
 
 ### `Core.Optional`
 
-`Core.Optional(T)` owns an inline active alternative in
-`may_overlap owned ^Elt of T;` (allowing niche optimization such as null
-pointers for `Core.Optional(T*)` in C++ interop). Declaring `let None: Self;`
-lets `.None` work as both a value and a pattern without parentheses, alongside
-sum-type pattern matching (`if let .Some(...)`; see
+`Core.Optional(T)` owns an inline active alternative in `may_overlap owned ^Elt
+of T;` (allowing niche optimization such as null pointers for
+`Core.Optional(T*)` and `Core.Optional(box(T))` in C++ interop). Declaring `let
+None: Self;` lets `.None` work as both a value and a pattern without
+parentheses, alongside sum-type pattern matching (`if let .Some(...)`; see
 [sum types](/docs/design/sum_types.md)). Switching alternatives invalidates
-`^Elt.any`; `Take` moves the active alternative out while preserving
-`disjoint owned` storage inside `T`.
+`^Elt.any`; `Take` moves the active alternative out while preserving `disjoint
+owned` storage inside `T`.
 
 ```carbon
 class Core.Optional(T: Core.Destroy) {
@@ -1451,3 +1530,5 @@ TODO: Add links to alternatives considered.
     [#8110: Remove `bound`](https://github.com/carbon-language/carbon-lang/pull/8110)
 -   Proposal
     [#8118: Memory safety intro](https://github.com/carbon-language/carbon-lang/pull/8118)
+-   Proposal
+    [#8336: `Core` library keyword aliases](https://github.com/carbon-language/carbon-lang/pull/8336)

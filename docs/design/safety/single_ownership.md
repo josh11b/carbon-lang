@@ -327,7 +327,7 @@ class HeapArray(T: Core.Move) {
 ### `Core.Buf`
 
 [`Core.Buf(T)`](library_examples.md#corebuf) (Carbon's analog of C++'s
-`std::vector`, with `buf` planned as a keyword alias) separates `size` from
+`std::vector`, aliased by the `buf` keyword) separates `size` from
 `capacity`. On growth, `Core.Buf(T)` allocates raw uninitialized storage even
 when `T` has an unformed state -- keeping unused tail capacity in virtual
 address space without increasing resident memory, and supporting element types
@@ -356,6 +356,14 @@ class Core.Buf(T: Core.Move) {
   // ...
 }
 ```
+
+[`Core.Map`](library_examples.md#coremap-and-coreset) (`map`) and
+[`Core.Set`](library_examples.md#coremap-and-coreset) (`set`) follow the same
+invalidation model for unordered hash containers: structural mutations
+(`Reserve`, `Insert`, `Erase`, `Clear`) invalidate all existing handles into
+`^Keys` and `^Vals` (with `.any` when destroying entries), whereas updating an
+existing mapped value through `Core.Map.Lookup` emits no invalidation and keys
+stay always-`const` (`const ^Keys`).
 
 ### `Matrix` and `RingBuffer`
 
@@ -491,4 +499,6 @@ TODO: Add links to alternatives considered.
 
 -   Proposal
     [#8118: Memory safety intro](https://github.com/carbon-language/carbon-lang/pull/8118)
+-   Proposal
+    [#8336: `Core` library keyword aliases](https://github.com/carbon-language/carbon-lang/pull/8336)
 -   [Region-based memory management (Wikipedia)](https://en.wikipedia.org/wiki/Region-based_memory_management)
