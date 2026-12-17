@@ -54,7 +54,7 @@ abstract class BaseTask {
 }
 
 class Context {
-  var tasks: Core.Buf(Core.Box(BaseTask));
+  var tasks: buf(box(BaseTask));
   var count: i32;
 }
 
@@ -64,17 +64,17 @@ fn EnqueueBadTask(ref context: Context) invalidate(^context.tasks.Elts) {
     var count_ptr: const ^context.count i32*;
     override fn Go(self) { Core.Print(*self.count_ptr); }
   }
-  var task: Core.Box(BaseTask) =
-      Core.Box(BadTask).Make(
+  var task: box(BaseTask) =
+      box(BadTask).Make(
           {.base = BaseTask.Make(), .count_ptr = &context.count});
   context.tasks.PushBack(~task);
 }
 
 fn Trouble() {
-  var task: Core.Optional(Core.Box(BaseTask)) = .None;
+  var task: Core.Optional(box(BaseTask)) = .None;
   if (true) {
     var context: Context = {
-        .tasks = Core.Buf(Core.Box(BaseTask)).Make(),
+        .tasks = buf(box(BaseTask)).Make(),
         .count = 1};
     EnqueueBadTask(ref context);
     task = .Some(context.tasks.PopBack());
@@ -105,7 +105,7 @@ class Context {
   // Declared before `tasks` so `^count` (class-scope shorthand for
   // `^self.count`) is in scope and destroyed after `tasks`.
   var count: i32;
-  var tasks: Core.Buf(Core.Box(BaseTask(^count)));
+  var tasks: buf(box(BaseTask(^count)));
 }
 
 fn EnqueueTask(ref context: Context) invalidate(^context.tasks.Elts) {
@@ -115,8 +115,8 @@ fn EnqueueTask(ref context: Context) invalidate(^context.tasks.Elts) {
     var count_ptr: const ^context.count i32*;
     override fn Go(self) { Core.Print(*self.count_ptr); }
   }
-  var task: Core.Box(BaseTask(^context.count)) =
-      Core.Box(CountTask).Make(
+  var task: box(BaseTask(^context.count)) =
+      box(CountTask).Make(
           {.base = BaseTask(^context.count).Make(),
            .count_ptr = &context.count});
   context.tasks.PushBack(~task);
@@ -124,12 +124,12 @@ fn EnqueueTask(ref context: Context) invalidate(^context.tasks.Elts) {
 
 fn Trouble() {
   // Cannot name `^context.count` outside the inner block.
-  var task: Core.Optional(Core.Box(BaseTask(^none))) = .None;
+  var task: Core.Optional(box(BaseTask(^none))) = .None;
   if (true) {
     var context: Context = {.count = 1, .tasks = .Make()};
     EnqueueTask(ref context);
-    // ❌ Error: cannot convert `Core.Box(BaseTask(^context.count))` to
-    // `Core.Box(BaseTask(^none))`.
+    // ❌ Error: cannot convert `box(BaseTask(^context.count))` to
+    // `box(BaseTask(^none))`.
     task = .Some(context.tasks.PopBack());
   }
 }
@@ -183,7 +183,7 @@ class D(^X, ^Y, ^Z) {
 >     [owned place sets](ownership.md#declaring-owning-place-sets)), and how
 >     does virtual destruction cover derived destruction invalidations?
 > 3.  What are the exact rules for place-set widening (`^X <= ^W`) on
->     derived-to-base conversions (`D* -> B*`, `Core.Box(D) -> Core.Box(B)`)?
+>     derived-to-base conversions (`D* -> B*`, `box(D) -> box(B)`)?
 
 ### `unsafe extend base`
 
@@ -203,7 +203,7 @@ class D(^X, ^Y, ^Z) {
 > `D` to `Cpp.Base`, at construction of `D`, or on `extend base` plus upcasts
 > (note that requiring `unsafe` on `extend base` alone lets a safe caller in
 > another file construct `D(^local)`, implicitly upcast it to `Cpp.Base`, and
-> return `Core.Box(Cpp.Base)` past `local`'s scope with no auditable `unsafe` at
+> return `box(Cpp.Base)` past `local`'s scope with no auditable `unsafe` at
 > the upcast site), and how does this differ between permissive and strict mode
 > for C++ base classes (see
 > [permissive mode](cpp_interop.md#permissive-mode))?
@@ -232,7 +232,7 @@ interfaces to follow the same rule as base classes: a `dyn` type takes a
 place-set parameter covering the union of external place sets of any concrete
 type converted to it, analogous to Rust's
 [`dyn Trait + 'a`](https://doc.rust-lang.org/reference/types/trait-object.html)
-(for example, placeholder `Core.Buf(Core.Box(dyn Task(^count)))` in `Context`
+(for example, placeholder `buf(box(dyn Task(^count)))` in `Context`
 above).
 
 To narrow a place set across a dynamic downcast from a base class or `dyn`

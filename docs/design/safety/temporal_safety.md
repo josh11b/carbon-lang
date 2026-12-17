@@ -55,12 +55,12 @@ types, and at runtime freed allocations turn pointers into LLVM `poison`.
 
 A use-after-free occurs when code allocates memory, captures a pointer into it,
 frees or reallocates that memory, and uses the invalidated pointer. Here
-`Core.Buf(i32)` owns its heap elements in `^Elts`, and `PushBack` declares
+`buf(i32)` owns its heap elements in `^Elts`, and `PushBack` declares
 `invalidate(^Elts)` because growing the buffer may reallocate:
 
 ```carbon
 fn ReallocateAndReacquire() {
-  var items: Core.Buf(i32) = (1, 20, 300);
+  var items: buf(i32) = (1, 20, 300);
   // Local pointer `p` omits its place set and tracks `^items.Elts`
   // flow-sensitively.
   var p: i32* = &items.Ref(0);
@@ -99,7 +99,7 @@ class Cursor(^A of i32) {
 }
 
 fn ScopeAndWrapperInvalidation(cond: bool) {
-  var b: Core.Box(i32) = .Make(1);
+  var b: box(i32) = .Make(1);
   var p: i32* = &b.Ref();
   if (cond) {
     var local: i32 = 10;
@@ -110,7 +110,7 @@ fn ScopeAndWrapperInvalidation(cond: bool) {
 
   var cursor: Cursor(^b.Elt) = .Make(&b.Ref());
   // Replacing `b` destroys its old allocation (`invalidate(^b.Elt.any)`).
-  b = Core.Box(i32).Make(99);
+  b = box(i32).Make(99);
   // ❌ Error: `cursor` carries `^b.Elt` and was invalidated.
   Core.Print(cursor.Read());
 }
@@ -124,7 +124,7 @@ reassigned to a valid target so the variable becomes valid again:
 
 ```carbon
 fn ReassignOrDiscard() {
-  var items: Core.Buf(i32) = (1, 20, 300);
+  var items: buf(i32) = (1, 20, 300);
   var p1: i32* = &items.Ref(0);
   var p2: i32* = &items.Ref(1);
 
@@ -149,11 +149,11 @@ to the owner or by passing a non-owning view such as
 [`Core.Buf.AsSlice()`](library_examples.md#corebuf)):
 
 ```carbon
-fn Sum(const ref items: Core.Buf(i32)) -> i32;
+fn Sum(const ref items: buf(i32)) -> i32;
 fn DoubleAll(items: Core.Slice(i32));
 
 fn KeepPointersValid() {
-  var items: Core.Buf(i32) = (1, 20, 300);
+  var items: buf(i32) = (1, 20, 300);
   var p: i32* = &items.Ref(0);
 
   // ✅ `Sum` takes `const ref`, so it cannot emit `invalidate(^items.Elts)`.
@@ -247,7 +247,7 @@ Different mutations invalidate different scopes of owned data (see
 By default, the compiler rejects any method call -- including a non-trivial
 destructor -- on an object whose unowned external place-set argument has been
 invalidated. An [arena](single_ownership.md#arenas) returning
-`Core.Box(T, Deallocator(^Elts))` relies on this default: each box must be
+`box(T, Deallocator(^Elts))` relies on this default: each box must be
 destroyed before `Reset`, and the compiler rejects destroying any box that
 outlives `Reset`.
 
@@ -297,7 +297,7 @@ virtual, and higher-order boundaries where an interface method declares
     reaches only through `const` place sets (or through a value argument, which
     excludes overlapping mutable arguments).
 -   Pass a non-owning view type such as `Core.Slice(T)` instead of the owning
-    container `Core.Buf(T)`. A view allows mutating elements while withholding
+    container `buf(T)`. A view allows mutating elements while withholding
     the owner's ability to reallocate or free the container's backing storage.
 -   Call non-reallocating operations such as `Core.Buf.PushBackWithinCapacity`,
     use fixed-capacity containers such as

@@ -81,7 +81,7 @@ class D(^A of C) {
 }
 ```
 
-Suppose `c` is a `Core.Box(C)` and `d` has type `D(^c.Elt)`. Calling an
+Suppose `c` is a `box(C)` and `d` has type `D(^c.Elt)`. Calling an
 operation with the effect `invalidate(^c.Elt)` invalidates `d` because `^c.Elt`
 appears in `d`'s type; the compiler does not need to inspect `D`'s private field
 `t` or its implementation file (see

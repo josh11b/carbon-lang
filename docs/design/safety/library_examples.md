@@ -816,7 +816,7 @@ allocated objects on `Reset`. Converting the slab element place set to
 
 ```carbon
 class BumpArenaAllocatorTrivialDestroy {
-  private var allocs: Core.Buf(HeapArray(u8));
+  private var allocs: buf(HeapArray(u8));
 
   alias ^Elts = ^(allocs.Elts.Elts.(as Core.CppCompat.VoidBase));
 
@@ -826,7 +826,7 @@ class BumpArenaAllocatorTrivialDestroy {
 }
 
 class BumpArenaAllocator {
-  private var allocs: Core.Buf(HeapArray(u8));
+  private var allocs: buf(HeapArray(u8));
 
   alias ^Elts = ^(allocs.Elts.Elts.(as Core.CppCompat.VoidBase));
 
@@ -841,7 +841,7 @@ class BumpArenaAllocator {
   fn Make() -> Self;
   // Constructs the returned `Core.Box` internally by way of `unsafe Core.Box.FromRaw`.
   fn Allocate[T: Core.Destroy](ref self, var x: T)
-      -> Core.Box(T, Deallocator(^Elts));
+      -> box(T, Deallocator(^Elts));
   fn Reset(ref self) invalidate(^Elts);
 }
 ```
@@ -877,7 +877,7 @@ class Core.Rc(
   private var data: ^Q Data*;
 
   fn Make(var t: T) -> Self {
-    var db: Core.Box(Data) = .Make({.t = ~t, .refs = 1} as Data);
+    var db: box(Data) = .Make({.t = ~t, .refs = 1} as Data);
     // `Leak()` relinquishes `Core.Box` ownership as `^unsafe Data*`; attaching
     // it to `^Q` requires `unsafe as`.
     return {.data = (~db).Leak() unsafe as ^Q Data*};
@@ -928,7 +928,7 @@ class Core.Arc(
   private var data: shared ^Q Data*;
 
   fn Make(var t: T) -> Self {
-    var db: Core.Box(Data) =
+    var db: box(Data) =
         .Make({.t = ~t, .refs = Core.AtomicInt(32).Make(1)} as Data);
     return {.data = (~db).Leak() unsafe as shared ^Q Data*};
   }

@@ -119,7 +119,7 @@ class Core.Rc(
   private var data: ^Q Data*;
 
   fn Make(var t: T) -> Self {
-    var db: Core.Box(Data) = .Make({.t = ~t, .refs = 1} as Data);
+    var db: box(Data) = .Make({.t = ~t, .refs = 1} as Data);
     // `Leak()` returns `^unsafe Data*`; attaching it to `^Q` requires
     // `unsafe as`.
     return {.data = (~db).Leak() unsafe as ^Q Data*};
@@ -290,14 +290,14 @@ forbids cycles in the place-dependency graph across both forward-declared place
 sets and flow-sensitive place-set updates, rejecting
 `let ^P; ^P var p: Core.Optional(Core.Rc(C(^P)))`, flow-sensitive
 `var p: Core.Optional(Core.Rc(C()))` widening to include `^p` (or forming a
-mutual cycle across two variables), and the analogous `Core.Buf(C(^B))` cases.
+mutual cycle across two variables), and the analogous `buf(C(^B))` cases.
 
 Cyclic `Core.Rc` graphs built solely through `unsafe owned` `abstract` edges
 (such as `class Node { var next: Core.Optional(Core.Rc(Node)); }`) remain
 constructible and leak memory as accepted in
 [ownership cycles and memory leaks](ownership.md#ownership-cycles-and-memory-leaks).
 Unowned pointers targeting an `abstract` place set (such as
-`Core.Rc(Outer(^Q), abstract ^Q)`, `Core.Rc(Core.Buf(Elem), abstract ^G)`, or
+`Core.Rc(Outer(^Q), abstract ^Q)`, `Core.Rc(buf(Elem), abstract ^G)`, or
 cross-`abstract` cycles mixing an `unsafe owned` `^G1 -> ^G2` edge with an
 unowned `^G2 -> ^G1` back-pointer) are still rejected by the
 [acyclicity restriction](places.md#destruction-order-globals-and-acyclicity).

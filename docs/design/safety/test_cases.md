@@ -96,11 +96,11 @@ fn RcHoldingBufUaf() {
   var fallback: i32 = 0;
   var p: i32* = &fallback;
   if (true) {
-    var r: Core.Rc(Core.Buf(i32)) = .Make((1, 2, 3));
+    var r: Core.Rc(buf(i32)) = .Make((1, 2, 3));
     // Place set of `p` becomes `^DefaultRcPlaceSet.Elts` (disjoint from
     // `^DefaultRcPlaceSet`).
     p = &r->Ref(0);
-  }  // Destroys `r`, freeing `Core.Buf(i32)`'s heap buffer.
+  }  // Destroys `r`, freeing `buf(i32)`'s heap buffer.
   // ❌ Error: `invalidate(^DefaultRcPlaceSet.any)` invalidated `p`.
   // Under bare `invalidate(^Q)`, `p` stayed valid -> heap use-after-free.
   Core.Print(*p);
@@ -138,13 +138,13 @@ class Big {
   var data: array(i64, 64);
 }
 
-fn ConsumeArc(var a: Core.Arc(Core.Buf(Big)));
+fn ConsumeArc(var a: Core.Arc(buf(Big)));
 
-fn ArcHoldingBufValUaf(var a: Core.Arc(Core.Buf(Big))) {
+fn ArcHoldingBufValUaf(var a: Core.Arc(buf(Big))) {
   // Borrows element 0 as `^DefaultArcPlaceSet.Elts val Big` without copying.
   let v: Big = a->Val(0);
   // Applies `Core.Arc`'s `Core.Destroy` effect on the origin thread; the
-  // worker thread may drop the last reference and free `Core.Buf(Big)`'s data.
+  // worker thread may drop the last reference and free `buf(Big)`'s data.
   CreateThread(fn [~a] => ConsumeArc(~a));
   // ❌ Error: `invalidate(^DefaultArcPlaceSet.any)` invalidated `v`.
   // Under bare `invalidate(^Q)`, `^DefaultArcPlaceSet.Elts` did not overlap
@@ -162,15 +162,15 @@ only because untyped `^Q.erased_external` includes all external place sets of
 places in `^Q`:
 
 ```carbon
-class ClearOnDrop(^A mutable of Core.Buf(i32)) {
-  var target: ^A Core.Buf(i32)*;
+class ClearOnDrop(^A mutable of buf(i32)) {
+  var target: ^A buf(i32)*;
   impl as Core.Destroy {
     fn Op(ref self) invalidate(^A.Elts.any) { self.target->Clear(); }
   }
 }
 
 fn RcExternalOwnerDestructorUaf() {
-  var items: Core.Buf(i32) = (1, 2, 3);
+  var items: buf(i32) = (1, 2, 3);
   var p: ^items.Elts i32* = &items.Ref(0);
   if (true) {
     var r: Core.Rc(ClearOnDrop(^items)) = .Make({.target = &items});
@@ -206,7 +206,7 @@ class ElemPtr(^A of i32) {
 }
 
 fn RcPreservedValidCases() {
-  var items: Core.Buf(i32) = (1, 2, 3);
+  var items: buf(i32) = (1, 2, 3);
   var p: ^items.Elts i32* = &items.Ref(0);
   var r1: Core.Rc(ElemPtr(^items.Elts)) = .Make({.ptr = p});
   if (true) {
@@ -320,21 +320,21 @@ class Holder(^A of i32) {
   var i: const ^A i32*;
 }
 
-fn ReturnBoxRefOk(const ref b: Core.Box(i32)) -> const i32* {
+fn ReturnBoxRefOk(const ref b: box(i32)) -> const i32* {
   return &*b;  // ✅ `^b.Elt` is in `^default.any`.
 }
 
-fn ReturnBoxRefDangling(var b: Core.Box(i32)) -> const i32* {
+fn ReturnBoxRefDangling(var b: box(i32)) -> const i32* {
   // ❌ Error: `var b` is destroyed on return, so `^b.Elt` is excluded from
   // `^default.any` and invalidated before return.
   return &*b;
 }
 
-fn ReturnSmuggledOk(const ref b: Core.Box(i32)) -> Holder() {
+fn ReturnSmuggledOk(const ref b: box(i32)) -> Holder() {
   return {.i = &*b};  // ✅ Deduced return place set is `^default.any`.
 }
 
-fn ReturnSmuggledDangling(var b: Core.Box(i32)) -> Holder() {
+fn ReturnSmuggledDangling(var b: box(i32)) -> Holder() {
   // ❌ Error: `^b.Elt` cannot escape inside a returned class either.
   return {.i = &*b};
 }
@@ -468,7 +468,7 @@ class Scope {
 }
 
 class Context {
-  private var scopes: Core.Buf(Scope);
+  private var scopes: buf(Scope);
   alias ^Scopes = ^scopes.Elts;
 
   fn GetExistingParentScope(ref self) -> ^Scopes ref Scope;
@@ -694,15 +694,15 @@ fn FlowSensitiveRcSelfCycle() {
 
 ```carbon
 class BufHolder(^P) {
-  var back: ^P Core.Buf(BufHolder(^P))*;
+  var back: ^P buf(BufHolder(^P))*;
 }
 
-fn PushSelfBuf[^B](^B ref b: Core.Buf(BufHolder(^B))) {
+fn PushSelfBuf[^B](^B ref b: buf(BufHolder(^B))) {
   b.PushBack({.back = &b});
 }
 
 fn BufContainerSelfCycle() {
-  var b: Core.Buf(BufHolder()) = .Make();
+  var b: buf(BufHolder()) = .Make();
   // ❌ Error: expanding `b`'s element type to `^b` creates `b -> b.Elts -> b`.
   PushSelfBuf(ref b);
 }
@@ -711,12 +711,12 @@ class ElemRef(^P) {
   var peer: Core.Optional(^P ElemRef(^P)*);
 }
 
-fn PushPeer[^B](ref b: Core.Buf(ElemRef(^B)), p: ^B ElemRef(^B)*) {
+fn PushPeer[^B](ref b: buf(ElemRef(^B)), p: ^B ElemRef(^B)*) {
   b.PushBack({.peer = .Some(p)});
 }
 
 fn BufDescendantSelfCycle() {
-  var b: Core.Buf(ElemRef()) = .Make();
+  var b: buf(ElemRef()) = .Make();
   b.PushBack({.peer = .None});
   // ❌ Error: `&b.Ref(0)` has place set `^b.Elts`; expanding `b`'s element
   // type to `^b.Elts` creates self-cycle `b.Elts -> b.Elts`.
@@ -782,7 +782,7 @@ class Reader(^P of i32) {
 
 class Outer(^P of i32) {
   var reader: Core.Optional(Reader(^P));  // Destroyed AFTER `x`.
-  var x: Core.Buf(i32);
+  var x: buf(i32);
 }
 
 fn SetReader[^P](ref o: Outer(^P), ptr: const ^P i32*)
@@ -798,7 +798,7 @@ fn ReverseFieldDestructionUaf() {
 }
 
 class SiblingNode(^P of i32) {
-  var x: Core.Buf(i32);
+  var x: buf(i32);
   var p: Core.Optional(const ^P i32*);
   impl as Core.Destroy {
     fn Op(ref self) {
@@ -807,7 +807,7 @@ class SiblingNode(^P of i32) {
   }
 }
 
-fn LinkPair[^P](ref b: Core.Buf(SiblingNode(^P)),
+fn LinkPair[^P](ref b: buf(SiblingNode(^P)),
                 p0: const ^P i32*, p1: const ^P i32*)
     [[may_overlap(^b.any, ^P)]] {
   b.Ref(0).p = .Some(p1);
@@ -815,7 +815,7 @@ fn LinkPair[^P](ref b: Core.Buf(SiblingNode(^P)),
 }
 
 fn SiblingElementDestructionUaf() {
-  var b: Core.Buf(SiblingNode()) = .Make();
+  var b: buf(SiblingNode()) = .Make();
   b.PushBack({.x = (10,), .p = .None});
   b.PushBack({.x = (20,), .p = .None});
   // ❌ Error: `^b.Elts.x.Elts` is a descendant of `^b.Elts`; allowing it
@@ -849,7 +849,7 @@ class MidDestroyReader(^P mutable) {
 
 class MidDestroyOuter(^P mutable) {
   var first: Core.Optional(MidDestroyReader(^P));  // Destroyed AFTER `second`.
-  var second: Core.Box(i32);
+  var second: box(i32);
 }
 
 fn UnownedAbstractSelfRefUaf() {
@@ -864,14 +864,14 @@ fn UnownedAbstractSelfRefUaf() {
 abstract ^BufGroup;
 
 class RcBufElem {
-  var container: ^BufGroup Core.Buf(RcBufElem)*;
-  var item: Core.Box(i32);
+  var container: ^BufGroup buf(RcBufElem)*;
+  var item: box(i32);
 }
 
 fn UnownedAbstractContainerCycleUaf() {
   // ❌ Error: `^BufGroup.Elts` holds an unowned pointer targeting ancestor
   // `^BufGroup`, violating acyclicity (would allow `Core.Buf` reentrancy).
-  var rc: Core.Rc(Core.Buf(RcBufElem), abstract ^BufGroup) = .Make(.Make());
+  var rc: Core.Rc(buf(RcBufElem), abstract ^BufGroup) = .Make(.Make());
   rc->PushBack({.container = &*rc, .item = .Make(1)});
 }
 ```
@@ -891,7 +891,7 @@ class CrossChild {
 
 class CrossParent {
   var first: Core.Optional(Core.Rc(CrossChild, abstract ^G2));  // Destroyed AFTER `second`.
-  var second: Core.Box(i32);
+  var second: box(i32);
 }
 
 fn CrossAbstractMidDestroyUaf() {
@@ -939,12 +939,12 @@ fn EarlierToLaterLocalOk() {
 
 ```carbon
 class BoxAndPtr {
-  var b: Core.Box(i32);
+  var b: box(i32);
   var p: ^b.Elt i32*;
 }
 
 fn SiblingFieldSelfRefOk() {
-  var b: Core.Box(i32) = .Make(1);
+  var b: box(i32) = .Make(1);
   // ✅ Valid: `s.p` and `s.b.Elt` are disjoint sibling subtrees and
   // `s.p -> s.b` is acyclic because `s.b` has no edge back to `s.p`.
   var s: BoxAndPtr = {.b = ~b, .p = &b.Ref()};
@@ -957,7 +957,7 @@ fn SiblingFieldSelfRefOk() {
 ```carbon
 class RcNode(^A of i32) {
   var external: const ^A i32*;
-  var children: Core.Buf(Core.Rc(RcNode(^A)));
+  var children: buf(Core.Rc(RcNode(^A)));
 }
 
 fn AbstractRcCycleOk() {
@@ -1054,7 +1054,7 @@ fn CallGenericDisjointOk[T: IntContainer](ref v: T, ^ ref result: i32) {
   SetToAverage(v, ref result);
 }
 
-fn AllowedLocalCall(var v: Core.Buf(i32)) {
+fn AllowedLocalCall(var v: buf(i32)) {
   var avg: i32 = 0;
   // ✅ Valid: distinct local variables `v` and `avg` are disjoint.
   SetToAverage(v, ref avg);
@@ -1172,7 +1172,7 @@ without invalidating pointers into the sibling field:
 ```carbon
 class TwoFields {
   private var a: array(i32, 10);
-  private var v: Core.Buf(i32);
+  private var v: buf(i32);
 
   alias ^AElts = ^a.Elts;
   alias ^VElts = ^v.Elts;
@@ -1218,7 +1218,7 @@ class Observer {
 }
 
 class ObserverList(^Obs of Observer) {
-  private var list: Core.Buf(^Obs Observer*);
+  private var list: buf(^Obs Observer*);
 
   fn Make() -> Self { return {.list = .Make()}; }
   fn AddObserver(ref self, obs: ^Obs Observer*) invalidate(^self.owned) {
@@ -1240,7 +1240,7 @@ class ObserverList(^Obs of Observer) {
 }
 
 class StrictObserverList(^Obs of Observer) {
-  private var list: Core.Buf(^Obs Observer*);
+  private var list: buf(^Obs Observer*);
   fn Make() -> Self { return {.list = .Make()}; }
   fn AddObserver(ref self, obs: ^Obs Observer*) invalidate(^self.owned) {
     self.list.PushBack(obs);
@@ -1393,7 +1393,7 @@ interface HasBuf {
   // Returns `^self.fields` (not default `^self.any`, which includes
   // `^self.erased_external`), so `self.MainBuf().Clear()` stays within
   // `invalidate(^self.owned.any)`.
-  fn MainBuf(ref self) -> ^self.fields ref Core.Buf(i32);
+  fn MainBuf(ref self) -> ^self.fields ref buf(i32);
 }
 
 interface Resettable {
@@ -1415,8 +1415,8 @@ fn RunReset[V: HasBuf](ref x: V) invalidate(^x.owned.any) {
 }
 
 class Widget {
-  var main_buf: Core.Buf(i32);
-  private var secret_buf: Core.Buf(i32);
+  var main_buf: buf(i32);
+  private var secret_buf: buf(i32);
   alias ^SecretElts = ^secret_buf.Elts;
 
   fn SecretRef(const ref self) -> ^SecretElts ref i32 {
@@ -1424,7 +1424,7 @@ class Widget {
   }
 
   impl as HasBuf {
-    fn MainBuf(ref self) -> ^self.fields ref Core.Buf(i32) {
+    fn MainBuf(ref self) -> ^self.fields ref buf(i32) {
       return self.main_buf;
     }
   }
@@ -1595,14 +1595,14 @@ fn TupleAndDotted[^A](p: ^A (i32, i32)*, q: ^ (i32, i32)*) -> ^A.any i32*;
 
 // ✅ Valid (provisional `->` and numeric segments): `^p->any`, `^p->Elts`, and
 // `^return.0` need no outer parentheses.
-fn ProvisionalClear(p: Core.Buf(i32)*) invalidate(^p->any);
-fn ProvisionalMix(p: Core.Buf(i32)*) -> (Core.Buf(i32), i32)
+fn ProvisionalClear(p: buf(i32)*) invalidate(^p->any);
+fn ProvisionalMix(p: buf(i32)*) -> (buf(i32), i32)
     mix(^p->Elts, ^return.0.Elts);
 
 // ✅ Valid: non-dotted operands require outer parentheses `^(...)`.
 fn ParenthesizedOperands[^A, U: HasT](
     a: ^A*, p: i32*, ref pair: Pair, ref u: U,
-    ref b1: Core.Box(i32), ref b2: Core.Box(i32))
+    ref b1: box(i32), ref b2: box(i32))
     -> (^(A.(as i32)) i32*, ^(*p) i32*, ^(pair.(a, b)) i32*,
         ^(u.(HasT.Elts)) U.T*, ^((b1, b2).Elt) i32*);
 
@@ -1612,7 +1612,7 @@ fn ParenthesizedOperands[^A, U: HasT](
 // fn BadDeref(p: i32*) -> ^*p i32*;
 // fn BadSubset[^A](p: ^A.(as i32) i32*);
 // fn BadInterface[U: HasT](ref u: U) -> ^u.(HasT.Elts) U.T*;
-// fn BadUnionPostfix(ref b1: Core.Box(i32), ref b2: Core.Box(i32))
+// fn BadUnionPostfix(ref b1: box(i32), ref b2: box(i32))
 //     -> ^(b1, b2).Elt*;
 // fn BadNoSpaceBeforeTuple[^A](p: ^A(i32, i32)*);
 // fn BadSpaceAfterDot[^A](p: ^A. any i32*);

@@ -505,7 +505,7 @@ An introduced place-set parameter without `const` or `mutable` defaults to
 > `^<id> [of <type>] [const | mutable]`)? Should we drop the third declaration
 > form in favor of a separate deduced type parameter
 > `[<id2>: <constraint>] (^<id1> of <id2>)`, which also supports compound types
-> such as `of Core.Buf(T)`?
+> such as `of buf(T)`?
 
 ### Explicit place-set parameters and arguments
 
@@ -688,7 +688,7 @@ interface I {
   fn Get(const ref self) -> ^self.B i32*;
 }
 
-fn F[^A, T: I](ref s: Core.Slice(^A i32), t: T, b: Core.Box(T))
+fn F[^A, T: I](ref s: Core.Slice(^A i32), t: T, b: box(T))
     -> ^t.any i32*;
 ```
 
@@ -868,7 +868,7 @@ ownership into the return value.
 
 Operations such as splitting a buffer need to return multiple views whose place
 sets are mutually disjoint subsets of an input place set (placeholder sketch:
-`fn Split(ref items: Core.Buf(T)) -> (Core.Slice(^items.Elts?1 T),
+`fn Split(ref items: buf(T)) -> (Core.Slice(^items.Elts?1 T),
 Core.Slice(^items.Elts?2 T))`). Callers can then treat the two halves as
 non-overlapping, while invalidating `^items.Elts` invalidates both halves. By
 contrast, implicitly inventing an unconstrained place set only in a return (`fn
@@ -983,7 +983,7 @@ declarations:
 
 ```carbon
 class C {
-  private var v: Core.Buf(i32);
+  private var v: buf(i32);
   alias ^Elts = ^v.Elts;
 
   // `^Elts` is shorthand for `^self.Elts`.
@@ -1058,7 +1058,7 @@ using a public `alias` or a forward-declared member place set.
 > 2.  How should an omitted (`maybe_const`) associated place set interact with
 >     `const ref self` versus `ref self` for views (such as `Core.Slice(^A)`,
 >     where `^A` may stay mutable when `self` is `const`) compared to owners
->     (such as `Core.Buf(T)`, where `^self.Elts` follows `self`'s mutability)?
+>     (such as `buf(T)`, where `^self.Elts` follows `self`'s mutability)?
 > 3.  Should an `impl` be able to bind an associated place set to `^eternal` (or
 >     should `const ^self.any` include `^eternal`)?
 > 4.  What concrete syntax should we use for receiver projection
@@ -1143,7 +1143,7 @@ any reference into a later-declared global during destruction of an earlier one.
 > is an error)?
 
 To preserve the non-self-referential invariant required by containers and smart
-pointers such as `Core.Optional(Core.Rc(C(^P)))` and `Core.Buf(C(^B))` (see
+pointers such as `Core.Optional(Core.Rc(C(^P)))` and `buf(C(^B))` (see
 [multiple ownership](multiple_ownership.md#smart-pointer-destruction-cycles)),
 forward-declared and flow-sensitive place sets obey a unified _acyclicity
 restriction_ enforced on every declaration, assignment, control-flow join,
@@ -1153,7 +1153,7 @@ pass-2 flow-sensitive expansion, and `move`/`mix` flow-sensitive update:
     (including a container's owned place set such as `^b.Elts`) may carry an
     unowned external place-set argument targeting `x`, an ancestor of `x`, or a
     descendant of `x`. This rejects direct self-cycles, descendant external
-    arguments (`Outer(^o.x.Elts)` and `Core.Buf(Node(^b.Elts.x.Elts))`), and
+    arguments (`Outer(^o.x.Elts)` and `buf(Node(^b.Elts.x.Elts))`), and
     `move`/`mix` rewrites that would turn an external argument into a descendant
     of its own owner, while permitting class-internal sibling-field references
     such as `s.p: ^s.b.Elt i32*` (disjoint sibling subtrees).
@@ -1240,16 +1240,16 @@ simple and predictable for developers to understand:
 ```carbon
 class ListNode {
   var x: i32;
-  var next: Core.Optional(Core.Box(ListNode));
+  var next: Core.Optional(box(ListNode));
   alias ^A = ^next.Elt.Elt;
 
   // Inserts `n` (and its tail) after `self`. Effect syntax for recursive
   // ownership transfer is open; `while let` is placeholder syntax.
-  fn InsertAfter(ref self, var n: Core.Box(ListNode)) {
+  fn InsertAfter(ref self, var n: box(ListNode)) {
     var e: ListNode* = &*n;
     // `^(*e)` is `^n.Elt`.
 
-    while let .Some(ref f: Core.Box(ListNode)) = e->next {
+    while let .Some(ref f: box(ListNode)) = e->next {
       // `^(*f)` is `^e->A`, which widens to `^(n.Elt.any.(as ListNode).A)`.
       e = &*f;
     }

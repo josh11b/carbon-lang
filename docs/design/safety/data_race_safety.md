@@ -144,10 +144,10 @@ class Counter {
   guarded(mu) var i: i32;
 }
 
-fn WorkOnBox(var b: Core.Box(i32));
+fn WorkOnBox(var b: box(i32));
 fn WorkOnCounter(shared ref c: Counter);
 
-fn SendBox(var b: Core.Box(i32)) {
+fn SendBox(var b: box(i32)) {
   let ref p: i32 = b.Ref();
   // Moves `b` to the new thread and applies `invalidate(^b.Elt.any)` on the
   // origin thread.
@@ -375,7 +375,7 @@ fn Thread2(shared ref o: Outer) {
 We omit an equivalent of Clang's `PT_GUARDED_BY` for unowned pointers because
 non-local aliases to an unowned pointee need not share the same guarding mutex.
 To guard heap data, put `guarded(mu)` directly on an owning type such as
-`Core.Box(T)`; externally synchronized raw pointers require `unsafe`.
+`box(T)`; externally synchronized raw pointers require `unsafe`.
 
 ### Lock constraints, acquire/release effects, deadlocks, and reentrancy
 
@@ -485,20 +485,20 @@ a non-`shared` external place set:
 
 ```carbon
 class BoxAndPtr {
-  var b: Core.Box(i32);
+  var b: box(i32);
   var p: ^b.Elt i32*;
 }
 
-fn WorkSeparate(var b: Core.Box(i32), ref p: i32);
+fn WorkSeparate(var b: box(i32), ref p: i32);
 fn WorkGrouped(var g: BoxAndPtr);
 
-fn SendSeparate(var b: Core.Box(i32)) {
+fn SendSeparate(var b: box(i32)) {
   let ref p: i32 = b.Ref();
   // ❌ Error: `ref p` captures non-`shared` external place set `^b.Elt`.
   CreateThread(fn [~b, ref p] => WorkSeparate(~b, ref p));
 }
 
-fn SendGrouped(var b: Core.Box(i32)) {
+fn SendGrouped(var b: box(i32)) {
   let ref p: i32 = b.Ref();
   var grouped: BoxAndPtr = {.b = ~b, .p = &p};
   // ✅ `grouped` has no external place-set parameters; applying `Core.Destroy`

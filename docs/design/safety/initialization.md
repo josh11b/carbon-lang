@@ -103,18 +103,18 @@ restores the field before returning or exposing the object to another call:
 
 ```carbon
 class PairOfBoxes {
-  var a: Core.Box(i32);
-  var b: Core.Box(i32);
+  var a: box(i32);
+  var b: box(i32);
 }
 
 fn Inspect(ref p: PairOfBoxes);
 
 fn Swap(ref p: PairOfBoxes) move(^p.a, ^p.b) move(^p.b, ^p.a) {
-  var q: Core.Box(i32) = ~p.a;
+  var q: box(i32) = ~p.a;
   p.a = ~p.b;
 
   // ❌ Error: calling `Inspect(ref p)` while `p.b` is unformed would expose
-  // `p.b` with type `Core.Box(i32)` instead of `Core.MaybeUnformed(...)`.
+  // `p.b` with type `box(i32)` instead of `Core.MaybeUnformed(...)`.
   Inspect(ref p);
 
   p.b = ~q;
@@ -345,9 +345,9 @@ calls), produces a `ref T` binding with implicit `ref` nested pattern bindings
 (like a `var` pattern), and aligns with assignment being a statement:
 
 ```carbon
-fn Emplace(ref storage: Core.Storage(Core.Box(i32))) {
+fn Emplace(ref storage: Core.Storage(box(i32))) {
   // Initializes `storage` directly without moving through a temporary `var`.
-  init(ref storage) = Core.Box(i32).Make(42);
+  init(ref storage) = box(i32).Make(42);
 }
 ```
 

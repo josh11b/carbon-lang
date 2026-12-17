@@ -68,7 +68,7 @@ class Core.Buf(T: Core.Move) {
   // ...
 }
 
-fn SumReduce(ref a: Core.Buf(i32)) -> i32 {
+fn SumReduce(ref a: buf(i32)) -> i32 {
   var sum: i32 = 0;
   // ✅ Allowed: `sum` is disjoint from `a`.
   a.Map(fn [ref sum] { sum += $0; });
@@ -83,7 +83,7 @@ place-set parameter is explicit:
 
 ```carbon
 fn ExplicitCaller() {
-  var a: Core.Buf(i32) = (1, 20, 300);
+  var a: buf(i32) = (1, 20, 300);
   class C(^A mutable of i32) {
     var p: ^A i32*;
     impl as call(x: i32) {
@@ -102,7 +102,7 @@ lambda's anonymous type, even though that type is never written in source:
 
 ```carbon
 fn CallWithLambda() {
-  var a: Core.Buf(i32) = (1, 20, 300);
+  var a: buf(i32) = (1, 20, 300);
   let p: i32* = &a[0];
   let f: auto = fn [p] { *p += $0; };
   // ❌ Error: equivalent to `ExplicitCaller` above.
@@ -114,18 +114,18 @@ Wrapping `Map` in a checked generic function preserves this check using
 [`^g.erased_external`](places.md#xerased_external-and-xany):
 
 ```carbon
-fn Generic[FT: call(x: i32)](ref b: Core.Buf(i32), g: FT) {
+fn Generic[FT: call(x: i32)](ref b: buf(i32), g: FT) {
   // ❌ Error: `^g.erased_external` is not known to be disjoint from `^b`.
   b.Map(g);
 }
 
 // Marking `f` deeply disjoint moves the check to callers of `GenericFixed`:
-fn GenericFixed[FT: call(x: i32)](ref b: Core.Buf(i32), ^ f: FT) {
+fn GenericFixed[FT: call(x: i32)](ref b: buf(i32), ^ f: FT) {
   b.Map(f);  // ✅
 }
 
 fn CallsFixedGeneric() {
-  var a: Core.Buf(i32) = (1, 20, 300);
+  var a: buf(i32) = (1, 20, 300);
   let p: i32* = &a[0];
   let f: auto = fn [p] { *p += $0; };
   // ❌ Error: `^f.any` (containing `^a.Elts`) overlaps `^a.any`.
@@ -145,7 +145,7 @@ fn CallsFixedGeneric() {
 ## Effect propagation with `Core.Effect`
 
 With no effects on `FT: call(x: T)`, `Map` rejects any callback that has a
-safety effect (such as `fn { $0->Clear(); }` on `Core.Buf(^a*)`). Adding a broad
+safety effect (such as `fn { $0->Clear(); }` on `buf(^a*)`). Adding a broad
 effect `invalidate(^any)` to `FT` allows such callbacks, but forces
 `MapWithBroadEffect` to invalidate `^((f, self.Elts).any)` (because inside
 `f(y)`, `^any` refers to `f` and `y`, and `y` is in `^self.Elts`):
@@ -165,9 +165,9 @@ class Core.Buf(T: Core.Move) {
 }
 
 fn TooBroad() {
-  var a: Core.Buf(i32) = (1, 20, 300);
+  var a: buf(i32) = (1, 20, 300);
   var p: ^a.Elts i32* = &a[0];
-  var b: Core.Buf(^a*) = (&a,);
+  var b: buf(^a*) = (&a,);
   // Callback has no effects, yet `invalidate(^((f, b.Elts).any))` reaches
   // mutable owner `^a` and invalidates `p`.
   b.MapWithBroadEffect(fn { Core.Print($0->Size()); });
@@ -196,9 +196,9 @@ class Core.Buf(T: Core.Move) {
 }
 
 fn BigEffects() {
-  var a: Core.Buf(i32) = (1, 20, 300);
+  var a: buf(i32) = (1, 20, 300);
   var p: ^a.Elts i32* = &a[0];
-  var b: Core.Buf(^a*) = (&a,);
+  var b: buf(^a*) = (&a,);
   // Because `T` is `^a*`, matching `fn { $0->Clear(); }` against `call(x: ^a*)`
   // specializes it to `fn(x: ^a*) { x->Clear(); }`, whose effect is
   // `invalidate(^a.Elts.any)`. `E` deduces to `invalidate(^a.Elts.any)`.
@@ -208,9 +208,9 @@ fn BigEffects() {
 }
 
 fn NoEffects() {
-  var a: Core.Buf(i32) = (1, 20, 300);
+  var a: buf(i32) = (1, 20, 300);
   var p: ^a.Elts i32* = &a[0];
-  var b: Core.Buf(^a*) = (&a,);
+  var b: buf(^a*) = (&a,);
   // Callback has no effects, so `E` is empty.
   b.MapWithEffects(fn { Core.Print($0->Size()); });
   Core.Print(*p);  // ✅ `p` remains valid.
@@ -229,8 +229,8 @@ as the lambda's parameter type resolves:
 
 ```carbon
 fn CallbackInvalidatesArgument() {
-  var a: Core.Buf(i32) = (1, 20, 300);
-  var b: Core.Buf(^a.Elts*) = (&a[0], &a[1]);
+  var a: buf(i32) = (1, 20, 300);
+  var b: buf(^a.Elts*) = (&a[0], &a[1]);
   // Specializes to `fn [ref a](x: ^a.Elts*) invalidate(^a.Elts.any)`:
   // `a.Clear()` invalidates `x` before `*x += 1`.
   // ❌ Error inside callback body.
@@ -243,9 +243,9 @@ captured state for the next iteration of the loop:
 
 ```carbon
 fn CallbackInvalidatesFutureCalls() {
-  var a: Core.Buf(i32) = (1, 20, 300);
+  var a: buf(i32) = (1, 20, 300);
   var p: ^a.Elts i32* = &a[0];
-  var unrelated: Core.Buf(i32) = (6, 5, 4);
+  var unrelated: buf(i32) = (6, 5, 4);
   // Valid to call once, but `a.Clear()` invalidates `p` before the next
   // iteration calls the lambda again.
   unrelated.MapWithEffects(fn [p, ref a] { *p += 1; a.Clear(); });
@@ -338,7 +338,7 @@ class Core.Buf(T: Core.Move) {
 }
 
 fn UseAfterInvalidate() {
-  var b: Core.Buf(i32) = (300, 1, 20, 20);
+  var b: buf(i32) = (300, 1, 20, 20);
   var p: i32* = &b[0];
   let c: auto = fn [p] => if *p > 100 then $1 - $0 else $0 - $1;
   b.DeduplicateInvalid(c);
@@ -363,7 +363,7 @@ and rejects `UseAfterInvalidate` at the call site.
 
 ## Generic effect parameters
 
-Callbacks taking `ref` parameters (such as `fn ClearBuf(ref b: Core.Buf(i32))
+Callbacks taking `ref` parameters (such as `fn ClearBuf(ref b: buf(i32))
 invalidate(^b.Elts.any)`) have effects that depend on the place passed to the
 `ref` parameter. Carbon forbids `forall` inside facet types because unseen
 specializations could vary associated constants checked by `where` clauses;
@@ -401,8 +401,8 @@ itself during iteration:
 
 ```carbon
 fn G() {
-  var a: Core.Buf(i32) = (1, 20, 300);
-  var b: Core.Buf(Core.Buf(i32)) = (a, (5, 4));
+  var a: buf(i32) = (1, 20, 300);
+  var b: buf(buf(i32)) = (a, (5, 4));
   var p: i32* = &a[0];
   let inc: auto = fn { $0 += 1; };
 
@@ -445,7 +445,7 @@ fn CallsTransformOnALocal
      E(^y): Core.Effect - invalidate(^F.any),
      FT: call(ref x: i32) effect(E(^x))]
     (^F f: FT) effect(E(^none)) {
-  var a: Core.Buf(i32) = (1, 20, 300);
+  var a: buf(i32) = (1, 20, 300);
   a.Transform(f);
 }
 ```
@@ -489,10 +489,10 @@ effects against a `call` pattern to find a mapping from `(^B, ^C)` to an effect:
 fn Called
     [E(^B, ^C): Core.Effect,
      ^A,
-     FT: call(ref x: Core.Buf(i32), ref y: Core.Buf(i32)) effect(E(^x, ^A))]
-    (^A ref a: Core.Buf(i32), f: FT) [[may_overlap(^A, ^default)]] ...;
+     FT: call(ref x: buf(i32), ref y: buf(i32)) effect(E(^x, ^A))]
+    (^A ref a: buf(i32), f: FT) [[may_overlap(^A, ^default)]] ...;
 
-var z: Core.Buf(i32) = ();
+var z: buf(i32) = ();
 // ✅ Empty effect: `E(^B, ^C)` deduces to empty.
 Called(ref z, fn { });
 // ✅ Unique match: `E(^B, ^C)` deduces to `invalidate(^B.Elts.any)`.
@@ -509,8 +509,8 @@ Ambiguity can also arise when `E` appears in multiple `call` patterns without
 unique prefixes (for example, `^x` alongside `^x.Elts`, or `^b` repeated):
 
 ```carbon
-FT: call(ref x: Core.Buf(T), ref y: Core.Buf(T)) effect(E(^x, ^x.Elts, ^y)) &
-    call(ref a: T, ref b: Core.Buf(T)) effect(E(^b, ^a, ^b))
+FT: call(ref x: buf(T), ref y: buf(T)) effect(E(^x, ^x.Elts, ^y)) &
+    call(ref a: T, ref b: buf(T)) effect(E(^b, ^a, ^b))
 ```
 
 > **Open question:** Automatic effect deduction is much friendlier to
@@ -561,7 +561,7 @@ class C(^P of i32) {
   }
 }
 
-impl Core.Buf(i32) as I where .I1 = C(^Self.Elts) {
+impl buf(i32) as I where .I1 = C(^Self.Elts) {
   fn F(ref self) -> C(^Self.Elts) {
     // Returns a pointer into `disjoint owned` storage.
     return {.p = &self.Front()};
@@ -577,7 +577,7 @@ impl Core.Optional(i32) as I where .I1 = C(^Self.Elt) {
 
 fn G[U: Core.Move & I](var u: U) {
   var p: U.I1 = u.F();
-  // Moving `u` leaves `p` valid for `Core.Buf(i32)`, but invalidates `p` for
+  // Moving `u` leaves `p` valid for `buf(i32)`, but invalidates `p` for
   // `Core.Optional(i32)`.
   var v: U = ~u;
   // ❌ Error: conservative generic checking rejects `p.Deref()`.

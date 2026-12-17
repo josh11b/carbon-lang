@@ -41,7 +41,7 @@ therefore operate on static types alone, and the compiler erases safety
 annotations before lowering.
 
 ```carbon
-fn UpdateFirst(ref items: Core.Buf(i32)) {
+fn UpdateFirst(ref items: buf(i32)) {
   // Local pointer `p` omits its place set and tracks `^items.Elts`
   // flow-sensitively.
   var p: i32* = &items.Ref(0);

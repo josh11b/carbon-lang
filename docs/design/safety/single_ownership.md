@@ -42,8 +42,8 @@ layer safe APIs over primitive single-owning allocations (`Core.Box` and
 
 ## Ownership transfer (`mix` and `move`)
 
-Moving a single-owning object (such as swapping two `Core.Box(i32)` objects or
-popping a `Core.Box(i32)` out of a `Core.Buf`) transfers ownership of heap
+Moving a single-owning object (such as swapping two `box(i32)` objects or
+popping a `box(i32)` out of a `Core.Buf`) transfers ownership of heap
 allocations without changing their addresses. Carbon provides both `mix` and
 `move` effects so callers can keep pointers into transferred allocations valid:
 `mix` supports conditional, partial, and cyclic transfers without requiring
@@ -71,15 +71,15 @@ of `^A` subsumes `mix(^A)` at a loss of precision. A multi-argument form
 `mix(^A, ..., ^Z)` is shorthand for `mix(^(A, ..., Z))`.
 
 ```carbon
-fn SwapBoxes(^ ref b1: Core.Box(i32), ref b2: Core.Box(i32))
+fn SwapBoxes(^ ref b1: box(i32), ref b2: box(i32))
     mix(^((b1, b2).Elt)) {
-  var temp: Core.Box(i32) = ~b1;
+  var temp: box(i32) = ~b1;
   b1 = ~b2;
   b2 = ~temp;
 }
 
-var ba: Core.Box(i32) = .Make(3);
-var bb: Core.Box(i32) = .Make(4);
+var ba: box(i32) = .Make(3);
+var bb: box(i32) = .Make(4);
 
 var pa: ^((ba, bb).Elt) i32* = &ba.Ref();
 var fsa: i32* = &ba.Ref();         // flow-sensitive: initially `^ba.Elt`
@@ -99,13 +99,13 @@ invalidates pointers to element slots (`^Elts`) while keeping pointers to
 disjoint data owned _by_ those elements (`^Elts.owned`) valid:
 
 ```carbon
-var b: Core.Buf(Core.Box(i32)) = MakeABufOfBoxes();
-var pb: Core.Box(i32)* = &b.Ref(0);  // flow-sensitive: `^b.Elts`
-var pc: i32* = &pb->Ref();           // flow-sensitive: `^b.Elts.Elt`
+var b: buf(box(i32)) = MakeABufOfBoxes();
+var pb: box(i32)* = &b.Ref(0);  // flow-sensitive: `^b.Elts`
+var pc: i32* = &pb->Ref();      // flow-sensitive: `^b.Elts.Elt`
 
 if (true) {
   // `PopBack` has effects `invalidate(^Elts) mix(^Elts.owned, ^return.owned)`.
-  var r: Core.Box(i32) = b.PopBack();
+  var r: box(i32) = b.PopBack();
   // ❌ Error: `pb` was invalidated by `invalidate(^Elts)`.
   Use(*pb);
 
@@ -123,12 +123,12 @@ same call, such as a `var` parameter destroyed on return:
 ```carbon
 // ❌ Error: `^b.Elt` is invalidated when `var b` is destroyed at return, so
 // `mix(^((b, return).Elt))` cannot guarantee pointers into `^b.Elt` survive.
-fn F(var b: Core.Box(i32), t: bool) -> Core.Box(i32)
+fn F(var b: box(i32), t: bool) -> box(i32)
     mix(^((b, return).Elt)) {
   if (t) {
-    return ~b;                     // Transfers ownership.
+    return ~b;                // Transfers ownership.
   } else {
-    return Core.Box(i32).Make(*b); // Copies instead; destroys `b`.
+    return box(i32).Make(*b); // Copies instead; destroys `b`.
   }
 }
 ```
@@ -165,19 +165,19 @@ In `move(^A, ^B)`, `^A` refers to the place before the call and `^B` refers to
 the place after the call:
 
 ```carbon
-fn ForwardBox(var b: Core.Box(i32)) -> Core.Box(i32) move(^b, ^return) {
+fn ForwardBox(var b: box(i32)) -> box(i32) move(^b, ^return) {
   return ~b;
 }
 
-fn SwapBoxes2(^ ref b1: Core.Box(i32), ref b2: Core.Box(i32))
+fn SwapBoxes2(^ ref b1: box(i32), ref b2: box(i32))
     move(^b1, ^b2) move(^b2, ^b1) {
-  var temp: Core.Box(i32) = ~b1;
+  var temp: box(i32) = ~b1;
   b1 = ~b2;
   b2 = ~temp;
 }
 
-var ba: Core.Box(i32) = .Make(3);
-var bb: Core.Box(i32) = .Make(4);
+var ba: box(i32) = .Make(3);
+var bb: box(i32) = .Make(4);
 var fsa: i32* = &ba.Ref();  // flow-sensitive: `^ba.Elt`
 var fsb: i32* = &bb.Ref();  // flow-sensitive: `^bb.Elt`
 
@@ -186,7 +186,7 @@ SwapBoxes2(ref ba, ref bb);
 Core.Assert(fsa == &bb.Ref());
 Core.Assert(fsb == &ba.Ref());
 
-fn MaybeSwap(^ ref b1: Core.Box(i32), ref b2: Core.Box(i32), s: bool)
+fn MaybeSwap(^ ref b1: box(i32), ref b2: box(i32), s: bool)
     // Conditional transfer must use `mix`, not `move`.
     mix(^((b1, b2).Elt)) {
   if (s) {
@@ -429,7 +429,7 @@ for any `T`:
 
 ```carbon
 class BumpArenaAllocatorTrivialDestroy {
-  private var allocs: Core.Buf(HeapArray(u8));
+  private var allocs: buf(HeapArray(u8));
   alias ^Elts = ^(allocs.Elts.Elts.(as Core.CppCompat.VoidBase));
 
   fn Allocate[T: Core.TrivialDestroy](ref self, var x: T) -> ^Elts T*;
@@ -461,7 +461,7 @@ class Core.Box(T: Core.Destroy,
 }
 
 class BumpArenaAllocator {
-  private var allocs: Core.Buf(HeapArray(u8));
+  private var allocs: buf(HeapArray(u8));
   alias ^Elts = ^(allocs.Elts.Elts.(as Core.CppCompat.VoidBase));
 
   class Deallocator(^A) {
@@ -473,7 +473,7 @@ class BumpArenaAllocator {
   }
 
   fn Allocate[T: Core.Destroy](ref self, var x: T)
-      -> Core.Box(T, Deallocator(^Elts));
+      -> box(T, Deallocator(^Elts));
   fn Reset(ref self) invalidate(^Elts);
   // ...
 }
