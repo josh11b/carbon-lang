@@ -1764,7 +1764,8 @@ or non-`shared`-returning value-`self` methods (such as `Core.Rc.Deref`,
     Gap #27(1), with defined padding-byte semantics for `CompareExchange`).
     Change `OnceCell(T).Get(shared ref self)` to return `shared ref T` instead
     of invoking `(T as Core.Copy).Op` concurrently by value.
--   **Open choices (including `2026-12-16` Unit 56 feedback from `danakj`):**
+-   **Open choices (including `2026-12-16`–`2026-12-17` Unit 56 feedback from
+    `danakj`):**
     1.  `Core.DeepShared` versus place-based sharing: `danakj` pushed back on
         `Core.DeepShared`, proposing instead that global _places_ be `shared`
         (immediately invalidating `Core.Rc` in a global or global `OnceCell`)
@@ -1783,8 +1784,19 @@ or non-`shared`-returning value-`self` methods (such as `Core.Rc.Deref`,
     3.  `Core.Atomic(T)` design: `danakj` favors dedicated primitive types
         (`AtomicI32`, `AtomicI16`) plus a general `Core.Atomic(T)` backed by an
         internal lock when needed (like `std::atomic<T>`) and specialized for
-        lock-free trivially copyable sized types (note internal locking still
-        cannot permit `Core.Rc` or unowned non-`shared` pointers).
+        lock-free trivially copyable sized types. On `2026-12-17`, `danakj`
+        proposed having `Core.Atomic(T)` hold a `shared var` field (introducing
+        a `shared` modifier on `var`), so passing `Core.Rc(U)` or a non-`shared`
+        unowned pointer into `Core.Atomic(T)` emits a `shared` effect that
+        invalidates sibling `Core.Rc` handles or non-`shared` pointers.
+        Follow-up open questions: (a) how `Make` and `Store` propagate that
+        `shared` effect in separately compiled checked generics (matching Open
+        Choice 1), and (b) how destroying a local or heap `Core.Atomic(T)`
+        interacts with a `shared var` field (since ending the lifetime of a
+        permanently `shared` place is ordinarily an error — vacuous for
+        `T: Core.TrivialDestroy`, while non-trivial types such as `Core.Arc(U)`
+        need `shared owned ^Q` to stay destroyable without allowing
+        `Core.Rc(U)`).
     4.  Whether `Core.Copy` splits into a `shared`-safe copy interface or takes
         `shared ref self` for shareable types, and whether Rust interop (Gaps #7
         and #8) requires splitting `Core.DeepShared` into `Sync`-like
