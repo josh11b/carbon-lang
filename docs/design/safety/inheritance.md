@@ -237,7 +237,7 @@ above).
 
 To narrow a place set across a dynamic downcast from a base class or `dyn`
 interface to a concrete type `T`, Carbon uses the
-[`^A.(as T)`](places.md#type-compatibility-and-aas-t) subset operator, which
+[`^(A.(as T))`](places.md#type-compatibility-and-aas-t) subset operator, which
 selects the places in `^A` that have type `T` or can be dynamically cast to `T`
 (including base-to-derived conversions and casts from `dyn Task` to a concrete
 type implementing `Task`).
@@ -245,7 +245,7 @@ type implementing `Task`).
 > **Open questions:** What concrete syntax should `dyn` place-set parameters
 > use? How should `dyn` interact with interface
 > [associated place-set constants](places.md#associated-place-set-constants)?
-> What are the exact checking rules for `^A.(as T)` dynamic downcasts?
+> What are the exact checking rules for `^(A.(as T))` dynamic downcasts?
 
 ## Alternatives considered
 

@@ -66,7 +66,7 @@ a design rule, library signature, or gap fix:
     place-parameterized `E(^y)`, excluded effects (`- invalidate(...)`),
     `E(^none)`, `^return` parameterization, and associated effects.
 7.  **Inheritance and dynamic polymorphism:** Test `base class` place-set
-    parameters, `dyn` interfaces, `^A.(as T)` downcast erasure, virtual effect
+    parameters, `dyn` interfaces, `^(A.(as T))` downcast erasure, virtual effect
     polarity, and `Core.DynamicDestroy`.
 8.  **Flow sensitivity and two-pass checking:** Take the address (`&p`) of a
     local pointer with an omitted place set, test loop back-edges and

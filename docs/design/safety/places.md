@@ -18,7 +18,7 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 -   [Place-set argument syntax](#place-set-argument-syntax)
     -   [Prefix `const` and `^` syntax](#prefix-const-and--syntax)
     -   [Place-set expressions](#place-set-expressions)
-    -   [Type compatibility and `^A.(as T)`](#type-compatibility-and-aas-t)
+    -   [Type compatibility and `^(A.(as T))`](#type-compatibility-and-aas-t)
     -   [Single namespace and unions](#single-namespace-and-unions)
 -   [Place-set parameter declarations](#place-set-parameter-declarations)
     -   [Introduced place-set parameters](#introduced-place-set-parameters)
@@ -149,7 +149,7 @@ class IntPair {
   var b: i32;
 }
 var pair: IntPair = {.a = 1, .b = 2};
-// `^pair.a` and `^pair.b` are field places; `^pair.fields` is `^pair.(a, b)`.
+// `^pair.a` and `^pair.b` are field places; `^pair.fields` is `^(pair.(a, b))`.
 
 var o: Core.Optional(i32) = 3;
 var p: ^o.owned i32* = &o.Ref();
@@ -213,15 +213,15 @@ Two types that differ only in their place-set arguments, such as `C(^X)` and
 `C(^Y)`, are the same type if and only if those arguments simplify to the same
 place-set expression under:
 
--   syntactic equivalences (such as `^p->f` and `^(*p).f`, class-member
+-   syntactic equivalences (such as `^p->f` and `^((*p).f)`, class-member
     shorthand `^Elts` and `^self.Elts`, and projection-list expansion
-    `^pair.(a, b)` and `^(pair.a, pair.b)`),
+    `^(pair.(a, b))` and `^(pair.a, pair.b)`),
 -   set-union and qualifier identities: order (`^(A, B)` and `^(B, A)`),
     grouping (`^((A, B), C)` and `^(A, B, C)`), duplicates (`^(A, A)` and `^A`),
     empty elements in non-empty unions (`^(A, none)` and `^(A, const none)`
     simplify to `^A`), and union qualifier normalization under the single
     combined mutability rule (`const ^(A, B)` and `^(const A, B)`),
--   projection distribution over unions (`^(A, B).f` and `^(A.f, B.f)`) and
+-   projection distribution over unions (`^((A, B).f)` and `^(A.f, B.f)`) and
     `.any` idempotence (`^A.any.any` and `^A.any`),
 -   `alias` and associated place-set expansion (for example,
     `alias ^Elts = ^alloc.Elts;`), and
@@ -339,7 +339,7 @@ Before `ref`, only the leading components (`shared` or `const`, and
 `<place-expr>` or bare disjoint `^` in parameters) may appear, and all are
 optional.
 
-### Type compatibility and `^A.(as T)`
+### Type compatibility and `^(A.(as T))`
 
 Combining a typed place set with an explicit type expression (such as `^A i32*`
 or `^A ref x: i32`) yields a place set with the explicit type when the two types
@@ -351,9 +351,9 @@ are identical or connected by one of three conversion sequences:
 
 Unrelated types and distinct derived types of a common base are rejected.
 
-The subset operator `^A.(as T)` selects the places in `^A` that have type `T` or
-can convert to `T` under these rules, yielding a place set of type `T`. It works
-for adapter narrowing (such as `^alloc.Elts.(as T)` for
+The subset operator `^(A.(as T))` selects the places in `^A` that have type `T`
+or can convert to `T` under these rules, yielding a place set of type `T`. It
+works for adapter narrowing (such as `^(alloc.Elts.(as T))` for
 [`Core.MaybeUnformed(T)`](initialization.md#coremaybeunformedt-and-adapter-conversions)),
 widening to `Core.CppCompat.VoidBase` to drop a specific element type (as in
 arenas), and dynamic downcasts from a base class or `dyn` interface (see
@@ -367,55 +367,83 @@ local with the same name) and introduces a notional `A` representing an
 arbitrary object in `^A`; referencing notional `A` outside `^` expressions
 (including in `typeof(A)`) is an error.
 
-Rather than taking an arbitrary Carbon expression (whose postfix loop would
-greedily parse adjacent parenthesized or tuple types such as
-`^B (const ^A i32*)*` and `^A (i32, i32)*` as function calls), `^` parses a
-restricted `place-expr` grammar that excludes bare postfix `(` call syntax:
+Rather than taking an arbitrary Carbon expression — whose postfix loop would
+greedily parse adjacent parenthesized or tuple types (`^B (const ^A i32*)*`,
+`^A (i32, i32)*`) as function calls and would absorb whitespace-preceded leading
+`.` designators (`^A .T*`, where `.T` names `.Self.T` in a `where` requirement,
+including across line breaks in fluent style) as member access — `^` takes
+either a no-whitespace dotted path or a parenthesized operand `^(...)`:
 
 ```ebnf
-place-expr           ::= '^' place-path              // no whitespace after '^'
-place-path           ::= '*'* place-primary place-postfix*
-place-primary        ::= identifier | 'self' | 'Self' | 'base'
+place-expr           ::= '^' dotted-path               // no whitespace after '^' or within dotted-path
+                       | '^' '(' place-expr-list ')'   // no whitespace after '^'
+dotted-path          ::= path-root (dotted-sep dotted-segment)*
+dotted-sep           ::= '.' | '->'                    // '->' is provisional
+dotted-segment       ::= word-segment
+                       | integer-literal               // provisional
+path-root            ::= identifier | 'self' | 'Self' | 'base'
                        | 'Core' | 'Cpp' | 'package'
                        | 'default' | 'any' | 'none' | 'return'
                        | 'eternal' | 'unsafe'
-                       | '(' place-item (',' place-item)* ')'
-place-item           ::= ['abstract'] ['const' | 'shared'] place-path
-place-postfix        ::= '.' member-or-projection | '->' member-or-projection
-                       | '.' '(' projection-list ')'
-                       | '.' '(' interface-expr '.' member ')'
+word-segment         ::= identifier | 'base' | 'any' | 'fields'
+                       | 'owned' | 'erased_external' | 'mutable'
+path-segment         ::= word-segment | integer-literal
+place-expr-list      ::= place-item (',' place-item)* ','?
+place-item           ::= ['abstract'] ['const' | 'shared'] inner-place-path
+inner-place-path     ::= '*'* inner-place-primary inner-place-postfix*
+inner-place-primary  ::= path-root | dollar-int-literal
+                       | '(' place-expr-list ')'
+inner-place-postfix  ::= ('.' | '->') path-segment
+                       | ('.' | '->') '(' projection-list ')'
+                       | ('.' | '->') '(' interface-expr '.' identifier ')'
                        | '.' '(' 'as' type ')'
-member-or-projection ::= identifier | integer-literal | 'base'
-                       | 'any' | 'fields' | 'owned' | 'erased_external'
-                       | 'mutable'
 projection-list      ::= projection-path ',' projection-path
-                         (',' projection-path)*
-projection-path      ::= member-or-projection
-                         (('.' | '->') member-or-projection)*
+                         (',' projection-path)* ','?
+projection-path      ::= word-segment (('.' | '->') path-segment)*
+                       | integer-literal
 ```
 
--   `place-path` must immediately follow `^` with no whitespace, disambiguating
+-   The operand must immediately follow `^` with no whitespace, disambiguating
     `^(A, B)` and `^C*` from whitespace-delimited bare disjoint `^` in
     parameters (such as `^ (i32, i32)*`, `const ^ i32*`, and `^ ref x: i32`).
+-   Unparenthesized `dotted-path` forbids internal whitespace, and an adjacent
+    `.` or `->` immediately after `dotted-path` commits to continuing the path
+    (diagnosing `^A. B*` rather than splitting before `.`). Separating
+    whitespace is required between `<place-expr>` and a following `<pointee
+    type>`, `ref`, or `val` (while omitted before postfix `*`), so
+    `^A (i32, i32)*`, `^A .T*`, and `^(A, B) .T*` (whether on one line or split
+    across lines) parse cleanly, whereas `^A(i32, i32)*`, `^(A, B).T*`, and
+    `^(b1, b2).Elt*` fail to parse instead of splitting silently. Allowing `->`
+    alongside `.` (for `^p->any` and `^p->Elts`) and `integer-literal` alongside
+    words (for tuple element projections such as `^return.0`, which Carbon's
+    lexer already keeps as `IntLiteral` tokens after adjacent `.` or `->`) in
+    unparenthesized `dotted-path` is provisional pending confirmation.
+-   All other operands — including unions (`^(A, B)`), terse-lambda positional
+    parameters (`^($0)`, `^($0.Elts)`), prefix dereference (`^(*p)`, `^(*a.b)`),
+    type subsets (`^(A.(as T))`), parameterized or qualified interface
+    projections (`^(x.(I.Elts))`, `^(x.(Core.IndexWith(i32).Elts))`),
+    multi-member projection lists (`^(pair.(a, b))`,
+    `^(packet.(header.Elts, body.Elts))`), and projections over unions
+    (`^((A, B).f)`) — require outer parentheses `^(...)`. Nothing after the
+    closing `)` attaches to `^`, keeping `^(A, B) .T*` unambiguous.
 -   `place-item` accepts optional `abstract` followed by at most one of `const`
     or `shared` (supporting `^(abstract shared A, abstract shared B)`), with
     semantic checking rejecting `abstract const` and rejecting `abstract`
     outside `abstract`-parameter positions.
--   `member-or-projection` includes `'base'` (a keyword in Carbon's lexer) and
-    `integer-literal` for tuple element projections (such as `^return.0`).
-    `projection-list` requires at least two comma-separated paths so a single
-    interface projection `^x.(I.Elts)` or `^x.(Core.IndexWith(i32).Elts)`
-    parses unambiguously as `'.' '(' interface-expr '.' member ')'` (where
-    `interface-expr` is a Carbon interface expression).
--   Postfix `.` and `->` bind tighter than prefix `*`, matching Carbon's
-    ordinary expression precedence: `^*a.b` dereferences field `a.b`, while
-    accessing a member or projection on a pointee writes `^p->any` or
-    `^p->Elts` (equivalent to `^(*p).any` or `^(*p).Elts`).
--   Excluding bare postfix `(` from `place-postfix` keeps juxtaposed
-    parenthesized and tuple types unambiguous, while `.(...)` still permits
-    parameterized interface projections (`^x.(Core.IndexWith(i32).Elts)`),
-    member projection lists (`^packet.(header.Elts, body.Elts)`), and
-    `.(as <type>)` type subsets.
+-   `path-segment` includes `'base'` (a keyword in Carbon's lexer) and
+    `integer-literal` for tuple element projections. `projection-list` requires
+    at least two comma-separated paths so a single interface projection
+    `^(x.(I.Elts))` or `^(x.(Core.IndexWith(i32).Elts))` parses unambiguously as
+    `('.' | '->') '(' interface-expr '.' identifier ')'` (where `interface-expr`
+    is a Carbon interface expression). To stay compatible with Carbon's
+    real-literal lexing (which suppresses real literals only immediately after
+    `.` or `->`), a `projection-path` starting with an `integer-literal` cannot
+    chain `.` inside a `projection-list` (write `^(tuple.0.Elts, tuple.1.Elts)`
+    rather than `^(tuple.(0.Elts, 1.Elts))`).
+-   Inside `^(...)`, postfix `.` and `->` bind tighter than prefix `*`, matching
+    Carbon's ordinary expression precedence: `^(*a.b)` dereferences field `a.b`,
+    while accessing a member or projection on a pointee writes `^p->any` or
+    `^p->Elts` (equivalent to `^((*p).any)` or `^((*p).Elts)`).
 -   Special place-set roots (`any`, `none`, `eternal`, alongside existing
     keywords `default`, `return`, `unsafe`) and special projections (`any`,
     `fields`, `owned`, `erased_external`, `mutable`) are reserved as global
@@ -549,15 +577,15 @@ For non-pointer explicit type arguments (such as `Core.Slice(const ^A i32)`), an
 argument written with `const` is always `const`, and otherwise matches the
 mutability of the named place set. In pointer parameters of a function
 (`p: [const] [^A] T*`), mutability instead mirrors `ref` parameters through
-`^*p <= ^A`: `p: ^A T*` requires `^*p` to be `mutable`, while `p: const ^A T*`
-makes `^*p` `maybe_const` so returning `-> ^A T*` preserves the caller's
-mutability. Matching `ref` parameters keeps `p: i32*` and `p: const i32*`
-consistent with `ref` bindings, preserves a signature's meaning when adding
-`^A`, and lets implicit introduction handle mutable and mixed `const`/mutable
-pointer parameters uniformly.
+`^(*p) <= ^A`: `p: ^A T*` requires `^(*p)` to be `mutable`, while
+`p: const ^A T*` makes `^(*p)` `maybe_const` so returning `-> ^A T*` preserves
+the caller's mutability. Matching `ref` parameters keeps `p: i32*` and
+`p: const i32*` consistent with `ref` bindings, preserves a signature's meaning
+when adding `^A`, and lets implicit introduction handle mutable and mixed
+`const`/mutable pointer parameters uniformly.
 
 ```carbon
-// `T` deduced as `i32`; `^Elt` is `const ^A.(as i32)`.
+// `T` deduced as `i32`; `^Elt` is `const ^(A.(as i32))`.
 Core.Slice(const ^A i32)
 
 // Uses contextual default place set; `T` is `i32`; `^Elt` is mutable.
@@ -576,8 +604,8 @@ Core.Str()
 
 > **Open question:** Inside a class parameterized by a `maybe_const` place set
 > (such as `Core.Slice(^Elt of T: type)`) or an `impl forall [^A]` block, a
-> pointer parameter `ptr: ^Elt T*` requires `^*ptr` to be `mutable` while
-> `ptr: const ^Elt T*` makes `^*ptr` `maybe_const`, preventing a single member
+> pointer parameter `ptr: ^Elt T*` requires `^(*ptr)` to be `mutable` while
+> `ptr: const ^Elt T*` makes `^(*ptr)` `maybe_const`, preventing a single member
 > constructor or method from matching `^Elt`'s instantiated mutability. Should
 > pointer parameters naming an enclosing `maybe_const` parameter match that
 > parameter's exact mutability, or should construction use a deduced factory
@@ -602,7 +630,7 @@ for a multi-place pointer `p: ^A C*`). Prefixing `ref` with `const` makes `^x`
 keeps mixed `const` and mutable parameters uniform, preserves meaning when
 naming `^A` across parameters and returns, lets invalidating `^x` propagate to
 containing place sets without invalidating unrelated members of `^default`, and
-gives diagnostics concrete place names (`^x`, `^*p`, `^A.B`).
+gives diagnostics concrete place names (`^x`, `^(*p)`, `^A.B`).
 
 ```carbon
 fn F1(ref x: C);                      // `^x <= ^default`, `^x` mutable
@@ -643,10 +671,10 @@ allocation disjoint from all other parameter place sets and destroyed before
 return; `^x` belongs to `^default` for parameters, while returns exclude `^x`
 itself and keep `^x.erased_external` and any transferred owned places.
 
-For a pointer parameter (`p: T*` or `ref p: T*`), `^*p` names the place set `p`
-points to on entry, with `^*p <= ^default` when unannotated. That lets
-signatures write effects such as `init(^*p)` and precise returns such as
-`-> ^*p T*`.
+For a pointer parameter (`p: T*` or `ref p: T*`), `^(*p)` names the place set
+`p` points to on entry, with `^(*p) <= ^default` when unannotated. That lets
+signatures write effects such as `init(^(*p))` and precise returns such as
+`-> ^(*p) T*`.
 
 ## Place sets in returns
 
@@ -692,7 +720,7 @@ mutated by a payload's destructor (for inheritance in `^x.any`, see
 ```carbon
 // Analogous to Rust's `fn f<'a, T>(x: T) -> &'a i32 where T: 'a`.
 fn GetInt[T: I](const ref x: T) -> ^x.any i32* {
-  // `x.Get()` returns `^x.(I.B) i32*`, which converts to `^x.any i32*`
+  // `x.Get()` returns `^(x.(I.B)) i32*`, which converts to `^x.any i32*`
   // because `^self.B <= ^self.any` (including `^x.erased_external`).
   return x.Get();
 }
@@ -799,7 +827,7 @@ immutably borrowed for the lifetime of the returned value (detailed in
 [mutability, const, and value acquisition](mutability.md)):
 
 ```carbon
-// `^default = ^(x, y, z)`; return immutably borrows `^(x, y, z).any`.
+// `^default = ^(x, y, z)`; return immutably borrows `^((x, y, z).any)`.
 fn ValReturn(ref x: C, const ref y: C, z: C) -> val C;
 ```
 
@@ -812,7 +840,7 @@ Four additional forms handle return relationships beyond `^default.any`:
 
 #### `^any`
 
-In a return, `^any` is the union `^(p1, p2, ...).any` over all parameter place
+In a return, `^any` is the union `^((p1, p2, ...).any)` over all parameter place
 sets, including parameters given explicit names to control aliasing. That lets a
 signature name parameters separately for overlap control while still allowing
 the return to reference any of them. `-> ^any ref` follows the same exclusion
@@ -876,7 +904,7 @@ Its effective mutability and type follow from all uses in the signature:
 -   Because `^A` is equivalent to `[^A]` (`maybe_const`), its effective
     mutability follows from each use's mutability requirement, not from whether
     `const` appears syntactically. A `ref` or pointer parameter adds `^x <= ^A`
-    or `^*p <= ^A` (`mutable` when unannotated, `maybe_const` with `const`). A
+    or `^(*p) <= ^A` (`mutable` when unannotated, `maybe_const` with `const`). A
     non-pointer type argument checks `^A` (or `const ^A`) against the target
     parameter's declared mutability: `Core.Slice(^A i32)` keeps `^A`
     `maybe_const` and const-preserving, while `RingQueue(^A u8)` constrains the
@@ -1008,10 +1036,10 @@ interface Container {
 
 An associated place set is tied to the receiver _instance_, not only to the
 implementing type: `^self.Elts` (or shorthand `^Elts`) inside the interface, and
-`^x.(I.Elts)` on an instance `x` of a generic type `T: I`. Instance association
-is required whenever an `impl` binds the constant to `^self`, `^self.fields`, or
-`^self.owned` and two instances `x: T` and `y: T` are in scope, so `y`'s return
-place set cannot convert to `^x.any`.
+`^(x.(I.Elts))` on an instance `x` of a generic type `T: I`. Instance
+association is required whenever an `impl` binds the constant to `^self`,
+`^self.fields`, or `^self.owned` and two instances `x: T` and `y: T` are in
+scope, so `y`'s return place set cannot convert to `^x.any`.
 
 For checked generics to remain sound, every `impl` must bind an associated place
 set within `^self.any` or within the arguments to the interface itself. A class
@@ -1022,21 +1050,21 @@ using a public `alias` or a forward-declared member place set.
 >
 > 1.  Because an `impl` can bind an associated place set to an external place
 >     set (such as `Core.Slice(^A)`'s `^A`) or to `may_overlap owned`, generic
->     code without extra constraints must assume `^x.(I.Elts)` may overlap `^x`,
->     `^x.fields`, `^x.owned`, and `^y.(I.Elts)` for another `y: T`. Should
->     interfaces be able to declare an associated place set `disjoint` or
+>     code without extra constraints must assume `^(x.(I.Elts))` may overlap
+>     `^x`, `^x.fields`, `^x.owned`, and `^(y.(I.Elts))` for another `y: T`.
+>     Should interfaces be able to declare an associated place set `disjoint` or
 >     `owned`, or should callers write explicit constraints such as
->     `[[disjoint(^x, ^x.(I.Elts))]]`?
+>     `[[disjoint(^x, ^(x.(I.Elts)))]]`?
 > 2.  How should an omitted (`maybe_const`) associated place set interact with
 >     `const ref self` versus `ref self` for views (such as `Core.Slice(^A)`,
 >     where `^A` may stay mutable when `self` is `const`) compared to owners
 >     (such as `Core.Buf(T)`, where `^self.Elts` follows `self`'s mutability)?
 > 3.  Should an `impl` be able to bind an associated place set to `^eternal` (or
 >     should `const ^self.any` include `^eternal`)?
-> 4.  What concrete syntax should we use for receiver projection (`^x.(I.Elts)`
->     versus `^x.Elts`), `impl` binding (`^self.Elts` versus `^Self.Elts`),
->     generic `where` constraints (`T: Container where .^Elts <= ^A`), and `dyn`
->     compatibility?
+> 4.  What concrete syntax should we use for receiver projection
+>     (`^(x.(I.Elts))` versus `^x.Elts`), `impl` binding (`^self.Elts` versus
+>     `^Self.Elts`), generic `where` constraints
+>     (`T: Container where .^Elts <= ^A`), and `dyn` compatibility?
 
 ## Forward-declared member and local place sets
 
@@ -1195,12 +1223,12 @@ public contract rather than a private implementation detail.
 ## Infinite regular place sets
 
 A loop over a recursive data structure can visit an unbounded chain of places
-(`^*n`, `^n->A`, `^n->A.A`, and so on). While we may not recommend implementing
-linked lists this way, developers can write such code and the compiler must
-handle it. Carbon computes a finite fixed point automatically using the
-prefix/suffix form `^A.B.any.(as C).M`, preserving both the entry-path prefix
-and the trailing typed member for precision while staying simple and predictable
-for developers to understand:
+(`^(*n)`, `^n->A`, `^n->A.A`, and so on). While we may not recommend
+implementing linked lists this way, developers can write such code and the
+compiler must handle it. Carbon computes a finite fixed point automatically
+using the prefix/suffix form `^(A.B.any.(as C).M)`, preserving both the
+entry-path prefix and the trailing typed member for precision while staying
+simple and predictable for developers to understand:
 
 -   The prefix (`^A.B`, possibly multi-component) comes from the path on loop
     entry.
@@ -1219,17 +1247,17 @@ class ListNode {
   // ownership transfer is open; `while let` is placeholder syntax.
   fn InsertAfter(ref self, var n: Core.Box(ListNode)) {
     var e: ListNode* = &*n;
-    // `^*e` is `^n.Elt`.
+    // `^(*e)` is `^n.Elt`.
 
     while let .Some(ref f: Core.Box(ListNode)) = e->next {
-      // `^*f` is `^e->A`, which widens to `^n.Elt.any.(as ListNode).A`.
+      // `^(*f)` is `^e->A`, which widens to `^(n.Elt.any.(as ListNode).A)`.
       e = &*f;
     }
-    // After the loop, `^*e = ^(n.Elt, n.Elt.any.(as ListNode).A)`.
+    // After the loop, `^(*e) = ^(n.Elt, n.Elt.any.(as ListNode).A)`.
     // Adding `.A` reduces to a fixed point:
-    //   `^(n.Elt, n.Elt.any.(as ListNode).A).A`
+    //   `^((n.Elt, n.Elt.any.(as ListNode).A).A)`
     //     == `^(n.Elt.A, n.Elt.any.(as ListNode).A.A)`
-    //     == `^n.Elt.any.(as ListNode).A`.
+    //     == `^(n.Elt.any.(as ListNode).A)`.
 
     e->next = ~self.next;
     self.next = .Some(~n);
@@ -1237,7 +1265,7 @@ class ListNode {
 }
 ```
 
-Because `^A.B.any.(as C).M` is not a singleton place, assigning through it
+Because `^(A.B.any.(as C).M)` is not a singleton place, assigning through it
 appends to the place set rather than replacing it (see
 [alias tracking](alias_tracking.md#non-singleton-place-set-updates)).
 

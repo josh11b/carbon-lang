@@ -229,13 +229,13 @@ overlapping `^c` (such as `^r` and `^c` in `safety_43`)?
 
 1.  **Option 1: Invalidate overlapping local unnamed place sets** (`safety_43`)
     -   Subsequent `Use(ref r)` and `Use(ref c)` are errors (invalidated by
-        creating `shared ^c`), along with fixed non-`shared` `^A` (`^*p`).
+        creating `shared ^c`), along with fixed non-`shared` `^A` (`^(*p)`).
     -   **Pluses / Minuses:** Not separately enumerated in `safety_43`.
 2.  **Option 2: Apply `shared` flow-sensitively to local unnamed place sets**
     (`safety_43`)
     -   `Use(ref r)` and `Use(ref c)` remain valid because those unnamed local
         place sets become `shared` flow-sensitively; fixed non-`shared`
-        `^A i32` (`^*p`) is not flow-sensitive and is still invalidated.
+        `^A i32` (`^(*p)`) is not flow-sensitive and is still invalidated.
     -   **Pluses / Minuses:** Not separately enumerated in `safety_43`.
 
 ### Decision and rationale

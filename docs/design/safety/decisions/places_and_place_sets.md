@@ -20,7 +20,7 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
 Loops iterating through recursive data structures (such as `ListNode` with
 `e = e.next`) produce unbounded place sets such as
-`{^*n, ^n->A, ^n->A.A, ...}`.
+`{^(*n), ^n->A, ^n->A.A, ...}`.
 
 ### Options considered
 
@@ -33,7 +33,7 @@ Loops iterating through recursive data structures (such as `ListNode` with
 2.  **Conservative `.any` (`^n->any`)**
     -   **Pluses:** Conservatively includes everything possible.
     -   **Minuses:** Not recorded beyond being conservative.
-3.  **Prefix/suffix middle ground (`^A.B.any.(as C).M`, originally sketched as
+3.  **Prefix/suffix middle ground (`^(A.B.any.(as C).M)`, originally sketched as
     `^self.?.(ListNode.A)`)**
     -   **Pluses:** Represents the start (potentially multiple components in the
         common prefix, such as the path prefix upon entering a loop) and an
@@ -49,7 +49,7 @@ Loops iterating through recursive data structures (such as `ListNode` with
 
 ### Decision and rationale
 
-Use option 3 with the `^A.B.any.(as C).M` syntax. The compiler determines a
+Use option 3 with the `^(A.B.any.(as C).M)` syntax. The compiler determines a
 fixed point automatically, generally using the prefix from the path upon
 entering the loop and a suffix of `.(as C).M` (consistent across all elements in
 the set). This avoids heavyweight general regular-language shape analysis while
@@ -65,7 +65,7 @@ retaining more precision than a bare `.any`.
 ### Problem
 
 When assigning through a non-singleton place set (such as a container or a path
-using `.any`, including `^A.B.any.(as C).M`), should the destination place set
+using `.any`, including `^(A.B.any.(as C).M)`), should the destination place set
 be replaced or appended to?
 
 ### Options considered
@@ -74,7 +74,7 @@ be replaced or appended to?
     -   **Pluses:** Valid when assigning a single pointer, whose place set is
         definitely updated.
     -   **Minuses:** For containers and paths with `.any` (including
-        `^A.B.any.(as C).M`), only one member of the set is assigned and it is
+        `^(A.B.any.(as C).M)`), only one member of the set is assigned and it is
         unknown which one. Due to uncertainty about both the assigned source and
         which destination is replaced (or whether other sources still reference
         the previous destination), no place can be assumed removed.
@@ -257,12 +257,12 @@ flow-sensitive facts can equate them.
 1.  **Simplification-based equality** (`2026-12-14`, adopted)
     -   Two types differing only in place-set arguments are equal if and only if
         those arguments simplify to the same place-set expression under:
-        syntactic equivalences (`^p->f` and `^(*p).f`, class-member shorthand
-        `^Elts` and `^self.Elts`, projection-list expansion `^pair.(a, b)` and
+        syntactic equivalences (`^p->f` and `^((*p).f)`, class-member shorthand
+        `^Elts` and `^self.Elts`, projection-list expansion `^(pair.(a, b))` and
         `^(pair.a, pair.b)`), set-union and qualifier identities (order,
         grouping, duplicates, empty elements `^(A, none)` and `^(A, const none)`
         in non-empty unions, and union qualifier normalization), projection
-        distribution over unions (`^(A, B).f` and `^(A.f, B.f)`), `.any`
+        distribution over unions (`^((A, B).f)` and `^(A.f, B.f)`), `.any`
         idempotence (`^A.any.any` and `^A.any`), `alias` and associated
         place-set expansion, and any future `[[^A == ^B]]` equality rewrite
         constraints.
@@ -596,7 +596,7 @@ external place sets are erased.
 
 ### Options considered
 
-1.  **Instance-associated place sets (`^self.Elts` / `^x.(I.Elts)`), declared
+1.  **Instance-associated place sets (`^self.Elts` / `^(x.(I.Elts))`), declared
     with `let ^<id> [const | mutable] [of <type>];` and bounded by `^self.any`
     or interface arguments** (`safety_35`, `safety_33b`)
     -   `^self.any` is the union of `^self`, `^self.fields.any`,
@@ -668,7 +668,9 @@ questions remain open in
     [2026-01-08 open discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.xq8k1d4m1jyk),
     [2026-01-12 open discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.vk6mryk88drq),
     [2026-01-20 open discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.t0arjrn0n81z),
-    [2026-01-29 open discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.6jfwdp24l4a1)
+    [2026-01-29 open discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.6jfwdp24l4a1),
+    [2026-12-16 `#syntax` discussion](https://discord.com/channels/655572317891461132/709488742942900284/1582799210770726993),
+    [2026-12-16 `#syntax` dotted-path resolution](https://discord.com/channels/655572317891461132/709488742942900284/1582842618050511102)
 
 ### Problem
 
@@ -688,8 +690,8 @@ placeholder `|`...`|` pipe and `^A + ^B` notation introduced in `safety_24` and
         space precludes an infix `|` operator (`2025-12-01`).
 2.  **`const` West prefix syntax (`[const] [^<expr>] [<type>] *`,
     `[const] [^<expr>] ref`, `-> [^<expr>] val`) and `^(A, B)` tuple unions**
-    (`safety_32`, `2026-01-08`, `2026-01-20`; adopted, refined `2026-12-14`
-    below)
+    (`safety_32`, `2026-01-08`, `2026-01-20`; adopted, refined `2026-12-14` and
+    `2026-12-16` below)
     -   Place-set names share the scope's single namespace (`^A` introduces a
         notional object `A`), and `^` was originally sketched as a prefix
         operator over ordinary expressions (so `^(A, B)` is an ordinary tuple
@@ -756,6 +758,59 @@ placeholder `|`...`|` pipe and `^A + ^B` notation introduced in `safety_24` and
     every member (noting also that qualifiers depend on form category: `val`
     does not take `const` or `unformed`).
 
+**`^` operand-delimiting options (`2026-12-16` `#syntax` and offline
+discussion):**
+
+Because a place-set prefix sits directly before a type expression, parsing `^`
+as taking an arbitrary Carbon expression creates two ambiguities:
+
+-   `^A (i32, i32)*`: `(` can be parsed as a function call on `A` rather than as
+    a tuple pointee type following `^A`.
+-   `^A .T`: `.T` can be parsed as member access `A.T` (because Carbon's fluent
+    style permits whitespace and line breaks before `.`) rather than as
+    contextual `.Self.T` in a `where` requirement.
+
+Five options were considered:
+
+1.  **Forbid whitespace before `(` in function calls (not function
+    declarations)** (offline discussion; not adopted as the `^` rule)
+    -   **Pluses:** Improves error recovery after a missing semicolon when the
+        next line starts with `(`; space before `(` does not appear in existing
+        Carbon call sites (only rarely in function declarations).
+    -   **Minuses:** Solves only the `^A (i32, i32)*` call ambiguity, not the
+        `^A .T` leading-dot member-access ambiguity. May still be evaluated
+        independently for general call parsing, but not as the `^` rule.
+2.  **Allow only `^word` (single word, no space) or `^(expr)`** (`2026-12-16`;
+    not adopted)
+    -   **Pluses:** Simplest operand delimiter; avoids all whitespace and `.`
+        ambiguities.
+    -   **Minuses:** Forces parentheses on too many common place-set
+        expressions, especially `^(A.any)` and `^(A.m)`.
+3.  **Parse `^A .T` as `^(A.T)` (requiring `^A (.T)` for contextual lookup) or
+    distinguish horizontal versus vertical whitespace** (`2026-12-16`; not
+    adopted)
+    -   **Minuses:** Contextual `.T` in `where` requirements would be common and
+        confusing if absorbed by `^A`; introducing a one-off horizontal versus
+        vertical whitespace distinction is undesirable.
+4.  **Replace leading-`.` contextual lookup (`.Self`, `.X`) with an explicit
+    keyword or sigil (such as `ctx.X`, `_.X`, or requiring `.Self.X`)**
+    (`2026-12-16`; not adopted)
+    -   **Minuses:** Fluent style still relies on line-breaking before `.`
+        (where `.` switches from unqualified to qualified lookup); `_` already
+        denotes unnamed/discarded bindings (many distinct `_` bindings can
+        coexist in scope), making `_.T` confusing; an explicit context keyword
+        adds verbosity.
+5.  **No-whitespace dotted path (`^word(.word)*`), with parentheses `^(...)`
+    required for all other operands** (`2026-12-16`; adopted, with `->` and
+    numbers provisional)
+    -   **Pluses:** Resolves both `^A (i32, i32)*` and `^A .T` (including across
+        line breaks) while keeping common paths such as `^A.any` and `^A.m`
+        concise and unparenthesized.
+    -   **Minuses:** Requires outer parentheses around prefix dereference
+        (`^(*p)`), type subsets (`^(A.(as T))`), interface projections
+        (`^(x.(I.Elts))`), multi-member projections (`^(pair.(a, b))`), and
+        projections on unions (`^((A, B).f)`).
+
 ### Decision and rationale
 
 Adopted option 2 (`safety_32`). Named place sets on value bindings are
@@ -763,31 +818,54 @@ disallowed (`safety_33`), though bare `^` is allowed on `val` parameters for
 deep non-overlap (see
 [alias_tracking.md#deep-versus-shallow-disjoint-rules-for-place-set-parameters-and-explicit-annotations](alias_tracking.md#deep-versus-shallow-disjoint-rules-for-place-set-parameters-and-explicit-annotations)).
 
-On `2026-12-14`, human review refined the grammar and keyword rules in
+Human review on `2026-12-14` and the `2026-12-16` `#syntax` resolution refined
+the grammar and keyword rules in
 [places.md](../places.md#prefix-const-and--syntax) and
 [places.md](../places.md#single-namespace-and-unions):
 
--   `[shared | const] [<place-expr>]` (with whitespace-delimited bare disjoint
-    `^` also allowed in parameter positions, and `[abstract] [const | shared]
-    <place-expr>` in non-pointer place-set argument positions) parses as an
-    ordered type-prefix sequence tighter than postfix `*`, and `^` parses a
-    restricted `place-expr` grammar (requiring no whitespace after `^`, matching
-    Carbon's `.` > `*` precedence so pointee projections write `^p->any` or
-    `^p->Elts` instead of `^*p.any`, including `'base'` and numeric tuple
-    projections, requiring two or more paths in `projection-list` to
-    disambiguate `^x.(I.Elts)`, and excluding bare postfix `(` call syntax so
-    adjacent parenthesized and tuple types parse unambiguously).
--   Introducing `^A` reserves `A` in that lexical scope as a notional reference
-    valid only inside `^` expressions (not in `typeof(A)` or value expressions).
--   Special place-set roots and projections (`any`, `none`, `eternal`, `fields`,
-    `owned`, `erased_external`, `mutable`) are global keywords rather than
-    contextual keywords -- consistent with Carbon's rule against contextual
-    keywords -- resolving as projections only inside `^` while leaving ordinary
-    member lookup (with `r#` raw identifiers for colliding names) untouched
-    outside `^`.
+-   **Ordered type prefixes (`2026-12-14`):** `[shared | const] [<place-expr>]`
+    (with whitespace-delimited bare disjoint `^` also allowed in parameter
+    positions, and `[abstract] [const | shared] <place-expr>` in non-pointer
+    place-set argument positions) parses as an ordered type-prefix sequence
+    binding tighter than postfix `*`.
+-   **`^` operand syntax (`2026-12-16`, superseding the `2026-12-14` non-call
+    restricted-postfix grammar):**
+    -   **Decided:** `^` must be followed without whitespace either by a _dotted
+        path_ (a sequence of words/identifiers separated by `.` with no
+        whitespace, such as `^A`, `^A.any`, or `^A.m`) or by a parenthesized
+        operand `^(...)`. Any non-dotted operand — including unions (`^(A, B)`),
+        prefix dereference (`^(*p)`), type subsets (`^(A.(as T))`), interface
+        projections (`^(x.(I.Elts))`), multi-member projection lists
+        (`^(pair.(a, b))`), and projections over unions (`^((A, B).f)`) — must
+        be parenthesized. Separating whitespace is required between
+        `<place-expr>` and a following `<pointee type>`, `ref`, or `val` (while
+        remaining omitted before postfix `*`), and an adjacent `.` (or
+        provisional `->`) after `dotted-path` commits to continuing the path —
+        so `^(A, B).T*`, `^A(i32, i32)*`, and `^A. B*` fail to parse rather than
+        splitting silently. Inside `^(...)`, `.` and `->` bind tighter than
+        prefix `*` (matching Carbon's expression precedence), and
+        `projection-list` requires at least two comma-separated paths to
+        disambiguate `^(x.(I.Elts))`.
+    -   **Provisional (pending confirmation with others; used throughout
+        `docs/design/safety/*.md`):** allowing `->` in addition to `.` in
+        unparenthesized no-whitespace paths (so `^p->any`, `^p->Elts`, and
+        `^p->f` stay unparenthesized instead of `^(p->any)`) and allowing
+        integer literals in addition to words (so tuple element projections such
+        as `^return.0` stay unparenthesized). No other unparenthesized operand
+        forms are planned.
+-   **Single namespace (`2026-12-14`):** Introducing `^A` reserves `A` in that
+    lexical scope as a notional reference valid only inside `^` expressions (not
+    in `typeof(A)` or value expressions).
+-   **Global keywords (`2026-12-14`):** Special place-set roots and projections
+    (`any`, `none`, `eternal`, `fields`, `owned`, `erased_external`, `mutable`)
+    are global keywords rather than contextual keywords -- consistent with
+    Carbon's rule against contextual keywords -- resolving as projections only
+    inside `^` while leaving ordinary member lookup (with `r#` raw identifiers
+    for colliding names) untouched outside `^`.
 
-Open sub-questions: omitting the space before `^` (`const^A`), replacing `^` for
-bit-flip / bit-xor (pending
+Open sub-questions: confirming the provisional `->` and integer-literal
+extensions in unparenthesized `^` paths, omitting the space before `^`
+(`const^A`), replacing `^` for bit-flip / bit-xor (pending
 [proposal #8133](https://github.com/carbon-language/carbon-lang/pull/8133); see
 [2026-11-12](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.uvyw2c4zrz9e#heading=h.8iwpeulxc8hd)
 and
@@ -798,20 +876,25 @@ distinct syntax such as `^x.^any`.
 ### Agent analysis
 
 Prototype-compiler and agent verification against the Carbon parser and lexer
-(`2026-12-14`) drove both grammar refinements above:
+(`2026-12-14` and `2026-12-16`) informed the grammar and keyword refinements
+above:
 
--   **Restricted `place-expr` grammar and ordered prefixes:** Checking
-    `HandleExprInPostfixLoop` (`toolchain/parse/handle_expr.cpp`) showed that
-    treating `^` as taking an ordinary expression causes `(` in
-    `^B (const ^A i32*)*` and `^A (i32, i32)*` to parse greedily as function
-    calls; checking `toolchain/parse/precedence.cpp` showed `TypePrefix` is
-    non-associative (to reject `const const T`), requiring an ordered prefix
-    sequence rather than right-associative `TypePrefix`. Follow-up agent review
-    also caught four omissions in the initial restricted grammar: including
-    `Core`, `Cpp`, and `package` keyword roots; forbidding whitespace after `^`
-    so bare `^ (i32, i32)*` stays unambiguous; permitting `(` inside
-    parameterized interface projections (`^x.(Core.IndexWith(i32).Elts)`); and
-    fixing `^*p.any` examples to `^p->any` under `.` > `*` precedence.
+-   **Call ambiguity, non-associative `TypePrefix`, and numeric tuple lexing:**
+    Checking `HandleExprInPostfixLoop` (`toolchain/parse/handle_expr.cpp`)
+    originally surfaced the `^A (i32, i32)*` / `^B (const ^A i32*)*` call
+    ambiguity, and checking `toolchain/parse/precedence.cpp` showed `TypePrefix`
+    is non-associative (to reject `const const T`), requiring an ordered prefix
+    sequence rather than right-associative `TypePrefix`. Follow-up review on
+    `2026-12-14` added `Core`, `Cpp`, and `package` keyword roots, required no
+    whitespace after `^` to keep bare `^ (i32, i32)*` unambiguous, and fixed
+    `^*p.any` examples to `^p->any` under Carbon's `.` > `*` precedence; the
+    `2026-12-16` `#syntax` decision then superseded the restricted-postfix rule
+    with the simpler no-whitespace dotted-path plus `^(...)` rule to resolve
+    `^A .T` as well. Checking `Lexer::CanFormRealLiteral()`
+    (`toolchain/lex/lex.cpp`) confirmed that numeric literals immediately
+    following `.` or `->` without whitespace already lex as `IntLiteral` tokens
+    rather than `RealLiteral`, so chained provisional tuple paths such as
+    `^return.0.1` lex cleanly without lexer changes.
 -   **Global keywords and shadowing:** Checking `toolchain/lex/token_kind.def`
     showed that `any`, `none`, `eternal`, `fields`, `owned`, `erased_external`,
     and `mutable` were unreserved. Agent review noted that allowing a local
@@ -934,8 +1017,8 @@ place set (for example, calling `fn F(const ref x: i32, ref y: i32)` with one
         (`2026-02-04`); the extra indirection (`^x ref x` with `^x <= ^default`
         rather than `^default ref x`) lets invalidating `^x` directly imply
         invalidating containing place sets without necessarily invalidating
-        other members of `^default`, and provides concrete names (`^A.B`, `^*p`)
-        for diagnostics (`2026-02-10`).
+        other members of `^default`, and provides concrete names (`^A.B`,
+        `^(*p)`) for diagnostics (`2026-02-10`).
     -   **Minuses:** In mixed-mutability signatures such as
         `fn Tricky(ref self, const ref rhs: Self) -> ref i32`, unannotated
         `-> ref` being const-preserving over `^(self, rhs)` rather than always
@@ -1032,13 +1115,13 @@ place-set parameters together.
         meaning; prevents implicit `^A` from taking a mutable pointer (requiring
         explicit `[^A mutable]`); prevents mutating `*q` in
         `fn F(p: const ^A i32*, q: ^A i32*)` without `[^A mutable]`.
-2.  **Model B — Mirror `ref` parameters by way of `^*p <= ^A` (`safety_34`
+2.  **Model B — Mirror `ref` parameters by way of `^(*p) <= ^A` (`safety_34`
     implicit-introduction rule and `BufWriter` /
-    `fn F(p: const ^A i32*, q: ^A i32*)` examples; `safety_33` `^*p` unification
-    note):** `p: ^A i32*` makes `^*p` mutable (`<= ^A`); `p: const ^A i32*`
-    makes `^*p` `maybe_const` (`<= ^A`), so `fn F(p: const ^A i32*) -> ^A i32*`
-    is const-preserving. Non-pointer class parameters (such as
-    `class Slice(^A of T)`) retain `maybe_const` `^A`.
+    `fn F(p: const ^A i32*, q: ^A i32*)` examples; `safety_33` `^(*p)`
+    unification note):** `p: ^A i32*` makes `^(*p)` mutable (`<= ^A`);
+    `p: const ^A i32*` makes `^(*p)` `maybe_const` (`<= ^A`), so
+    `fn F(p: const ^A i32*) -> ^A i32*` is const-preserving. Non-pointer class
+    parameters (such as `class Slice(^A of T)`) retain `maybe_const` `^A`.
     -   **Pluses:** Uniform with `ref` parameters and `p: i32*` /
         `p: const i32*`; preserves the adding-`^A` principle; supports implicit
         `^A` for mutable pointers (for example, `BufWriter`) and mixed
@@ -1092,7 +1175,7 @@ docs:
     drafting [library_examples.md](../library_examples.md#coreslice), agent
     review surfaced that under Model B inside a `maybe_const`-parameterized
     class (`Core.Slice(^Elt of T: type)`) or `impl forall [^A]`, `ptr: ^Elt T*`
-    requires `mutable` while `ptr: const ^Elt T*` makes `^*ptr` `maybe_const`,
+    requires `mutable` while `ptr: const ^Elt T*` makes `^(*ptr)` `maybe_const`,
     preventing a single member constructor from matching `^Elt`'s instantiated
     mutability. That review added `Core.SliceFromRawParts` in
     `library_examples.md` and recorded the open question in
@@ -1507,7 +1590,7 @@ returns, and how returns determine `const` versus const-preserving mutability.
         [ownership.md#corerc-and-corearc-destruction-invalidating-qany](ownership.md#corerc-and-corearc-destruction-invalidating-qany)).
         Excluding external place sets from untyped `^A.erased_external` would
         leave `invalidate(^Q.any)` unsound for that case unless `Core.Destroy`
-        separately used a typed projection such as `^Q.(as T).any`.
+        separately used a typed projection such as `^(Q.(as T).any)`.
 -   **Return exclusion rules:** `ref` and type-parameter returns — including
     `-> ^any ref` (`2026-02-23`, attendees: `josh11b`, `zygoloid`, `chandlerc`)
     — exclude `val` (no addresses) and `var` (destroyed at end of function)

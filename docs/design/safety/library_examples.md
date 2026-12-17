@@ -79,7 +79,7 @@ proposals:
 | :-- | :-- | :-- |
 | Types and aliases | `Core.Str` (`str`), `Core.Optional`, `Core.MaybeUnformed`, `Core.Array` (`array(T, N)`), `Core.Int`, `Core.IntLiteral`, `Core.CppCompat.VoidBase`, `Core.CppCompat.NullptrT` | `Core.Slice`, `Core.View`, `Core.Buf` (`buf`), `Core.RelBuf`, `Core.BufWriter`, `Core.Box`, `DefaultBoxDeallocate`, `UnsafeAlloc`, `HeapArray`, `Matrix`, `RingBuffer`, `RingQueue`, `BumpArenaAllocatorTrivialDestroy`, `BumpArenaAllocator`, `Core.Rc`, `Core.Arc`, `Core.Storage`, `Core.Mutex`, `Core.Atomic`, `Core.AtomicInt`, `OnceCell`, `Core.ThreadLocal`, `Core.CppCompat.Const` |
 | Interfaces and helpers | `Core.Deref`, `Core.IndexWith`, `Core.IndirectIndexWith`, `Core.Copy`, `Core.Default`, `Core.UnformedInit`, `Core.Iterate`, `Core.ImplicitAs`, `Core.AssignWith`, `Core.Call`, `Core.Destroy` (as a prelude constraint; accepted destructor syntax uses `fn destroy`), `Core.TrivialDestroy`, `Core.SelfDestruct` | `impl as Core.Destroy` (destructor-interface effect syntax), `unsafe Core.SelfDestruct`, `Core.DynamicDestroy`, `Core.Move`, `Core.Effect`, `Core.ThreadGuard`, `BoxDeallocate`, `Core.SliceFromRawParts`, `Allocator.Delete`, `CreateThread`, `Callback(...)` |
-| Syntax and annotations | `ref`, `val`, `var`, `unsafe as`, `choice`, `adapt`, conditional methods | Place-set `const` / `mutable` / `of`, `^A`, `^unsafe`, `^return`, `alias ^X = ...`, `^A.(as T)`, `disjoint owned`, `may_overlap owned`, `unsafe disjoint owned`, `abstract`, `shared`, `guarded ^Guarded;`, `guarded(...)`, `~`, `unsafe fn`, prefix `unsafe`, `unsafe interface` / `unsafe impl`, `unsafe=`, `init(ref storage) = ...`, trailing `invalidate(...)` / `move(...)` / `mix(...)` / `shared(...)`, `call(...)`, `E(^y)`, `effect(E)`, `- invalidate(...)`, `^F f: FT`, `[[overwrites]]`, `[[ignores]]`, `[[disjoint]]`, `where locked(...)` / `where readlocked(...)`, `if let`, leading-dot `.Make(...)` / `.Unset`, class-parameter defaults |
+| Syntax and annotations | `ref`, `val`, `var`, `unsafe as`, `choice`, `adapt`, conditional methods | Place-set `const` / `mutable` / `of`, `^A`, unparenthesized `->` and numeric segments in `^` paths (`^p->any`, `^return.0`), `^unsafe`, `^return`, `alias ^X = ...`, `^(A.(as T))`, `disjoint owned`, `may_overlap owned`, `unsafe disjoint owned`, `abstract`, `shared`, `guarded ^Guarded;`, `guarded(...)`, `~`, `unsafe fn`, prefix `unsafe`, `unsafe interface` / `unsafe impl`, `unsafe=`, `init(ref storage) = ...`, trailing `invalidate(...)` / `move(...)` / `mix(...)` / `shared(...)`, `call(...)`, `E(^y)`, `effect(E)`, `- invalidate(...)`, `^F f: FT`, `[[overwrites]]`, `[[ignores]]`, `[[disjoint]]`, `where locked(...)` / `where readlocked(...)`, `if let`, leading-dot `.Make(...)` / `.Unset`, class-parameter defaults |
 
 The declarations follow three simplifying conventions:
 
@@ -687,7 +687,7 @@ class RingBuffer(T: Core.UnformedInit & Core.Move) {
   private var head: i32;
   private var size: i32;
 
-  alias ^Elts = ^alloc.Elts.(as T);
+  alias ^Elts = ^(alloc.Elts.(as T));
 
   fn Make(capacity: i32) -> Self {
     Core.Assert(capacity >= 0);
@@ -739,7 +739,7 @@ allocated objects on `Reset`. Converting the slab element place set to
 class BumpArenaAllocatorTrivialDestroy {
   private var allocs: Core.Buf(HeapArray(u8));
 
-  alias ^Elts = ^allocs.Elts.Elts.(as Core.CppCompat.VoidBase);
+  alias ^Elts = ^(allocs.Elts.Elts.(as Core.CppCompat.VoidBase));
 
   fn Make() -> Self;
   fn Allocate[T: Core.TrivialDestroy](ref self, var x: T) -> ^Elts T*;
@@ -749,7 +749,7 @@ class BumpArenaAllocatorTrivialDestroy {
 class BumpArenaAllocator {
   private var allocs: Core.Buf(HeapArray(u8));
 
-  alias ^Elts = ^allocs.Elts.Elts.(as Core.CppCompat.VoidBase);
+  alias ^Elts = ^(allocs.Elts.Elts.(as Core.CppCompat.VoidBase));
 
   class Deallocator(^A) {
     impl as BoxDeallocate {
@@ -980,7 +980,7 @@ class Core.Storage(T: type) {
 decoupled heap or optional lifetimes, array elements are inline subobjects that
 share fate with the array itself, so `^Elts` is a member place set rather than
 an `owned` place set (used in self-referential pointers such as
-`^packet.(header.Elts, body.Elts)*` in
+`^(packet.(header.Elts, body.Elts))*` in
 [single ownership](single_ownership.md#self-referential-owning-types)).
 
 ```carbon

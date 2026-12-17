@@ -177,7 +177,7 @@ fn ErrorEvenInPermissive(ref y: i32) -> i32 {
   var p: i32* = &y;
   if (true) {
     var x: i32 = 0;
-    p = &x;  // Replaces flow-sensitive `^*p` with `^x`.
+    p = &x;  // Replaces flow-sensitive `^(*p)` with `^x`.
   }  // Emits `destroy(^x)`, containing the whole place set `^x`.
   // ❌ Error even in permissive mode: `p` is definitely dangling.
   return *p;
@@ -188,7 +188,7 @@ fn AllowedInPermissive(cond: bool, ref y: i32) -> i32 {
   if (cond) {
     var x: i32 = 0;
     p = &x;
-  }  // Emits `destroy(^x)`; at the join, `^*p` is `^(y, x)`, which is not
+  }  // Emits `destroy(^x)`; at the join, `^(*p)` is `^(y, x)`, which is not
      // contained in `^x`.
   // ✅ Allowed in permissive mode (rejected in strict mode).
   return *p;
@@ -371,7 +371,7 @@ auto F2(const C& a, C& b, C* p) -> const C*;
 ```
 
 ```carbon
-// Translated Carbon signatures (with `^*p` meaning the target place set of the
+// Translated Carbon signatures (with `^(*p)` meaning the target place set of the
 // pointer inside `p`, or `^none` if null):
 fn Cpp.F1(const ref a: Cpp.C, ref b: Cpp.C, p: Core.Optional(Cpp.C*))
     -> const ref Cpp.C unknown;
@@ -407,11 +407,11 @@ auto F4(const C& a, const C* q, C& b, C* p) -> C*;
 ```carbon
 // Translated Carbon signatures:
 fn Cpp.F3(a: Cpp.C, q: Core.Optional(const Cpp.C*), ref b: Cpp.C,
-          p: Core.Optional(Cpp.C*)) -> ^(b, *p).any ref Cpp.C unknown;
+          p: Core.Optional(Cpp.C*)) -> ^((b, *p).any) ref Cpp.C unknown;
 
 fn Cpp.F4(a: Cpp.C, q: Core.Optional(const Cpp.C*), ref b: Cpp.C,
           p: Core.Optional(Cpp.C*))
-    -> Core.Optional(^(b, *p).any Cpp.C*) unknown;
+    -> Core.Optional(^((b, *p).any) Cpp.C*) unknown;
 ```
 
 **Tradeoff:** Unioning every eligible parameter into the return place set can be
@@ -467,9 +467,9 @@ strict mode rejects, including:
 Invalidation checking differs between modes by _overlap_ versus _inclusion_:
 
 -   Strict mode invalidates a pointer `p` whenever an invalidation effect
-    _overlaps any_ part of `^*p`.
+    _overlaps any_ part of `^(*p)`.
 -   Permissive mode diagnoses definite undefined behavior only when a definite
-    destruction _contains the whole_ place set `^*p`, allowing pointers that
+    destruction _contains the whole_ place set `^(*p)`, allowing pointers that
     conditionally refer to either a valid or an invalid object.
 
 Pointers and references returned by an unsafe C++ call in permissive mode

@@ -72,7 +72,7 @@ of `^A` subsumes `mix(^A)` at a loss of precision. A multi-argument form
 
 ```carbon
 fn SwapBoxes(^ ref b1: Core.Box(i32), ref b2: Core.Box(i32))
-    mix(^(b1, b2).Elt) {
+    mix(^((b1, b2).Elt)) {
   var temp: Core.Box(i32) = ~b1;
   b1 = ~b2;
   b2 = ~temp;
@@ -81,14 +81,14 @@ fn SwapBoxes(^ ref b1: Core.Box(i32), ref b2: Core.Box(i32))
 var ba: Core.Box(i32) = .Make(3);
 var bb: Core.Box(i32) = .Make(4);
 
-var pa: ^(ba, bb).Elt i32* = &ba.Ref();
+var pa: ^((ba, bb).Elt) i32* = &ba.Ref();
 var fsa: i32* = &ba.Ref();         // flow-sensitive: initially `^ba.Elt`
 var ia: ^ba.Elt i32* = &ba.Ref();  // static: only `^ba.Elt`
 
 SwapBoxes(ref ba, ref bb);
 
-Core.Assert(pa == &bb.Ref());   // ✅ Static set already covers `^(ba, bb).Elt`.
-Core.Assert(fsa == &bb.Ref());  // ✅ Flow-sensitive set widens to `^(ba, bb).Elt`.
+Core.Assert(pa == &bb.Ref());   // ✅ Static set already covers `^((ba, bb).Elt)`.
+Core.Assert(fsa == &bb.Ref());  // ✅ Flow-sensitive set widens to `^((ba, bb).Elt)`.
 // ❌ Error: `ia` is invalid because its static set omits `^bb.Elt`.
 Use(*ia);
 ```
@@ -109,7 +109,7 @@ if (true) {
   // ❌ Error: `pb` was invalidated by `invalidate(^Elts)`.
   Use(*pb);
 
-  // ✅ `pc` stays valid; flow-sensitive place set widens to `^(b.Elts, r).Elt`.
+  // ✅ `pc` stays valid; flow-sensitive place set widens to `^((b.Elts, r).Elt)`.
   Use(*pc);
 }
 // ❌ Error: destroying `r` invalidated `^r.any`, invalidating `pc`.
@@ -122,9 +122,9 @@ same call, such as a `var` parameter destroyed on return:
 
 ```carbon
 // ❌ Error: `^b.Elt` is invalidated when `var b` is destroyed at return, so
-// `mix(^(b, return).Elt)` cannot guarantee pointers into `^b.Elt` survive.
+// `mix(^((b, return).Elt))` cannot guarantee pointers into `^b.Elt` survive.
 fn F(var b: Core.Box(i32), t: bool) -> Core.Box(i32)
-    mix(^(b, return).Elt) {
+    mix(^((b, return).Elt)) {
   if (t) {
     return ~b;                     // Transfers ownership.
   } else {
@@ -155,7 +155,7 @@ place sets.
     set also contains `^B.xi`.
 -   `move(^A, ^B)` adds `^A`'s owned places to `^B` without removing existing
     contents of `^B` unless paired with another `move(^B, ...)` effect.
--   `mix(^(A, B).owned)` subsumes `move(^A, ^B)` at a loss of precision.
+-   `mix(^((A, B).owned))` subsumes `move(^A, ^B)` at a loss of precision.
 -   Because user-supplied effects apply before implied return effects (see
     [composition and ordering](safety_effects.md#composition-ordering-and-subsumption)),
     `move(^b, ^return)` transfers ownership out of `var b` before `b` is
@@ -182,13 +182,13 @@ var fsa: i32* = &ba.Ref();  // flow-sensitive: `^ba.Elt`
 var fsb: i32* = &bb.Ref();  // flow-sensitive: `^bb.Elt`
 
 SwapBoxes2(ref ba, ref bb);
-// `^*fsa` is now `^bb.Elt` and `^*fsb` is now `^ba.Elt`.
+// `^(*fsa)` is now `^bb.Elt` and `^(*fsb)` is now `^ba.Elt`.
 Core.Assert(fsa == &bb.Ref());
 Core.Assert(fsb == &ba.Ref());
 
 fn MaybeSwap(^ ref b1: Core.Box(i32), ref b2: Core.Box(i32), s: bool)
     // Conditional transfer must use `mix`, not `move`.
-    mix(^(b1, b2).Elt) {
+    mix(^((b1, b2).Elt)) {
   if (s) {
     SwapBoxes2(ref b1, ref b2);
   }
@@ -219,7 +219,7 @@ class PacketValidation {
 
   var packet: Packet;
   // Unowned pointer into `self.packet.header` or `self.packet.body`.
-  var first_invalid: Core.Optional(^packet.(header.Elts, body.Elts)*);
+  var first_invalid: Core.Optional(^(packet.(header.Elts, body.Elts))*);
 }
 ```
 
@@ -401,9 +401,9 @@ buffer built on `HeapArray(Core.MaybeUnformed(T))` (using
 with `T: Core.UnformedInit & Core.Move`, discharging its formed-range invariant
 internally with `unsafe as T`). Unlike `Core.Buf`'s uninitialized growth tail,
 upfront initialization to unformed is acceptable for a bounded ring buffer, and
-`alias ^Elts = ^alloc.Elts.(as T);` narrows the public place set to `T` without
-declaring a new `owned` place set. Because `RingBuffer` never reallocates,
-`PushBack` causes no invalidation; `PopFront` emits
+`alias ^Elts = ^(alloc.Elts.(as T));` narrows the public place set to `T`
+without declaring a new `owned` place set. Because `RingBuffer` never
+reallocates, `PushBack` causes no invalidation; `PopFront` emits
 `invalidate(^Elts) mix(^Elts.owned, ^return.owned)` and `Clear` emits
 `invalidate(^Elts.any)`.
 
@@ -422,7 +422,7 @@ for any `T`:
 ```carbon
 class BumpArenaAllocatorTrivialDestroy {
   private var allocs: Core.Buf(HeapArray(u8));
-  alias ^Elts = ^allocs.Elts.Elts.(as Core.CppCompat.VoidBase);
+  alias ^Elts = ^(allocs.Elts.Elts.(as Core.CppCompat.VoidBase));
 
   fn Allocate[T: Core.TrivialDestroy](ref self, var x: T) -> ^Elts T*;
   fn Reset(ref self) invalidate(^Elts);
@@ -454,7 +454,7 @@ class Core.Box(T: Core.Destroy,
 
 class BumpArenaAllocator {
   private var allocs: Core.Buf(HeapArray(u8));
-  alias ^Elts = ^allocs.Elts.Elts.(as Core.CppCompat.VoidBase);
+  alias ^Elts = ^(allocs.Elts.Elts.(as Core.CppCompat.VoidBase));
 
   class Deallocator(^A) {
     impl as BoxDeallocate {

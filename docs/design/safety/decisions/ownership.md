@@ -106,8 +106,8 @@ a forest) or only requiring at most one owner.
     "Proposal")
     -   **Pluses:** Allows safe destruction without ownership cycles.
     -   **Minuses:** Requires enforcing on assignment `self.p = x` that `^self`
-        is not transitively reachable by way of ownership edges from `^*x` (and
-        `^*x` is not already owned).
+        is not transitively reachable by way of ownership edges from `^(*x)`
+        (and `^(*x)` is not already owned).
 2.  **Require unique ownership without forbidding cycles** (`safety_09`,
     "Further thoughts", 2025-10-13; adopted for now)
     -   **Pluses:** Sufficient for memory safety (accepting memory leaks as
@@ -340,7 +340,7 @@ emit `invalidate(^Q)` or `invalidate(^Q.any)`?
     -   **Minuses:** Broadly invalidates `^DefaultRcPlaceSet.any` /
         `^DefaultArcPlaceSet.any` across handles sharing the default `abstract`
         place set (developers needing isolation pass a custom `abstract` place
-        set; type-filtered `^Q.(as T).any` was noted as a narrower option if
+        set; type-filtered `^(Q.(as T).any)` was noted as a narrower option if
         untyped `^A.erased_external` had not included all external place sets or
         if finer per-type precision were later desired).
 
@@ -570,7 +570,7 @@ how `Arc` enables safe cross-thread sharing.
         across threads and treated `Arc` like an unowned pointer with
         `GetRef`/`GetCRef` (superseded by `shared` places in `safety_43` and
         proposal #8118).
-2.  **Using `^A.(as Data)` for `self.data`** (`safety_51`, `TODO` on `data`)
+2.  **Using `^(A.(as Data))` for `self.data`** (`safety_51`, `TODO` on `data`)
     -   **Pluses:** Considered to keep `Destroy` from invalidating `self.data`.
     -   **Minuses:** `safety_51` raised the concern that sharing `Rc` might not
         see outstanding `T` references as invalidated.

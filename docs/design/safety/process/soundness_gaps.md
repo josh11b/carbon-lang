@@ -52,13 +52,13 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
     -   [28. Pointer parameters naming an enclosing `maybe_const` class parameter](#28-pointer-parameters-naming-an-enclosing-maybe_const-class-parameter)
     -   [29. Const-preserving `maybe_const` breaks covariant `const ref` and `const (...*)*` parameters](#29-const-preserving-maybe_const-breaks-covariant-const-ref-and-const--parameters)
     -   [30. Persistent aliases to flow-sensitive locals break strong updates](#30-persistent-aliases-to-flow-sensitive-locals-break-strong-updates)
-    -   [31. Erased place sets make dynamic downcasts (`^A.(as T)`) unsound](#31-erased-place-sets-make-dynamic-downcasts-aas-t-unsound)
+    -   [31. Erased place sets make dynamic downcasts (`^(A.(as T))`) unsound](#31-erased-place-sets-make-dynamic-downcasts-aas-t-unsound)
     -   [32. `move` and `mix` miss nested `disjoint owned` paths](#32-move-and-mix-miss-nested-disjoint-owned-paths)
     -   [33. `move(^A, ^B)` contradicts binary interface and virtual effect polarity](#33-movea-b-contradicts-binary-interface-and-virtual-effect-polarity)
     -   [34. `shared(^b.Elt)` does not propagate upward to owner `^b` or across `move`/`mix`](#34-sharedbelt-does-not-propagate-upward-to-owner-b-or-across-movemix)
     -   [35. Aliased locks and non-singleton `*p` lock paths break mutual exclusion](#35-aliased-locks-and-non-singleton-p-lock-paths-break-mutual-exclusion)
     -   [36. `move_from` and `~` on locals and fields leave existing pointers and wrappers valid](#36-move_from-and--on-locals-and-fields-leave-existing-pointers-and-wrappers-valid)
-    -   [37. `init(^A)` and `init(^*p)` on non-singleton places mark uninitialized places formed](#37-inita-and-initp-on-non-singleton-places-mark-uninitialized-places-formed)
+    -   [37. `init(^A)` and `init(^(*p))` on non-singleton places mark uninitialized places formed](#37-inita-and-initp-on-non-singleton-places-mark-uninitialized-places-formed)
     -   [38. Self-referential owning types break under relocation, copying, sends, and initialization](#38-self-referential-owning-types-break-under-relocation-copying-sends-and-initialization)
     -   [39. Higher-order exclusions, `E(^none)`, `E(^self.Elts)`, and deduction tie-breakers drop live effects](#39-higher-order-exclusions-enone-eselfelts-and-deduction-tie-breakers-drop-live-effects)
     -   [40. Pure-Carbon `unknown` misses shallow-`const` pointers and `Core.Rc` behind `const ref` or values](#40-pure-carbon-unknown-misses-shallow-const-pointers-and-corerc-behind-const-ref-or-values)
@@ -309,7 +309,7 @@ Under current rules, no translated signature makes this track the capture:
     an omitted argument on `ref x: Cpp.X()` introduces a fresh parameter
     `^_1 <= ^default` that never widens `x`'s `^A` to include `^v`.
 -   Capturing a subobject or element (such as `&pair.i` or `&v[0]` into
-    `Cpp.X(^A of i32)`) requires `^default.any.(as i32)`, not only `^v`.
+    `Cpp.X(^A of i32)`) requires `^(default.any.(as i32))`, not only `^v`.
 
 If `Attach` is called without widening `x`'s place set, a later `x.DoThing()`
 does not invalidate `^v.owned`.
@@ -325,9 +325,10 @@ reference parameters.
     capture-capable mutable C++ parameters (`ref x: Cpp.X(^A)`) with deep
     non-overlap (`^`), which contradicts widening `^A` to include `^v`. Emit
     shallow non-overlap between `^x` and other mutable `ref` parameters paired
-    with an explicit capture constraint `[[^v.any.(as T) <= ^A]]` (or split into
-    `^M` and `^C` under Gap #1), letting pass-2 deduction widen flow-sensitive
-    `x: Cpp.X()` automatically while rejecting non-widening static types.
+    with an explicit capture constraint `[[^(v.any.(as T)) <= ^A]]` (or split
+    into `^M` and `^C` under Gap #1), letting pass-2 deduction widen
+    flow-sensitive `x: Cpp.X()` automatically while rejecting non-widening
+    static types.
 -   **Transitive and untyped captures:** For transfer functions such as
     `CopyPtr(X& dst, const X& src)`, preserve the mutability of `src`'s mutable
     parameter `^M_src` when widening `dst`'s `^M_dst`, and include `^v.owned`
@@ -438,8 +439,8 @@ framing; the heuristic gaps below remain open):
     Because `F3`/`F4` exclude `const` parameters from mutable returns, the
     translated return is `^fb.any ref i32` and requires no `unsafe`. Destroying
     `u` leaves the returned reference valid in strict Carbon -> use-after-free.
-    Additionally, `^(b, *p).any` omits explicit external place sets of concrete
-    mutable parameters such as `ref b: Cpp.D(^A)`
+    Additionally, `^((b, *p).any)` omits explicit external place sets of
+    concrete mutable parameters such as `ref b: Cpp.D(^A)`
     ([places.md](../places.md#xerased_external-and-xany)).
 
 2.  **Return-only safe classification and `static`/global reference returns:**
@@ -559,16 +560,17 @@ Six rule gaps remain in permissive mode:
     for hazard effects unless permissive mode or an `unsafe` signature marker
     explicitly discharges omitted hazard effects and parameter captures.
 3.  **Sequential `destroy` accumulation, subobjects, and `^none`:** Checking
-    whether a single `destroy` contains `^*p` misses definite undefined behavior
-    when `^*p = ^(x, y)` and both `x` and `y` leave scope sequentially
-    (`destroy(^y)` then `destroy(^x)`). Permissive checking needs cumulative
-    destroyed-place tracking (`^*p \ Destroyed == ∅`) and must avoid treating
-    empty `^none` as vacuously contained. In addition, `destroy(^x)` must
-    definitely destroy `^x.fields` and `may_overlap owned` members (not only
-    `^x`), or `&x.field` and `&opt.Get()` escape permissive diagnostics; and
-    because `destroy(^x)` only invalidates `disjoint owned` storage, returning a
-    pointer into a local `Core.Box` or `Core.Buf` escapes permissive diagnostics
-    unless `Core.Destroy` emits `destroy` on owned storage.
+    whether a single `destroy` contains `^(*p)` misses definite undefined
+    behavior when `^(*p) = ^(x, y)` and both `x` and `y` leave scope
+    sequentially (`destroy(^y)` then `destroy(^x)`). Permissive checking needs
+    cumulative destroyed-place tracking (`^(*p) \ Destroyed == ∅`) and must
+    avoid treating empty `^none` as vacuously contained. In addition,
+    `destroy(^x)` must definitely destroy `^x.fields` and `may_overlap owned`
+    members (not only `^x`), or `&x.field` and `&opt.Get()` escape permissive
+    diagnostics; and because `destroy(^x)` only invalidates `disjoint owned`
+    storage, returning a pointer into a local `Core.Box` or `Core.Buf` escapes
+    permissive diagnostics unless `Core.Destroy` emits `destroy` on owned
+    storage.
 4.  **Hybrid interface polarity of `destroy(^A)`:** `destroy(^A)` acts as a
     hazard in strict mode (`destroy` subsumed by `invalidate`), yet as a
     guarantee ("definitely destroyed") in permissive mode. Treating it purely as
@@ -608,14 +610,14 @@ destroyed-set tracking and subobject/`owned` behavior for `destroy`, clarify
     values (rejecting `^Cpp.any` and conservatively invalidated pointers unless
     `unsafe return` escalates to Category 2).
 -   **Per-pointer live-constituent tracking and recursive `destroy`:** Track for
-    each pointer `p` the live subset `Live(p) <= ^*p` instead of a flat
+    each pointer `p` the live subset `Live(p) <= ^(*p)` instead of a flat
     cumulative destroyed set (which breaks when a local is reinitialized, as in
     `b = .Make(2); p = &b.Ref();`). Remove `^A` from `Live(p)` on `destroy(^A)`,
     propagate `Live(q) := Live(p)` across pointer copies and tracked struct or
     `Core.Optional` field stores (resetting only on fresh `&z` rather than
-    resetting to `^*q`, which would resurrect an already-destroyed `^y`), union
-    at control-flow joins, and diagnose definite UB when `^*p != ^none` and
-    `Live(p)` is empty. Propagate `destroy(^x)` downward to `^x.fields` and
+    resetting to `^(*q)`, which would resurrect an already-destroyed `^y`),
+    union at control-flow joins, and diagnose definite UB when `^(*p) != ^none`
+    and `Live(p)` is empty. Propagate `destroy(^x)` downward to `^x.fields` and
     `may_overlap owned` members, and propagate `destroy` recursively through
     uniquely owned `disjoint owned` storage (such as `Core.Buf(Core.Box(i32))`)
     while stopping at `unsafe owned` multi-owners (`Core.Rc`, `Core.Arc`) and
@@ -1536,9 +1538,9 @@ interior-mutable statics (`&'static AtomicI32`, Carbon globals).
         satisfiable only by leaked exclusive allocations.
 -   **Open choices:** Support for `&'static mut T` and generic `T: 'static`,
     coupling to `!Sync` handling (Gap #7), and whether generic returns accept
-    `^x.(I.B) = const ^eternal` by way of covariant conversion into `^x.any` or
-    require explicit `^(x.any, const eternal)`. Related to Gaps #7, #8, #9, #15,
-    #25, #27, #34, and #62.
+    `^(x.(I.B)) = const ^eternal` by way of covariant conversion into `^x.any`
+    or require explicit `^(x.any, const eternal)`. Related to
+    Gaps #7, #8, #9, #15, #25, #27, #34, and #62.
 
 ### 50. LLVM `poison` semantics for freed pointers contradicts safe Rust raw-pointer equality and Gap #13
 
@@ -2016,7 +2018,7 @@ escape, rejecting references derived from containers, slices, and `Core.Rc`.
 
 -   **Restrict substituted `move_from` targets to trackable singletons:** Check
     every place in the substituted `move_from(^E)` argument (including
-    `move_from(^p.a)` on field projections, `move_from(^*p)` on pointer
+    `move_from(^p.a)` on field projections, `move_from(^(*p))` on pointer
     parameters, and calls converting `ref T -> ref Core.MaybeUnformed(T)` with
     `move_from`), permitting only:
     1.  Direct local `var` bindings and their field projections, tracing through
@@ -2104,9 +2106,9 @@ or `const`/`shared` stripping.
         `move_from(^self)` and `invalidate(^self)` (Gap #36), while keeping
         unformed writes into storage already statically typed
         `Core.MaybeUnformed(T)` valid on container elements per Gap #18.
-    3.  **`Core.MaybeUnformed(T)` to `T`:** Keep `^A.(as T)` safe strictly as a
-        place-set subset in `alias` declarations (preserving `RingBuffer`'s
-        `alias ^Elts = ^alloc.Elts.(as T);`), while gating actual `T*` or
+    3.  **`Core.MaybeUnformed(T)` to `T`:** Keep `^(A.(as T))` safe strictly as
+        a place-set subset in `alias` declarations (preserving `RingBuffer`'s
+        `alias ^Elts = ^(alloc.Elts.(as T));`), while gating actual `T*` or
         `ref T` formation from `Core.MaybeUnformed(T)` behind flow proof of
         formed state, a dynamic check, or `unsafe`.
 
@@ -2192,8 +2194,8 @@ such as `Core.Optional(T).Elt`:
     storage valid).
 2.  **Bare `move` or `mix` without `invalidate` keeps inline pointers
     dangling:** Even without `invalidate`, applying `move(^o1, ^o2)` or
-    `mix(^(o1, o2).Elt)` to `Core.Optional(i32)` moves the payload's bytes to a
-    different inline address (and may leave `o1` in state `.None`) rather than
+    `mix(^((o1, o2).Elt))` to `Core.Optional(i32)` moves the payload's bytes to
+    a different inline address (and may leave `o1` in state `.None`) rather than
     transferring a stable heap address. Keeping a pointer `p = &o1.Ref()` valid
     by remapping or widening it to `^o2.Elt` lets `*p` still point at `o1`'s
     now-inactive `.None` slot (unformed read or type confusion).
@@ -2612,14 +2614,14 @@ whether invalidating `^a` invalidates `^unsafe C(^a)*`), and resolve the
 [library_examples.md](../library_examples.md#coreslice).
 
 Under [places.md](../places.md#explicit-place-set-parameters-and-arguments), a
-function pointer parameter `ptr: ^A T*` requires `^*ptr` to be `mutable`, while
-`ptr: const ^A T*` makes `^*ptr` `maybe_const` (which cannot initialize a
-mutable `^A T*` field). Inside a class parameterized by a `maybe_const` place
+function pointer parameter `ptr: ^A T*` requires `^(*ptr)` to be `mutable`,
+while `ptr: const ^A T*` makes `^(*ptr)` `maybe_const` (which cannot initialize
+a mutable `^A T*` field). Inside a class parameterized by a `maybe_const` place
 set such as `class Core.Slice(^Elt of T: type)`, neither form lets a member
 constructor `FromRawParts(ptr: ..., size: i32) -> Self` match `^Elt`'s
-instantiated mutability for both `Core.Slice(^A i32)` and
-`Core.Slice(const ^A i32)` (whereas `Core.AssignWith` on `^A T*` avoids this by
-writing `other: Self`).
+instantiated mutability for both `Core.Slice(^A i32)` and `Core.Slice(const ^A
+i32)` (whereas `Core.AssignWith` on `^A T*` avoids this by writing `other:
+Self`).
 
 Separately, `impl forall [^A, T: type] ^A T* as Core.AssignWith(^A T*)` with
 `[[overwrites(^self, ^A)]]`
@@ -2824,7 +2826,7 @@ strong updates).
     `p` (dropping Pass-2 inner-set resolution, which contradicts Rejected
     option 2 above and Gap #52 Option A). Paired with Gap #52.
 
-### 31. Erased place sets make dynamic downcasts (`^A.(as T)`) unsound
+### 31. Erased place sets make dynamic downcasts (`^(A.(as T))`) unsound
 
 **Affected docs:**
 [inheritance.md](../inheritance.md#base-class-place-set-parameters),
@@ -2855,7 +2857,7 @@ fn DowncastUaf() {
     var bp: ^d B(^(x, y))* = &d;
     // Runtime RTTI sees only erased `D`, so downcasting to `D(^y, ^x)` succeeds
     // and swaps `^X` and `^Y` (breaking invariance and `[[disjoint]]`).
-    let dp: ^d.(as D(^y, ^x)) D(^y, ^x)* = DynamicCast(bp);
+    let dp: ^(d.(as D(^y, ^x))) D(^y, ^x)* = DynamicCast(bp);
     out = dp->py;  // Typed `^x i32*`, actually holds `&y`.
   }
   Core.Print(*out);  // Zero-`unsafe` stack use-after-free.
@@ -2977,7 +2979,7 @@ and define how `mix` and `invalidate` subsume `move` in interface matching.
     `destroy` in Gap #5):
     -   `move(^A, ^B1)` refines `move(^A, ^B2)` when `^B1 <= ^B2` (invariant in
         `^A`, covariant in `^B`).
-    -   `move(^A, ^B)` refines `mix(^(A, B).disjoint_owned)` paired with
+    -   `move(^A, ^B)` refines `mix(^((A, B).disjoint_owned))` paired with
         `invalidate(^A.may_overlap_owned)` (Gap #21).
     -   `move(^A, ^B)` refines deep `invalidate(^A.owned.any)` (shallow
         `invalidate(^A.disjoint_owned)` is insufficient because `move` also
@@ -3140,7 +3142,7 @@ itself is invalidated.
     exact unformed place (allowing `DoesInit(ref p.a)` while rejecting
     `Core.MaybeUnformed(Pair)` on enclosing `p` when only `p.a` is unformed).
 
-### 37. `init(^A)` and `init(^*p)` on non-singleton places mark uninitialized places formed
+### 37. `init(^A)` and `init(^(*p))` on non-singleton places mark uninitialized places formed
 
 **Affected docs:**
 [places.md](../places.md#var-and-pointer-parameters),
@@ -3150,7 +3152,7 @@ itself is invalidated.
 
 [places.md](../places.md#ref-parameters) defines `^x` for `ref x: C` as a
 singleton place even when bound to `*p` for a multi-place pointer `p`, and
-[places.md](../places.md#var-and-pointer-parameters) permits `init(^*p)` on
+[places.md](../places.md#var-and-pointer-parameters) permits `init(^(*p))` on
 pointer parameters. Under
 [initialization.md](../initialization.md#flow-sensitive-tracking-and-uninitialized-declarations),
 a maybe-unformed variable becomes definitely initialized after any call whose
@@ -3185,7 +3187,7 @@ non-singleton arguments to `init`).
         place; treat multi-place substitutions as no-ops for initialization
         state (or reject non-singleton arguments).
     2.  **Callee side:** Reject declaring `init(^A)` on a non-singleton
-        parameter `^A`, and verify `init(^*p)` strictly through the **entry
+        parameter `^A`, and verify `init(^(*p))` strictly through the **entry
         pointer value of `p`** (never through a reassigned `p = q` or an
         aliasing parameter `q` in the same place set).
 
@@ -3629,8 +3631,8 @@ subobjects).
     symbolic `p: i32*` in `^default` that may alias `&o.Ref()`.
     Explicitly specify that `may_overlap owned ^o.Elt` overlaps `^o` and
     `^o.fields` **without** being a covariant subset of `^o` or
-    `^o.(as Core.CppCompat.VoidBase)` (`^o.Elt <= ^o.owned <= ^o.any` only,
-    blocking `&o.Ref()` from widening into `^o.(as VoidBase)` or a base-class
+    `^(o.(as Core.CppCompat.VoidBase))` (`^o.Elt <= ^o.owned <= ^o.any` only,
+    blocking `&o.Ref()` from widening into `^(o.(as VoidBase))` or a base-class
     `^o Base*` and surviving `o.Reset()`). General invariant unifying this gap
     and Gap #26: *whenever implicit covariant widening `^X <= ^Y` is permitted,
     `invalidate(^X)` must invalidate `^Y`.*
@@ -3910,7 +3912,7 @@ fn CrossInstanceContamination() {
     var g2: BoxAndPtr = .Make(2);
     var p1: ^(g1, g2) BoxAndPtr* = &g1;
     var p2: ^(g1, g2) BoxAndPtr* = &g2;
-    // Both `p1->p` and `p2->p` project to `^(g1, g2).b.Elt i32*`.
+    // Both `p1->p` and `p2->p` project to `^((g1, g2).b.Elt) i32*`.
     p1->p = p2->p;  // Stores `&g2.b.Ref()` into `g1.p`!
   }  // Destroys `g2` and `g2.b`; `g1` still has type `BoxAndPtr` with `^g1.b.Elt`.
   Core.Print(*g1.p);  // Zero-`unsafe` heap use-after-free.
@@ -3933,7 +3935,7 @@ distinct instances' `^self` place sets, while keeping containers such as
     four counterexamples:
     1.  _Shallow-`const` pointer copy into a method:_
         `p1->AssignFromPtr(p2->p);` copies `p2->p` as mutable
-        `^(g1, g2).b.Elt i32*` and writes `&g2.b` into `g1.p` through
+        `^((g1, g2).b.Elt) i32*` and writes `&g2.b` into `g1.p` through
         `AssignFromPtr(ref self, p: ^self.b.Elt i32*)`.
     2.  _Sibling parameter with no field projection:_
         `PushTask(ref *p1, ~t)` with
@@ -4472,13 +4474,13 @@ allocations without invalidating pointers into the inner level:
 interface Swapper {
   // Declares shallow `invalidate` on the outer `Elt` only.
   fn Op(ref a: Core.Box(Core.Box(i32)), ref b: Core.Box(Core.Box(i32)))
-      invalidate(^(a, b).Elt);
+      invalidate(^((a, b).Elt));
 }
 
 impl () as Swapper {
-  // Legal under shallow subsumption: `mix(^(a, b).Elt)` swaps outer boxes.
+  // Legal under shallow subsumption: `mix(^((a, b).Elt))` swaps outer boxes.
   fn Op(ref a: Core.Box(Core.Box(i32)), ref b: Core.Box(Core.Box(i32)))
-      mix(^(a, b).Elt) {
+      mix(^((a, b).Elt)) {
     a.Swap(ref b);
   }
 }
@@ -4488,7 +4490,7 @@ fn NestedMixUaf[S: Swapper]() {
   var p: ^a.Elt.Elt i32* = &a.Ref().Ref();
   if (true) {
     var b: Core.Box(Core.Box(i32)) = .Make(.Make(2));
-    // Shallow `invalidate(^(a, b).Elt)` leaves `p: ^a.Elt.Elt i32*` valid!
+    // Shallow `invalidate(^((a, b).Elt))` leaves `p: ^a.Elt.Elt i32*` valid!
     S.Op(ref a, ref b);
   }  // Destroys `b`, freeing the inner box `p` points to.
   Core.Print(*p);  // Zero-`unsafe` heap use-after-free.
@@ -4535,7 +4537,7 @@ and exposes three soundness and consistency conflicts:
 
     ```carbon
     fn TakeAndRead(var x: Core.Box(i32), p: i32*) -> i32 {
-      x = .Make(2);  // Callee assumes `^x.Elt` is disjoint from `^*p`.
+      x = .Make(2);  // Callee assumes `^x.Elt` is disjoint from `^(*p)`.
       return *p;     // Zero-`unsafe` heap use-after-free!
     }
 
@@ -4666,10 +4668,10 @@ synthesized) on capturing local classes.
     `self` receiver in scope for `Core.Buf`'s `^self.Elts` (which caused
     Gap #62(1)'s unsound type-level `^Self.Elts`), while writing
     `let ^Elts(^self)` / `where .^Elts(^self) = ^self.Elts` would conflict with
-    [places.md](../places.md#single-namespace-and-unions)'s ban on bare postfix
-    `(` in `place-expr`. Keep `let ^Elts [const | mutable] [of T];` (with
-    `^x.(I.Elts)` as the canonical form rather than sugar) and bring `self` into
-    scope in `impl ... where` clauses (for example,
+    [places.md](../places.md#single-namespace-and-unions)'s dotted-path rule
+    for unparenthesized `place-expr`. Keep `let ^Elts [const | mutable] [of T];`
+    (with `^(x.(I.Elts))` as the canonical form rather than sugar) and bring
+    `self` into scope in `impl ... where` clauses (for example,
     `where .^Elts = ^self.Elts`, matching `Self` already in scope there). For
     associated types depending on an instance place set, an instance-associated
     place set `let ^P of i32;` alone cannot type an unparameterized associated
@@ -4865,8 +4867,8 @@ place sets conditionally through generic container destructors.
     such as `class Two(^A, ^B)` whose destructor ignores `^A` but dereferences
     `^B`. Adding `let ^Ignored <= ^self.erased_external;` (defaulting to
     `^none`) on `Core.Destroy` lets `Core.Buf(T)` declare
-    `^Ignored = ^self.Elts.(Core.Destroy.Ignored)` and `Core.Box(T, Dealloc)`
-    declare `^Ignored = ^self.Elt.(Core.Destroy.Ignored)` (keeping `Dealloc`'s
+    `^Ignored = ^(self.Elts.(Core.Destroy.Ignored))` and `Core.Box(T, Dealloc)`
+    declare `^Ignored = ^(self.Elt.(Core.Destroy.Ignored))` (keeping `Dealloc`'s
     `^arena.Elts` non-ignored), checks polymorphically in checked generics, and
     synthesizes `^Ignored = ^self.erased_external` for `Core.TrivialDestroy`
     types (including trivially destructible C++ classes in Gap #44). Note that
@@ -5278,14 +5280,14 @@ from.
 [decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#representing-infinite-recursive-place-sets).
 
 [places.md](../places.md#infinite-regular-place-sets) illustrates
-`^A.B.any.(as C).M` only on a singly linked list, leaving three compiler rules
+`^(A.B.any.(as C).M)` only on a singly linked list, leaving three compiler rules
 unspecified:
 
 1.  **Overlap:** Checking non-overlap on raw prefixes misses disjoint prefixes
     whose `.any` closures overlap (`^a` versus `^a.Elts`). Syntactic `(C, M)`
     comparison fails when `Outer.inner` contains `Inner.y` or when an unexpanded
-    `alias` masks a matching member (`^root.any.(as Node).Next` versus
-    `^root.any.(as Core.Box(Node)).Elt` under `alias ^Next = ^next.Elt.Elt;`).
+    `alias` masks a matching member (`^(root.any.(as Node).Next)` versus
+    `^(root.any.(as Core.Box(Node)).Elt)` under `alias ^Next = ^next.Elt.Elt;`).
 2.  **Multiple branches:** Multi-branch structures such as binary trees walking
     `.left` and `.right` have no single common member suffix.
 3.  **Canonical form:** General normalization rules for zero-segment subsetting
@@ -5296,15 +5298,15 @@ canonicalization rules for infinite regular place sets.
 
 **Possible solution(s) [Clear solution]:**
 
--   Specify that `^P1.any.(as C1).M1` and `^P2.any.(as C2).M2` are disjoint only
-    when `^P1.any` and `^P2.any` are disjoint, or when they name distinct
+-   Specify that `^(P1.any.(as C1).M1)` and `^(P2.any.(as C2).M2)` are disjoint
+    only when `^P1.any` and `^P2.any` are disjoint, or when they name distinct
     concrete `(C, M)` suffixes after expanding `alias` declarations and
     accounting for `base`/derived subobjects, forward-declared member sets, and
     `backed_by` (Gap #26), with neither member's type transitively containing
     the other's enclosing type `C` through fields or `may_overlap owned`
     (conservatively assuming overlap on symbolic, untyped, or incomplete types).
-    Specify a fallback to `^P.any.(as C)` or `^P.any` for multiple branches and
-    a finite-height canonical form with a single `.any`.
+    Specify a fallback to `^(P.any.(as C))` or `^P.any` for multiple branches
+    and a finite-height canonical form with a single `.any`.
 
 ### 73. Body verification for `mix` and `move` through temporaries is unspecified
 
