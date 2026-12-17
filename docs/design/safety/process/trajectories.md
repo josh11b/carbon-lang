@@ -18,7 +18,7 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 -   [Trajectory 1: Safety Unit Markdown Analysis (`2026-11-07` to `2026-11-16`)](#trajectory-1-safety-unit-markdown-analysis-2026-11-07-to-2026-11-16)
     -   [Phase 1.1: Importing and normalizing safety units](#phase-11-importing-and-normalizing-safety-units)
     -   [Phase 1.2: Drafting `README.md` and proposal `#8118`](#phase-12-drafting-readmemd-and-proposal-8118)
--   [Trajectory 2: Evolving units, living design docs, and process (`2026-12-01` to `2026-12-16`)](#trajectory-2-evolving-units-living-design-docs-and-process-2026-12-01-to-2026-12-16)
+-   [Trajectory 2: Evolving units, living design docs, and process (`2026-12-01` to `2026-12-17`)](#trajectory-2-evolving-units-living-design-docs-and-process-2026-12-01-to-2026-12-17)
     -   [Phase 2.1: Syncing proposals, leads issues, and creating `decisions/`](#phase-21-syncing-proposals-leads-issues-and-creating-decisions)
     -   [Phase 2.2: Reverse-scanning units and tightening agent rules](#phase-22-reverse-scanning-units-and-tightening-agent-rules)
     -   [Phase 2.3: Incorporating open discussions and async Google Doc Q&A](#phase-23-incorporating-open-discussions-and-async-google-doc-qa)
@@ -27,6 +27,8 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
     -   [Phase 2.6: Prototype-compiler feedback, thread outreach, and prior-decisions audit](#phase-26-prototype-compiler-feedback-thread-outreach-and-prior-decisions-audit)
     -   [Phase 2.7: Separating agent analysis in `decisions/`](#phase-27-separating-agent-analysis-in-decisions)
     -   [Phase 2.8: Establishing `process/`, constitution, and workflows](#phase-28-establishing-process-constitution-and-workflows)
+    -   [Phase 2.9: Incorporating `danakj` feedback and prototype-compiler r4 updates](#phase-29-incorporating-danakj-feedback-and-prototype-compiler-r4-updates)
+    -   [Phase 2.10: Designing and adversarially refining the proposal dependency DAG](#phase-210-designing-and-adversarially-refining-the-proposal-dependency-dag)
 
 <!-- tocstop -->
 
@@ -47,7 +49,7 @@ explicit request) using
 | Trajectory | Conversation ID | Dates | Turns | `last_step_index` | Commit range |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | 1. Safety Unit Markdown Analysis | `26b3c8fe-b769-4c65-a595-c083ea978f7e` | `2026-11-07`–`2026-11-16` | 33 | `661` | `zorznrpu..voowvntq` (+ `intro` workspace for `#8118`) |
-| 2. Safety design docs and process | `fbd9b1f3-06a1-435f-b58e-6b1403bd56a2` | `2026-12-01`–`2026-12-16` | 304 | `9591` | `rqsowsnw..szkqzlls` |
+| 2. Safety design docs and process | `fbd9b1f3-06a1-435f-b58e-6b1403bd56a2` | `2026-12-01`–`2026-12-17` | 321 | `10386` | `rqsowsnw..qouoyqvn` |
 
 ## Cross-session lessons learned
 
@@ -80,6 +82,12 @@ explicit request) using
     `T2.207`, `T2.218`, `T2.278`):** Posting suggested edits and assigned
     comments clearly attributed to Gemini on `danakj`'s thread-safety unit docs
     preserved domain ownership while keeping local work moving.
+-   **Dual-perspective adversarial reviews plus empirical repository checks
+    (`T2.317`):** Running parallel fresh-context critics (coherence/sizing
+    versus Workflow 4 drafting/reviewability) alongside direct measurements of
+    accepted Carbon proposals (median 231 lines; 53.7% under 250 lines) exposed
+    100% example rewrite churn in an abstract `P1` and decision-density spikes
+    hidden under line-count ceilings.
 
 ### Recurring agent failure modes
 
@@ -111,6 +119,15 @@ explicit request) using
     to the old path (`T1.032`–`T1.033`); running `prek` only on changed files
     missed broken incoming links in untouched files until `check-links -a` ran
     (`T1.023`).
+-   **Over-optimizing on numeric line budgets (`T2.309`, `T2.317`):** Treating a
+    250–1,200 line heuristic as a hard constraint produced unrelated grab-bag
+    bundles (`P6`, `P16`) to clear the 250-line floor while letting 9–12-packet
+    decision spikes pass below the ceiling until sizing shifted to substantive
+    new decision count.
+-   **Presenting design options without selection criteria (`T2.318`):** Listing
+    candidate re-partitioning options without explaining what each option buys,
+    what hurts under it, and the deciding question pushed tradeoff analysis back
+    onto the human.
 
 ### Room for improvement
 
@@ -190,7 +207,7 @@ an ask-before-guessing rule to `personality.md`. Trajectory 1 ended on
 `2026-11-16` after the original `~/carbon/safety` directory moved to
 `~/carbon/j/safety`, leaving the session's saved working directory broken.
 
-## Trajectory 2: Evolving units, living design docs, and process (`2026-12-01` to `2026-12-16`)
+## Trajectory 2: Evolving units, living design docs, and process (`2026-12-01` to `2026-12-17`)
 
 ### Phase 2.1: Syncing proposals, leads issues, and creating `decisions/`
 
@@ -506,3 +523,62 @@ A fresh-context adversarial review caught 15 defects before commit, followed by
 human refinements demoting acyclicity from the permanent invariants, clarifying
 that locking reentrant mutexes does not use safety effects at all, and keeping
 `new_proposal.py` human-run with short `## Proposal`/`## Details` sections.
+
+### Phase 2.9: Incorporating `danakj` feedback and prototype-compiler r4 updates
+
+**Turns:** `T2.305`–`T2.307` (`2026-12-16` to `2026-12-17`) | **Commits:**
+`klprvqlo..uvrksplo`
+
+> **T2.307:** Can we commit the outstanding pending to `jj` changes? I don't
+> want to make any decisions right now, since I'd prefer to move on to working
+> on the DAG of proposals.
+
+**Summary:** Digested `danakj`'s Google Doc responses on Units 44 and 56
+alongside prototype-compiler r4 feedback; landed uncontested `place-expr`
+grammar, qualifier, and type-equality fixes (`klprvqlo`), updated
+[soundness_gaps.md](soundness_gaps.md) and Case 10 in
+[test_cases.md](../test_cases.md) while replying to `danakj` (`pzzsnrwy`), and
+recorded the remaining r4 compiler-spec gaps and open-question notes
+(`uvrksplo`) before starting proposal DAG design.
+
+### Phase 2.10: Designing and adversarially refining the proposal dependency DAG
+
+**Turns:** `T2.308`–`T2.321` (`2026-12-17`) | **Commits:** `xouzwnrt..qouoyqvn`
+
+> **T2.309:** Reflect on how that went. Are the proposals coherent? Is the size
+> range too restrictive? I'm concerned that the titles have a lot of phrases. Is
+> there anything we should be thinking about how to make this go better?
+
+> **T2.317:** How is the coherence now? Should we be even more flexible about
+> the proposal sizes? Do an adversarial review, since I'd like this partitioning
+> to be as good as we can make it, since that will help later steps a lot.
+
+> **T2.318:** Beyond telling me what the options are, it would be helpful to
+> understand why I would choose one over the other.
+
+> **T2.319:** Part of the intent of `#8118` was to provide the introduction and
+> context for later proposals, so go with 1A. I think smaller, focused,
+> incremental proposals are good so 2A and 3A. For 4a and 4b let's go with
+> whatever is simplest for now, which I think is to fix the clear problems but
+> go with generally fewer proposals, and explicitly mark that we need to
+> re-evaluate before starting on layers 3 and 4. At that point we will have a
+> clearer picture of the best way to split things up. 4c: Test cases can be a
+> plain PR.
+
+**Summary:** Built [proposal_roadmap.md](proposal_roadmap.md) with 100% coverage
+of all 22 landing-target docs (377 headings), 117 real `decisions/` packets
+(plus 7 stubs and 28 `### Agent analysis` provenance flags), and 77 active
+soundness gaps across three major iterations, each audited by fresh-context
+adversarial reviewers and programmatic parity checks. Progressed from an initial
+28-node slice to a 21-node pass (tiering the 43 retroactive-risk gaps by
+execution gate, adding a phased execution sequence, and promoting misnested
+`###` headings in [decisions/initialization.md](../decisions/initialization.md)
+in `xouzwnrt`), then to the locked-in 22-proposal DAG (`P0`–`P21`) plus plain
+non-proposal PR (`TC` for [test_cases.md](../test_cases.md)) in `qouoyqvn`:
+switching [README.md](README.md) and [workflows.md](workflows.md) to
+decision-count primary sizing (1–5 substantive new decisions, no 250-line
+floor), dissolving the premature `P1` meta-doc bundle so `#8118` serves as the
+intro, re-cutting Layer 1 cleanly (`P1`–`P6`), moving forward-declared (`P8`)
+and infinite regular (`P9`) place sets after ownership (`P7`) to take Gap `#53`
+off the Layer 2 critical path, and marking Layers 3–4 coarse for re-evaluation
+before drafting.
