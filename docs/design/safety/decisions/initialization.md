@@ -198,7 +198,7 @@ on non-`shared` locals, `Core.ThreadGuard.Unlock()` exposes `^Guarded` to other
 threads and should require non-`Core.MaybeUnformed` `guarded` places to be
 initialized before unlocking per `safety_26`.
 
-### Initialization and move-from effects on MaybeUnformed parameters
+## Initialization and move-from effects on MaybeUnformed parameters
 
 -   **Status:** proposed (#8118) _(open sub-question noted below)_
 -   **Units:**
@@ -211,13 +211,13 @@ initialized before unlocking per `safety_26`.
     [2025-12-11 open discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.6k7rnspkx3mh#heading=h.u5u5rah7e90w),
     [2026-11-19 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.uvyw2c4zrz9e#heading=h.gcf7yqjm4b14)
 
-#### Problem
+### Problem
 
 How functions express initialization and move-from state transitions on
 `MaybeUnformed(T)` parameters, and why `move_from` is required even when the
 parameter type is `MaybeUnformed(T)`.
 
-#### Options considered
+### Options considered
 
 1.  **Explicit `init(^A)` and `move_from(^A)` effects** (`safety_26`,
     `safety_40`, `2025-12-08` memory safety discussion, `danakj`, `josh11b`,
@@ -263,7 +263,7 @@ parameter type is `MaybeUnformed(T)`.
         the type, while observing it still does not avoid the question of
         overloading on flow-sensitive state.
 
-#### Decision and rationale
+### Decision and rationale
 
 Requires `move_from` even on `MaybeUnformed(T)` parameters because callers can
 pass initialized `T` by way of implicit adapter conversion
@@ -282,7 +282,7 @@ leaking and unsafely casting the pointer (`unsafe as`), so a non-`shared`
 object cannot become reachable through a global without `unsafe` (see
 [threads.md#shared-globals-global-pointers-and-unsafe-writes-to-shared-places](threads.md#shared-globals-global-pointers-and-unsafe-writes-to-shared-places)).
 
-### Raw-storage initialization and double-initialization
+## Raw-storage initialization and double-initialization
 
 -   **Status:** decided _(2026-07-07: double-initialization is erroneous
     behavior rather than UB, and raw-storage initialization is a statement /
@@ -294,14 +294,14 @@ object cannot become reachable through a global without `unsafe` (see
 -   **Related:**
     [2026-07-07 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.k8f9m2vciixb#heading=h.z71f5qkaw0jv)
 
-#### Problem
+### Problem
 
 1.  What happens when memory is initialized a second time without first
     destroying the previous object?
 2.  How should code initialize raw storage (including inline storage and
     container backing storage) directly from an initializing expression?
 
-#### Options considered
+### Options considered
 
 Recorded in the
 [2026-07-07 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.k8f9m2vciixb#heading=h.z71f5qkaw0jv)
@@ -339,7 +339,7 @@ Recorded in the
         reference parameter to refer to); using the name `init` collides with
         "initializing expressions" returning a `var` (`2026-07-07`).
 
-#### Decision and rationale
+### Decision and rationale
 
 Adopted erroneous behavior (not UB) for double-initialization without
 destruction, and a statement / pattern operator rather than a function for
@@ -354,7 +354,7 @@ Remaining open sub-questions (`2026-07-07`):
     an earlier storage parameter) and/or in return position (initializing
     provided storage and producing `ref T`).
 
-### Non-destructive move alongside destructive move for C++ interop
+## Non-destructive move alongside destructive move for C++ interop
 
 -   **Status:** decided _(2026-03-10: Carbon will need non-destructive move in
     addition to destructive move for C++ interop; move-operation design and C++
@@ -367,12 +367,12 @@ Remaining open sub-questions (`2026-07-07`):
     [PR #7640](https://github.com/carbon-language/carbon-lang/pull/7640),
     [cpp_interop_and_permissive_mode.md#heuristic-safety-classification-and-aliasing-for-calling-c](cpp_interop_and_permissive_mode.md#heuristic-safety-classification-and-aliasing-for-calling-c)
 
-#### Problem
+### Problem
 
 Whether Carbon can rely solely on destructive moves, or also needs
 non-destructive move semantics to interoperate with C++ types.
 
-#### Options considered
+### Options considered
 
 Recorded in the
 [2026-03-10 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.uohs4zpoythf)
@@ -397,7 +397,7 @@ Recorded in the
     -   **Minuses:** Not separately enumerated beyond needing both move models
         (exact move syntax and C++ `&&` translation remain open).
 
-#### Decision and rationale
+### Decision and rationale
 
 Carbon will need non-destructive move in addition to destructive move for C++
 code (`2026-03-10`), because while well-known types such as `std::unique_ptr`
@@ -407,7 +407,7 @@ how non-destructively moved-from objects enter unformed state (deferred to
 follow-up proposals after PR `#7640`), and C++ rvalue-reference (`&&`)
 parameter/return translation (`safety_44`) remain open.
 
-### Related decisions in other topic files
+## Related decisions in other topic files
 
 -   Dynamic initialization of globals before the first thread starts (open;
     deferring to `Run()` rejected on
