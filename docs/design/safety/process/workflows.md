@@ -140,34 +140,57 @@ a design rule, library signature, or gap fix:
 
 ## Workflow 3: Design the proposal dependency DAG
 
-When creating `proposal_roadmap.md`, decompose the landing-target docs into
-incremental proposals satisfying four constraints:
+When creating or updating [proposal_roadmap.md](proposal_roadmap.md), decompose
+the landing-target docs into coherent, single-topic proposals satisfying four
+constraints:
 
-1.  **Closed-world decision inputs (top priority):** Every concept, place-set
-    form, capability, effect, relative file link, and rationale input used in
-    proposal `P` must exist on `trunk` or be defined in `P` or its transitive
-    prerequisites.
-2.  **Incremental size target (250–1,200 lines):** Count proposal prose,
-    alternatives considered, and living design-doc diffs together. Split large
-    docs (`library_examples.md`, `places.md`, `data_race_safety.md`,
-    `cpp_interop.md`, `higher_order_functions.md`, `mutability.md`,
-    `alias_tracking.md`) and build cross-cutting docs incrementally (for
-    example, seeding an empty catalog in `safety_effects.md` and adding rows as
-    each safety category lands). For [test_cases.md](../test_cases.md)
-    (currently >1,500 lines), either split it across proposals or grant an
-    explicit size-budget exception when landing it at the end (stripping all
-    `process/`, `decisions/`, and `units/` links first).
+1.  **Closed-world normative inputs (top priority):** Every concept, place-set
+    form, capability, effect, relative file link, and deciding rationale input
+    used normatively in proposal `P` must exist on `trunk` or be defined in `P`
+    or its transitive prerequisites. Distinguish hard normative dependencies
+    from soft illustrative mentions:
+    -   If a normative rule, syntax construct, or decisive rationale depends on
+        `X`, order `P` after `X`.
+    -   If a doc section or `decisions/` packet only _illustrates_ a rule with
+        `X` (or notes future interaction with `X`), keep that section and
+        packet in their topical home rather than splicing them into a distant
+        proposal, and rewrite the example using already-landed constructs during
+        Workflow 4.
+2.  **Decision-scoped sizing (1–5 substantive new decisions; no minimum line
+    floor; advisory ~1,200 / ~1,600 line hints):** Partition primarily by
+    conceptual coherence and independent decision load — targeting **1–5
+    substantive new design decisions** per proposal, flagging any proposal with
+    `>= 7` newly decided packets or `>= 2` orthogonal topics for split review
+    regardless of line count. Do **not** impose a minimum line floor: focused
+    ~150–250 line single-decision proposals are preferable to stapling unrelated
+    topics together. Treat ~1,200 spec+prose lines and ~1,600 total lines
+    (distilling `open` future-work packets into brief open-question bullets)
+    strictly as advisory readability hints, freely exceeded by example-rich
+    single-topic specs or zero-decision catalogs (do not invent artificial
+    mid-catalog splits for [library_examples.md](../library_examples.md)). Split
+    genuinely multi-part docs (`places.md`, `mutability.md`,
+    `alias_tracking.md`, `flow_sensitivity.md`, `data_race_safety.md`) along
+    natural conceptual seams, build thin cross-cutting catalogs (`README.md`,
+    `mechanisms.md`, `safety_effects.md`) incrementally, land
+    [library_examples.md](../library_examples.md) whole after the language
+    specifications, and land [test_cases.md](../test_cases.md) last as a **plain
+    non-proposal PR** (stripping all `process/`, `decisions/`, and `units/`
+    links first).
 3.  **Complete coverage:** Map every landing-target design-doc section and every
     relevant packet in `decisions/` to an owning proposal so no rationale or
-    alternative is dropped.
+    alternative is dropped. Keep late-layer boundaries (such as data-race safety
+    and interop while their major open design clusters remain unresolved)
+    appropriately coarse so early-layer proposals stay concrete without
+    over-specifying unsettled downstream splits.
 4.  **Explicit gap triage:** Tag every active entry in
     [soundness_gaps.md](soundness_gaps.md) with the proposal it blocks, or mark
     it explicitly as a documented open question deferred past that proposal.
 
-Adversarially check the DAG in a fresh context for cycles, unintroduced forward
-concepts or links, orphan `decisions/` packets, oversized slices (>1,200 lines
-without explicit exemption), and late-stage gaps that retroactively invalidate
-early mechanism proposals.
+Adversarially check the DAG in a fresh context for cycles, unintroduced
+normative forward concepts or links, parallel-branch file conflicts, orphan
+`decisions/` packets, incoherent grab-bag slices or decision-density spikes
+(`>= 7` new decisions or multiple orthogonal topics in one PR), and late-stage
+gaps that retroactively invalidate early mechanism proposals.
 
 ## Workflow 4: Draft and verify an incremental proposal
 
@@ -228,9 +251,12 @@ fresh reviewer context** and record each gate's required output:
     and [test_cases.md](../test_cases.md), confirm documented open questions do
     not affect this proposal's own decisions, and verify any new syntax against
     `toolchain/lex/` and `toolchain/parse/`.
-4.  **Size, style, and hygiene gate** _(required output: measured line count +
-    `prek` result)_: Report total lines (proposal + living design-doc diffs;
-    target 250–1,200) and verify `## Proposal` and `## Details` stay concise
+4.  **Size, style, and hygiene gate** _(required output: decision count,
+    measured line count, and `prek` result)_: Report substantive new decision
+    count (target 1–5; flag `>= 7` for split review) alongside spec+prose lines
+    and total lines including `Alternatives considered` (advisory ~1,200 /
+    ~1,600 readability hints; no minimum floor) and verify `## Proposal` and
+    `## Details` stay concise
     (bounded roughly by
     [proposal #8118](/proposals/p008118-memory-safety-intro.md#proposal)), check
     BLUF / inverted-pyramid structure, Strunk's conciseness rules (active voice,

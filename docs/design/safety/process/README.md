@@ -39,10 +39,15 @@ This effort has two goals:
     -   Introduces or depends on every input needed to evaluate its decisions
         (no unintroduced forward dependencies or forward links to unlanded
         docs).
-    -   Targets **250–1,200 lines**, counting proposal prose, alternatives
-        considered, and living design-doc diffs (large collections such as
-        [test_cases.md](../test_cases.md) either split across proposals or take
-        an explicit exception).
+    -   Scopes each proposal by **decision count** — targeting **1–5
+        substantive new design decisions** per proposal with **no minimum line
+        floor** (crisp ~150–250 line single-decision proposals are welcome) and
+        using **~1,200 spec+prose / ~1,600 total lines** strictly as an advisory
+        readability hint (freely exceeded by example-rich single-topic specs or
+        zero-decision reference catalogs such as
+        [library_examples.md](../library_examples.md), while
+        [test_cases.md](../test_cases.md) lands last as a plain PR rather than a
+        formal evolution proposal).
     -   May leave open questions documented when none of the proposal's own
         decisions depend on the answer.
 
@@ -52,12 +57,15 @@ Work proceeds in three stages:
     contradictions and blocking soundness gaps while keeping `decisions/`,
     [test_cases.md](../test_cases.md), and
     [soundness_gaps.md](soundness_gaps.md) in sync.
-2.  **Design the proposal dependency DAG** (future `proposal_roadmap.md`):
-    slice landing-target design docs, `decisions/` packets, and open gaps into
-    incremental proposals. Large or cross-cutting docs (such as
-    `safety_effects.md`'s effect catalog and `library_examples.md`) land
-    incrementally across multiple proposals, and
-    [test_cases.md](../test_cases.md) lands at the end to guide implementation.
+2.  **Design the proposal dependency DAG**
+    ([proposal_roadmap.md](proposal_roadmap.md)): slice landing-target design
+    docs, `decisions/` packets, and open gaps into coherent single-topic
+    proposals. Cross-cutting docs such as `safety_effects.md`'s effect catalog
+    grow incrementally as safety categories land,
+    [library_examples.md](../library_examples.md) lands whole after the language
+    specifications to avoid rewriting placeholder stubs, and
+    [test_cases.md](../test_cases.md) lands last as a plain PR (not a formal
+    evolution proposal) to guide implementation.
 3.  **Draft and adversarially verify each proposal** using
     [workflows.md](workflows.md),
     [the proposals skill](/.agents/skills/proposals/SKILL.md), and
@@ -86,8 +94,8 @@ document. Every subdirectory holds working or historical material.
 | Path | Role | Mutable? | May landed docs or proposals link here? |
 | :--- | :--- | :--- | :--- |
 | `docs/design/safety/*.md` except `test_cases.md` (21 files) | Landing-target specification docs (`README.md`, `terminology.md`, mechanisms, categories, interop, `library_examples.md`) | Yes | Yes, when already on `trunk` or introduced by the proposal or its prerequisites (plus `/docs/design/`, `/docs/project/`, accepted proposals, and public specs) |
-| `docs/design/safety/test_cases.md` | Landing-target regression and implementation test suite (lands last; currently holds temporary links into `process/`, `decisions/`, and `units/` that must be stripped before landing) | Yes | **No** from earlier specification docs or earlier proposals |
-| `docs/design/safety/process/` | Working process docs, invariants, playbooks, `soundness_gaps.md`, [trajectories.md](trajectories.md), future `proposal_roadmap.md` | Yes | **No** |
+| `docs/design/safety/test_cases.md` | Landing-target regression and implementation test suite (lands last as a plain non-proposal PR; currently holds temporary links into `process/`, `decisions/`, and `units/` that must be stripped before landing) | Yes | **No** from earlier specification docs or earlier proposals |
+| `docs/design/safety/process/` | Working process docs, invariants, playbooks, `soundness_gaps.md`, [trajectories.md](trajectories.md), [proposal_roadmap.md](proposal_roadmap.md) | Yes | **No** |
 | `docs/design/safety/decisions/` | Decision and provenance ledger staging proposal `Alternatives considered` sections (see [decisions/README.md](../decisions/README.md)) | Yes | **No** |
 | `docs/design/safety/units/` | Frozen historical safety units and Google Doc provenance index (see [units/index.md](../units/index.md)) | **Frozen** | **No** — link public Google Doc URLs instead |
 | `docs/design/safety/presentation/`, `model_1_ante/`, `model_2_effects/` | Superseded models and talk slides | Read-only | **No** |
