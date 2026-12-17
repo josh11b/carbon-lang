@@ -1017,12 +1017,12 @@ fn BubbleSort[T: IntContainer](ref v: T) {
   }
 }
 
-// Struct bundling container and element pointers under one constrained typed
-// place-set parameter (`BubbleParams(^v)` works for owning containers; non-owning
-// views depend on Gap #17 in `process/soundness_gaps.md`):
-class BubbleParams(^A of T: IntContainer) {
+// Struct bundling container and element pointers with two overlapping place-set
+// parameters (a single `^A` with `^A.any i32*` would violate Gap #43's wrapper
+// ban for owning containers; `[[may_overlap]]` depth is tracked in Gap #67(2)):
+class BubbleParams(^A of T: IntContainer, ^B of i32) [[may_overlap(^A, ^B)]] {
   var v: ^A T*;
-  var left_ref: ^A.any i32*;
+  var left_ref: ^B i32*;
   var right_cursor: i32;
 }
 
