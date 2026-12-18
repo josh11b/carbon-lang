@@ -187,7 +187,7 @@ fn F6(x: C(^A));               // invariant
 In a variant parameter position, an explicit `^A` or omitted `^default` requires
 the argument's place set `^B` to satisfy `^B <= ^A` (or `^B <= ^default`). In an
 invariant position, an explicit `^A` requires `^B == ^A`; omitting the place set
-introduces a fresh parameter bounded by `^default` (`^(*p) <= ^default` for
+introduces a fresh parameter bounded by `^default` (`^*p <= ^default` for
 `ref p: i32*`, or `^_1 <= ^default` for `ref s: Core.Slice(i32)`) and equates it
 to `^B`.
 
@@ -510,7 +510,7 @@ overwrite contracts (detailed in
 
 Assigning through a non-singleton place set -- such as a container element or an
 [infinite regular place set](places.md#infinite-regular-place-sets)
-`^(A.B.any.(as C).M)` -- appends the new places rather than replacing the
+`^A.B.any.(as C).M` -- appends the new places rather than replacing the
 existing set. Because the assignment modifies one unknown element while other
 elements in the set may still hold pointers to earlier places, the compiler
 cannot remove any place from the set.

@@ -388,7 +388,7 @@ example upgrades (all strictly from descendants of each seeding proposal):
     -   [places.md](../places.md) (401L): Overview (16L); Terminology (50L);
         Kinds of place sets (34L); Place sets in types (40L); Type equality
         (48L); Place-set argument syntax (2L); Prefix `const` and `^` syntax
-        (56L); Place-set expressions (38L); Type compatibility and `^(A.(as T))`
+        (56L); Place-set expressions (38L); Type compatibility and `^A.(as T)`
         (20L); Single namespace and unions (88L); Alternatives considered (4L);
         References (5L)
 -   **Incremental updates to earlier docs:** Create `places.md` (Part 1: core
@@ -1081,7 +1081,7 @@ example upgrades (all strictly from descendants of each seeding proposal):
     L441-442), `safety_effects.md` (`init(^A)` and `move_from(^A)` catalog rows
     and L105-108 examples, `unknown` `move_from` open question, `init` in
     `Alternative return paths`), `places.md` (`~a` at L194, `init(^x)`,
-    `Core.MaybeUnformed` adapter in `^(A.(as T))`), `ownership.md`
+    `Core.MaybeUnformed` adapter in `^A.(as T)`), `ownership.md`
     (`Core.MaybeUnformed` bullet), and `temporal_safety.md` (unformed
     invalidation link).
 -   **Closed-world deferrals and Workflow 4 notes:** `initialization.md` uses
@@ -1112,7 +1112,7 @@ example upgrades (all strictly from descendants of each seeding proposal):
         non-singleton or container-owned references (also touches `P13`, `P21`).
     -   **#36 [Blocking]** (Clear solution): `move_from` and `~` on locals and
         fields leave existing pointers and wrappers valid.
-    -   **#37 [Blocking]** (Clear solution): `init(^A)` and `init(^(*p))` on
+    -   **#37 [Blocking]** (Clear solution): `init(^A)` and `init(^*p)` on
         non-singleton places mark uninitialized places formed (also touches
         `P2`).
     -   **#45 [Blocking]** (Clear direction with open choices): C++
@@ -1268,7 +1268,7 @@ example upgrades (all strictly from descendants of each seeding proposal):
 -   **Incremental updates to earlier docs:** Create `inheritance.md` whole,
     complete `type_erasure.md` (`Inheritance and dynamic polymorphism`), and
     update `README.md`, `mechanisms.md`, and `places.md` (dynamic downcast
-    `^(A.(as T))`, `dyn` in `Associated place-set constants`, and
+    `^A.(as T)`, `dyn` in `Associated place-set constants`, and
     `^x.erased_external` links).
 -   **Closed-world deferrals and Workflow 4 notes:** Coarse Layer 3 boundary
     (re-evaluate Layer 3 partitioning before starting Phase 3). `inheritance.md`
@@ -1286,7 +1286,7 @@ example upgrades (all strictly from descendants of each seeding proposal):
         _decided_; has `Agent analysis`)
 -   **Primary soundness gaps (3):**
     -   **#31 [Blocking]** (Clear direction with open choices): Erased place
-        sets make dynamic downcasts (`^(A.(as T))`) unsound (also touches `P1`,
+        sets make dynamic downcasts (`^A.(as T)`) unsound (also touches `P1`,
         `P5`). **Retroactive risk.**
     -   **#57 [Blocking]** (Clear direction with open choices):
         `Core.DynamicDestroy.Op` is declared safe and `Core.Box` deallocators
@@ -1855,7 +1855,7 @@ Layer 1 proposals:
 
 | Gap(s) | Primary proposal(s) | Affected earlier / peer proposals | Why it poses retroactive risk |
 | :--- | :--- | :--- | :--- |
-| #19 | P1 | P5, P12, P19, P21 | Mutable adapter place-set compatibility (`^(A.(as T))`) strips `Core.MaybeUnformed` and C++ `const`. Resolve in `P1` before `P12` and `P19` rely on adapter compatibility. |
+| #19 | P1 | P5, P12, P19, P21 | Mutable adapter place-set compatibility (`^A.(as T)`) strips `Core.MaybeUnformed` and C++ `const`. Resolve in `P1` before `P12` and `P19` rely on adapter compatibility. |
 | #67 | P2 | P3, P4, P5, P6, P10, P19 | Multi-part contradictions across place-set mutability (`maybe_const` in `mutable` signature positions, `P3` always-`const` returns, `P10` two-type `impl` lookup), `[[may_overlap]]`, parameter `^any`, and `maybe_const` C++ reverse interop. Settle core parts across `P2`/`P4`/`P6`. |
 | #14 | P3 | P17, P21 | Generic `Core.Deref` and `Core.IndexWith` strip `const` and `shared`. The `const` half blocks `P3`; the `shared` half (awaiting `danakj` feedback on Unit 56) reaches back into `P3`/`P21` when `P17` lands. |
 | #17 | P3 | P7, P11, P14, P16, P21 | Concrete `^x.any` excludes explicit external place sets during destruction and generic returns; also commuting `^x.erased_external` with concrete `const`/`shared`. Settle in `P3` before `P7`/`P11` (`Core.Destroy` and `invalidate`), `P14` (`Core.Rc`), and `P16` (`Core.Effect`; note: if `#17(2)` chooses Option B associated `DestroyEffect: Core.Effect`, add it incrementally in `P16` rather than inverting `P7`/`P11`). |
@@ -1894,7 +1894,7 @@ boundaries) before finalizing Layers 3-4:
 
 | Gap(s) | Primary proposal(s) | Affected earlier / peer proposals | Why it poses retroactive risk |
 | :--- | :--- | :--- | :--- |
-| #31 | P15 | P1, P5 | Erased place sets make dynamic downcasts `^(A.(as T))` unsound (touching `P1` adapter compatibility; `P15` can require explicit checks or restrict erased-set downcasts). |
+| #31 | P15 | P1, P5 | Erased place sets make dynamic downcasts `^A.(as T)` unsound (touching `P1` adapter compatibility; `P15` can require explicit checks or restrict erased-set downcasts). |
 | #20, #62 | P16 | P1, P3, P5, P7, P13, P14, P15, P18, P21 | `#20` candidate solution defines a new core `^X.deps` projection across fields, `owned`, and unowned external arguments (`P3`/`P7`/`P14`); `#62` covers `U.I1 = C(^Self.Elts)` (`P3` `impl where self` scoping), `Core.Move` narrowing (`P13`), and parameterless local-class captures (`P1`, `P3`, `P5`, `P15` `CountTask`). |
 | #34 | P17 | P4, P13, P20 | Cluster 1 `shared(^b.Elt)` propagation upward and across `P13` `move`/`mix` transfers. |
 | #15, #16, #59, #46, #66 | P17, P19 | P5, P13, P14, P15, P18, P21 | Cluster 4 data-race `shared` model (`Core.DeepShared` versus place-based sharing, `ref -> shared ref`, `guarded` value reads, `Core.Rc` smuggling through wrappers/base classes `#16`, container `shared ref self` accessors `#66`). Pending `danakj` discussion on Units 44 & 56; reaches back into `P5`, `P13`, `P14`, `P15`, `P18`, and `P21` (note: settle `#16`'s single-threaded wrapper and base-class `Core.Rc` separate-compilation rule before landing `P14` and `P15`). |
@@ -1941,13 +1941,13 @@ proposal because none of that proposal's own decisions depend on it):
 | #28 | Clear solution | `P2` | Blocking | `P21` | No | Pointer parameters naming an enclosing `maybe_const` class parameter |
 | #29 | Clear solution | `P6` | Blocking | `P2`, `P3` | Yes | Const-preserving `maybe_const` breaks covariant `const ref` and `const (...*)*` parameters |
 | #30 | Clear direction with open choices | `P6` | Blocking | None | No | Persistent aliases to flow-sensitive locals break strong updates |
-| #31 | Clear direction with open choices | `P15` | Blocking | `P1`, `P5` | Yes | Erased place sets make dynamic downcasts (`^(A.(as T))`) unsound |
+| #31 | Clear direction with open choices | `P15` | Blocking | `P1`, `P5` | Yes | Erased place sets make dynamic downcasts (`^A.(as T)`) unsound |
 | #32 | Clear solution | `P13` | Blocking | `P7`, `P21` | No | `move` and `mix` miss nested `disjoint owned` paths |
 | #33 | Clear solution | `P13` | Blocking | `P11`, `P15` | Yes | `move(^A, ^B)` contradicts binary interface and virtual effect polarity |
 | #34 | Clear solution | `P17` | Blocking | `P4`, `P13`, `P20` | Yes | `shared(^b.Elt)` does not propagate upward to owner `^b` or across `move`/`mix` |
 | #35 | Clear direction with open choices | `P18` | Blocking | None | No | Aliased locks and non-singleton `*p` lock paths break mutual exclusion |
 | #36 | Clear solution | `P12` | Blocking | None | No | `move_from` and `~` on locals and fields leave existing pointers and wrappers valid |
-| #37 | Clear solution | `P12` | Blocking | `P2` | No | `init(^A)` and `init(^(*p))` on non-singleton places mark uninitialized places formed |
+| #37 | Clear solution | `P12` | Blocking | `P2` | No | `init(^A)` and `init(^*p)` on non-singleton places mark uninitialized places formed |
 | #38 | Clear direction with open choices | `P13` | Blocking | `P5`, `P12`, `P15`, `P17` | Yes | Self-referential owning types break under relocation, copying, sends, and initialization |
 | #39 | Clear direction with open choices | `P16` | Blocking | None | No | Higher-order exclusions, `E(^none)`, `E(^self.Elts)`, and deduction tie-breakers drop live effects |
 | #40 | Clear direction with open choices | `P11` | Blocking | `P14`, `P16` | Yes | Pure-Carbon `unknown` misses shallow-`const` pointers and `Core.Rc` behind `const ref` or values |

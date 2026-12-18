@@ -53,7 +53,7 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
     -   [16. `shared` place sets versus the unstructured `shared` effect](#16-shared-place-sets-versus-the-unstructured-shared-effect)
     -   [17. `Core.Destroy`-on-send invalidating already-`shared` origin-thread references](#17-coredestroy-on-send-invalidating-already-shared-origin-thread-references)
 -   [Place-set syntax and parsing](#place-set-syntax-and-parsing)
-    -   [18. No-whitespace dotted paths versus parenthesized `^(...)` operands](#18-no-whitespace-dotted-paths-versus-parenthesized--operands)
+    -   [18. No top-level whitespace in `^` place expressions](#18-no-top-level-whitespace-in--place-expressions)
 
 <!-- tocstop -->
 
@@ -416,28 +416,28 @@ to valid because pointer assignment carries `[[overwrites(^self, ^A)]]`.
 [units/safety_34_place_set_shortcuts.md](units/safety_34_place_set_shortcuts.md),
 [units/safety_summit_2025_07.md](units/safety_summit_2025_07.md).
 
-Naming `^(*a)` and `^(*b)` in a tuple return type keeps each returned component
+Naming `^*a` and `^*b` in a tuple return type keeps each returned component
 independently tracked while leaving `a` and `b` in `^default` so aliasing calls
 still compile:
 
 ```carbon
 fn SwapPointers(a: const i32*, b: const i32*)
-    -> (const ^(*b) i32*, const ^(*a) i32*) {
+    -> (const ^*b i32*, const ^*a i32*) {
   return (b, a);
 }
 
-fn SwappedGood(long: const i32*) -> const ^(*long) i32* {
+fn SwappedGood(long: const i32*) -> const ^*long i32* {
   // ✅ Valid: `a` and `b` stay in `^default`, so aliased calls are permitted.
-  let aliased: (const ^(*long) i32*, const ^(*long) i32*) =
+  let aliased: (const ^*long i32*, const ^*long i32*) =
       SwapPointers(long, long);
   Core.Print(*aliased.0);
 
   var short: i32 = 0;
-  // ✅ Valid: `.1` has place set `^(*long)`, independent of local `^short`.
+  // ✅ Valid: `.1` has place set `^*long`, independent of local `^short`.
   return SwapPointers(long, &short).1;
 }
 
-fn SwappedBad(long: const i32*) -> const ^(*long) i32* {
+fn SwappedBad(long: const i32*) -> const ^*long i32* {
   var short: i32 = 0;
   // ❌ Error: `.0` has place set `^short`, which is destroyed on return.
   return SwapPointers(long, &short).0;
@@ -446,7 +446,7 @@ fn SwappedBad(long: const i32*) -> const ^(*long) i32* {
 
 **Explanation:** An unannotated return type `-> (const i32*, const i32*)`
 defaults both tuple components to `const ^default.any i32*`, entangling `.0` and
-`.1` so `SwappedGood` would fail. Using `^(*b)` and `^(*a)` preserves per-slot
+`.1` so `SwappedGood` would fail. Using `^*b` and `^*a` preserves per-slot
 precision without introducing disjoint place-set parameters that would reject
 `SwapPointers(long, long)`.
 
@@ -1555,17 +1555,20 @@ also interacts with upward `shared` propagation in
 
 ## Place-set syntax and parsing
 
-### 18. No-whitespace dotted paths versus parenthesized `^(...)` operands
+### 18. No top-level whitespace in `^` place expressions
 
 **Decisions and affected docs:**
 [decisions/places_and_place_sets.md](decisions/places_and_place_sets.md#const-west-syntax-and-tuple-unions-versus-pipes-and-plus),
 [places.md](places.md#single-namespace-and-unions).
 
-`^` takes either a no-whitespace dotted path (decided for words and `.`;
-provisional for `->` and numeric tuple indices) or a parenthesized operand
-`^(...)`. Nothing after the closing `)` attaches to `^`, keeping juxtaposed
-tuple types (`^A (i32, i32)*`) and whitespace-preceded leading-`.` designators
-(`^A .T*`, `^(A, B) .T*`) unambiguous:
+`^` takes a Carbon unary expression (the `unary` circle and above, excluding
+postfix pointer type `*`) with no top-level whitespace anywhere in `place-expr`
+(ordinary whitespace and operator-fixity rules apply inside grouping delimiters
+`(...)` and `[...]`). Top-level whitespace terminates `^`'s operand, keeping
+juxtaposed tuple types (`^A (i32, i32)*`) and whitespace-preceded leading-`.`
+designators (`^A .T*`, `^(A, B) .T*`) unambiguous while allowing `->`, numeric
+indices, `*`, `.(as T)`, `.(I.Elts)`, `.(a, b)`, and projections on
+parenthesized unions without outer parentheses:
 
 ```carbon
 class Pair {
@@ -1579,8 +1582,8 @@ interface HasT {
   let ^Elts of T;
 }
 
-// ✅ Valid: whitespace ends `^A` before `.T` (`.Self.T` in a `where` clause)
-// on one line or across a line break; `^(A, B)` ends at `)` before `.T`.
+// ✅ Valid: top-level whitespace ends `^A` or `^(A, B)` before `.T` (`.Self.T`
+// in a `where` clause), on one line or across a line break.
 fn SameLine[^A, U: HasT where .Ptr = ^A .T*](a: ^A*, ref u: U);
 fn SplitLine[^A, U: HasT where .Ptr =
     ^A
@@ -1588,42 +1591,42 @@ fn SplitLine[^A, U: HasT where .Ptr =
 fn UnionBeforeDot[^A, ^B, U: HasT where .Ptr = ^(A, B) .T*](
     a: ^A*, b: ^B*, ref u: U);
 
-// ✅ Valid: `^A` ends before `(i32, i32)*` (not parsed as a call on `A`),
-// `^ (i32, i32)*` is whitespace-delimited bare disjoint `^`, and `^A.any` is a
-// decided no-whitespace dotted path.
-fn TupleAndDotted[^A](p: ^A (i32, i32)*, q: ^ (i32, i32)*) -> ^A.any i32*;
+// ✅ Valid: whitespace ends `^A` before `(i32, i32)*`, `^ (i32, i32)*` is
+// whitespace-delimited bare disjoint `^`, and no-top-level-whitespace unary
+// expressions (`.`, `->`, numeric segments, `*`, `.(as T)`, `.(I.Elts)`,
+// `.(a, b)`, and projections on parenthesized unions) need no outer parens.
+fn TupleAndUnary[^A, U: HasT](
+    p: ^A (i32, i32)*, q: ^ (i32, i32)*, ptr: i32*, ref pair: Pair, ref u: U,
+    ref b1: box(i32), ref b2: box(i32))
+    -> (^A.any i32*, ^A.(as i32) i32*, ^*ptr i32*, ^pair.(a, b) i32*,
+        ^u.(HasT.Elts) U.T*, ^(b1, b2).Elt i32*, ^(b1, b2).Elt*);
 
-// ✅ Valid (provisional `->` and numeric segments): `^p->any`, `^p->Elts`, and
-// `^return.0` need no outer parentheses.
-fn ProvisionalClear(p: buf(i32)*) invalidate(^p->any);
-fn ProvisionalMix(p: buf(i32)*) -> (buf(i32), i32)
+fn ArrowInvalidate(p: buf(i32)*) invalidate(^p->any);
+fn ArrowAndTupleIndex(p: buf(i32)*) -> (buf(i32), i32)
     mix(^p->Elts, ^return.0.Elts);
 
-// ✅ Valid: non-dotted operands require outer parentheses `^(...)`.
-fn ParenthesizedOperands[^A, U: HasT](
-    a: ^A*, p: i32*, ref pair: Pair, ref u: U,
-    ref b1: box(i32), ref b2: box(i32))
-    -> (^(A.(as i32)) i32*, ^(*p) i32*, ^(pair.(a, b)) i32*,
-        ^(u.(HasT.Elts)) U.T*, ^((b1, b2).Elt) i32*);
+// ✅ Valid: expressions containing top-level whitespace (such as an each-name
+// `each x`) and unions (`^(A, B)`) use outer parentheses.
+fn PackRefs[... each T: type](... ref each x: each T)
+    -> (... ^(each x) each T*);
 
-// ❌ Parse errors: non-dotted operands without outer parentheses, missing
-// separating whitespace before a pointee type, and internal whitespace inside
-// a dotted path are all rejected.
-// fn BadDeref(p: i32*) -> ^*p i32*;
-// fn BadSubset[^A](p: ^A.(as i32) i32*);
-// fn BadInterface[U: HasT](ref u: U) -> ^u.(HasT.Elts) U.T*;
-// fn BadUnionPostfix(ref b1: box(i32), ref b2: box(i32))
-//     -> ^(b1, b2).Elt*;
+// ❌ Errors: missing separating whitespace before a tuple pointee type
+// (`^A(i32, i32)*` parses as a suffix call inside `^`), top-level whitespace
+// splitting `^A` before `.any` (`^A .any` leaves `.any` outside `^`), trailing
+// `.` before whitespace (`^A. any`), symbolic prefix `*` followed by whitespace
+// (`^* p`), or an unparenthesized each-name (`^each x`).
 // fn BadNoSpaceBeforeTuple[^A](p: ^A(i32, i32)*);
 // fn BadSpaceAfterDot[^A](p: ^A. any i32*);
 // fn BadSpaceBeforeDot[^A](p: ^A i32*) invalidate(^A .any);
+// fn BadSpaceAfterStar(p: i32*) -> ^* p i32*;
+// fn BadUnparenthesizedEach[... each T: type](... ref each x: each T)
+//     -> (... ^each x each T*);
 ```
 
-**Explanation:** Requiring no whitespace inside an unparenthesized dotted path
-and parenthesizing all other `^` operands resolves both `^A (i32, i32)*` (call
-versus tuple pointee type) and `^A .T*` (member access versus contextual
-`.Self.T`, including line-broken fluent style) with one rule. Provisional `->`
-and integer-literal segments keep `^p->any` and `^return.0` concise without
-affecting those ambiguities, while prefix `*`, `.(as T)`, `.(I.Elts)`,
-`.(a, b)`, and projections on unions (`^((b1, b2).Elt)`) all use outer
+**Explanation:** Disallowing top-level whitespace in `^`'s unary operand (while
+allowing whitespace inside `(...)` and `[...]`, and excluding `TypePostfix` `*`
+so trailing `*` forms the outer pointer type) resolves `^A (i32, i32)*`,
+`^A .T*` (including line-broken fluent style), and `^each x each T*` with one
+rule, while keeping `^p->any`, `^return.0`, `^*ptr`, `^A.(as i32)`,
+`^u.(HasT.Elts)`, `^pair.(a, b)`, and `^(b1, b2).Elt` free of outer
 parentheses.

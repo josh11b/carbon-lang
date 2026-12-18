@@ -75,7 +75,7 @@ Unlike checked generics, upcasting to a base class or `dyn` interface hides the
 concrete type even from non-generic callers. Base classes and `dyn` interfaces
 therefore declare explicit place-set parameters covering every external place
 set a derived or implementing type can capture, and
-[`^(A.(as T))`](places.md#type-compatibility-and-aas-t) narrows place sets
+[`^A.(as T)`](places.md#type-compatibility-and-aas-t) narrows place sets
 across dynamic downcasts (see
 [inheritance and dynamic polymorphism](inheritance.md)).
 

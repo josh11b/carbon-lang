@@ -358,7 +358,7 @@ invalidating all pointers to the transferred owned objects.
 3.  **`move(^A, ^B)`** (`safety_39`, 2026-03-14 update)
     -   **Pluses:** Updates flow-sensitive pointers from `^A.xi` to `^B.xi`
         (more precise swaps, and lets pointers survive transfer out of an
-        invalidated `var`); subsumed by `mix(^((A, B).owned))` with loss of
+        invalidated `var`); subsumed by `mix(^(A, B).owned)` with loss of
         precision.
     -   **Minuses:** Requires all places in mutable `^A` to be moved (generally
         singleton place sets); cannot be used for conditional moves.

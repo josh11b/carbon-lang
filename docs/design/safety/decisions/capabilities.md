@@ -704,7 +704,7 @@ for future work.
         groups in `safety_31` and `safety_46`).
     -   **Minuses:** Verbosity, complexity, and an `impl` lookup wrinkle
         matching any const-superset `impl`.
--   **Type-filtered immutable borrows (`^(x.(as T))`)** (`safety_31`):
+-   **Type-filtered immutable borrows (`^x.(as T)`)** (`safety_31`):
     -   Restricts an immutable borrow of `T` at `^x` to pointers targeting types
         that could be part of `T` (adapters, bases/deriveds, field types),
         rather than borrowing all of a coarse place set `^x`.

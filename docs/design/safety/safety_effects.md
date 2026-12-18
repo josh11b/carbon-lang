@@ -93,7 +93,7 @@ Effects form a subsumption hierarchy in which a broader effect can replace a
 narrower one at a loss of precision:
 
 -   `destroy(^A)` is subsumed by `invalidate(^A)`.
--   `move(^A, ^B)` is subsumed by `mix(^((A, B).owned))`.
+-   `move(^A, ^B)` is subsumed by `mix(^(A, B).owned)`.
 -   `mix(^A)` is subsumed by `invalidate` on a superset of `^A`.
 -   `invalidate(^A)` is subsumed by `unknown`.
 

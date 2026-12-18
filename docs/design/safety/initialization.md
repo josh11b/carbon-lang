@@ -200,7 +200,7 @@ initially forbade passing an unformed object to a function at all. Carbon now
 permits passing a maybe-unformed object when the parameter type is
 `Core.MaybeUnformed(T)`, while still rejecting unformed arguments to `T`
 parameters. Code can also pass a pointer `p: Core.MaybeUnformed(T)*` to an
-unformed object and let a callee initialize it with `init(^(*p))` (see
+unformed object and let a callee initialize it with `init(^*p)` (see
 [var and pointer parameters](places.md#var-and-pointer-parameters)).
 
 ## Flow-sensitive tracking and uninitialized declarations
@@ -282,7 +282,7 @@ function signatures explicit about which places become formed or unformed:
 -   `init(^A)` guarantees that the function definitely initializes every place
     in `^A`. Because initializing one place in a multi-place set does not
     initialize all of them, `init` generally applies only to singleton place
-    sets such as a `ref` parameter or `^(*p)`. As a
+    sets such as a `ref` parameter or `^*p`. As a
     [guarantee effect](safety_effects.md#interface-and-implementation-matching),
     implementations must match any `init` on an interface method and may add
     `init` when the interface omits it. Future per-branch effects could also

@@ -264,13 +264,13 @@ A local pointer that omits its place set (`var q: const C* = &x;`) tracks its
 target place set flow-sensitively while keeping `const` static.
 
 Unannotated parameters share `^default` (`maybe_const`) with per-binding subset
-constraints (`^x <= ^default`, `^(*p) <= ^default`), and unannotated returns
+constraints (`^x <= ^default`, `^*p <= ^default`), and unannotated returns
 default to `^default.any`:
 
 -   On `ref` parameters and pointer parameters of a function
-    (`p: [const] [^A] T*`), if `^A` is declared `const`, `^(*p)` is always
+    (`p: [const] [^A] T*`), if `^A` is declared `const`, `^*p` is always
     `const` even when `const` is omitted on `p`. Otherwise, omitting `const`
-    makes `^(*p)` `mutable`, while writing `const` makes `^(*p)` `maybe_const`.
+    makes `^*p` `mutable`, while writing `const` makes `^*p` `maybe_const`.
 -   On returns, writing `const` yields an always-`const` place set, while
     omitting `const` preserves the caller's mutability.
 -   On non-pointer type arguments, writing `const` (`Core.Slice(const ^A T)`)
@@ -577,7 +577,7 @@ which Carbon otherwise expresses in
     fields (`alias ^M = ^(m1_, m2_);` or forward-declared `let ^M;`, see
     [forward-declared member place sets](places.md#forward-declared-member-and-local-place-sets))
     and would require `impl` lookup to match const-superset `impl`s.
--   _Type-filtered immutable borrows (`^(x.(as T))`)._ Restricting an immutable
+-   _Type-filtered immutable borrows (`^x.(as T)`)._ Restricting an immutable
     borrow of `T` at `^x` to pointers whose target type can be part of `T`
     (adapters, bases, derived types, and fields) would increase precision when a
     coarse place set contains unrelated types.

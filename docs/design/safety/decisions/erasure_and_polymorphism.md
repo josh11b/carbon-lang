@@ -41,7 +41,7 @@ use-after-free when the task outlives the pointed-to object.
 ### Decision and rationale
 
 Model 2's effect-based `.derived` capture tracking was rejected with Model 2 in
-proposal #8118. (The `^(A.(as T))` subset notation for dynamic casts carried
+proposal #8118. (The `^A.(as T)` subset notation for dynamic casts carried
 forward into [safety_40](../units/safety_40_catalog.md).)
 
 Note also `safety_11`'s compile-time generic-erasure goal: non-generic users of
@@ -321,7 +321,7 @@ calls in a loop not invalidating `f` by way of `^f.any` or invalidating a
     propagation")
     -   For example, `MapWithBroadEffect` takes
         `FT: call(x: T) invalidate(^any)`, which expands to
-        `invalidate(^((f, self.Elts).any))` when invoking `f(y)` on elements `y`
+        `invalidate(^(f, self.Elts).any)` when invoking `f(y)` on elements `y`
         of `^self.Elts` (allowing `BroadEffects`'s `invalidate(^a.Elts)` within
         `invalidate(^b.Elts.any)`).
     -   **Pluses:** Allows callers whose callback has a subset of the declared
@@ -738,7 +738,7 @@ remain open in [safety_36](../units/safety_36_inheritance.md#open-questions):
     derived-to-base conversion, or both (and permissive versus strict C++ base
     class interaction).
 4.  Exact variance rules for place-set widening (`^X <= ^W`) on derived-to-base
-    conversions, virtual override subtyping, and `^(A.(as D))` dynamic
+    conversions, virtual override subtyping, and `^A.(as D)` dynamic
     downcasts.
 5.  Concrete `dyn <interface>` syntax (pending Carbon's general `dyn` design)
     and interaction with interface associated place-set constants

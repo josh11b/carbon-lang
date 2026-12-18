@@ -60,11 +60,11 @@ immutable borrows, `shared` state on local unnamed place sets, and held locks.
 
 ```carbon
 fn PickTarget(cond: bool, ref a: i32, ref b: i32) {
-  var p: i32* = &a;  // Flow-sensitive `^(*p)` starts as `^a`.
+  var p: i32* = &a;  // Flow-sensitive `^*p` starts as `^a`.
   if (cond) {
-    p = &b;          // On this branch, `^(*p)` is `^b`.
+    p = &b;          // On this branch, `^*p` is `^b`.
   }
-  // At the join, `^(*p)` is the union `^(a, b)`.
+  // At the join, `^*p` is the union `^(a, b)`.
   *p += 1;
 }
 ```

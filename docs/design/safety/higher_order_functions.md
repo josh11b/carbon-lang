@@ -147,7 +147,7 @@ fn CallsFixedGeneric() {
 With no effects on `FT: call(x: T)`, `Map` rejects any callback that has a
 safety effect (such as `fn { $0->Clear(); }` on `buf(^a*)`). Adding a broad
 effect `invalidate(^any)` to `FT` allows such callbacks, but forces
-`MapWithBroadEffect` to invalidate `^((f, self.Elts).any)` (because inside
+`MapWithBroadEffect` to invalidate `^(f, self.Elts).any` (because inside
 `f(y)`, `^any` refers to `f` and `y`, and `y` is in `^self.Elts`):
 
 ```carbon
@@ -155,7 +155,7 @@ class Core.Buf(T: Core.Move) {
   fn MapWithBroadEffect
       [FT: call(x: T) invalidate(^any)]
       (self, f: FT)
-      invalidate(^((f, self.Elts).any)) {
+      invalidate(^(f, self.Elts).any) {
     let s: auto = self.ValueSpan();
     for (const ref y: T in s) {
       f(y);
@@ -168,7 +168,7 @@ fn TooBroad() {
   var a: buf(i32) = (1, 20, 300);
   var p: ^a.Elts i32* = &a[0];
   var b: buf(^a*) = (&a,);
-  // Callback has no effects, yet `invalidate(^((f, b.Elts).any))` reaches
+  // Callback has no effects, yet `invalidate(^(f, b.Elts).any)` reaches
   // mutable owner `^a` and invalidates `p`.
   b.MapWithBroadEffect(fn { Core.Print($0->Size()); });
   // ❌ Error: overly conservative invalidation.
@@ -540,7 +540,7 @@ Consider moving a generic object `u` after extracting a pointer from it (using
 placeholder `^Self.Elts` and `^Self.Elt` syntax -- a full declaration must tie
 the returned place set to the receiver instance per
 [associated place-set constants](places.md#associated-place-set-constants), such
-as exposing an associated place set `^(u.(I.P))` so distinct instances do not
+as exposing an associated place set `^u.(I.P)` so distinct instances do not
 share one type `U.I1`, with place-parameterized associated types versus
 interface place-set parameters still open):
 
@@ -587,7 +587,7 @@ fn G[U: Core.Move & I](var u: U) {
 
 > **Open question:** To let generic functions such as `G` accept types whose
 > extracted pointers survive moving `u`, should `Core.Move`'s effect be limited
-> to `^self` (so `G` can require `[[disjoint(^u, ^(u.(I.P)))]]` against an
+> to `^self` (so `G` can require `[[disjoint(^u, ^u.(I.P))]]` against an
 > associated return place set for `I.F`, satisfied by `Core.Buf` and rejected
 > for `Core.Optional`), or should `Core.Move` expose an associated `Core.Effect`
 > constant that `G` constrains to be disjoint from that returned place set?
