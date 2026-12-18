@@ -178,7 +178,7 @@ class D(^X, ^Y, ^Z) {
 >     `shared`, and `unsafe owned` compatibility directly at `extend base:`
 >     rather than only in overrides so a derived class holding non-`shared` `^X`
 >     cannot extend `Base(shared ^W)` and cross threads)?
-> 2.  How should `^b.owned`, `^b.fields`, and `^b.any` on a base class cover
+> 2.  How should `^b.owned` and `^b.any` on a base class cover
 >     derived classes' owned members and fields (matching private
 >     [owned place sets](ownership.md#declaring-owning-place-sets)), and how
 >     does virtual destruction cover derived destruction invalidations?

@@ -224,7 +224,7 @@ fn RcPreservedValidCases() {
 When `Core.Rc` or `Core.Arc` drops its reference count to zero,
 `Allocator.Delete(self.data)` runs `T`'s destructor recursively on `T`'s fields
 and owned subobjects. Bare `invalidate(^Q)` only invalidated places overlapping
-`^Q` directly -- covering `^Q`, `^Q.fields`, and `may_overlap owned` members of
+`^Q` directly -- covering `^Q`, its fields, and `may_overlap owned` members of
 `T`, while missing:
 
 1.  **`^Q.owned.any`:** `disjoint owned` storage owned by `T` (Case 1a and
@@ -1389,11 +1389,8 @@ interface to invalidate a _private_ owned field unexposed by the constraint
 interface:
 
 ```carbon
-interface HasBuf {
-  // Returns `^self.fields` (not default `^self.any`, which includes
-  // `^self.erased_external`), so `self.MainBuf().Clear()` stays within
-  // `invalidate(^self.owned.any)`.
-  fn MainBuf(ref self) -> ^self.fields ref buf(i32);
+interface Clearable {
+  fn ClearMain(ref self) invalidate(^self.owned.any);
 }
 
 interface Resettable {
@@ -1402,15 +1399,15 @@ interface Resettable {
   fn Reset(ref self) invalidate(^self.owned.any);
 }
 
-impl forall [U: HasBuf] U as Resettable {
+impl forall [U: Clearable] U as Resettable {
   fn Reset(ref self) invalidate(^self.owned.any) {
-    self.MainBuf().Clear();
+    self.ClearMain();
   }
 }
 
 // Calls `Resettable.Reset` through the blanket `impl` even though `Resettable`
 // is not in `V`'s constraint list.
-fn RunReset[V: HasBuf](ref x: V) invalidate(^x.owned.any) {
+fn RunReset[V: Clearable](ref x: V) invalidate(^x.owned.any) {
   x.(Resettable.Reset)();
 }
 
@@ -1423,13 +1420,14 @@ class Widget {
     return self.secret_buf.Ref(0);
   }
 
-  impl as HasBuf {
-    fn MainBuf(ref self) -> ^self.fields ref buf(i32) {
-      return self.main_buf;
+  impl as Clearable {
+    fn ClearMain(ref self) invalidate(^self.owned.any) {
+      self.main_buf.Clear();
     }
   }
 
-  // Specializes `Resettable` to clear `secret_buf`, which `HasBuf` never exposes.
+  // Specializes `Resettable` to clear `secret_buf`, which `Clearable` never
+  // exposes.
   impl as Resettable {
     fn Reset(ref self) invalidate(^self.owned.any) {
       self.secret_buf.Clear();
@@ -1441,7 +1439,7 @@ fn Caller(ref w: Widget) {
   let p: ^w.SecretElts i32* = &w.SecretRef();
   // Emits `invalidate(^w.owned.any)`, which includes private `^w.secret_buf.Elts`.
   RunReset(ref w);
-  // ❌ Error: `p` was invalidated even though `HasBuf` does not expose
+  // ❌ Error: `p` was invalidated even though `Clearable` does not expose
   // `secret_buf`.
   Core.Print(*p);
 }

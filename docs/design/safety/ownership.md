@@ -92,13 +92,13 @@ states whether the owned place set may include subobjects of `self`:
 ```carbon
 class Core.Box(T: Core.Destroy,
                Dealloc: BoxDeallocate = DefaultBoxDeallocate) {
-  // Heap-allocated storage, disjoint from `^self` and `^self.fields`:
+  // Heap-allocated storage, disjoint from `^self` and its fields:
   disjoint owned ^Elt of T;
   // ...
 }
 
 class Core.Optional(T: Core.Destroy) {
-  // Inline active alternative, overlapping `^self` and `^self.fields`:
+  // Inline active alternative, overlapping `^self` and its fields:
   may_overlap owned ^Elt of T;
   // ...
 }
@@ -117,13 +117,13 @@ stay in safe code, and putting `disjoint` or `may_overlap` in the forward
 declaration makes existence, type, and non-overlap part of the class's public
 API contract rather than private implementation details.
 
-For any place set `^A`, `^A.owned` denotes all place sets owned by `^A` or by
-`^A.fields`, including private owned place sets. Including private owned place
-sets ensures private references to owned data (such as inside a method accessing
-another instance of the same class) are still invalidated, and lets signatures
-such as assignment `impl`s name `^self.owned` stably without changing whenever a
-class adds a new owning field. For `may_overlap owned` members, `^A.owned` may
-overlap `^A` and `^A.fields`.
+For any place set `^A`, `^A.owned` denotes all place sets owned by `^A` or
+transitively by fields of `^A`, including private owned place sets. Including
+private owned place sets ensures private references to owned data (such as
+inside a method accessing another instance of the same class) are still
+invalidated, and lets signatures such as assignment `impl`s name `^self.owned`
+stably without changing whenever a class adds a new owning field. For
+`may_overlap owned` members, `^A.owned` may overlap `^A` and its fields.
 
 > **Open questions:** What syntax should declare place sets in `{`...`}` scopes
 > and attach underlying fields' owning place sets to a forward-declared owning
@@ -150,9 +150,9 @@ separate-compilation checking, runtime pointer semantics, and ways to prevent
 invalidation.
 
 Relocating an object `x` (for example, when growing a `Core.Buf` containing `x`)
-invalidates `^x`, `^x.fields`, and any `may_overlap owned` data (such as sum
+invalidates `^x`, its fields, and any `may_overlap owned` data (such as sum
 types or inline small-buffer storage). Defining `^x` to cover everything
-invalidated by relocating `x` (allowing `^x.fields` and `^x.owned` to overlap
+invalidated by relocating `x` (allowing `x`'s fields and `^x.owned` to overlap
 for `may_overlap owned` members) handles inline owned storage uniformly without
 introducing a separate place-set category. Owned data in `^x.owned` that is
 `disjoint owned` stays valid at its existing address unless `x` is destroyed.

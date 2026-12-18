@@ -565,7 +565,7 @@ Six rule gaps remain in permissive mode:
     sequentially (`destroy(^y)` then `destroy(^x)`). Permissive checking needs
     cumulative destroyed-place tracking (`^*p \ Destroyed == ∅`) and must
     avoid treating empty `^none` as vacuously contained. In addition,
-    `destroy(^x)` must definitely destroy `^x.fields` and `may_overlap owned`
+    `destroy(^x)` must definitely destroy `x`'s fields and `may_overlap owned`
     members (not only `^x`), or `&x.field` and `&opt.Get()` escape permissive
     diagnostics; and because `destroy(^x)` only invalidates `disjoint owned`
     storage, returning a pointer into a local `Core.Box` or `Core.Buf` escapes
@@ -617,7 +617,7 @@ destroyed-set tracking and subobject/`owned` behavior for `destroy`, clarify
     `Core.Optional` field stores (resetting only on fresh `&z` rather than
     resetting to `^*q`, which would resurrect an already-destroyed `^y`),
     union at control-flow joins, and diagnose definite UB when `^*p != ^none`
-    and `Live(p)` is empty. Propagate `destroy(^x)` downward to `^x.fields` and
+    and `Live(p)` is empty. Propagate `destroy(^x)` downward to `x`'s fields and
     `may_overlap owned` members, and propagate `destroy` recursively through
     uniquely owned `disjoint owned` storage (such as `Core.Buf(Core.Box(i32))`)
     while stopping at `unsafe owned` multi-owners (`Core.Rc`, `Core.Arc`) and
@@ -1175,7 +1175,7 @@ interacts with concrete external place sets.
 
 -   **Option A (preferred if Tree Borrows permits):** Avoid non-owner alias
     invalidation entirely. During the Rust call, deep non-overlap
-    (`[[disjoint]]` over `^x`, `^x.fields`, and `^x.owned` -- excluding unowned
+    (`[[disjoint]]` over `^x`, `x`'s fields, and `^x.owned` -- excluding unowned
     external place sets) paired with Gap #11 prevents Carbon aliases from
     executing while Rust's `&mut T` is active, satisfying LLVM `noalias`. After
     the call, standard owner-gated `invalidate(^x.owned.any)` invalidates any
@@ -2939,7 +2939,7 @@ unless place-set arguments are statically unique or verified.
 [library_examples.md](../library_examples.md#corebuf).
 
 [ownership.md](../ownership.md#declaring-owning-place-sets) defines `^A.owned`
-as one level of owned place sets on `^A` and `^A.fields`, and
+as one level of owned place sets on `^A` and its fields, and
 [single_ownership.md](../single_ownership.md#unconditional-transfer-with-move)
 defines `move(^A, ^B)` to update `^A.xi` to `^B.xi`. For nested single owners,
 pointers target transitive owned paths such as `^ba.Elt.Elt` or
@@ -3669,7 +3669,7 @@ subobjects).
     arena box `b2` leaves `^arena.Elts` valid, while still invalidating a
     symbolic `p: i32*` in `^default` that may alias `&o.Ref()`.
     Explicitly specify that `may_overlap owned ^o.Elt` overlaps `^o` and
-    `^o.fields` **without** being a covariant subset of `^o` or
+    `o`'s fields **without** being a covariant subset of `^o` or
     `^o.(as Core.CppCompat.VoidBase)` (`^o.Elt <= ^o.owned <= ^o.any` only,
     blocking `&o.Ref()` from widening into `^o.(as VoidBase)` or a base-class
     `^o Base*` and surviving `o.Reset()`). General invariant unifying this gap
@@ -4155,8 +4155,9 @@ result is bound to a local variable destroyed before return (`E(^none)`).
     `move(^local, ^return)` (`var a = f(); return ~a;`) to satisfy
     `effect(E(^return))` **only** when `local` remains uninterruptedly live with
     no intervening overwrite, destruction, or `invalidate`/`move`/`mix` touching
-    `^local`, `^local.fields.any`, or `^local.owned.any` (all of `^local.any`
-    excluding unowned external place sets) between `f()` and `return ~a;`
+    `^local`, `^f.any` for `local`'s fields, or `^local.owned.any` (all of
+    `^local.any` excluding unowned external place sets) between `f()` and
+    `return ~a;`
     (closing both intervening swaps such as `a.Swap(ref b)` and multi-level
     owned mutations such as `a.Ref().Ref().Swap(ref b)` or `a.Ref().Clear()`,
     which slip past one-level `^local.owned`). On any such intervening change,
@@ -4629,7 +4630,7 @@ and define owned by-value transfer at the Rust FFI boundary.
         storage and must not conflict.
 -   **Make `var x` shallowly disjoint by default with opt-in `^ var x`:** Align
     `var x` with Carbon's default-may-alias model: the fresh stack slot `^x`
-    and inline subobjects (`^x.fields` and `may_overlap owned`) are disjoint
+    and inline subobjects (`x`'s fields and `may_overlap owned`) are disjoint
     from other parameters, while `^x.disjoint_owned` and `^x.erased_external`
     belong to `^default` and may alias other parameters (fixing `TakeAndRead`,
     `GenericDrop`, `Core.Rc`, and `b.PushBack(b.PopBack())`). Provide opt-in

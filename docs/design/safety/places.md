@@ -129,14 +129,15 @@ An object can expose three kinds of related place sets:
     lets the object hold unowned pointers (pointers that do not own their
     pointees) to outside objects with independent lifetimes.
 -   A _field_ place set is the place of a subobject storing a field. Fields
-    share fate with their containing object and become invalid when it does.
-    `^x.fields` denotes the union of all fields of `x` transitively.
+    share fate with their containing object, become invalid when it does, and
+    overlap `^x` (there is no separate `.fields` projection syntax).
 -   An _owned_ place set holds places whose lifetimes can end when the object is
     mutated (detailed in [ownership](ownership.md)). Mutating an object leaves
     its fields valid, whereas mutating a container or sum type can deallocate
     heap elements or replace an active alternative. `^x.owned` denotes all place
-    sets owned by `x` or by `^x.fields`, including private owned place sets; it
-    may overlap `^x` and `^x.fields` for `may_overlap owned` members.
+    sets owned by `x` or transitively by `x`'s fields, including private owned
+    place sets; it may overlap `^x` and `x`'s fields for `may_overlap owned`
+    members.
 
 ```carbon
 // `^A` is an external place set.
@@ -149,7 +150,7 @@ class IntPair {
   var b: i32;
 }
 var pair: IntPair = {.a = 1, .b = 2};
-// `^pair.a` and `^pair.b` are field places; `^pair.fields` is `^pair.(a, b)`.
+// `^pair.a` and `^pair.b` are field places; `^pair.(a, b)` names both fields.
 
 var o: Core.Optional(i32) = 3;
 var p: ^o.owned i32* = &o.Ref();
@@ -400,7 +401,7 @@ path-root            ::= identifier | 'self' | 'Self' | 'base'
                        | 'Core' | 'Cpp' | 'package'
                        | 'default' | 'any' | 'none' | 'return'
                        | 'eternal' | 'unsafe'
-word-segment         ::= identifier | 'base' | 'any' | 'fields'
+word-segment         ::= identifier | 'base' | 'any'
                        | 'owned' | 'erased_external' | 'mutable'
 path-segment         ::= word-segment | integer-literal
 place-expr-list      ::= place-item (',' place-item)* ','?
@@ -460,9 +461,9 @@ projection-path      ::= word-segment (('.' | '->') path-segment)*
     `^p->Elts` (equivalent to `^(*p).any` or `^(*p).Elts`).
 -   Special place-set roots (`any`, `none`, `eternal`, alongside existing
     keywords `default`, `return`, `unsafe`) and special projections (`any`,
-    `fields`, `owned`, `erased_external`, `mutable`) are reserved as global
-    keywords rather than contextual keywords (consistent with Carbon's rule
-    against contextual keywords, and preserving
+    `owned`, `erased_external`, `mutable`) are reserved as global keywords
+    rather than contextual keywords (consistent with Carbon's rule against
+    contextual keywords, and preserving
     [raw identifiers](/docs/design/lexical_conventions/words.md#raw-identifiers)
     uniformly). Special projections resolve only inside `^` expressions, where
     their keyword status prevents a local variable or struct field from
@@ -471,7 +472,7 @@ projection-path      ::= word-segment (('.' | '->') path-segment)*
     use standard `r#` raw identifiers everywhere (for example, `x.r#any`,
     `^x.r#any`, and `^r#none`).
 
-> **Open question:** Reserving common words such as `any`, `none`, or `fields`
+> **Open question:** Reserving common words such as `any`, `none`, or `owned`
 > as global keywords causes identifier collisions (for example, C++ `std::any`).
 > Should we choose less collision-prone keyword spellings, or move special
 > projections and roots to distinct syntax (such as `^x.^any`)?
@@ -706,7 +707,7 @@ fn F[^A, T: I](ref s: Core.Slice(^A i32), t: T, b: box(T))
     -> ^t.any i32*;
 ```
 
-Here `^s` is the object itself, `^s.fields` is its fields, `^b.owned` (`^b.Elt`)
+Here `^s` is the object itself (overlapping its fields), `^b.owned` (`^b.Elt`)
 is what `b` owns, and `^A` names `s`'s external place set. For the symbolic type
 `T`, however, [generic type erasure](type_erasure.md#checked-generics) hides any
 external place-set parameters of the concrete argument, and an untyped place set
@@ -720,7 +721,7 @@ sets on places whose root type is symbolic (such as `^t`, `^b.Elt`, or
 `^x.any` is the recursive union of:
 
 -   `^x`,
--   `^x.fields.any`,
+-   `^f.any` for every field `f` of `x` (transitively),
 -   `^x.owned.any`, and
 -   `^x.erased_external.any`.
 
@@ -1052,7 +1053,7 @@ An associated place set is tied to the receiver _instance_, not only to the
 implementing type: `^self.Elts` (or shorthand `^Elts`) inside the interface, and
 `^x.(I.Elts)` on an instance `x` of a generic type `T: I`. Instance
 association is required whenever an `impl` binds the constant to `^self`,
-`^self.fields`, or `^self.owned` and two instances `x: T` and `y: T` are in
+`self`'s fields, or `^self.owned` and two instances `x: T` and `y: T` are in
 scope, so `y`'s return place set cannot convert to `^x.any`.
 
 For checked generics to remain sound, every `impl` must bind an associated place
@@ -1065,7 +1066,7 @@ using a public `alias` or a forward-declared member place set.
 > 1.  Because an `impl` can bind an associated place set to an external place
 >     set (such as `Core.Slice(^A)`'s `^A`) or to `may_overlap owned`, generic
 >     code without extra constraints must assume `^x.(I.Elts)` may overlap
->     `^x`, `^x.fields`, `^x.owned`, and `^y.(I.Elts)` for another `y: T`.
+>     `^x`, `x`'s fields, `^x.owned`, and `^y.(I.Elts)` for another `y: T`.
 >     Should interfaces be able to declare an associated place set `disjoint` or
 >     `owned`, or should callers write explicit constraints such as
 >     `[[disjoint(^x, ^x.(I.Elts))]]`?

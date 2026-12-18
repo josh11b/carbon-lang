@@ -872,12 +872,17 @@ discussions refined the grammar and keyword rules in
 -   **Single namespace (`2026-12-14`):** Introducing `^A` reserves `A` in that
     lexical scope as a notional reference valid only inside `^` expressions (not
     in `typeof(A)` or value expressions).
--   **Global keywords (`2026-12-14`):** Special place-set roots and projections
-    (`any`, `none`, `eternal`, `fields`, `owned`, `erased_external`, `mutable`)
-    are global keywords rather than contextual keywords -- consistent with
-    Carbon's rule against contextual keywords -- resolving as projections only
-    inside `^` while leaving ordinary member lookup (with `r#` raw identifiers
-    for colliding names) untouched outside `^`.
+-   **Global keywords (`2026-12-14`, updated `2026-12-18`):** Special place-set
+    roots and projections (`any`, `none`, `eternal`, `owned`, `erased_external`,
+    `mutable`) are global keywords rather than contextual keywords -- consistent
+    with Carbon's rule against contextual keywords -- resolving as projections
+    only inside `^` while leaving ordinary member lookup (with `r#` raw
+    identifiers for colliding names) untouched outside `^`. On `2026-12-18`,
+    `.fields` was dropped from surface syntax because it was unused outside spec
+    prose (`^x` already overlaps all fields of `x` and classes can declare named
+    place sets for private fields), requiring a return to be an inline field
+    rather than owned storage such as `Core.Box` leaks an implementation detail
+    into method contracts, and dropping it removes a high-collision keyword.
 
 Open sub-questions: omitting the space before `^` (`const^A`), replacing `^` for
 bit-flip / bit-xor (pending
@@ -914,13 +919,14 @@ refinements above:
     the `unary` circle, so `^`'s operand must exclude `TypePostfix` `*` so
     `^A*` and `^(A, B)*` keep `*` as the outer pointer type.
 -   **Global keywords and shadowing:** Checking `toolchain/lex/token_kind.def`
-    showed that `any`, `none`, `eternal`, `fields`, `owned`, `erased_external`,
-    and `mutable` were unreserved. Agent review noted that allowing a local
-    variable or struct field named `any` to shadow `^any` or `.any` inside `^`
-    is a soundness hazard (silently narrowing `invalidate(^x.any)`), and flagged
-    notional `A` escaping into `typeof(A)` or value expressions. Human review
-    chose global keywords over contextual keywords to match Carbon's keyword
-    policy and added the open question on alternative spellings or `^x.^any`.
+    showed that `any`, `none`, `eternal`, `fields` (dropped `2026-12-18`),
+    `owned`, `erased_external`, and `mutable` were unreserved. Agent review
+    noted that allowing a local variable or struct field named `any` to shadow
+    `^any` or `.any` inside `^` is a soundness hazard (silently narrowing
+    `invalidate(^x.any)`), and flagged notional `A` escaping into `typeof(A)` or
+    value expressions. Human review chose global keywords over contextual
+    keywords to match Carbon's keyword policy and added the open question on
+    alternative spellings or `^x.^any`.
 
 ## Restricting `^A.mutable` to safety-effect expressions
 

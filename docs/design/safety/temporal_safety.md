@@ -223,7 +223,7 @@ Different mutations invalidate different scopes of owned data (see
 [ownership](ownership.md#invalidation-and-relocation) and
 [single ownership](single_ownership.md#heap-allocation-primitives-and-containers)):
 
--   _Relocating_ an object `x` invalidates `^x`, `^x.fields`, and any
+-   _Relocating_ an object `x` invalidates `^x`, its fields, and any
     `may_overlap owned` storage while leaving `disjoint owned` heap storage
     valid. Growing a buffer relocates elements without destroying them, so
     `Core.Buf.PushBack` emits `invalidate(^Elts)` rather than
