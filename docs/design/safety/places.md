@@ -28,7 +28,7 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
         -   [Value parameters](#value-parameters)
         -   [`var` and pointer parameters](#var-and-pointer-parameters)
 -   [Place sets in returns](#place-sets-in-returns)
-    -   [`^x.erased_external` and `^x.any`](#xerased_external-and-xany)
+    -   [Erased external place sets and `^x.any`](#erased-external-place-sets-and-xany)
     -   [`^default.any` and return exclusions](#defaultany-and-return-exclusions)
     -   [Always `const` and preserving `const`](#always-const-and-preserving-const)
     -   [Value returns](#value-returns)
@@ -169,8 +169,8 @@ Any class that holds unowned pointers declares at least one explicit place-set
 parameter in `(...)`, such as `class C(^A)` or `class C(T: type, ^A)`. A
 function can declare deduced place-set parameters in `[...]`. Symbolic generic
 types (such as `U` in `fn F[U: Z](x: U)`) do not carry explicit
-place-set parameters; any erased external place sets remain accessible through
-[`^x.erased_external`](#xerased_external-and-xany).
+place-set parameters; any erased external place sets are still covered by
+[`^x.any`](#erased-external-place-sets-and-xany).
 
 Wherever a concrete type appears, its place-set arguments come from one of three
 sources: explicit arguments (required on class fields), contextual defaults in
@@ -402,7 +402,7 @@ path-root            ::= identifier | 'self' | 'Self' | 'base'
                        | 'default' | 'any' | 'none' | 'return'
                        | 'eternal' | 'unsafe'
 word-segment         ::= identifier | 'base' | 'any'
-                       | 'owned' | 'erased_external' | 'mutable'
+                       | 'owned' | 'mutable'
 path-segment         ::= word-segment | integer-literal
 place-expr-list      ::= place-item (',' place-item)* ','?
 place-item           ::= ['abstract'] ['const' | 'shared'] place-unary-expr
@@ -461,16 +461,16 @@ projection-path      ::= word-segment (('.' | '->') path-segment)*
     `^p->Elts` (equivalent to `^(*p).any` or `^(*p).Elts`).
 -   Special place-set roots (`any`, `none`, `eternal`, alongside existing
     keywords `default`, `return`, `unsafe`) and special projections (`any`,
-    `owned`, `erased_external`, `mutable`) are reserved as global keywords
-    rather than contextual keywords (consistent with Carbon's rule against
-    contextual keywords, and preserving
+    `owned`, `mutable`) are reserved as global keywords rather than contextual
+    keywords (consistent with Carbon's rule against contextual keywords, and
+    preserving
     [raw identifiers](/docs/design/lexical_conventions/words.md#raw-identifiers)
     uniformly). Special projections resolve only inside `^` expressions, where
-    their keyword status prevents a local variable or struct field from
-    silently shadowing `^any` or `.any`. Member lookup outside `^` stays
-    untouched; Carbon or C++ fields and variables sharing one of those names
-    use standard `r#` raw identifiers everywhere (for example, `x.r#any`,
-    `^x.r#any`, and `^r#none`).
+    their keyword status prevents a local variable or struct field from silently
+    shadowing `^any` or `.any`. Member lookup outside `^` stays untouched;
+    Carbon or C++ fields and variables sharing one of those names use standard
+    `r#` raw identifiers everywhere (for example, `x.r#any`, `^x.r#any`, and
+    `^r#none`).
 
 > **Open question:** Reserving common words such as `any`, `none`, or `owned`
 > as global keywords causes identifier collisions (for example, C++ `std::any`).
@@ -684,7 +684,8 @@ fn F(x: C, ref y: C, const ref z: C);
 `var` parameters also take no named place set. `^x` names a fresh local
 allocation disjoint from all other parameter place sets and destroyed before
 return; `^x` belongs to `^default` for parameters, while returns exclude `^x`
-itself and keep `^x.erased_external` and any transferred owned places.
+itself and keep `x`'s erased external place sets and any transferred owned
+places.
 
 For a pointer parameter (`p: T*` or `ref p: T*`), `^*p` names the place set
 `p` points to on entry, with `^*p <= ^default` when unannotated. That lets
@@ -693,7 +694,7 @@ signatures write effects such as `init(^*p)` and precise returns such as
 
 ## Place sets in returns
 
-### `^x.erased_external` and `^x.any`
+### Erased external place sets and `^x.any`
 
 A return place-set expression connects returned references to inputs:
 
@@ -712,31 +713,32 @@ is what `b` owns, and `^A` names `s`'s external place set. For the symbolic type
 `T`, however, [generic type erasure](type_erasure.md#checked-generics) hides any
 external place-set parameters of the concrete argument, and an untyped place set
 (such as [`Core.Rc`](multiple_ownership.md#corerc)'s `^Q`) likewise does not
-name the external place sets of objects placed in it. We therefore introduce
-placeholder syntax `^t.erased_external` for the union of erased external place
-sets on places whose root type is symbolic (such as `^t`, `^b.Elt`, or
-`^b.owned`), and for all external place sets of places in an untyped place set
-`^A`.
+name the external place sets of objects placed in it. We refer to the union of
+these hidden external place sets -- on places whose root type is symbolic (such
+as `^t`, `^b.Elt`, or `^b.owned`) and all external place sets of places in an
+untyped place set `^A` -- as the _erased external place sets_ of that place set
+(there is no separate `.erased_external` projection syntax; they are included in
+`^x.any` and covered by deep non-overlap).
 
 `^x.any` is the recursive union of:
 
 -   `^x`,
 -   `^f.any` for every field `f` of `x` (transitively),
 -   `^x.owned.any`, and
--   `^x.erased_external.any`.
+-   `^e.any` for every erased external place set `^e` of `x`.
 
 Explicitly named external place sets of concrete typed places stay out of
-`^x.any` because they already have names, while `^x.erased_external` is included
-so checked generic code can return pointers obtained from interface methods and
-operations such as `Core.Rc`'s `invalidate(^Q.any)` cover external owners
-mutated by a payload's destructor (for inheritance in `^x.any`, see
+`^x.any` because they already have names, while erased external place sets are
+included so checked generic code can return pointers obtained from interface
+methods and operations such as `Core.Rc`'s `invalidate(^Q.any)` cover external
+owners mutated by a payload's destructor (for inheritance in `^x.any`, see
 [base-class place-set parameters](inheritance.md#base-class-place-set-parameters)):
 
 ```carbon
 // Analogous to Rust's `fn f<'a, T>(x: T) -> &'a i32 where T: 'a`.
 fn GetInt[T: I](const ref x: T) -> ^x.any i32* {
   // `x.Get()` returns `^x.(I.B) i32*`, which converts to `^x.any i32*`
-  // because `^self.B <= ^self.any` (including `^x.erased_external`).
+  // because `^self.B <= ^self.any` (including `x`'s erased external sets).
   return x.Get();
 }
 
@@ -777,7 +779,7 @@ Using `^default.any` uniformly as the return default has several benefits:
 For `ref` returns and place-set arguments in returned types, `^default.any`
 excludes the places of value parameters (which lack addresses) and `var`
 parameters (whose storage ends before return), while retaining their external
-place sets (`^v.erased_external.any`):
+and erased external place sets:
 
 ```carbon
 fn F[T: type, ^A](^A ref x: C, const ^A ref y: C,
@@ -786,8 +788,8 @@ fn F[T: type, ^A](^A ref x: C, const ^A ref y: C,
 // Deduced: `^A = ^(x, y)`, `^default = ^(z, w, v)`.
 // `^A ref C`       -> `^(x, y)`
 // `const ^A ref C` -> `const ^(x, y)`
-// `ref i32`        -> `^((z, w).any, v.erased_external.any)`
-// `const ref i32`  -> `const ^((z, w).any, v.erased_external.any)`
+// `ref i32`        -> `^(z, w).any` plus `v`'s erased external place sets
+// `const ref i32`  -> `const ^(z, w).any` plus `v`'s erased external sets
 ```
 
 > **Open question:** Do pointer returns, parameterized return types, or variant
@@ -860,7 +862,8 @@ sets, including parameters given explicit names to control aliasing. That lets a
 signature name parameters separately for overlap control while still allowing
 the return to reference any of them. `-> ^any ref` follows the same exclusion
 rule as `^default.any`: it excludes value parameter places `^x` and `var`
-parameter places while keeping `^x.erased_external.any`, so callers passing a
+parameter places while keeping `x`'s erased external place sets, so callers
+passing a
 value disjoint from `ref` parameters can rely on a `ref` return not referencing
 that value without annotating value parameters (unsafe code returning a
 reference to a value parameter must write something explicit such as

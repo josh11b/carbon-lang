@@ -873,16 +873,18 @@ discussions refined the grammar and keyword rules in
     lexical scope as a notional reference valid only inside `^` expressions (not
     in `typeof(A)` or value expressions).
 -   **Global keywords (`2026-12-14`, updated `2026-12-18`):** Special place-set
-    roots and projections (`any`, `none`, `eternal`, `owned`, `erased_external`,
-    `mutable`) are global keywords rather than contextual keywords -- consistent
-    with Carbon's rule against contextual keywords -- resolving as projections
-    only inside `^` while leaving ordinary member lookup (with `r#` raw
-    identifiers for colliding names) untouched outside `^`. On `2026-12-18`,
-    `.fields` was dropped from surface syntax because it was unused outside spec
-    prose (`^x` already overlaps all fields of `x` and classes can declare named
-    place sets for private fields), requiring a return to be an inline field
-    rather than owned storage such as `Core.Box` leaks an implementation detail
-    into method contracts, and dropping it removes a high-collision keyword.
+    roots and projections (`any`, `none`, `eternal`, `owned`, `mutable`) are
+    global keywords rather than contextual keywords -- consistent with Carbon's
+    rule against contextual keywords -- resolving as projections only inside `^`
+    while leaving ordinary member lookup (with `r#` raw identifiers for
+    colliding names) untouched outside `^`. On `2026-12-18`, `.fields` and
+    `.erased_external` were dropped from surface syntax: `.fields` was unused
+    outside spec prose (`^x` already overlaps all fields of `x`, classes can
+    declare named place sets for private fields, and requiring a return to be an
+    inline field rather than owned storage such as `Core.Box` leaks an
+    implementation detail into method contracts), and `.erased_external` had no
+    practical surface-code use outside spec prose (erased external place sets
+    remain part of `^x.any` and deep non-overlap semantics).
 
 Open sub-questions: omitting the space before `^` (`const^A`), replacing `^` for
 bit-flip / bit-xor (pending
@@ -919,8 +921,9 @@ refinements above:
     the `unary` circle, so `^`'s operand must exclude `TypePostfix` `*` so
     `^A*` and `^(A, B)*` keep `*` as the outer pointer type.
 -   **Global keywords and shadowing:** Checking `toolchain/lex/token_kind.def`
-    showed that `any`, `none`, `eternal`, `fields` (dropped `2026-12-18`),
-    `owned`, `erased_external`, and `mutable` were unreserved. Agent review
+    showed that `any`, `none`, `eternal`, `fields` and `erased_external` (both
+    dropped from surface syntax `2026-12-18`), `owned`, and `mutable` were
+    unreserved. Agent review
     noted that allowing a local variable or struct field named `any` to shadow
     `^any` or `.any` inside `^` is a soundness hazard (silently narrowing
     `invalidate(^x.any)`), and flagged notional `A` escaping into `typeof(A)` or
@@ -1657,7 +1660,10 @@ Adopted the rules above (`safety_33b`), resolving the untyped
 place sets of places in an untyped place set `^A` (needed for soundness of
 `invalidate(^Q.any)` on `Core.Rc` and `Core.Arc`; see
 [ownership.md#corerc-and-corearc-destruction-invalidating-qany](ownership.md#corerc-and-corearc-destruction-invalidating-qany)).
-**Open sub-questions:** whether pointers and other types (or variant versus
+On `2026-12-18`, `.erased_external` was dropped from surface syntax because it
+had no practical surface-code uses; erased external place sets remain part of
+the semantics of `^x.any` and deep non-overlap. **Open sub-questions:** whether
+pointers and other types (or variant versus
 invariant positions) differ for return exclusions; whether explicit `const` on a
 `val` return should be invalid (`safety_32` states it should not be written);
 naming return place sets for effects (`^return` from `safety_39` versus

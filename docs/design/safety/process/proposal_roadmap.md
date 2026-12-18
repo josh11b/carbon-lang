@@ -408,7 +408,8 @@ example upgrades (all strictly from descendants of each seeding proposal):
     (L306-340), `Prefix const and ^ syntax` (L254-279), and `Type equality`
     (L203-239) scope to `P1` tokens here and grow incrementally as `P2`
     (`maybe_const`, `^default`, parameter decls), `P3` (`val` returns
-    [L261-263], `.any`, `.erased_external`, `^eternal`, `#future-work` links
+    [L261-263], `.any`, erased external place sets, `^eternal`, `#future-work`
+    links
     [L97, 229]), `P4` (bare `^`, `[[disjoint]]`/`[[may_overlap]]`/`<=`,
     class-member shorthand), `P5` (`flow_sensitivity.md` and `erasure.md` links
     at L66-67), `P6` (covariant pointer union deduction, L203-210), `P7`
@@ -521,7 +522,7 @@ example upgrades (all strictly from descendants of each seeding proposal):
         Const-preserving versus always-`const` APIs (33L); Always-`const`
         returns and class invariants (12L)
     -   [places.md](../places.md) (289L): Place sets in returns (2L);
-        `^x.erased_external` and `^x.any` (54L); `^default.any` and return
+        Erased external place sets and `^x.any` (54L); `^default.any` and return
         exclusions (46L); Always `const` and preserving `const` (41L); Value
         returns (15L); Special return place sets (45L); Comparison with Rust
         lifetime elision (29L); Associated place-set constants (45L); Future

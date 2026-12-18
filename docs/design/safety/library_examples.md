@@ -1238,8 +1238,9 @@ class OnceCell(T: Core.Copy & Core.Destroy) {
 [sending values across threads](data_race_safety.md#sending-values-across-threads)):
 
 ```carbon
-// Provisional signature; exact constraint syntax over `^f.erased_external` is
-// open. Calling `CreateThread` rejects non-`shared` unowned external captures,
+// Provisional signature; exact constraint syntax over `f`'s erased external
+// place sets is open. Calling `CreateThread` rejects non-`shared` unowned
+// external captures,
 // emits `shared` on unowned `shared` captures and non-`shared owned` parameters
 // (such as `Core.Rc`'s `^Q`), and applies `Core.Destroy` effects on moved
 // owning captures on the origin thread (`call()` also stands in for a

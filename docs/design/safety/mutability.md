@@ -518,7 +518,8 @@ Holding an immutable borrow of `*p` across a callback invocation `f(p)` requires
 preventing mutation through both the passed argument and any references captured
 by `f`. The callback's `call(...)` constraint (placeholder syntax) takes
 `const ^A T*` to prevent mutation through the argument, and marking `f` deeply
-disjoint with `^ f: FT` prevents places captured by `f` (`^f.erased_external`)
+disjoint with `^ f: FT` prevents places captured by `f` (its erased external
+place sets)
 from mutably overlapping `^A` (see
 [body checking and mutability conflicts](higher_order_functions.md#body-checking-and-mutability-conflicts)):
 

@@ -214,8 +214,8 @@ place-set parameter `^A` breaks down in four ways:
     giving `x` a `const` `^A`. Calling `x.DoThing()` then lacks callee write
     access to `^A` and fails to invalidate `^v.owned`, causing use-after-free in
     strict Carbon on non-buggy C++. Separately,
-    [places.md](../places.md#xerased_external-and-xany) excludes explicit
-    external place sets of concrete types from `^self.any`, and
+    [places.md](../places.md#erased-external-place-sets-and-xany) excludes
+    explicit external place sets of concrete types from `^self.any`, and
     [places.md](../places.md#any) defines `^any` only in returns over function
     parameters; the rules do not yet specify that `unknown` on a method of
     `Cpp.X(^A)` reaches class parameter `^A` (needed even for
@@ -441,7 +441,7 @@ framing; the heuristic gaps below remain open):
     `u` leaves the returned reference valid in strict Carbon -> use-after-free.
     Additionally, `^(b, *p).any` omits explicit external place sets of concrete
     mutable parameters such as `ref b: Cpp.D(^A)`
-    ([places.md](../places.md#xerased_external-and-xany)).
+    ([places.md](../places.md#erased-external-place-sets-and-xany)).
 
 2.  **Return-only safe classification and `static`/global reference returns:**
     Safe-versus-`unsafe` classification checks only parameter types, ignoring
@@ -1164,7 +1164,7 @@ two contradictions with Carbon's invalidation rules:
     (`invalidate(^x.any)`), and Mechanism 2 needs deep non-overlap
     (`[[disjoint(^a.any, ^b.any)]]`) -- noting also that `^x.any` omits explicit
     external place sets of concrete types
-    ([places.md](../places.md#xerased_external-and-xany)).
+    ([places.md](../places.md#erased-external-place-sets-and-xany)).
 
 **What to resolve:** Define a non-owner pointer-invalidation effect (or extend
 `invalidate` for Rust `&mut T` boundaries) that invalidates overlapping aliases
@@ -1901,19 +1901,19 @@ multi-owner place-set summary visible across separate compilation and erasure.
 ### 17. Concrete `^x.any` excludes explicit external place sets during destruction and generic returns
 
 **Affected docs:**
-[places.md](../places.md#xerased_external-and-xany),
+[places.md](../places.md#erased-external-place-sets-and-xany),
 [multiple_ownership.md](../multiple_ownership.md#unsafe-owned-place-set-parameters),
 [higher_order_functions.md](../higher_order_functions.md#effect-propagation-with-coreeffect),
 [library_examples.md](../library_examples.md#corebox),
 [library_examples.md](../library_examples.md#corebuf),
 [library_examples.md](../library_examples.md#coredestroy-coretrivialdestroy-coreselfdestruct-and-coredynamicdestroy).
 
-[places.md](../places.md#xerased_external-and-xany) excludes explicitly named
-external place sets of concrete typed places from `^x.any`, creating two
-soundness gaps and a direct rule contradiction:
+[places.md](../places.md#erased-external-place-sets-and-xany) excludes
+explicitly named external place sets of concrete typed places from `^x.any`,
+creating two soundness gaps and a direct rule contradiction:
 
 1.  **Checked-generic return-type substitution (`GetInt`):** In
-    [places.md](../places.md#xerased_external-and-xany),
+    [places.md](../places.md#erased-external-place-sets-and-xany),
     `fn GetInt[T: I](const ref x: T) -> ^x.any i32*` checks generically because
     `^x.any` includes `^x.erased_external`. At a concrete call site with
     `var s: Core.Slice(^items.Elts i32) = items.AsSlice();`, substituting
@@ -1933,7 +1933,7 @@ soundness gaps and a direct rule contradiction:
     passing a `Core.Arc`-backed implementer strips `shared`.
 
 2.  **Generic container destruction and `Core.Destroy` bound contradiction:**
-    [places.md](../places.md#xerased_external-and-xany) and
+    [places.md](../places.md#erased-external-place-sets-and-xany) and
     [multiple_ownership.md](../multiple_ownership.md#unsafe-owned-place-set-parameters)
     permit destructors to mutate and invalidate external owners, whereas
     `Core.Destroy.Op` in
@@ -4915,7 +4915,7 @@ place sets conditionally through generic container destructors.
     `^arena.Elts` non-ignored), checks polymorphically in checked generics, and
     synthesizes `^Ignored = ^self.erased_external` for `Core.TrivialDestroy`
     types (including trivially destructible C++ classes in Gap #44). Note that
-    under [places.md](../places.md#xerased_external-and-xany),
+    under [places.md](../places.md#erased-external-place-sets-and-xany),
     `^x.erased_external` currently covers only symbolic-root or untyped places,
     not fields or recursive `owned` descendants of concrete containers; either
     redefine `^x.erased_external` recursively across fields and `owned`

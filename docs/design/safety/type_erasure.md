@@ -34,8 +34,8 @@ Because hiding a concrete type also hides the external place sets of any unowned
 pointers inside it, Carbon preserves safety across type erasure in two ways:
 non-generic callers of generic containers keep full concrete place-set tracking,
 while type-erased boundaries summarize hidden external place sets through
-[`^x.erased_external`](places.md#xerased_external-and-xany) or explicit
-place-set parameters on base classes and `dyn` interfaces.
+[erased external place sets](places.md#erased-external-place-sets-and-xany) in
+`^x.any` or explicit place-set parameters on base classes and `dyn` interfaces.
 
 ## Checked generics
 
@@ -53,15 +53,15 @@ lowered specifics for each place-set argument (see [erasure](erasure.md)).
 Inside the body of a checked generic function, a symbolic type parameter `T`
 exposes only its interface constraints rather than its concrete fields or
 external place-set parameters. The compiler groups any external place sets
-carried by a symbolic binding `x: T` under
-[`^x.erased_external`](places.md#xerased_external-and-xany), which is included
-in `^x.any`.
+carried by a symbolic binding `x: T` as its
+[erased external place sets](places.md#erased-external-place-sets-and-xany),
+which are included in `^x.any`.
 
 Interface
 [associated place-set constants](places.md#associated-place-set-constants) (each
-bounded by `^self.any` or the interface's own arguments) pair with
-`^x.erased_external` so checked generic code can return pointers obtained from
-interface methods soundly. Bounding what a generic callee can mutate or
+bounded by `^self.any` or the interface's own arguments) pair with `^x.any`'s
+erased external place sets so checked generic code can return pointers obtained
+from interface methods soundly. Bounding what a generic callee can mutate or
 invalidate through static types, `const` capabilities, non-owning views, and
 ownership lets callers retain precision without exposing concrete
 implementations (see [compile-time mechanisms](mechanisms.md)). Checking generic

@@ -462,7 +462,8 @@ These rules apply to each kind of object as follows:
 > **Open questions:**
 >
 > 1.  How should `CreateThread` denote its capture rules -- with a generic
->     `where` constraint over `^f.erased_external` or as a language builtin? It
+>     `where` constraint over `f`'s erased external place sets or as a language
+>     builtin? It
 >     must reject non-`shared` unowned external place sets, permit non-`shared
 >     owned` parameters such as `Core.Rc`'s while applying `shared` and
 >     `Core.Destroy` effects, and emit `shared` on unowned `shared` captures

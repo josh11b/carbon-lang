@@ -110,12 +110,13 @@ fn CallWithLambda() {
 }
 ```
 
-Wrapping `Map` in a checked generic function preserves this check using
-[`^g.erased_external`](places.md#xerased_external-and-xany):
+Wrapping `Map` in a checked generic function preserves this check through `g`'s
+[erased external place sets](places.md#erased-external-place-sets-and-xany):
 
 ```carbon
 fn Generic[FT: call(x: i32)](ref b: buf(i32), g: FT) {
-  // ❌ Error: `^g.erased_external` is not known to be disjoint from `^b`.
+  // ❌ Error: `g`'s erased external place sets are not known to be disjoint
+  // from `^b`.
   b.Map(g);
 }
 
@@ -426,8 +427,9 @@ fn G() {
 ```
 
 > **Open question:** By the definition of `^F.any`, `^F.any` for
-> `fn [ref a] { a.PushBack($0.Size()); }` includes `^a.Elts` (through
-> `^F.erased_external` and `^a.owned`). Under `Core.Effect - invalidate(^F.any)`
+> `fn [ref a] { a.PushBack($0.Size()); }` includes `^a.Elts` (through `^F`'s
+> erased external place sets and `^a.owned`). Under
+> `Core.Effect - invalidate(^F.any)`
 > that would reject mutating captured `a` even though `a` stays valid across
 > iterations. Should the exclusion target only places whose invalidation
 > invalidates `f` itself (for example, unowned pointers captured by `f`, not

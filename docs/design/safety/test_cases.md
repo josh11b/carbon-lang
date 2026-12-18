@@ -16,7 +16,7 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
         -   [Rule change](#rule-change)
         -   [Case 1a: `Core.Rc` holding a `disjoint owned` container or nested `Core.Rc`](#case-1a-corerc-holding-a-disjoint-owned-container-or-nested-corerc)
         -   [Case 1b: `Core.Arc` holding a `disjoint owned` container with a non-copying `val` binding](#case-1b-corearc-holding-a-disjoint-owned-container-with-a-non-copying-val-binding)
-        -   [Case 1c: Payload destructor mutating an external owner (untyped `^Q.erased_external`)](#case-1c-payload-destructor-mutating-an-external-owner-untyped-qerased_external)
+        -   [Case 1c: Payload destructor mutating an external owner (untyped `^Q` erased external sets)](#case-1c-payload-destructor-mutating-an-external-owner-untyped-q-erased-external-sets)
         -   [Preserved valid cases](#preserved-valid-cases)
         -   [Explanation](#explanation)
     -   [2. `abstract` place-set union algebra and custom-`abstract` `Core.Rc` partitioning](#2-abstract-place-set-union-algebra-and-custom-abstract-corerc-partitioning)
@@ -75,14 +75,14 @@ decisions, or safety units.
 [decisions/places_and_place_sets.md](decisions/places_and_place_sets.md#erased_external-recursive-any-and-return-mutability-rules),
 [multiple_ownership.md](multiple_ownership.md#corerc),
 [data_race_safety.md](data_race_safety.md#corearc),
-[places.md](places.md#xerased_external-and-xany).
+[places.md](places.md#erased-external-place-sets-and-xany).
 
 #### Rule change
 
 -   Changed `Core.Rc(T, ^Q)` and `Core.Arc(T, ^Q)`'s `Core.Destroy.Op` effect
     from `invalidate(^Q)` to `invalidate(^Q.any)`.
--   Resolved untyped `^A.erased_external` (inside `^A.any`) to include all
-    external place sets of places in an untyped place set `^A`.
+-   Resolved untyped `^A`'s erased external place sets (inside `^A.any`) to
+    include all external place sets of places in an untyped place set `^A`.
 
 #### Case 1a: `Core.Rc` holding a `disjoint owned` container or nested `Core.Rc`
 
@@ -153,13 +153,13 @@ fn ArcHoldingBufValUaf(var a: Core.Arc(buf(Big))) {
 }
 ```
 
-#### Case 1c: Payload destructor mutating an external owner (untyped `^Q.erased_external`)
+#### Case 1c: Payload destructor mutating an external owner (untyped `^Q` erased external sets)
 
 When `T`'s destructor mutates an external owner through a mutable pointer field,
 destroying `Core.Rc(T)` (or single-threaded `Core.Arc(T)`) invalidates that
 external owner's storage. Because `^Q` is untyped, `^Q.any` covers `^items.Elts`
-only because untyped `^Q.erased_external` includes all external place sets of
-places in `^Q`:
+only because untyped `^Q`'s erased external place sets include all external
+place sets of places in `^Q`:
 
 ```carbon
 class ClearOnDrop(^A mutable of buf(i32)) {
@@ -176,8 +176,8 @@ fn RcExternalOwnerDestructorUaf() {
     var r: Core.Rc(ClearOnDrop(^items)) = .Make({.target = &items});
   }  // Destroys `r`, running `ClearOnDrop`'s destructor and clearing `items`.
   // ❌ Error: `invalidate(^DefaultRcPlaceSet.any)` expands untyped
-  // `^DefaultRcPlaceSet.erased_external.any`, reaching `^items.Elts.any` and
-  // invalidating `p`.
+  // `^DefaultRcPlaceSet`'s erased external place sets, reaching `^items.Elts.any`
+  // and invalidating `p`.
   Core.Print(*p);
 }
 ```
@@ -231,10 +231,10 @@ and owned subobjects. Bare `invalidate(^Q)` only invalidated places overlapping
     Case 1b) does not overlap `^Q` by definition, so unowned pointers and
     non-copying `val` borrows into inner containers or nested `Core.Rc`s escaped
     invalidation.
-2.  **`^Q.erased_external.any`:** Untyped `^Q` does not name external place sets
-    held by `T`. Including all external place sets of places in an untyped place
-    set `^A` inside `^A.erased_external` lets `invalidate(^Q.any)` reach mutable
-    external owners cleared by `T`'s destructor (Case 1c) while
+2.  **`^Q`'s erased external place sets:** Untyped `^Q` does not name external
+    place sets held by `T`. Including all external place sets of places in an
+    untyped place set `^A` inside `^A.any` lets `invalidate(^Q.any)` reach
+    mutable external owners cleared by `T`'s destructor (Case 1c) while
     `^any.mutable.owned` filtering keeps non-owning element pointers
     (`ElemPtr(^items.Elts)`) from falsely invalidating their backing container.
 

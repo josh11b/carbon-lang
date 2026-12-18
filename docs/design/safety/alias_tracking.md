@@ -112,7 +112,8 @@ Distinct place-set parameters default to being disjoint; explicit
 Distinct place-set parameters (`^A` and `^B`) and
 [bare `^`](places.md#disjoint--and-overlapping-any-in-parameters) require _deep_
 non-overlap: `^A.any` is disjoint from `^B.any`, covering fields, `owned` place
-sets, and [`erased_external`](places.md#xerased_external-and-xany) place sets
+sets, and [erased external](places.md#erased-external-place-sets-and-xany) place
+sets
 while excluding separately named external place sets. Defaulting parameter
 markings to deep non-overlap matches developers' usual intent and keeps common
 deep-exclusion signatures (including `^ f: FT` on value parameters) concise.
