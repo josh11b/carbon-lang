@@ -16,7 +16,8 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 -   **Related:**
     [README: Protecting immutable borrows from mutation](../README.md#protecting-immutable-borrows-from-mutation),
     open leads issue
-    [#8149: First class immutable borrows](https://github.com/carbon-language/carbon-lang/issues/8149)
+    [#8149: First class immutable borrows](https://github.com/carbon-language/carbon-lang/issues/8149),
+    [2026-12-17 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.6un82re27krq#heading=h.axqy1r59v5cs)
 
 ### Problem
 
@@ -55,7 +56,11 @@ adopted _copy-depth immutability_: because an immutable borrow stands in for
 copying a value, external unowned pointers and shared-ownership pointers are
 copied shallowly and borrowed shallowly (so `Rc`'s `Deref.Op(self)` does not
 inherit `const` onto `^A`), whereas singly owned data is copied deeply and
-borrowed deeply.
+borrowed deeply. The
+[2026-12-17 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.6un82re27krq#heading=h.axqy1r59v5cs)
+noted interest in exploring whether copy-depth immutability from value
+acquisition (#8149) can be unified with `shared`'s deep immutability up to
+mutexes and interior-mutable types.
 
 ## Flow-sensitive tracking of immutable borrows
 
@@ -309,6 +314,8 @@ statically mutable places during borrows.
 -   **Units:** [safety_31](../units/safety_31_const_and_mutable.md)
 -   **Related:**
     [2025-12-15 memory safety discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.6k7rnspkx3mh#heading=h.llulj3kbokk),
+    [Safety Unit No. 56 `Core.Deref` comment (2026-12-17)](https://docs.google.com/document/d/1j1DvXHBo32YJlV1o2Y8HTVkkwPfxDFB9wH7ouOGQ6wM/edit?disco=doco.AYjjDXjpvgKD-t1aF1eNhQ),
+    [2026-12-17 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.6un82re27krq#heading=h.axqy1r59v5cs),
     [flow_sensitivity.md#overload-resolution-and-impl-selection-ignore-flow-sensitive-state](flow_sensitivity.md#overload-resolution-and-impl-selection-ignore-flow-sensitive-state),
     [erasure_and_polymorphism.md#erasing-place-set-parameters-before-lowering-versus-checked-generic-specialization](erasure_and_polymorphism.md#erasing-place-set-parameters-before-lowering-versus-checked-generic-specialization)
 
@@ -343,7 +350,15 @@ overloads or allowing callers to bypass class invariants.
 
 Adopted option 1 (`safety_31`). Note: specializing on `const` under place-set
 erasure remains open per
-[safety_47](../units/safety_47_separate_compilation.md).
+[safety_47](../units/safety_47_separate_compilation.md). For `shared` return
+qualifiers on interfaces such as `Core.Deref` (for example, `Core.Arc` returning
+`shared ref`), `danakj` on `2026-12-17`
+([Safety Unit No. 56](https://docs.google.com/document/d/1j1DvXHBo32YJlV1o2Y8HTVkkwPfxDFB9wH7ouOGQ6wM/edit?disco=doco.AYjjDXjpvgKD-t1aF1eNhQ)
+and the
+[2026-12-17 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.6un82re27krq#heading=h.axqy1r59v5cs))
+favored parameterizing the returned extended type with safety constraints
+(extending the generic extended-types proposal) rather than splitting out a
+separate `SharedDeref` interface.
 
 ### Agent analysis
 

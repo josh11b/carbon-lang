@@ -130,6 +130,7 @@ attribute.)
 -   **Related:**
     [2026-03-09 open discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.iv7rcemcvjm0),
     [Safety Unit No. 43 comment thread (2026-03-29..31)](https://docs.google.com/document/d/1WVWcmJdVBlapza_kPj2l3mOO-yw_hNXpb2u-Ren-I5M/edit?tab=t.0&disco=AAAB2kq2ahQ),
+    [2026-12-17 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.6un82re27krq#heading=h.axqy1r59v5cs),
     [#reading-guarded-fields-through-a-value-binding](#reading-guarded-fields-through-a-value-binding)
 
 ### Problem
@@ -195,7 +196,14 @@ attendees leaned toward regulating value acquisition for thread safety and
 option 4 for atomics, while on
 [2026-03-31](https://docs.google.com/document/d/1WVWcmJdVBlapza_kPj2l3mOO-yw_hNXpb2u-Ren-I5M/edit?tab=t.0&disco=AAAB2kq2ahQ)
 `danakj` leaned toward option 5 (giving `Mutex` and `Atomic` no useful value
-API). Reconciling option 4 versus option 5 remains open for `danakj`.
+API). The
+[2026-12-17 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.6un82re27krq#heading=h.axqy1r59v5cs)
+(`josh11b`, `danakj`) reinforced that mutexes are not copyable and have
+significant address-tied object identity, so objects with a mutex member will
+generally be used through `shared` references rather than by value (leaving
+design freedom for value interactions alongside exploring unification of
+copy-depth immutability with `shared`'s deep immutability up to interior
+mutability). Reconciling option 4 versus option 5 remains open for `danakj`.
 
 ### Agent analysis
 
@@ -679,6 +687,8 @@ marked `shared`/uninvalidatable when moving the owning object across threads.
 -   **Units:** [safety_37](../units/safety_37_unstructured_threads.md),
     [safety_43](../units/safety_43_unstructured_threads_pt_2.md),
     [safety_52](../units/safety_52_rc_ref-counted_ownership.md)
+-   **Related:**
+    [Safety Unit No. 50 comment (2026-12-17)](https://docs.google.com/document/d/1ygyQhJ36npsnvhamCJwvGGb_EEfeD4Op1JxTFezvGgg/edit?disco=doco.hQYqJnLd_f7rsi9ObnmSkQ)
 
 ### Problem
 
@@ -705,7 +715,13 @@ whether overlapping flow-sensitive place sets on the origin thread should become
 ### Decision and rationale
 
 Adopted option 1 (`safety_43`, completed by `safety_52`'s `Destroy`-on-send rule
-so existing `shared` references are also invalidated).
+so existing `shared` references are also invalidated). On `2026-12-17`
+([Safety Unit No. 50](https://docs.google.com/document/d/1ygyQhJ36npsnvhamCJwvGGb_EEfeD4Op1JxTFezvGgg/edit?disco=doco.hQYqJnLd_f7rsi9ObnmSkQ)),
+`danakj` also confirmed the intended two-step mechanism for moving values across
+threads (once Carbon specifies move semantics): callers move values into a
+lambda using ordinary non-thread-specific move semantics, and then move that
+lambda to a thread-spawning or message-passing function to send it across
+threads.
 
 ## Moving an owned object with an unowned pointer across threads
 
@@ -897,6 +913,7 @@ enclosing `shared ref c: C`), so both local `shared` references and unstructured
 -   **Units:** [safety_43](../units/safety_43_unstructured_threads_pt_2.md),
     [safety_52](../units/safety_52_rc_ref-counted_ownership.md)
 -   **Related:**
+    [Safety Unit No. 50 comment (2026-12-17)](https://docs.google.com/document/d/1ygyQhJ36npsnvhamCJwvGGb_EEfeD4Op1JxTFezvGgg/edit?disco=doco.hQYqJnLd_f7rsi9ObnmSkQ),
     [#passing-a-mutable-unowned-pointer-across-threads](#passing-a-mutable-unowned-pointer-across-threads),
     [#lifetime-and-invalidation-of-shared-places-in-unstructured-threads](#lifetime-and-invalidation-of-shared-places-in-unstructured-threads)
 
@@ -1074,6 +1091,7 @@ The broader design for supporting dynamic global initialization remains open.
     [2026-05-26 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.3ifnhz83n73d#heading=h.zo1oeawdwpd),
     [2026-07-21 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.k8f9m2vciixb#heading=h.b0ymzbechk5j),
     [2026-11-19 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.uvyw2c4zrz9e#heading=h.gcf7yqjm4b14),
+    [2026-12-17 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.6un82re27krq#heading=h.axqy1r59v5cs),
     [#dynamic-initialization-of-globals-before-the-first-thread-starts](#dynamic-initialization-of-globals-before-the-first-thread-starts)
 
 ### Problem
@@ -1115,7 +1133,10 @@ whether globals are destroyed at all, given that ending the lifetime of a
 `shared` place is an error per
 [#lifetime-and-invalidation-of-shared-places-in-unstructured-threads](#lifetime-and-invalidation-of-shared-places-in-unstructured-threads)),
 `^unsafe` global pointer details, concrete syntax for unsafe writes to `shared`
-places (`unsafe=`), and `ThreadLocal(T)` (see
+places (`unsafe=`), `OnceCell(T)` (which the
+[2026-12-17 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.6un82re27krq#heading=h.axqy1r59v5cs)
+noted is only lightly sketched in the safety units rather than a settled
+design), and `ThreadLocal(T)` (see
 [#threadlocalt-and-non-shared-access-from-a-shared-global](#threadlocalt-and-non-shared-access-from-a-shared-global)).
 
 ## Scoped sharing and unstructured sharing effects

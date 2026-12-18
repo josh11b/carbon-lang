@@ -1674,10 +1674,19 @@ target qualifiers on `Core.Deref` and `Core.IndexWith`.
     `impl` for `shared ^A T*`.
 -   **Open choices:** Surface syntax for example-level qualifier constraints
     (`where ^p.Target mutable`) and `maybe_const_or_shared` on associated place
-    sets, plus `danakj`'s `2026-12-16` Unit 56 question on whether `Core.Arc`
-    alone should use a separate `SharedDeref` interface (versus unified
-    `maybe_const_or_shared` needed for flow-sensitively `shared` containers).
-    Related to Gaps #15 and #66.
+    sets. On `2026-12-17`
+    ([Unit 56](https://docs.google.com/document/d/1j1DvXHBo32YJlV1o2Y8HTVkkwPfxDFB9wH7ouOGQ6wM/edit?disco=doco.AYjjDXjpvgKD-t1aF1eNhQ)
+    and the
+    [2026-12-17 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.6un82re27krq#heading=h.axqy1r59v5cs)),
+    `danakj` superseded her `2026-12-16` `SharedDeref` question with a broader
+    direction: parameterize `Core.Deref` on its returned extended type
+    (extending generic extended types to carry safety qualifiers/constraints
+    beyond the current generic extended-types proposal) so `Core.Arc` can return
+    `shared ref` from `Core.Deref`. Follow-up open question: ensuring that
+    returned extended-type parameterization can also preserve `self`'s qualifier
+    on flow-sensitively `shared` owning containers (such as `Core.Box`) without
+    requiring Pass-1 `impl` selection to choose between separate `impl`s (see
+    Gap #66(2)). Related to Gaps #15 and #66.
 
 ### 15. `shared` to value conversion feeds value-`self` mutators and strips `shared`
 
@@ -1789,16 +1798,26 @@ or non-`shared`-returning value-`self` methods (such as `Core.Rc.Deref`,
         proposed having `Core.Atomic(T)` hold a `shared var` field (introducing
         a `shared` modifier on `var`), so passing `Core.Rc(U)` or a non-`shared`
         unowned pointer into `Core.Atomic(T)` emits a `shared` effect that
-        invalidates sibling `Core.Rc` handles or non-`shared` pointers.
-        Follow-up open questions: (a) how `Make` and `Store` propagate that
-        `shared` effect in separately compiled checked generics (matching Open
-        Choice 1), and (b) how destroying a local or heap `Core.Atomic(T)`
-        interacts with a `shared var` field (since ending the lifetime of a
-        permanently `shared` place is ordinarily an error — vacuous for
-        `T: Core.TrivialDestroy`, while non-trivial types such as `Core.Arc(U)`
-        need `shared owned ^Q` to stay destroyable without allowing
-        `Core.Rc(U)`).
-    4.  Whether `Core.Copy` splits into a `shared`-safe copy interface or takes
+        invalidates sibling `Core.Rc` handles or non-`shared` pointers; the
+        [2026-12-17 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.6un82re27krq#heading=h.axqy1r59v5cs)
+        also noted that specializing `Core.Atomic(T)` on trivially copyable,
+        appropriately sized types may use template-side `impl`s
+        (`impl forall [template T: ...] ...`) with template requirements
+        propagated up the call stack into checked generic constraints (analogous
+        to array-size `>= 0` constraints and C++ concepts). Follow-up open
+        questions: (a) how `Make` and `Store` propagate that `shared` effect in
+        separately compiled checked generics (matching Open Choice 1), and (b)
+        how destroying a local or heap `Core.Atomic(T)` interacts with a
+        `shared var` field (since ending the lifetime of a permanently `shared`
+        place is ordinarily an error -- vacuous for `T: Core.TrivialDestroy`,
+        while non-trivial types such as `Core.Arc(U)` need `shared owned ^Q` to
+        stay destroyable without allowing `Core.Rc(U)`).
+    4.  `OnceCell` priority: the
+        [2026-12-17 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.6un82re27krq#heading=h.axqy1r59v5cs)
+        noted that `OnceCell` is only lightly sketched in the safety units, so
+        detailed `OnceCell`-specific questions are lower priority until
+        `OnceCell` itself is designed.
+    5.  Whether `Core.Copy` splits into a `shared`-safe copy interface or takes
         `shared ref self` for shareable types, and whether Rust interop (Gaps #7
         and #8) requires splitting `Core.DeepShared` into `Sync`-like
         (`shared ref` / `Core.Arc`) versus `Send`-like (`guarded` fields and
@@ -5035,8 +5054,16 @@ two-pass `impl` selection, or erasure.
         syntax on flow-sensitively `shared` containers needs
         qualifier-preserving `Core.Deref`/`Core.IndexWith`.
 -   **Open choices:** Exact syntax and rules for qualifier-preserving accessors,
-    coordinated with Gap #14, `^shared_default`, and `Core.Slice` `shared`
-    preservation (Gap #15(3)). Related to Gaps #14, #15, #24, and #25.
+    coordinated with Gap #14 (including `danakj`'s `2026-12-17`
+    [Unit 56](https://docs.google.com/document/d/1j1DvXHBo32YJlV1o2Y8HTVkkwPfxDFB9wH7ouOGQ6wM/edit?disco=doco.AYjjDXjpvgKD-t1aF1eNhQ)
+    and
+    [2026-12-17 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.6un82re27krq#heading=h.axqy1r59v5cs)
+    direction to parameterize `Core.Deref`'s returned extended type with safety
+    constraints so `Core.Arc` returns `shared ref`, which for flow-sensitively
+    `shared` containers still needs the returned extended type to preserve
+    `self`'s qualifier rather than selecting a separate `impl`),
+    `^shared_default`, and `Core.Slice` `shared` preservation (Gap #15(3)).
+    Related to Gaps #14, #15, #24, and #25.
 
 ### 67. Place-set mutability, `maybe_const` C++ reverse interop, `[[may_overlap]]`, and parameter `^any` contradictions
 

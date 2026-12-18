@@ -325,6 +325,8 @@ properties (see
     [safety_33](../units/safety_33_place_set_parameter_declarations.md)
 -   **Related:**
     [2026-02-05 open discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.rqzlfn8r9nep#heading=h.y2sjogske4tx),
+    [Safety Unit No. 56 `Core.Deref` comment (2026-12-17)](https://docs.google.com/document/d/1j1DvXHBo32YJlV1o2Y8HTVkkwPfxDFB9wH7ouOGQ6wM/edit?disco=doco.AYjjDXjpvgKD-t1aF1eNhQ),
+    [2026-12-17 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.6un82re27krq#heading=h.axqy1r59v5cs),
     [erasure_and_polymorphism.md#erasing-place-set-parameters-before-lowering-versus-checked-generic-specialization](erasure_and_polymorphism.md#erasing-place-set-parameters-before-lowering-versus-checked-generic-specialization)
 
 ### Problem
@@ -372,7 +374,14 @@ generic extended type proposals and with the place of a reference being part of
 its extended type rather than its type. (The same discussion also noted the
 broader possibility of having `impl` lookup ignore place sets and validate
 place-set arguments afterward based on variance, which aligns with later erasure
-of place-set parameters in `safety_47` and proposal #8118.)
+of place-set parameters in `safety_47` and proposal #8118.) On `2026-12-17`
+([Safety Unit No. 56](https://docs.google.com/document/d/1j1DvXHBo32YJlV1o2Y8HTVkkwPfxDFB9wH7ouOGQ6wM/edit?disco=doco.AYjjDXjpvgKD-t1aF1eNhQ)
+and the
+[2026-12-17 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.6un82re27krq#heading=h.axqy1r59v5cs)),
+`danakj` and `josh11b` similarly confirmed that returned extended types in
+interfaces such as `Core.Deref` will need further parameterization to carry
+safety constraints (such as `shared` for `Core.Arc`) beyond the current generic
+extended-types proposal.
 
 ## Cross-topic references
 
