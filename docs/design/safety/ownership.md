@@ -125,8 +125,11 @@ such as assignment `impl`s name `^self.owned` stably without changing whenever a
 class adds a new owning field. For `may_overlap owned` members, `^A.owned` may
 overlap `^A` and `^A.fields`.
 
-> **Open questions:** What syntax should attach underlying fields' owning place
-> sets to a forward-declared owning place set? For rare foundational owning
+> **Open questions:** What syntax should declare place sets in `{`...`}` scopes
+> and attach underlying fields' owning place sets to a forward-declared owning
+> place set (tracked in
+> [#8344](https://github.com/carbon-language/carbon-lang/issues/8344))? For rare
+> foundational owning
 > types (whose implementations inevitably use `unsafe`), should `unsafe` appear
 > on the `owned` declaration itself or on the operations that populate, swap, or
 > free that place set? (For multiple-ownership parameters such as `Core.Rc`, see
@@ -218,3 +221,5 @@ TODO: Add links to alternatives considered.
 
 -   Proposal
     [#8118: Memory safety intro](https://github.com/carbon-language/carbon-lang/pull/8118)
+-   Leads question
+    [#8344: Place set declaration and definition syntax in scopes](https://github.com/carbon-language/carbon-lang/issues/8344)

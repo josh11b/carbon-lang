@@ -624,6 +624,7 @@ subsequent use or destruction of invalidated `Rc` handles an error).
     [safety_39](../units/safety_39_ownership.md)
 -   **Related:**
     [2026-10-22 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.agbavytkv95s#heading=h.9eptfv44ad5),
+    [#8344: Place set declaration and definition syntax in scopes](https://github.com/carbon-language/carbon-lang/issues/8344),
     [#safe-owned-member-declarations-of-versus-colon](#safe-owned-member-declarations-of-versus-colon)
 
 ### Problem
@@ -672,8 +673,9 @@ class's contract, whereas the existence, type, and `disjoint` versus
 `may_overlap` information in the forward declaration are part of the class's
 public API. Concrete syntax for _defining_ a forward-declared owning place set
 (consistently expressing "contains" rather than `alias`'s "equal" across fields
-and owned place sets, per `2026-10-22`) and foundational `owned` declarations
-remain open (see
+and owned place sets, per `2026-10-22`; tracked in
+[#8344](https://github.com/carbon-language/carbon-lang/issues/8344)) and
+foundational `owned` declarations remain open (see
 [#safe-owned-member-declarations-of-versus-colon](#safe-owned-member-declarations-of-versus-colon)).
 No recorded arguments favor `disjoint owned` / `may_overlap owned` over
 `owned disjoint` / `owned may_overlap`, so keyword order remains free to update
@@ -691,6 +693,7 @@ later if desired.
     [safety_52](../units/safety_52_rc_ref-counted_ownership.md)
 -   **Related:**
     [2026-10-22 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.agbavytkv95s#heading=h.9eptfv44ad5),
+    [#8344: Place set declaration and definition syntax in scopes](https://github.com/carbon-language/carbon-lang/issues/8344),
     [#shared-ownership-with-abstract-and-unsafe-owned-place-set-parameters](#shared-ownership-with-abstract-and-unsafe-owned-place-set-parameters),
     [#modifier-before-owned-place-sets-versus-owned-only-with-inclusion](#modifier-before-owned-place-sets-versus-owned-only-with-inclusion)
 
@@ -739,8 +742,9 @@ should be placed — distinguishing:
 -   **Decided:** Replace `:` with `of`. A type whose public owning place set is
     an alias for a combination of owning place sets from its fields **must** be
     declarable without `unsafe`, including when forward-declaring it with
-    `disjoint owned` or `may_overlap owned` (concrete syntax for defining the
-    forward-declared place set remains open; see
+    `disjoint owned` or `may_overlap owned` (concrete syntax for declaring and
+    defining forward-declared place sets remains open in
+    [#8344](https://github.com/carbon-language/carbon-lang/issues/8344); see
     [#modifier-before-owned-place-sets-versus-owned-only-with-inclusion](#modifier-before-owned-place-sets-versus-owned-only-with-inclusion)).
 -   **Open (foundational owning types):** Foundational owning types are rare and
     inevitably involve `unsafe` in their implementation. Both options 1 and 2

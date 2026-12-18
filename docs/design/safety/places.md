@@ -1217,8 +1217,10 @@ or `may_overlap owned ^Elts of T;` (see
 `may_overlap` on the forward declaration makes non-overlap part of the class's
 public contract rather than a private implementation detail.
 
-> **Open question:** What syntax should attach underlying fields' owning place
-> sets to a forward-declared owning place set?
+> **Open question:** What syntax should declare place sets in `{`...`}` scopes
+> and attach underlying fields' owning place sets to a forward-declared owning
+> place set (tracked in
+> [#8344](https://github.com/carbon-language/carbon-lang/issues/8344))?
 
 ## Infinite regular place sets
 
@@ -1295,4 +1297,6 @@ TODO: Add links to alternatives considered.
 
 -   Proposal
     [#8118: Memory safety intro](https://github.com/carbon-language/carbon-lang/pull/8118)
+-   Leads question
+    [#8344: Place set declaration and definition syntax in scopes](https://github.com/carbon-language/carbon-lang/issues/8344)
 -   [Lifetime Elision -- The Rustonomicon](https://doc.rust-lang.org/nomicon/lifetime-elision.html)

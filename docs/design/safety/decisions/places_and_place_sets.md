@@ -390,7 +390,8 @@ type-system decisions; option 2 was not adopted.
     [2026-01-29 memory safety discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.ud1ozxda9n7s),
     [2026-03-30 discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.avj550ies5c),
     [2026-05-26 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.3ifnhz83n73d#heading=h.zo1oeawdwpd),
-    [2026-10-22 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.agbavytkv95s#heading=h.9eptfv44ad5)
+    [2026-10-22 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.agbavytkv95s#heading=h.9eptfv44ad5),
+    [#8344: Place set declaration and definition syntax in scopes](https://github.com/carbon-language/carbon-lang/issues/8344)
 
 ### Problem
 
@@ -426,7 +427,8 @@ a loop).
         noted that forward-declaring a place set and later adding members
         expresses a "contains" relationship rather than `alias`'s "equals"
         relationship, leaving room for a more uniform syntax between attaching
-        fields and attaching `owned` place sets.
+        fields and attaching `owned` place sets (tracked in
+        [#8344](https://github.com/carbon-language/carbon-lang/issues/8344)).
 3.  **Inline `alias ^fields = ...` before referenced fields, evaluating its
     right-hand side at the class's `}` (like a method body)** (`safety_31`)
     -   **Pluses:** Allows `alias ^fields =` to precede referenced fields.
