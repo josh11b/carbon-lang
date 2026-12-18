@@ -673,7 +673,8 @@ questions remain open in
     [2026-01-29 open discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.6jfwdp24l4a1),
     [2026-12-16 `#syntax` discussion](https://discord.com/channels/655572317891461132/709488742942900284/1582799210770726993),
     [2026-12-16 `#syntax` dotted-path discussion](https://discord.com/channels/655572317891461132/709488742942900284/1582842618050511102)
-    (refined `2026-12-17` in `#syntax`)
+    (refined `2026-12-17` in `#syntax`),
+    [#8347: Keywords for place-set expressions](https://github.com/carbon-language/carbon-lang/issues/8347)
 
 ### Problem
 
@@ -897,7 +898,8 @@ bit-flip / bit-xor (pending
 and
 [2026-12-01](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.6un82re27krq#heading=h.t2n1oeayebcy)
 discussions), and whether to choose less collision-prone keyword spellings or
-distinct syntax such as `^x.^any`.
+distinct syntax such as `^x.^any` (tracked in
+[#8347](https://github.com/carbon-language/carbon-lang/issues/8347)).
 
 ### Agent analysis
 

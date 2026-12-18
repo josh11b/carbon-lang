@@ -469,7 +469,8 @@ projection-path      ::= word-segment (('.' | '->') path-segment)*
 > **Open question:** Reserving common words such as `any`, `none`, or `owned`
 > as global keywords causes identifier collisions (for example, C++ `std::any`).
 > Should we choose less collision-prone keyword spellings, or move special
-> projections and roots to distinct syntax (such as `^x.^any`)?
+> projections and roots to distinct syntax such as `^x.^any` (tracked in
+> [#8347](https://github.com/carbon-language/carbon-lang/issues/8347))?
 
 Tuple syntax forms place-set unions: `^(A, B)` is the union of `^A` and `^B`,
 where `(A, B)` is an ordinary tuple of the notional objects `A` and `B`.
@@ -1307,4 +1308,6 @@ TODO: Add links to alternatives considered.
     [#8118: Memory safety intro](https://github.com/carbon-language/carbon-lang/pull/8118)
 -   Leads question
     [#8344: Place set declaration and definition syntax in scopes](https://github.com/carbon-language/carbon-lang/issues/8344)
+-   Leads question
+    [#8347: Keywords for place-set expressions](https://github.com/carbon-language/carbon-lang/issues/8347)
 -   [Lifetime Elision -- The Rustonomicon](https://doc.rust-lang.org/nomicon/lifetime-elision.html)
