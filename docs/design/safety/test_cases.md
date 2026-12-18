@@ -54,6 +54,8 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
     -   [17. `Core.Destroy`-on-send invalidating already-`shared` origin-thread references](#17-coredestroy-on-send-invalidating-already-shared-origin-thread-references)
 -   [Place-set syntax and parsing](#place-set-syntax-and-parsing)
     -   [18. No top-level whitespace in `^` place expressions](#18-no-top-level-whitespace-in--place-expressions)
+-   [Adapter compatibility and `VoidBase*` widening](#adapter-compatibility-and-voidbase-widening)
+    -   [19. Directional adapter compatibility, `Core.CppCompat.Const`, and `VoidBase*` widening](#19-directional-adapter-compatibility-corecppcompatconst-and-voidbase-widening)
 
 <!-- tocstop -->
 
@@ -1628,3 +1630,277 @@ so trailing `*` forms the outer pointer type) resolves `^A (i32, i32)*`,
 rule, while keeping `^p->any`, `^return.0`, `^*ptr`, `^A.(as i32)`,
 `^u.(HasT.Elts)`, `^pair.(a, b)`, and `^(b1, b2).Elt` free of outer
 parentheses.
+
+## Adapter compatibility and `VoidBase*` widening
+
+### 19. Directional adapter compatibility, `Core.CppCompat.Const`, and `VoidBase*` widening
+
+**Decisions and affected docs:**
+[decisions/places_and_place_sets.md](decisions/places_and_place_sets.md#separating-place-set-type-compatibility-from-pointer-and-reference-conversions),
+[decisions/initialization.md](decisions/initialization.md#directional-coremaybeunformedt-conversions-and-pr-7640-alignment),
+[decisions/capabilities.md](decisions/capabilities.md#corecppcompatconstt-as-a-type-with-structural-corecppcompatnonconst),
+[places.md](places.md#type-compatibility-and-aas-t),
+[mutability.md](mutability.md#corecppcompatconstt),
+[initialization.md](initialization.md#coremaybeunformedt-and-adapter-conversions),
+[library_examples.md](library_examples.md#corecppcompatvoidbase).
+
+Place-set type compatibility (`^A T*`, `^A.(as T)`) does not grant safe
+pointer/reference conversions across `unsafe adapt` boundaries
+(`Core.MaybeUnformed(T)`, `Core.Storage(T)`, and `Core.CppCompat.Const(T)`),
+mutable `ref T -> ref Core.MaybeUnformed(T)` is restricted to non-escaping call
+arguments on types with an unformed state and no transitive
+`Core.CppCompat.Const` subobjects, unformed writes run `T`'s destruction
+invalidation (`invalidate(^P.owned.any)`), emit `move_from` (including for
+non-`owned` private `Core.MaybeUnformed` fields unless backed by an `owned`
+place set with `invalidate`), and invalidate overlapping pointers, references,
+non-copying values, and external-place-set wrappers (leaving valid only built-in
+`Core.MaybeUnformed(T)*` pointers and `Core.MaybeUnformed(T)` references), and
+built-in widening to `Core.CppCompat.VoidBase*` requires `shared` to match while
+gating targets that are not always-`const` (`maybe_const`, `mutable`, or
+`shared`) on structural `Core.CppCompat.NonConst`:
+
+```carbon
+class CppConstField {
+  var k: Core.CppCompat.Const(i32);
+  impl as Core.Copy { fn Op(self) -> Self { return {.k = self.k}; } }
+}
+
+// ❌ Error: safe `Core.UnformedInit` and `Core.Move` impls require every
+// field/base/alternative/adapted subobject to satisfy `Core.UnformedInit` /
+// `Core.Move`, rejecting both concrete and checked-generic wrappers without
+// post-monomorphization errors.
+impl CppConstField as Core.UnformedInit {}
+impl CppConstField as Core.Move {}
+
+class GenericWrap(T: type) {
+  var s: T;
+}
+impl forall [T: Core.Copy] GenericWrap(T) as Core.Copy {
+  fn Op(self) -> Self { return {.s = self.s}; }
+}
+// ❌ Error: checked-generic safe `Core.UnformedInit` and `Core.Move` impls
+// must constrain every field (`T: Core.UnformedInit` / `T: Core.Move`).
+impl forall [T: Core.Copy & Core.Destroy] GenericWrap(T) as Core.UnformedInit {}
+impl forall [T: Core.Copy & Core.Destroy] GenericWrap(T) as Core.Move {}
+
+class OuterConstField {
+  var s: CppConstField;
+}
+
+class MyConstAdapter {
+  adapt Core.CppCompat.Const(i32);
+}
+
+class BoxField {
+  var b: box(i32);
+}
+
+class PrivateUnformedSlot(^A of i32) {
+  private var slot: Core.MaybeUnformed(^A i32*);
+  // ❌ Error: writing unformed to a non-`owned` private `Core.MaybeUnformed`
+  // field requires `move_from(^self)` (or `may_overlap owned` with
+  // `invalidate`).
+  fn BadClear(ref self) {
+    self.slot = Core.MaybeUnformed(^A i32*).MakeUnformed();
+  }
+}
+
+class BoxReader(^A mutable of Core.MaybeUnformed(box(i32))) {
+  fn Make(^A ref b: box(i32)) -> Self { return {.p = &b}; }
+  fn Read(self) -> i32 { return **self.p; }
+  private var p: ^A box(i32)*;
+}
+
+class UnformedHolder(^A mutable) {
+  fn Make(p: ^A Core.MaybeUnformed(box(i32))*) -> Self;
+  private var p: ^A Core.MaybeUnformed(box(i32))*;
+}
+
+class Wrapper(T: type) {
+  var x: T;
+  fn Ptr(ref self) -> ^self.x T* { return &self.x; }
+}
+
+fn TakesInt(x: i32);
+fn TakesConstVoid(p: const Core.CppCompat.VoidBase*);
+fn ConstPreservingId(const ref x: i32) -> ref i32 { return x; }
+fn GenericBypass[U: Core.ImplicitAs(i32)](u: U) -> i32 { return u; }
+fn TakeUnformedAddr(ref m: Core.MaybeUnformed(box(i32)))
+    -> ^m Core.MaybeUnformed(box(i32))* {
+  return &m;
+}
+fn WrapUnformed[^A mutable](^A ref m: Core.MaybeUnformed(box(i32)))
+    -> UnformedHolder(^A) {
+  return UnformedHolder(^A).Make(&m);
+}
+fn ClobberUnformed(pu: Core.MaybeUnformed(box(i32))*)
+    move_from(^*pu) invalidate(^*pu.owned.any) {
+  *pu = Core.MaybeUnformed(box(i32)).MakeUnformed();
+}
+
+fn MaybeUnformedConversions(ref items: buf(box(i32)), ref w: BoxField) {
+  // ❌ Error: mutable `T* -> Core.MaybeUnformed(T)*` requires `unsafe as`
+  // (preventing unformed overwrites through `&items.Ref(0)`).
+  let bad_p: ^items.Elts Core.MaybeUnformed(box(i32))* = &items.Ref(0);
+
+  // ❌ Error: local `let ref` mutable `T -> Core.MaybeUnformed(T)` requires `unsafe as`.
+  let ref bad_local: Core.MaybeUnformed(box(i32)) = w.b;
+
+  // ❌ Error: safe mutable `ref T -> ref Core.MaybeUnformed(T)` must be
+  // non-escaping (blocks both direct pointer returns and opaque wrappers).
+  let bad_esc: ^w.b Core.MaybeUnformed(box(i32))* = TakeUnformedAddr(ref w.b);
+  let bad_wrap: UnformedHolder(^w.b) = WrapUnformed(ref w.b);
+
+  // ✅ Allowed: `const` pointer to `Core.MaybeUnformed(T)` is read-only.
+  let ok_const_p: const ^items.Elts Core.MaybeUnformed(box(i32))* =
+      &items.Ref(0);
+
+  // ✅ Allowed: built-in flow-checked implicit (or `as T`) conversion on a
+  // tracked place proven definitely initialized (not `Core.ImplicitAs(T)`).
+  var y: Core.MaybeUnformed(i32) = Core.MaybeUnformed(i32).MakeUnformed();
+  let pu: ^y Core.MaybeUnformed(i32)* = &y;
+  // ❌ Error: `y` is not definitely initialized (requires `unsafe as i32`).
+  TakesInt(y);
+  y = 42;
+  TakesInt(y);          // ✅ Flow analysis proves `y` is definitely initialized.
+  // ❌ Error: `Core.MaybeUnformed(i32)` does not implement `Core.ImplicitAs(i32)`.
+  GenericBypass(y);
+  // ❌ Error: pointers are untracked; `Core.MaybeUnformed(T)* -> T*` requires `unsafe as`.
+  let bad_narrow: ^y i32* = &y;
+
+  // Unformed write through `pu` emits `move_from(^*pu)` (demoting `y`) and
+  // invalidates overlapping formed references, pointers, and wrappers:
+  *pu = Core.MaybeUnformed(i32).MakeUnformed();
+  // ❌ Error: `y` was demoted to maybe unformed by `*pu = MakeUnformed()`.
+  TakesInt(y);
+
+  // `move_from` across calls also invalidates external-place-set wrappers
+  // (even when `^A` is typed `of Core.MaybeUnformed(box(i32))`), while leaving
+  // built-in `Core.MaybeUnformed(box(i32))*` pointers valid:
+  var yb: Core.MaybeUnformed(box(i32)) = Core.MaybeUnformed(box(i32)).MakeUnformed();
+  let pub: ^yb Core.MaybeUnformed(box(i32))* = &yb;
+  yb = box(i32).Make(42);
+  let reader: BoxReader(^yb) = BoxReader(^yb).Make(ref yb);
+  ClobberUnformed(pub);
+  // ❌ Error: `ClobberUnformed` emitted `move_from(^*pub)`, invalidating `reader`.
+  Core.Print(reader.Read());
+  // ✅ Allowed: built-in `Core.MaybeUnformed(box(i32))*` pointer `pub` stays valid.
+  *pub = box(i32).Make(7);
+}
+
+fn BadStripMaybeConst[^A](const ^A ref x: Core.CppCompat.Const(i32))
+    -> ^A ref i32 {
+  // ❌ Error: `Core.CppCompat.Const(i32) -> i32` forces always-`const`
+  // (`const ^A ref i32`), which cannot return `maybe_const` `^A ref i32`.
+  return x;
+}
+
+fn OverwriteUnformed[U: Core.UnformedInit & Core.Copy & Core.Destroy](
+    ref m: Core.MaybeUnformed(U), ^ new_val: U)
+    init(^m) invalidate(^m.owned.any) {
+  m = new_val;
+}
+
+fn CppConstAndVoidBase[shared ^S](
+    ^ ref s: CppConstField, ^ ref o: OuterConstField,
+    val_k: Core.CppCompat.Const(i32), p_shared: shared ^S i32*) {
+  // ✅ Allowed: reading `Core.CppCompat.Const(i32)` forces always-`const`.
+  let ok_const: const ^s.k i32* = &s.k;
+  let const ref ok_id: i32 = ConstPreservingId(ref s.k);
+  // ❌ Error: mutable conversion `Core.CppCompat.Const(i32) -> i32` needs `unsafe as`.
+  let bad_mut: ^s.k i32* = &s.k;
+  // ❌ Error: `ConstPreservingId(ref s.k)` yields always-`const`, not mutable `ref`.
+  let ref bad_id: i32 = ConstPreservingId(ref s.k);
+  // ❌ Error: `Core.CppCompat.Const` (and aggregates containing it) lack
+  // `Core.UnformedInit`, `Core.Move`, and synthesized `Core.AssignWith`,
+  // blocking `Core.MaybeUnformed` overwrites (even on already-`MaybeUnformed`
+  // bindings), temporary `~` moves, and default aggregate assignment.
+  OverwriteUnformed(ref s.k, val_k);
+  OverwriteUnformed(ref o.s, s);
+  var bad_m: Core.MaybeUnformed(CppConstField) = s;
+  OverwriteUnformed(ref bad_m, s);
+  o.s = s;
+  var local_s: CppConstField = s;
+  var bad_move: CppConstField = ~local_s;
+
+  // Structural `Core.CppCompat.NonConst` blocks adapters of `Const(i32)` too:
+  let pa: ^s.k MyConstAdapter* = &s.k as ^s.k MyConstAdapter*;
+  let ok_av: const ^s.k Core.CppCompat.VoidBase* = pa;  // ✅ Forced `const`.
+  // ❌ Error: `MyConstAdapter` adapts `Const(i32)`, so it is not `NonConst`.
+  let bad_av: ^s.k Core.CppCompat.VoidBase* = pa;
+
+  // Concrete `Wrapper(Core.CppCompat.Const(i32)).Ptr()` has mutable `^w.x`, yet
+  // `Core.CppCompat.Const(i32)` does not satisfy `Core.CppCompat.NonConst`.
+  var w: Wrapper(Core.CppCompat.Const(i32)) = {.x = s.k};
+  let ok_cv: const ^w.x Core.CppCompat.VoidBase* = w.Ptr();  // ✅ Forced `const`.
+  // ❌ Error: cannot widen `Core.CppCompat.Const(i32)*` to mutable `VoidBase*`.
+  let bad_mv: ^w.x Core.CppCompat.VoidBase* = w.Ptr();
+
+  // ✅ Allowed: concrete non-`Const` preserves mutability and `shared`.
+  var n: i32 = 0;
+  let ok_v: ^n Core.CppCompat.VoidBase* = &n;
+  let ok_sv: shared ^S Core.CppCompat.VoidBase* = p_shared;
+  // ❌ Error: cannot strip `shared` or widen non-`shared` to `shared`.
+  TakesConstVoid(p_shared);
+  let bad_add_shared: shared ^n Core.CppCompat.VoidBase* = &n;
+}
+
+// ✅ Allowed: unconstrained `T: type` converts freely to `const ^A VoidBase*`
+// from both `const ^A T*` (`maybe_const`) and mutable `^A T*`.
+fn GenericConstVoid[T: type, ^A](p: const ^A T*)
+    -> const ^A Core.CppCompat.VoidBase* {
+  return p;
+}
+fn GenericMutToConstVoid[T: type, ^A mutable](p: ^A T*)
+    -> const ^A Core.CppCompat.VoidBase* {
+  return p;
+}
+
+// ❌ Error: unconstrained `T: type` cannot widen to any `VoidBase*` target that
+// is not always-`const` (`maybe_const`, `mutable`, or `shared`).
+fn BadGenericMaybeConstVoid[T: type, ^A](p: const ^A T*)
+    -> ^A Core.CppCompat.VoidBase* {
+  return p;
+}
+fn BadGenericMutVoid[T: type, ^A mutable](p: ^A T*)
+    -> ^A Core.CppCompat.VoidBase* {
+  return p;
+}
+fn BadGenericSharedVoid[T: type, shared ^S](p: shared ^S T*)
+    -> shared ^S Core.CppCompat.VoidBase* {
+  return p;
+}
+
+// ✅ Allowed: `T: Core.CppCompat.NonConst` permits `maybe_const`, `mutable`,
+// and `shared` `VoidBase*` widening while rejecting `Core.CppCompat.Const(...)`
+// at call sites.
+fn OkGenericMaybeConstVoid[T: Core.CppCompat.NonConst, ^A](p: const ^A T*)
+    -> ^A Core.CppCompat.VoidBase* {
+  return p;
+}
+fn OkGenericMutVoid[T: Core.CppCompat.NonConst, ^A mutable](p: ^A T*)
+    -> ^A Core.CppCompat.VoidBase* {
+  return p;
+}
+fn OkGenericSharedVoid[T: Core.CppCompat.NonConst, shared ^S](p: shared ^S T*)
+    -> shared ^S Core.CppCompat.VoidBase* {
+  return p;
+}
+```
+
+**Explanation:** Separating place-set type compatibility from `as`/`unsafe as`
+conversions keeps `alias ^Elts = ^alloc.Elts.(as T);` valid while blocking
+unformed overwrites through `&items.Ref(0)`, local `let ref` and escaping
+wrapper/pointer laundering (`TakeUnformedAddr`, `WrapUnformed`), hidden unformed
+writes to non-`owned` private `Core.MaybeUnformed` fields
+(`PrivateUnformedSlot.BadClear`), cross-call `move_from` clobbers of
+external-place-set wrappers (`BoxReader(^yb)` even with `^A` typed `of
+Core.MaybeUnformed(box(i32))`), and C++ `const` stripping through `s.k`, `o.s`,
+`MyConstAdapter`, concrete or checked-generic `Core.UnformedInit` / `Core.Move`
+`impl`s, temporary `~` moves, or `OverwriteUnformed`. Built-in
+qualifier-preserving `VoidBase*` widening gated on structural
+`Core.CppCompat.NonConst` for targets that are not always-`const`
+(`maybe_const`, `mutable`, and `shared`) avoids erasure collisions, preserves
+`shared`, keeps unconstrained `[T: type]` usable for always-`const` `VoidBase*`,
+and blocks checked-generic const-stripping through
+`Wrapper(Core.CppCompat.Const(i32)).Ptr()`.
