@@ -79,8 +79,8 @@ proposals:
 | Category | Accepted or existing Carbon | Provisional safety or library spellings |
 | :-- | :-- | :-- |
 | Types and aliases | `Core.Str` (`str`), `Core.StrBuf` (`strbuf`), `Core.Buf` (`buf`), `Core.Box` (`box`), `Core.Map` (`map`), `Core.Set` (`set`) (names, keywords, prelude placement, and basic roles from #8336; full APIs and safety annotations remain provisional), `Core.Optional`, `Core.MaybeUnformed`, `Core.Array` (`array(T, N)`), `Core.Int`, `Core.IntLiteral`, `Core.CppCompat.VoidBase`, `Core.CppCompat.NullptrT` | `Core.Slice`, `Core.View`, `Core.RelBuf`, `Core.BufWriter`, `DefaultBoxDeallocate`, `DefaultHasher`, `Core.UnsafeHeapArray`, `Core.HeapArray`, `Matrix`, `RingBuffer`, `RingQueue`, `BumpArenaAllocatorTrivialDestroy`, `BumpArenaAllocator`, `Core.Rc`, `Core.Arc`, `Core.Storage`, `Core.Mutex`, `Core.Atomic`, `Core.AtomicInt`, `OnceCell`, `Core.ThreadLocal`, `Core.CppCompat.Const` |
-| Interfaces and helpers | `Core.Deref`, `Core.IndexWith`, `Core.IndirectIndexWith`, `Core.Copy`, `Core.Default`, `Core.UnformedInit`, `Core.Iterate`, `Core.ImplicitAs`, `Core.AssignWith`, `Core.Call`, `Core.Destroy` (as a prelude constraint; accepted destructor syntax uses `fn destroy`), `Core.TrivialDestroy`, `Core.SelfDestruct` | `impl as Core.Destroy` (destructor-interface effect syntax), `unsafe Core.SelfDestruct`, `Core.DynamicDestroy`, `Core.Move`, `Core.Effect`, `Core.ThreadGuard`, `BoxDeallocate`, `Core.SliceFromRawParts`, `Allocator.Delete`, `CreateThread`, `Callback(...)` |
-| Syntax and annotations | `ref`, `val`, `var`, `unsafe as`, `choice`, `adapt`, conditional methods | Place-set `const` / `mutable` / `of`, `^A`, `^unsafe`, `^return`, `alias ^X = ...`, `^A.(as T)`, `disjoint owned`, `may_overlap owned`, `unsafe disjoint owned`, `abstract`, `shared`, `guarded ^Guarded;`, `guarded(...)`, `~`, `unsafe fn`, prefix `unsafe`, `unsafe interface` / `unsafe impl`, `unsafe=`, `init(ref storage) = ...`, trailing `invalidate(...)` / `move(...)` / `mix(...)` / `shared(...)`, `call(...)`, `E(^y)`, `effect(E)`, `- invalidate(...)`, `^F f: FT`, `[[overwrites]]`, `[[ignores]]`, `[[disjoint]]`, `where locked(...)` / `where readlocked(...)`, `if let`, leading-dot `.Make(...)` / `.Unset`, class-parameter defaults |
+| Interfaces and helpers | `Core.Deref`, `Core.IndexWith`, `Core.IndirectIndexWith`, `Core.Copy`, `Core.Default`, `Core.UnformedInit`, `Core.Iterate`, `Core.ImplicitAs`, `Core.AssignWith`, `Core.Call`, `Core.Destroy` (as a prelude constraint; accepted destructor syntax uses `fn destroy`), `Core.TrivialDestroy`, `Core.SelfDestruct` | `impl as Core.Destroy` (destructor-interface effect syntax), `unsafe Core.SelfDestruct`, `Core.DynamicDestroy`, `Core.Move`, `Core.Effect`, `Core.ThreadGuard`, `BoxDeallocate`, `Core.SliceFromRawParts`, `Allocator.Delete`, `CreateThread`, `Callback(...)`, `Core.CppCompat.NonConst` |
+| Syntax and annotations | `ref`, `val`, `var`, `choice`, `adapt`, conditional methods | `unsafe as` / `unsafe adapt` / `unsafe interface` / `unsafe impl` (pending `#7640`), place-set `const` / `mutable` / `of`, `^A`, `^unsafe`, `^return`, `alias ^X = ...`, `^A.(as T)`, `disjoint owned`, `may_overlap owned`, `unsafe disjoint owned`, `abstract`, `shared`, `guarded ^Guarded;`, `guarded(...)`, `~`, `unsafe fn`, prefix `unsafe`, `unsafe=`, `init(ref storage) = ...`, trailing `invalidate(...)` / `move(...)` / `mix(...)` / `shared(...)`, `call(...)`, `E(^y)`, `effect(E)`, `- invalidate(...)`, `^F f: FT`, `[[overwrites]]`, `[[ignores]]`, `[[disjoint]]`, `where locked(...)` / `where readlocked(...)`, `if let`, leading-dot `.Make(...)` / `.Unset`, class-parameter defaults |
 
 The declarations follow three simplifying conventions:
 
@@ -1045,26 +1045,48 @@ impl forall [T: Core.Copy & Core.Destroy]
 
 ### `Core.MaybeUnformed`
 
-`Core.MaybeUnformed(T)` is a layout-compatible adapter representing an object
-that may be initialized or in its unformed state (see
+`Core.MaybeUnformed(T)` has `unsafe adapt` semantics over `T`'s object
+representation, representing an object that may be initialized or in its
+unformed state (see
 [`Core.MaybeUnformed(T)` and adapter conversions](initialization.md#coremaybeunformedt-and-adapter-conversions)).
 Making a `Core.MaybeUnformed(T)` object unformed invalidates any existing `T*`
 pointers into it.
 
 ```carbon
 class Core.MaybeUnformed(T: Core.Destroy) {
-  // Exact constraint on `T` (whether `T` must have an unformed state) is open.
+  // Exact constraint on `T` (whether `T` must have an unformed state) is open;
+  // pending `#7640` constrains `Core.MaybeUnformed(T)` to `T: Core.UnformedInit`
+  // and makes `Core.UnformedInit` an `unsafe interface`. Safe `MakeUnformed()`
+  // and safe in-place assignment to `Core.MaybeUnformed(T)` require
+  // `T: Core.UnformedInit`.
   fn MakeUnformed() -> Self;
 
-  // `T -> Core.MaybeUnformed(T)` is implicit and always valid.
-  // `Core.MaybeUnformed(T) -> T` is implicit when flow-sensitive state proves
-  // initialization, and otherwise requires `unsafe as T` (or a runtime test
-  // when `T` has a queryable unformed state).
+  // `T -> Core.MaybeUnformed(T)` is safe (implicit) for initializing
+  // expressions, `const` refs/pointers, tracked non-escaping mutable reference
+  // call arguments (for types with an unformed state and no transitive
+  // `Core.CppCompat.Const` subobjects; no local `let ref` bindings or escaping
+  // returns/parameters), and copyable or bit-preserving values; mutable
+  // `T* -> Core.MaybeUnformed(T)*` and untracked or escaping mutable refs
+  // require `unsafe as`.
+  // `Core.MaybeUnformed(T) -> T` is a built-in (non-`ImplicitAs`/`As`)
+  // conversion available implicitly or with `as T` when flow state proves a
+  // tracked place is definitely initialized (pending `#7640` currently uses
+  // explicit `as T`), and requires `unsafe as T` otherwise (including all
+  // pointer conversions). Making a caller-reachable `Core.MaybeUnformed(T)`
+  // place unformed also runs `T`'s destruction invalidation
+  // (`invalidate(^P.owned.any)`), invalidates overlapping pointers, references,
+  // non-copying values, and external-place-set wrappers (leaving valid only
+  // built-in `Core.MaybeUnformed(T)*` pointers and `Core.MaybeUnformed(T)`
+  // references), and requires `move_from` unless backed by an `owned` place set
+  // whose `invalidate` effect is emitted.
 }
 
-// Reflects the current prelude; whether `T` must already have an unformed state
-// remains open in `initialization.md`.
-impl forall [T: Core.Destroy] Core.MaybeUnformed(T) as Core.UnformedInit {}
+// Constrained to `T: Core.UnformedInit` so types without an unformed state
+// (including types with transitive `Core.CppCompat.Const` subobjects) do not
+// acquire `Core.UnformedInit`; current prelude on `trunk` still uses
+// `T: Core.Destroy` (updated by pending `#7640`).
+impl forall [T: Core.UnformedInit & Core.Destroy]
+    Core.MaybeUnformed(T) as Core.UnformedInit {}
 ```
 
 ### `Core.Storage`
@@ -1283,12 +1305,14 @@ abstract class Core.CppCompat.VoidBase {
   adapt ();
 }
 
-// Preserves place set `^A` and const-correctness (`T` must not be
-// `Core.CppCompat.Const(...)` for the mutable conversion):
-impl forall [^A mutable, T: type] ^A T*
-    as Core.ImplicitAs(^A Core.CppCompat.VoidBase*);
-impl forall [^A, T: type] ^A T*
-    as Core.ImplicitAs(const ^A Core.CppCompat.VoidBase*);
+// Built-in qualifier-preserving pointer conversion (paralleling `Derived* ->
+// Base*`, with compiler-synthesized `Core.ImplicitAs` witnesses for
+// `Core.Optional` and generic `ImplicitAs` queries, lowering uniformly to a
+// pointer bitcast with zero erasure collision):
+//   `^A T*` -> `^B Core.CppCompat.VoidBase*`
+// valid when `^A <= ^B`, `shared` matches (both `shared` or both non-`shared`),
+// `const` is never stripped, and any target that is not always-`const`
+// (`maybe_const`, `mutable`, or `shared`) satisfies `T: Core.CppCompat.NonConst`.
 ```
 
 ### `Core.CppCompat.Const`
@@ -1298,9 +1322,21 @@ C++ `const` class fields and `const` template arguments (see
 [`Core.CppCompat.Const(T)`](mutability.md#corecppcompatconstt)). It parallels
 `Core.CppCompat.NullptrT` (for `std::nullptr_t`) and `Core.CppCompat`'s
 reference type constructors (for C++ `T&` and `T&&` template arguments and
-fields).
+fields). It is an ordinary Carbon `type` with `unsafe adapt` semantics
+(idempotent), implementing `Core.Copy` and `Core.Destroy` when `T` does, with no
+`Core.AssignWith`, `Core.Move`, or `Core.UnformedInit` (suppressing synthesized
+`Core.AssignWith` on enclosing composites and requiring every field, base,
+alternative, and adapted subobject to satisfy `Core.UnformedInit` / `Core.Move`
+for safe composite/adapter implementations), and forcing reference, pointer, and
+member accesses to `T` to always-`const` place sets.
 
 ```carbon
+// Compiler-synthesized (sealed) structural marker constraint satisfied by every
+// type `T` that is not `Core.CppCompat.Const(U)` and not an adapter,
+// `Core.MaybeUnformed`, `Core.Storage`, or `array` of a non-`NonConst` type
+// (provisional name).
+interface Core.CppCompat.NonConst;
+
 // Type constructor wrapping a C++ `const`-qualified field or template argument.
 class Core.CppCompat.Const(T: type);
 ```
