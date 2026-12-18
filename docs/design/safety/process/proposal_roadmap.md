@@ -235,7 +235,8 @@ phase's retroactive-risk tier before drafting the proposals it unlocks:
     (`P1`-`P6`):** Resolve
     [Tier 1 retroactive-risk gaps](#tier-1-settle-before-drafting-layer-1-p1-p6)
     (`#19`, `#67`, `#14` `const`, `#17`, `#49`, `#29`/`#52`/`#75`, `#64`
-    `erased_external` recursion) and remaining Layer 1 blockers (`#13`, `#28`,
+    erased external place-set recursion) and remaining Layer 1 blockers (`#13`,
+    `#28`,
     `#30`, `#61`, `#69`, `#70`; note `#28` pairs with `#54`), then draft `P1`
     through `P6` sequentially.
 2.  **Phase 2 -- Layer 2 ownership and core categories (`P7`-`P14`):** Resolve
@@ -484,8 +485,9 @@ example upgrades (all strictly from descendants of each seeding proposal):
     inclusion (`^x <= ^A`/`^x <= ^default`) here while deferring `[[^A <= ^B]]`
     surface constraint syntax to `P4`, defers the invariant-position deduction
     note (`L572-574`) to `P6`, and defers `RingQueue`'s `invalidate` to `P11`.
-    `Parameter binding categories` (L586-650) defers `^x.erased_external` (L644)
-    and return exclusions to `P3`, bare `^` and overlap rules to `P4`, `owned`
+    `Parameter binding categories` (L586-650) defers erased external place sets
+    (L644) and return exclusions to `P3`, bare `^` and overlap rules to `P4`,
+    `owned`
     to `P7`, value-parameter immutable-borrow detail (L622-637) to `P10`, and
     `init(^x)` (L592, 648) to `P12`. Rationale for `Single ^default` and Model B
     pointer mutability briefly previews const-preserving returns (`-> ref i32` /
@@ -1269,8 +1271,8 @@ example upgrades (all strictly from descendants of each seeding proposal):
 -   **Incremental updates to earlier docs:** Create `inheritance.md` whole,
     complete `type_erasure.md` (`Inheritance and dynamic polymorphism`), and
     update `README.md`, `mechanisms.md`, and `places.md` (dynamic downcast
-    `^A.(as T)`, `dyn` in `Associated place-set constants`, and
-    `^x.erased_external` links).
+    `^A.(as T)`, `dyn` in `Associated place-set constants`, and erased external
+    place-set links).
 -   **Closed-world deferrals and Workflow 4 notes:** Coarse Layer 3 boundary
     (re-evaluate Layer 3 partitioning before starting Phase 3). `inheritance.md`
     defers `shared` base-class detail to `P17` and the `cpp_interop.md`
@@ -1850,8 +1852,8 @@ with late-layer watch items:
 
 ### Tier 1: Settle before drafting Layer 1 (`P1`-`P6`)
 
-These 9 gaps directly affect `P1`-`P6` syntax, `const` mutability,
-`erased_external`, or flow-sensitivity rules. Resolve them before finalizing
+These 9 gaps directly affect `P1`-`P6` syntax, `const` mutability, erased
+external place sets, or flow-sensitivity rules. Resolve them before finalizing
 Layer 1 proposals:
 
 | Gap(s) | Primary proposal(s) | Affected earlier / peer proposals | Why it poses retroactive risk |
@@ -1859,10 +1861,10 @@ Layer 1 proposals:
 | #19 | P1 | P5, P12, P19, P21 | Mutable adapter place-set compatibility (`^A.(as T)`) strips `Core.MaybeUnformed` and C++ `const`. Resolve in `P1` before `P12` and `P19` rely on adapter compatibility. |
 | #67 | P2 | P3, P4, P5, P6, P10, P19 | Multi-part contradictions across place-set mutability (`maybe_const` in `mutable` signature positions, `P3` always-`const` returns, `P10` two-type `impl` lookup), `[[may_overlap]]`, parameter `^any`, and `maybe_const` C++ reverse interop. Settle core parts across `P2`/`P4`/`P6`. |
 | #14 | P3 | P17, P21 | Generic `Core.Deref` and `Core.IndexWith` strip `const` and `shared`. The `const` half blocks `P3`; the `shared` half (awaiting `danakj` feedback on Unit 56) reaches back into `P3`/`P21` when `P17` lands. |
-| #17 | P3 | P7, P11, P14, P16, P21 | Concrete `^x.any` excludes explicit external place sets during destruction and generic returns; also commuting `^x.erased_external` with concrete `const`/`shared`. Settle in `P3` before `P7`/`P11` (`Core.Destroy` and `invalidate`), `P14` (`Core.Rc`), and `P16` (`Core.Effect`; note: if `#17(2)` chooses Option B associated `DestroyEffect: Core.Effect`, add it incrementally in `P16` rather than inverting `P7`/`P11`). |
+| #17 | P3 | P7, P11, P14, P16, P21 | Concrete `^x.any` excludes explicit external place sets during destruction and generic returns; also commuting erased external place sets with concrete `const`/`shared`. Settle in `P3` before `P7`/`P11` (`Core.Destroy` and `invalidate`), `P14` (`Core.Rc`), and `P16` (`Core.Effect`; note: if `#17(2)` chooses Option B associated `DestroyEffect: Core.Effect`, add it incrementally in `P16` rather than inverting `P7`/`P11`). |
 | #49 | P20 | P3 | Rust `&'static T` interior-mutable returns contradict `^eternal` meaning immutable-forever. Late-stage Rust gap reaching back into `P3`; clarify never-deallocated versus immutable in `P3`. |
 | #29, #52, #75 | P6 | P2, P3, P5, P10 | `#29` restricts `P2`/`P3` `maybe_const` covariance and const-preserving returns; `#52` (flow-sensitive omitted inner place sets in `C()*`) and `#75` (`SwapWith` covariant widening back-propagation touching `P10` `impl` lookup) retroactively constrain `P5`'s two-pass flow-sensitivity rules. |
-| #64 | P11 | P3, P6, P7, P21 | `[[ignores(^A)]]` permits laundering invalidated pointers, and its candidate solution redefines `^x.erased_external` recursively across fields and `owned` descendants (`P3`) while adding `let ^Ignored <= ^self.erased_external` to `Core.Destroy` (`P7`/`P21`). |
+| #64 | P11 | P3, P6, P7, P21 | `[[ignores(^A)]]` permits laundering invalidated pointers, and its candidate solution extends erased external place sets recursively across fields and `owned` descendants (`P3`) while adding an associated `let ^Ignored <= ^self.any` (or erased-external bound) to `Core.Destroy` (`P7`/`P21`). |
 
 ### Tier 2: Settle before drafting Layer 2 (`P7`-`P14`)
 

@@ -152,8 +152,9 @@ Seven cross-cutting changes resolve clusters of gaps together:
     intersection-checked `maybe_const_or_shared` container accessors resolve
     Gaps #8, #15, #16, #65, and #66 (and unblock Gaps #7, #9, #40, #46, #49, and
     #59).
-5.  **Commuting `^x.erased_external`, `^X.deps`, `repeat(E)`, `E(^ret)`, and
-    scoped `[[ignores]]`:** Preserving explicit external place sets at generic
+5.  **Commuting erased external place sets, `^X.deps`, `repeat(E)`, `E(^ret)`,
+    and scoped `[[ignores]]`:** Preserving explicit external place sets at
+    generic
     call sites, tracking transitive unowned dependencies, closing higher-order
     effects under `0..N` repetition and `^return` parameterization, and
     checking parameter-scoped `[[ignores]]` by entry invalidation resolve Gaps
@@ -621,7 +622,7 @@ destroyed-set tracking and subobject/`owned` behavior for `destroy`, clarify
     `may_overlap owned` members, and propagate `destroy` recursively through
     uniquely owned `disjoint owned` storage (such as `Core.Buf(Core.Box(i32))`)
     while stopping at `unsafe owned` multi-owners (`Core.Rc`, `Core.Arc`) and
-    `erased_external`.
+    erased external place sets.
 -   **Refinement polarity and vacuous exit checking for `destroy`:** Place
     `destroy` in the effect refinement partial order alongside `move` (Gap #33):
     `destroy(^A)` refines `invalidate(^A)`, an interface declaring `destroy(^A)`
@@ -1617,7 +1618,7 @@ reference whenever the handle itself is mutable), yet `const ^A T*`,
 them returning `const` or `shared` references. Because checked generics check
 bodies against the interface signature and no rule enforces return mutability
 or `shared` compatibility between an interface and its `impl`s (nor specifies
-the mutability of `^x.erased_external`):
+the mutability of erased external place sets):
 
 ```carbon
 fn ClobberDeref[P: Core.Deref where .Result = i32](ref p: P) { *p = 999; }
@@ -1639,9 +1640,9 @@ and `Core.Arc` implement value `self`, and `shared ^A T*` lacks a `Core.Deref`
 implementation.
 
 **What to resolve:** Specify interface/`impl` matching rules for return
-mutability and `shared`, define how `^self.erased_external` carries `const` and
-`shared` in generic bodies, and align `self` binding categories and `shared`
-target qualifiers on `Core.Deref` and `Core.IndexWith`.
+mutability and `shared`, define how `self`'s erased external place sets carry
+`const` and `shared` in generic bodies, and align `self` binding categories and
+`shared` target qualifiers on `Core.Deref` and `Core.IndexWith`.
 
 **Possible solution(s) [Clear direction with open choices]:**
 
@@ -1916,8 +1917,8 @@ creating two soundness gaps and a direct rule contradiction:
 1.  **Checked-generic return-type substitution (`GetInt`):** In
     [places.md](../places.md#erased-external-place-sets-and-xany),
     `fn GetInt[T: I](const ref x: T) -> ^x.any i32*` checks generically because
-    `^x.any` includes `^x.erased_external`. At a concrete call site with
-    `var s: Core.Slice(^items.Elts i32) = items.AsSlice();`, substituting
+    `^x.any` includes `x`'s erased external place sets. At a concrete call site
+    with `var s: Core.Slice(^items.Elts i32) = items.AsSlice();`, substituting
     concrete `^s.any` drops the explicitly named external place set
     `^items.Elts`:
 
@@ -1970,10 +1971,10 @@ creating two soundness gaps and a direct rule contradiction:
     boxes.
 
 **What to resolve:** Include explicit external place sets in `^x.any` wherever
-`^x.erased_external` is substituted at concrete call sites (preserving their
-`const` and `shared` qualifiers), and resolve whether `Core.Destroy` forbids
-external-owner invalidation or propagates `T`'s destruction effects through
-generic containers.
+`x`'s erased external place sets are substituted at concrete call sites
+(preserving their `const` and `shared` qualifiers), and resolve whether
+`Core.Destroy` forbids external-owner invalidation or propagates `T`'s
+destruction effects through generic containers.
 
 **Possible solution(s) [Clear direction with open choices]:**
 
@@ -1983,9 +1984,9 @@ generic containers.
     `Core.Str` and cause dropping a local `var bp: Core.Buf(i32)* = &items` to
     invalidate `^items.Elts`. Instead, keep concrete `^x.any` unchanged in
     non-generic code, substitute a concrete argument's explicit external place
-    sets (preserving `const` and `shared`) wherever a generic signature mentions
-    `^x.erased_external` (directly or through `^x.any`), treat
-    `^x.erased_external` as **`maybe_const`** (not `const`, which under
+    sets (preserving `const` and `shared`) wherever a generic signature reaches
+    `x`'s erased external place sets (such as through `^x.any`), treat erased
+    external place sets as **`maybe_const`** (not `const`, which under
     [places.md](../places.md#single-namespace-and-unions)'s union rule would
     turn every generic `^x.any` and `^default.any` return such as
     `Identity(ref x)` and `First(ref items)` always-`const`) inside checked
@@ -2631,7 +2632,8 @@ whether invalidating `^a` invalidates `^unsafe C(^a)*`), and resolve the
     RHS contains or derives from `^unsafe` or `maybe_unsafe`, including
     projections and unions, unless `^B` is declared `maybe_unsafe`), and block
     implicit covariant widening of `^unsafe` and `maybe_unsafe` into safely
-    dereferenceable `^x.erased_external` and `^x.any` while keeping them tracked
+    dereferenceable erased external place sets and `^x.any` while keeping them
+    tracked
     for aliasing, invalidation, `unknown`, and thread safety. State the inward
     `^A T* -> ^unsafe T*` conversion rule explicitly in
     [ownership.md](../ownership.md#unsafe-and-coreboxleak) (note that safe
@@ -4634,8 +4636,9 @@ and define owned by-value transfer at the Rust FFI boundary.
 -   **Make `var x` shallowly disjoint by default with opt-in `^ var x`:** Align
     `var x` with Carbon's default-may-alias model: the fresh stack slot `^x`
     and inline subobjects (`x`'s fields and `may_overlap owned`) are disjoint
-    from other parameters, while `^x.disjoint_owned` and `^x.erased_external`
-    belong to `^default` and may alias other parameters (fixing `TakeAndRead`,
+    from other parameters, while `^x.disjoint_owned` and `x`'s erased external
+    place sets belong to `^default` and may alias other parameters (fixing
+    `TakeAndRead`,
     `GenericDrop`, `Core.Rc`, and `b.PushBack(b.PopBack())`). Provide opt-in
     `^ var x` when a callee requires deep non-overlap of transferred owned
     storage (checking transferred-ownership initializers such as `~b` and
@@ -4723,8 +4726,8 @@ synthesized) on capturing local classes.
     types (`let I1(^P): J;` with `fn F(ref self) -> I1(^self.P)`) or return a
     concrete parameterized type (`C(^self.P)` or `^self.P i32*`).
 -   **Emit `move(^u, ^v)` on `var v: U = ~u;`:** Moving `u` into `v` must emit
-    `move(^u, ^v)` (so a flow-sensitive `p` rebinds/widens to
-    `^(v.(I.P), u.erased_external)` and destroying `v` invalidates `p`; static
+    `move(^u, ^v)` (so a flow-sensitive `p` rebinds/widens to `^v.(I.P)` and
+    `u`'s erased external place sets, and destroying `v` invalidates `p`; static
     `p` is invalidated per
     [single_ownership.md](../single_ownership.md#unconditional-transfer-with-move)).
     For custom non-trivially-relocatable `Core.Move` (Gap #38, Gap #45), either
@@ -4909,22 +4912,24 @@ place sets conditionally through generic container destructors.
     `[[overwrites(^x, ^A)]]` is the exact same entry state plus a valid-on-exit
     obligation.
 -   **Add an associated `^Ignored` place set on `Core.Destroy`:** A coarse
-    boolean ("ignores all of `^T.erased_external`") breaks multi-parameter types
-    such as `class Two(^A, ^B)` whose destructor ignores `^A` but dereferences
-    `^B`. Adding `let ^Ignored <= ^self.erased_external;` (defaulting to
-    `^none`) on `Core.Destroy` lets `Core.Buf(T)` declare
+    boolean ("ignores all erased external place sets of `T`") breaks
+    multi-parameter types such as `class Two(^A, ^B)` whose destructor ignores
+    `^A` but dereferences `^B`. Adding `let ^Ignored <= ^self.any;` (defaulting
+    to `^none`; or bounding `^Ignored` to `self`'s erased external place sets if
+    surface syntax is added) on `Core.Destroy` lets `Core.Buf(T)` declare
     `^Ignored = ^self.Elts.(Core.Destroy.Ignored)` and `Core.Box(T, Dealloc)`
     declare `^Ignored = ^self.Elt.(Core.Destroy.Ignored)` (keeping `Dealloc`'s
     `^arena.Elts` non-ignored), checks polymorphically in checked generics, and
-    synthesizes `^Ignored = ^self.erased_external` for `Core.TrivialDestroy`
-    types (including trivially destructible C++ classes in Gap #44). Note that
-    under [places.md](../places.md#erased-external-place-sets-and-xany),
-    `^x.erased_external` currently covers only symbolic-root or untyped places,
-    not fields or recursive `owned` descendants of concrete containers; either
-    redefine `^x.erased_external` recursively across fields and `owned`
-    descendants (preferred, paired with Gap #17's concrete external-place-set
-    substitution so `Two(^A, ^B)`'s `^Ignored = ^A` satisfies the bound) or
-    widen the bound to `^self.any` (likewise paired with Gap #17).
+    compiler-synthesizes `^Ignored` as `self`'s erased external place sets for
+    `Core.TrivialDestroy` types (including trivially destructible C++ classes in
+    Gap #44). Note that under
+    [places.md](../places.md#erased-external-place-sets-and-xany), erased
+    external place sets currently cover only symbolic-root or untyped places,
+    not fields or recursive `owned` descendants of concrete containers; extend
+    erased external place sets recursively across fields and `owned` descendants
+    (paired with Gap #17's concrete external-place-set substitution so
+    `Two(^A, ^B)`'s `^Ignored = ^A` satisfies the bound, whether bounded by
+    `^self.any` or by erased external place sets).
 -   **Open choice:** Surface mechanism (`[[ignores(^x, ^A)]]` and associated
     `^Ignored` versus `Core.MaybeInvalid(T)`). Related to Gaps #17, #28, and
     #44.
@@ -5452,7 +5457,8 @@ invalidation semantics.
 
 -   Synthesize per-alternative typed
     `may_overlap owned ^<AltName> of <PayloadType>;` place sets (avoiding
-    untyped `^Elt.erased_external` over-approximation and keeping tuple-payload
+    untyped erased external place-set over-approximation on `^Elt` and keeping
+    tuple-payload
     fields disjoint), derive `^v.<AltName>` on `match` / `if let` `ref`
     bindings, and emit `invalidate(^self.owned.any)` (plus permissive `destroy`)
     on alternative-replacing assignment and `Core.Destroy` (sparing `^v` itself
