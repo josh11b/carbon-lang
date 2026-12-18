@@ -236,22 +236,79 @@ path with a maybe-unformed path yields maybe unformed.
 
 ## `Core.MaybeUnformed(T)` and adapter conversions
 
-`T` and `Core.MaybeUnformed(T)` share the same representation and support
-category-preserving adapter conversions between them:
+`Core.MaybeUnformed(T)` shares `T`'s object representation with `unsafe adapt`
+semantics (not an ordinary symmetric safe adapter), with directional,
+mutability-aware conversions between `T` and `Core.MaybeUnformed(T)`:
 
--   `T -> Core.MaybeUnformed(T)` is implicit and always valid. Performing any
-    operation on an object whose flow-sensitive state is maybe unformed requires
-    converting it to `Core.MaybeUnformed(T)`.
--   `Core.MaybeUnformed(T) -> T` is implicit when flow-sensitive state proves
-    the object is definitely initialized. Otherwise it requires an explicit
-    `unsafe as T` (or a dynamic check for types with a queryable unformed
-    state). Applying `unsafe as T` to an object that is actually unformed is a
-    bug: debug builds detect and fail-stop where tracked, and release builds
-    rely on hardening initialization rather than exposing indeterminate memory.
-
-Making a `Core.MaybeUnformed(T)` object unformed invalidates any existing `T*`
-pointers into it (see
-[relocation, destruction, and ownership transfers](temporal_safety.md#relocation-destruction-and-ownership-transfers)).
+-   **`T -> Core.MaybeUnformed(T)`:** Safe (implicit and category-preserving)
+    for initializing expressions, `const` references and `const` pointers,
+    **tracked, non-escaping mutable reference call arguments** (locals and
+    temporarily unformed fields whose type has an unformed state -- in
+    particular containing no transitive `Core.CppCompat.Const` subobjects -- and
+    never untracked mutable references such as `*p` or container elements such
+    as `items.Ref(0)`), and copyable or bit-preserving value expressions. Safe
+    mutable `ref T -> ref Core.MaybeUnformed(T)` is restricted strictly to
+    direct function-call arguments (forbidding local `let ref` bindings) and is
+    rejected whenever the callee's return type or any other parameter's type,
+    type arguments, erased external place sets, or `call` constraints can carry
+    a place set overlapping the converted argument (preventing escapes through
+    returns, opaque wrappers, value-passed `Core.Rc`/pointers/slices, or
+    callbacks under separate compilation). Performing any operation on an object
+    whose flow-sensitive state is maybe unformed requires converting it to
+    `Core.MaybeUnformed(T)`. Forming a mutable `Core.MaybeUnformed(T)*` from
+    `T*` (or from a `T` local) or converting an untracked or escaping mutable
+    `ref T` to `ref Core.MaybeUnformed(T)` requires `unsafe as`.
+-   **`Core.MaybeUnformed(T) -> T`:** A built-in language conversion (not
+    `Core.ImplicitAs(T)` or `Core.As(T)`, so checked generics cannot bypass flow
+    checking) available implicitly or with explicit `as T` when flow-sensitive
+    state proves a tracked place is definitely initialized; static type, generic
+    deduction, and `impl` lookup remain on `Core.MaybeUnformed(T)` per
+    [two-type `impl` lookup](flow_sensitivity.md#impl-lookup-rules) (where
+    explicit `as T` selects restrictive `impl`s). Otherwise -- including for all
+    pointer conversions (`Core.MaybeUnformed(T)* -> T*`), untracked places, and
+    unformed or maybe-unformed places -- converting to `T` requires an explicit
+    `unsafe as T`. Applying `unsafe as T` to an object that is actually unformed
+    is a bug: debug builds detect and fail-stop where tracked, and release
+    builds rely on hardening initialization rather than exposing indeterminate
+    memory.
+-   **Unformed writes, place-set subsets, and statically typed storage:**
+    `^A.(as T)` stays safe strictly as a place-set subset (such as
+    `alias ^Elts = ^alloc.Elts.(as T);` in containers) without authorizing a
+    safe `T*` or `ref T` conversion (see
+    [type compatibility](places.md#type-compatibility-and-aas-t)). Storage
+    already statically typed `Core.MaybeUnformed(T)` (such as
+    `array(Core.MaybeUnformed(T), N)`) may still be written unformed freely when
+    `T: Core.UnformedInit`. Safe `Core.MaybeUnformed(T).MakeUnformed()`, safe
+    `Core.MaybeUnformed(T) as Core.UnformedInit`, and safe in-place assignment
+    to `Core.MaybeUnformed(T)` (both unformed writes and formed
+    re-initialization destroying and reconstructing `T` in place) all require
+    `T: Core.UnformedInit` (matching pending PR `#7640`, which constrains
+    `Core.MaybeUnformed(T)` itself to `T: Core.UnformedInit`, and excluding
+    types with transitive `Core.CppCompat.Const` subobjects where in-place
+    destruction and reconstruction without invalidation violates C++
+    `[basic.life]/8`). Every operation that can make a `Core.MaybeUnformed(T)`
+    place `^P` unformed
+    (including assigning a `Core.MaybeUnformed(T)` value such as
+    `MakeUnformed()`, not only `~` moves) also runs `T`'s destruction/overwrite
+    invalidation (`invalidate(^P.owned.any)` when overwriting a possibly-formed
+    `T`), demotes overlapping tracked places in `^P` to maybe unformed, and
+    invalidates all overlapping unowned pointers, references, non-copying
+    values, and objects carrying overlapping unowned external place-set
+    arguments -- leaving valid only built-in `Core.MaybeUnformed(T)*` pointers
+    and `Core.MaybeUnformed(T)` references (arbitrary user-defined wrappers
+    parameterized by an external place set are invalidated even if their
+    parameter is declared `of Core.MaybeUnformed(T)`, because
+    [type compatibility](places.md#type-compatibility-and-aas-t) permits them to
+    hold private `^A T*` fields). Whenever `^P` is caller-reachable (including
+    non-`owned` private `Core.MaybeUnformed` fields of a parameter such as
+    `self`), the function must expose `move_from` covering `^P` in its signature
+    (widened to a caller-visible enclosing place set such as `move_from(^self)`
+    for a non-`owned` private field), except when `^P` is backed by an `owned`
+    place set (`disjoint owned` or `may_overlap owned`) and the function emits
+    `invalidate` on that owning place set to discharge invalidation of
+    overlapping handles without marking the enclosing owner unformed (such as
+    `RingBuffer`'s `^alloc.Elts` or `Core.Optional`'s `^Elt`; see
+    [relocation, destruction, and ownership transfers](temporal_safety.md#relocation-destruction-and-ownership-transfers)).
 
 `impl` lookup follows Carbon's
 [two-type lookup rules](flow_sensitivity.md#impl-lookup-rules): a query on `T`
@@ -272,6 +329,14 @@ explicit parameter takes `Core.MaybeUnformed(Self)`, such as
 >     Core.MaybeUnformed(Self)`) or in the parameter form (`unformed ref self:
 >     Self`), and how should `impl` lookup prioritize `T` versus
 >     `Core.MaybeUnformed(T)` when both have implementations?
+> 3.  Pending
+>     [PR #7640](https://github.com/carbon-language/carbon-lang/pull/7640)
+>     currently makes `Core.MaybeUnformed(T) -> T` an explicit built-in `as T`
+>     even when flow analysis proves a tracked place is definitely initialized;
+>     confirm when integrating `#7640` with memory safety whether to make that
+>     flow-checked conversion implicit as specified above (matching
+>     [flow_sensitivity.md](flow_sensitivity.md#conversion-between-two-types))
+>     or keep it explicit `as T`.
 
 ## Initialization and move-from effects
 
@@ -288,9 +353,13 @@ function signatures explicit about which places become formed or unformed:
     `init` when the interface omits it. Future per-branch effects could also
     gate `init` on a specific return path such as a success return (see
     [alternative return paths](safety_effects.md#future-work)).
--   `move_from(^A)` indicates that the function may destructively or
-    non-destructively move from a place in `^A`, leaving the whole place set
-    maybe unformed. As a
+-   `move_from(^A)` indicates that the function may leave a place in `^A`
+    unformed (by destructive or non-destructive move, or by writing an unformed
+    `Core.MaybeUnformed` value), leaving tracked places in `^A` maybe unformed
+    and invalidating overlapping unowned pointers, references, non-copying
+    values, and external-place-set wrappers (leaving valid only built-in
+    `Core.MaybeUnformed(T)*` pointers and `Core.MaybeUnformed(T)` references).
+    As a
     [hazard effect](safety_effects.md#interface-and-implementation-matching),
     an interface method with `move_from` permits implementations to declare it,
     and an implementation cannot add `move_from` unless the interface declares

@@ -119,16 +119,23 @@ in [initialization safety](initialization.md)).
 Unlike types with an optional component, local variables unconditionally track
 flow-sensitive state for these two-type properties:
 
--   Converting from the restrictive type to the uncertain type is always valid.
+-   Converting from the restrictive type to the uncertain type is valid for
+    initializing expressions, values, `const` references and pointers, and
+    tracked non-escaping mutable reference call arguments (whereas local
+    `let ref` bindings, mutable pointer conversions, and untracked or escaping
+    mutable references require `unsafe as` whenever writing the uncertain state
+    could violate the restrictive invariant, as with
+    [`Core.MaybeUnformed(T)`](initialization.md#coremaybeunformedt-and-adapter-conversions)).
     When a local variable has the restrictive static type (`T`) but its
     flow-sensitive state is uncertain, any call observing it must convert it to
     the uncertain type (`Core.MaybeUnformed(T)`).
 -   Converting from the uncertain type to the restrictive type is allowed
-    implicitly (though not required) when flow-sensitive state proves the
-    restriction holds. Otherwise, that conversion is unsafe unless guarded by a
-    dynamic check.
--   Explicit casts between the two types inside a function body are checked
-    during the flow-check pass.
+    implicitly or with built-in `as` (without implementing `Core.ImplicitAs` or
+    `Core.As`) when flow-sensitive state proves the restriction holds on a
+    tracked place. Otherwise -- including for untracked places and pointers --
+    that conversion requires `unsafe as`.
+-   Explicit built-in casts between the two types inside a function body are
+    checked during the flow-check pass.
 
 ### `impl` lookup rules
 
