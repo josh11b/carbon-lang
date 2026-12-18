@@ -116,8 +116,10 @@ a design rule, library signature, or gap fix:
     the [Soundness attack checklist](#soundness-attack-checklist) against the
     change and verify no cases in [test_cases.md](../test_cases.md) regress.
 5.  **Propagate updates across all coupled files:** Follow the
-    [Change-propagation contract](README.md#change-propagation-contract) and run
-    `prek` per [the prek skill](/.agents/skills/prek/SKILL.md) until clean.
+    [Change-propagation contract](README.md#change-propagation-contract) --
+    including a post-edit search across all non-frozen safety docs for any
+    renamed or removed construct -- and run `prek` per
+    [the prek skill](/.agents/skills/prek/SKILL.md) until clean.
 
 ## Workflow 2: Audit cross-document consistency and soundness
 
@@ -313,12 +315,15 @@ for the human to edit and file.
     [soundness_gaps.md](soundness_gaps.md)). Do not rely on memory for what
     Carbon's parser allows, what redeclaration rules require, what prior open
     discussions already decided, or whether an option was already shown unsound.
-2.  **Scope tightly and keep draft 1 short:** Target **1–2 tightly coupled
-    questions** and roughly **500–900 words** (matching recent Carbon leads
-    questions rather than a full proposal spec). Follow
+2.  **Scope tightly and keep draft 1 short:** Use a short, plain title and
+    target **1–2 tightly coupled questions** in roughly **500–900 words**
+    (matching recent Carbon leads questions rather than a full proposal spec).
+    Follow
     [the leads-question template](/.github/ISSUE_TEMPLATE/03_leads_question.yml)
-    (single-paragraph BLUF `Summary of issue:`, neutral `Details:`, public links
-    in `Any other information`),
+    (single-paragraph BLUF `Summary of issue:`, neutral `Details:` without
+    redundant prose repeating the summary or options below tables, and labeled
+    public links such as `Accepted proposal`, `Pending proposal`, or
+    `Open leads issue` in `Any other information`),
     [Carbon's contribution guidelines](/CONTRIBUTING.md#make-your-point-concisely)
     (double-hyphen ` -- ` instead of em dashes, `developer` rather than `user`,
     no walls of text), and
@@ -329,9 +334,13 @@ for the human to edit and file.
     on `trunk` (such as
     [proposal #8118](/proposals/p008118-memory-safety-intro.md)) or briefly
     defined inline in a short background paragraph -- avoid unlanded working-doc
-    helper types, internal-only URLs, or local `process/` / `decisions/` /
-    `units/` paths. State each tradeoff in one plain, concrete sentence rather
-    than compressed shorthand.
+    helper types, invented wrapper namespaces solely to dodge a collision (use
+    the natural name and note the collision as a tradeoff), internal-only URLs,
+    or local `process/` / `decisions/` / `units/` paths. Use full
+    `https://github.com/carbon-language/carbon-lang/blob/trunk/...` URLs rather
+    than repository-relative `/docs/...` links, which break on GitHub Issues.
+    State each tradeoff in one plain, concrete sentence rather than compressed
+    shorthand.
 4.  **Adversarially review -- then verify "blockers" against the compiler:** Run
     a fresh-context adversarial review checking parser/keyword hazards,
     soundness, missing alternatives, scope, neutrality, and Carbon
@@ -339,3 +348,9 @@ for the human to edit and file.
     "blocker", verify it directly against `toolchain/parse/` or
     `toolchain/check/` to filter out false positives (for example, valid
     cross-declaration reuse of an existing `TOKEN_MODIFIER`).
+5.  **After filing, inspect and link across all active docs:** Read the filed
+    issue with read-only `gh issue view <number> -R carbon-language/carbon-lang
+    --comments` to check for local doc discrepancies, then propagate links to
+    every active file tracking the open question per the
+    [Change-propagation contract](README.md#change-propagation-contract) and run
+    `prek`.
