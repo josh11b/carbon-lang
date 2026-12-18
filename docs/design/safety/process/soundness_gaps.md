@@ -108,9 +108,9 @@ safety model.
 
 ### Solution readiness summary
 
-Each gap below carries one of three readiness ratings:
+Each gap below carries one of four readiness ratings:
 
--   **Clear solution** (23 gaps): A concrete fix follows directly from Carbon's
+-   **Clear solution** (22 gaps): A concrete fix follows directly from Carbon's
     existing safety model and decided principles, with no major unresolved
     tradeoffs.
 -   **Clear direction with open choices** (46 gaps): A sound Carbon-aligned
@@ -119,12 +119,15 @@ Each gap below carries one of three readiness ratings:
 -   **Needs deeper design** (8 gaps): Resolving the gap touches a fundamental
     policy tension, revisits an earlier decision, or needs new mechanism design
     beyond refining existing rules.
+-   **Resolved** (1 gap): Resolved in the design docs, `decisions/`, and
+    [test_cases.md](../test_cases.md).
 
 | Readiness | Gaps |
 | --- | --- |
-| Clear solution | #13, #18, #19, #21, #22, #23, #28, #29, #32, #33, #34, #36, #37, #43, #48, #60, #68, #69, #70, #72, #73, #75, #76 |
+| Clear solution | #13, #18, #21, #22, #23, #28, #29, #32, #33, #34, #36, #37, #43, #48, #60, #68, #69, #70, #72, #73, #75, #76 |
 | Clear direction with open choices | #1, #2, #5, #6, #8, #10, #11, #12, #14, #15, #16, #17, #20, #24, #25, #26, #27, #30, #31, #35, #38, #39, #40, #41, #44, #45, #46, #47, #49, #52, #54, #55, #56, #57, #58, #59, #61, #62, #63, #64, #65, #66, #67, #71, #74, #77 |
 | Needs deeper design | #3, #4, #7, #9, #42, #50, #51, #53 |
+| Resolved | #19 |
 
 Seven cross-cutting changes resolve clusters of gaps together:
 
@@ -165,8 +168,8 @@ Seven cross-cutting changes resolve clusters of gaps together:
     dereference `^unsafe T*` directly (with `maybe_unsafe` opt-in rather than
     ordinary `^A` instantiation) and tightening adapter, `maybe_const`, two-type
     `impl` lookup, `[[may_overlap]]`, parameter `^any`, and flow-local aliasing
-    rules resolve Gaps #19, #27, #28, #29, #30, #52, #54, and #67 (and close
-    Gap #11(3)).
+    rules resolve Gaps #27, #28, #29, #30, #52, #54, and #67 (with Gap #19
+    resolved, and closing Gap #11(3)).
 7.  **Declaration-visible `Core.TrivialRelocate`, destructive versus
     non-destructive moves, and FFI fail-stop boundaries:** Separating bitwise
     relocation from non-destructive C++ `T&&` moves and enforcing fail-stop
@@ -2075,19 +2078,73 @@ escape, rejecting references derived from containers, slices, and `Core.Rc`.
     (such as `self.data[i] = Core.MaybeUnformed(i32).MakeUnformed();` on
     `ArrayOfSizeAtMost2` or `Core.Buf(Core.MaybeUnformed(T))`) into storage
     already statically typed `Core.MaybeUnformed(T)` alongside `T*` invalidation
-    (coordinated with Gap #19(2)). Require moved-from targets either to have a
+    (aligned with resolved Gap #19, where mutable `T* -> Core.MaybeUnformed(T)*`
+    and untracked or escaping mutable `ref` conversions require `unsafe as`).
+    Require moved-from targets either to have a
     valid no-op unformed destructor or to skip destruction under 3-state
     tracking (PR #7640).
 
 ### 19. Mutable adapter place-set compatibility strips `Core.MaybeUnformed` and C++ `const`
 
+**Status:** Resolved (`2026-12-18`) -- recorded in
+[decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#separating-place-set-type-compatibility-from-pointer-and-reference-conversions),
+[decisions/initialization.md](../decisions/initialization.md#directional-coremaybeunformedt-conversions-and-pr-7640-alignment),
+[decisions/capabilities.md](../decisions/capabilities.md#corecppcompatconstt-as-a-type-with-structural-corecppcompatnonconst),
+and
+[test_cases.md](../test_cases.md#19-directional-adapter-compatibility-corecppcompatconst-and-voidbase-widening).
+
 **Affected docs:**
 [places.md](../places.md#type-compatibility-and-aas-t),
 [initialization.md](../initialization.md#coremaybeunformedt-and-adapter-conversions),
+[flow_sensitivity.md](../flow_sensitivity.md#conversion-between-two-types),
 [mutability.md](../mutability.md#corecppcompatconstt),
 [erasure.md](../erasure.md#overloading-and-impl-selection),
 [library_examples.md](../library_examples.md#corecppcompatconst),
 [library_examples.md](../library_examples.md#corecppcompatvoidbase).
+
+**Resolution (`2026-12-18`):** Separated place-set type compatibility
+(`^A T*`, `^A.(as T)`) from value, reference, and pointer conversions:
+
+-   `places.md` allows safe and `unsafe adapt` chains (`Core.MaybeUnformed(T)`,
+    `Core.Storage(T)`, `Core.CppCompat.Const(T)`) in place-set type
+    compatibility and `^A.(as T)` subsets without granting a safe conversion,
+    and specifies `^A T* -> ^B Core.CppCompat.VoidBase*` (`^A <= ^B`) as a
+    built-in qualifier-preserving pointer conversion (with compiler-synthesized
+    `Core.ImplicitAs` witnesses for `Core.Optional` and generic queries, zero
+    erasure collision, matching `shared`, and gating targets that are not
+    always-`const` -- `maybe_const`, `mutable`, and `shared` -- on structural
+    `Core.CppCompat.NonConst`).
+-   `Core.CppCompat.Const(T)` stays an ordinary `type` with `unsafe adapt`
+    semantics (idempotent, implementing `Core.Copy`/`Core.Destroy`, omitting
+    `Core.AssignWith`/`Core.Move`/`Core.UnformedInit`, suppressing synthesized
+    `Core.AssignWith` on enclosing composites/adapters, requiring every
+    field/base/alternative/adapted subobject to satisfy `Core.UnformedInit` /
+    `Core.Move` for any safe concrete or checked-generic composite/adapter
+    `impl` with custom overrides requiring `unsafe impl`, and forcing
+    reference/pointer conversions and member access to always-`const`
+    `const ^X`); structural compiler-synthesized `Core.CppCompat.NonConst`
+    propagates through adapters, `Core.MaybeUnformed`, `Core.Storage`, and
+    `array`.
+-   `Core.MaybeUnformed(T)` aligns mutable `T -> Core.MaybeUnformed(T)` with
+    pending PR `#7640` (direct non-escaping tracked mutable reference call
+    arguments only, forbidding local `let ref`, escaping returns/parameters, and
+    types with transitive `Core.CppCompat.Const` subobjects; mutable
+    `T* -> Core.MaybeUnformed(T)*` and untracked or escaping mutable refs
+    require `unsafe as`), requires `T: Core.UnformedInit` for safe
+    `MakeUnformed()`, `Core.MaybeUnformed(T) as Core.UnformedInit`, and safe
+    in-place assignment to `Core.MaybeUnformed(T)`, runs `T`'s destruction
+    invalidation (`invalidate(^P.owned.any)`), requires `move_from` for
+    caller-reachable places (including non-`owned` private `Core.MaybeUnformed`
+    fields unless backed by an `owned` place set with `invalidate`), invalidates
+    overlapping pointers, references, non-copying values, and external-place-set
+    wrappers (leaving valid only built-in `Core.MaybeUnformed(T)*` pointers and
+    `Core.MaybeUnformed(T)` references, including across calls by way of
+    `move_from`), and keeps built-in (non-`Core.ImplicitAs`/`As`) flow-checked
+    implicit or `as T` `Core.MaybeUnformed(T) -> T` on tracked
+    definitely-initialized places with `unsafe as T` as the escape hatch (noting
+    the open delta against `#7640`'s explicit `as T`).
+
+Original gap description:
 
 [places.md](../places.md#type-compatibility-and-aas-t) permits combining any
 typed place set with an adapter-related explicit type. On a mutable place set,
@@ -4084,12 +4141,13 @@ opt-in), and separate always-`const` from `maybe_const` in `impl` lookup.
     checked generic
     (`fn Mint[T: Core.UnformedInit, U: Core.UnformedInit & Core.ImplicitAs(T)]() -> T { var u: U; return u; }`)
     launder unformed values with zero `unsafe`. Keep both implicit
-    `Core.MaybeUnformed(T) -> T` and safe explicit `u as T` (used in
+    `Core.MaybeUnformed(T) -> T` and safe explicit `u as T` (aligned across
     [flow_sensitivity.md](../flow_sensitivity.md#conversion-between-two-types)
-    and omitted from
-    [initialization.md](../initialization.md#coremaybeunformedt-and-adapter-conversions))
-    strictly as flow-checked built-in conversions inside function bodies
-    (matching `toolchain/check/convert.cpp`), never interface witnesses.
+    and
+    [initialization.md](../initialization.md#coremaybeunformedt-and-adapter-conversions)
+    under resolved Gap #19) strictly as flow-checked built-in conversions inside
+    function bodies (matching `toolchain/check/convert.cpp`), never interface
+    witnesses.
 -   **Open choices:** Automatic strictly-contravariant fallback versus #6068
     interface-opt-in, `ref self` handling, and `match_first` prioritization.
     Related to Gaps #14, #19, and #28.

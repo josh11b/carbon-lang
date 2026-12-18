@@ -58,8 +58,8 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 <!-- tocstop -->
 
 This roadmap decomposes Carbon's landing-target memory safety specification
-(`docs/design/safety/*.md`, 22 files, 11,294 lines) and decision ledger
-(`docs/design/safety/decisions/*.md`, 10 files, 117 real decision packets plus
+(`docs/design/safety/*.md`, 22 files, 12,070 lines) and decision ledger
+(`docs/design/safety/decisions/*.md`, 10 files, 120 real decision packets plus
 7 non-packet cross-reference stubs) into an acyclic dependency graph (DAG) of
 focused, incremental upstream proposals (plus one post-proposal plain PR for
 [test_cases.md](../test_cases.md)) per
@@ -104,15 +104,16 @@ focused, incremental upstream proposals (plus one post-proposal plain PR for
     descendant of that file's seeding proposal (zero edits to files seeded on
     a parallel branch; parallel branches make only disjoint additive updates
     to shared ancestor docs).
--   **100% coverage and provenance flags:** All 355 `##`/`###` content
-    sections (377 `##`/`###` headings including 22 `Table of contents` blocks;
+-   **100% coverage and provenance flags:** All 360 `##`/`###` content
+    sections (382 `##`/`###` headings including 22 `Table of contents` blocks;
     38 nested `####` subsections are included in their parent `###` line
-    counts) across all 22 landing-target files, all 117 real decision packets
-    in `decisions/` (**28 packets** containing `### Agent analysis` subsections
+    counts) across all 22 landing-target files, all 120 real decision packets
+    in `decisions/` (**31 packets** containing `### Agent analysis` subsections
     are flagged in both the proposal cards and coverage map to support
     [Workflow 4's Provenance and grounding gate](workflows.md#workflow-4-draft-and-verify-an-incremental-proposal))
-    plus 7 non-packet cross-reference stubs, and all 77 active entries
-    (`#1`-`#77`) in [soundness_gaps.md](soundness_gaps.md) map explicitly below.
+    plus 7 non-packet cross-reference stubs, and all 77 entries (`#1`-`#77`,
+    with `#19` resolved) in [soundness_gaps.md](soundness_gaps.md) map
+    explicitly below.
 -   **Parallel workstreams:** `P8` || `P9` || `P10`-`P12` (joining at `P13`,
     keeping `Needs deeper design` Gap `#53` off the Layer 2 critical path);
     `P15` -> `P17` -> `P18` || `P16`; and `P19` -> `P21` || `P20`. All edges
@@ -134,7 +135,7 @@ than raw line count:
 -   **Decision budget (primary rule):** Target **1-5 substantive new design
     decisions** per proposal, flagging any proposal with `>= 7` newly decided
     packets or `>= 2` orthogonal topics for split review regardless of line
-    count. Only two proposals cross 6 new packets: `P1` (7 new packets: 5
+    count. Only two proposals cross 6 new packets: `P1` (8 new packets: 6
     substantive plus 2 lightweight terminology packets, kept together because
     `Const-West` syntax and `const` on place sets are tightly coupled) and
     coarse Layer 3 placeholder `P17` (8 new packets, flagged for splitting
@@ -150,8 +151,8 @@ than raw line count:
     plus `20` lines per `open` packet; high bound `0.85x` decided plus `0.50x`
     `open`) use ~1,200 spec+prose / ~1,600 total strictly as readability hints.
     Every language proposal (`P1`-`P20`) sits inside **205-971
-    spec+prose lines** and **237-1,291 total lines** estimated
-    (**247-1,449 lines** high).
+    spec+prose lines** and **237-1,513 total lines** estimated
+    (**247-1,711 lines** high).
 -   **`proposed (#8118)` and `superseded` packets:** All 22 `decisions/`
     packets tagged `proposed (#8118)` hold detailed mechanism tradeoffs beyond
     `#8118`'s two high-level alternatives and are assigned to the concrete
@@ -161,9 +162,9 @@ than raw line count:
     are tracked as historical context on `P6` and `P7` with 0 active
     alternative lines.
 -   **Zero-decision reference suites (`P21` and plain PR `TC`):**
-    [library_examples.md](../library_examples.md) (`P21`, ~1,593 lines, 0 new
+    [library_examples.md](../library_examples.md) (`P21`, ~1,751 lines, 0 new
     decisions) lands whole as a dedicated reference proposal without artificial
-    mid-catalog splits. [test_cases.md](../test_cases.md) (`TC`, ~1,546 lines,
+    mid-catalog splits. [test_cases.md](../test_cases.md) (`TC`, ~1,911 lines,
     0 new decisions) lands last as a **plain non-proposal PR** after stripping
     working-branch links.
 
@@ -245,13 +246,12 @@ Work through the DAG in four phases plus a final plain PR, clearing each
 phase's retroactive-risk tier before drafting the proposals it unlocks:
 
 1.  **Phase 1 -- Layer 1 place sets, aliasing, flow sensitivity, and erasure
-    (`P1`-`P6`):** Resolve
+    (`P1`-`P6`):** Resolve remaining
     [Tier 1 retroactive-risk gaps](#tier-1-settle-before-drafting-layer-1-p1-p6)
-    (`#19`, `#67`, `#14` `const`, `#17`, `#49`, `#29`/`#52`/`#75`, `#64`
-    erased external place-set recursion) and remaining Layer 1 blockers (`#13`,
-    `#28`,
-    `#30`, `#61`, `#69`, `#70`; note `#28` pairs with `#54`), then draft `P1`
-    through `P6` sequentially.
+    (`#67`, `#14` `const`, `#17`, `#49`, `#29`/`#52`/`#75`, `#64` erased
+    external place-set recursion; `#19` resolved) and remaining Layer 1 blockers
+    (`#13`, `#28`, `#30`, `#61`, `#69`, `#70`; note `#28` pairs with `#54`),
+    then draft `P1` through `P6` sequentially.
 2.  **Phase 2 -- Layer 2 ownership and core categories (`P7`-`P14`):** Ensure
     external prerequisite
     [PR #7640](https://github.com/carbon-language/carbon-lang/pull/7640) has
@@ -290,7 +290,7 @@ phase's retroactive-risk tier before drafting the proposals it unlocks:
 | :--- | :--- | :--- | :--- | ---: | ---: | ---: | :--- |
 | `P0` | L0 | None | Memory safety intro (#8118, on trunk) | 662 (trunk) | 0 | trunk | None |
 | `#7640` | Ext | None | Reworking unformed state (pending PR) | external | -- | external | None |
-| `P1` | L1 | `P0` | Core places, const on place sets, and place-set argument syntax | 777 (602+40) | 7+4/0 | 1291 / 1449 | #19 |
+| `P1` | L1 | `P0` | Core places, const on place sets, and place-set argument syntax | 870 (695+40) | 8+4/0 | 1513 / 1711 | None (#19 resolved) |
 | `P2` | L1 | `P1` | Place-set parameter declarations and ^default | 361 (201+25) | 3+0/0 | 548 / 605 | #28, #61, #67 |
 | `P3` | L1 | `P2` | Return place sets, const-preserving APIs, and checked generics | 583 (413+35) | 5+0/0 | 901 / 999 | #14, #17 |
 | `P4` | L1 | `P3` | Alias tracking, overlap constraints, and parameter shortcuts | 418 (258+25) | 4+1/1 | 640 / 694 | #13 |
@@ -299,19 +299,19 @@ phase's retroactive-risk tier before drafting the proposals it unlocks:
 | `P7` | L2 | `P6`, `#7640` | Ownership foundations | 380 (210+35) | 6+1/1+1s | 664 / 757 | #27, #43, #76 |
 | `P8` | L2 | `P7` | Forward-declared place sets and acyclicity | 314 (154+25) | 2+0/0 | 442 / 481 | #53 |
 | `P9` | L2 | `P7` | Infinite regular place sets | 205 (55+15) | 1+0/0 | 237 / 247 | #72 |
-| `P10` | L2 | `P7` | Immutable borrows, value acquisition, and two-type impl lookup | 573 (413+25) | 3+2/2 | 737 / 793 | #23, #54 |
+| `P10` | L2 | `P7` | Immutable borrows, value acquisition, and two-type impl lookup | 580 (420+25) | 3+2/2 | 744 / 800 | #23, #54 |
 | `P11` | L2 | `P10` | Safety effects, temporal safety, and hybrid mechanisms | 971 (781+55) | 4+1/2 | 1272 / 1422 | #40, #56, #64 |
-| `P12` | L2 | `P11` (updates `#7640`) | Initialization safety | 585 (410+40) | 2+1/3 | 781 / 829 | #18, #36, #37, #45, #58, #63, #68 |
+| `P12` | L2 | `P11` (updates `#7640`) | Initialization safety | 654 (479+40) | 3+1/3 | 921 / 991 | #18, #36, #37, #45, #58, #63, #68 |
 | `P13` | L2 | `P8`, `P9`, `P12` | Single ownership | 674 (484+55) | 4+0/1 | 832 / 866 | #21, #22, #26, #32, #33, #38, #60, #73 |
 | `P14` | L2 | `P13` | Multiple ownership | 484 (309+40) | 3+0/1 | 659 / 708 | #41, #65 |
 | `P15` | L3 | `P14` | Inheritance and dynamic polymorphism | 424 (259+30) | 1+1/0 | 499 / 523 | #31, #57, #77 |
 | `P16` | L3 | `P14` | Higher-order functions and Core.Effect | 808 (643+30) | 3+2/2 | 1124 / 1245 | #20, #39, #55, #62 |
 | `P17` | L3 | `P15` | Data-race safety I: shared, atomics, threads, and Core.Arc | 636 (456+45) | 8+3/3 | 1096 / 1249 | #15, #16, #34, #59, #66 |
 | `P18` | L3 | `P17` | Data-race safety II: Core.Mutex, guarded variables, and globals | 445 (280+30) | 5+2/4 | 774 / 879 | #24, #25, #35, #42, #51 |
-| `P19` | L4 | `P18` | C++ interoperability and permissive mode | 883 (693+55) | 4+0/0 | 1099 / 1166 | #1, #2, #3, #4, #5, #44, #46, #48, #6 (open) |
+| `P19` | L4 | `P18` | C++ interoperability and permissive mode | 951 (761+55) | 5+0/0 | 1229 / 1315 | #1, #2, #3, #4, #5, #44, #46, #48, #6 (open) |
 | `P20` | L4 | `P16`, `P18` | Rust interoperability | 336 (171+30) | 0+0/1 | 356 / 356 | #7, #8, #9, #10, #11, #47, #49, #50, #12 (open) |
-| `P21` | L4 | `P16`, `P19` | Standard-library safety examples | 1593 (1443+15) | 0 | 1593 (catalog) | #71 (open) |
-| `TC` | Plain PR | `P20`, `P21` | Regression and implementation test suite (`test_cases.md`) | 1546 (1541+5) | 0 | 1546 (plain PR) | None |
+| `P21` | L4 | `P16`, `P19` | Standard-library safety examples | 1751 (1601+15) | 0 | 1751 (catalog) | #71 (open) |
+| `TC` | Plain PR | `P20`, `P21` | Regression and implementation test suite (`test_cases.md`) | 1911 (1906+5) | 0 | 1911 (plain PR) | None |
 
 Column key for the last four columns:
 
@@ -349,7 +349,7 @@ example upgrades (all strictly from descendants of each seeding proposal):
 | :--- | :--- | :--- |
 | [README.md](../README.md) | `P0` (`trunk`) | `P1` editorial cleanups; `P1`, `P3`, `P4`, `P5`, `P7`, `P11`, `P12`, `P13`, `P14`, `P15`, `P16`, `P17`, `P19`, `P20`, `P21`, and plain PR `TC` (optional) each add their own document link. |
 | [terminology.md](../terminology.md) | `P0` (`trunk`) | `P1` missing-period editorial cleanup. |
-| [places.md](../places.md) | `P1` (split) | `P2` (`Place-set parameter declarations`, `maybe_const`, `^default`); `P3` (`Place sets in returns`, `Comparison with Rust lifetime elision`, `Associated place-set constants`, `Future work`, `val` returns [L261-263], `.any` equality, `#future-work` links); `P4` (`Place-set shortcuts`, bare `^`, `[[disjoint]]`/`[[may_overlap]]`/`<=`, shorthand in `Type equality`, implicit intro at L701); `P5` (`flow_sensitivity.md`/`erasure.md` links at L66-67); `P6` (covariant union deduction at L203-210, invariant-position deduction note at L572-574); `P7` (`owned`, `^unsafe`, `Core.Box`/`^x.owned.any`); `P8` (`Forward-declared` whole including `Forward-declaring owning place sets`, `Acyclicity`, and L1019); `P9` (`Infinite regular place sets` with `ListNode`/`Core.Box`); `P10` (`Value returns`/`Value parameters` borrow links); `P11` (`safety_effects.md` links, `RingQueue` `invalidate`); `P12` (`~a`, `init`, `Core.MaybeUnformed` adapter); `P13` (`^return`, `Core.Buf` at L843, `Core.Buf`/`move`/`mix` acyclicity at L1118-1129, `~` and ownership-transfer notes in infinite sets); `P14` (`abstract`, `Core.Rc`); `P15` (downcasts, `dyn`); `P17` (`shared`); `P18` (globals); `P19` (C++ returns); `P21` (`library_examples.md` link). |
+| [places.md](../places.md) | `P1` (split) | `P2` (`Place-set parameter declarations`, `maybe_const`, `maybe_const` `VoidBase*` widening, `^default`); `P3` (`Place sets in returns`, `Comparison with Rust lifetime elision`, `Associated place-set constants`, `Future work`, `val` returns [L261-263], `.any` equality, `#future-work` links); `P4` (`Place-set shortcuts`, bare `^`, `[[disjoint]]`/`[[may_overlap]]`/`<=`, shorthand in `Type equality`, implicit intro at L701); `P5` (`flow_sensitivity.md`/`erasure.md` links at L66-67); `P6` (covariant union deduction at L203-210, `^A <= ^B` `VoidBase*` widening, invariant-position deduction note at L661-664); `P7` (`owned`, `^unsafe`, `Core.Box`/`^x.owned.any`); `P8` (`Forward-declared` whole including `Forward-declaring owning place sets`, `Acyclicity`, and L1019); `P9` (`Infinite regular place sets` with `ListNode`/`Core.Box`); `P10` (`Value returns`/`Value parameters` borrow links); `P11` (`safety_effects.md` links, `RingQueue` `invalidate`); `P12` (`~a`, `init`, `Core.MaybeUnformed` and `Core.Storage` adapters); `P13` (`^return`, `Core.Buf` at L843, `Core.Buf`/`move`/`mix` acyclicity at L1118-1129, `~` and ownership-transfer notes in infinite sets); `P14` (`abstract`, `Core.Rc`); `P15` (downcasts, `dyn`); `P17` (`shared`, `shared` `VoidBase*` widening); `P18` (globals); `P19` (`Core.CppCompat.Const(T)` / `Core.CppCompat.NonConst` adapter and `VoidBase*` rules, C++ returns); `P21` (`library_examples.md` link). |
 | [mutability.md](../mutability.md) | `P1` (split) | `P2` (`maybe_const`, parameter-decl link, and `^default` bullets, L258-282); `P3` (`Walkthrough` intro, `Const-preserving versus always-const APIs`, `Wrapper` `^A.any`, `Always-const returns`); `P8` (`let ^Sum` forward-declaration syntax/link, L326-328); `P10` (immutable borrows, `val` returns, copy-depth, `Two-type checking and impl lookup`, `Templates`, `Future work`); `P11` (`mechanisms.md` link, L247); `P12` (`Core.MaybeUnformed` two-type contrast, L441-442); `P13` (`Core.Buf` copy-depth, `let ^M;` forward-declared link in `Future work` at L576-578); `P14` (`Core.Rc` copy-depth); `P16` (`Callbacks`); `P17` (`Core.Atomic`/`Core.Arc`/`shared`); `P18` (`Core.Mutex`, `structured-concurrency` link); `P19` (`Core.CppCompat.Const(T)`, C++ `const&`); `P20` (Rust `&T` future work). |
 | [type_erasure.md](../type_erasure.md) | `P3` (split) | `P5` (`erasure.md` and `flow_sensitivity.md` links at L30, 49, 70); `P7`/`P13` (`Core.Box`/`Core.Buf` caller examples); `P11` (`mechanisms.md` link at L67); `P15` (`Inheritance and dynamic polymorphism`). |
 | [alias_tracking.md](../alias_tracking.md) | `P4` (split) | `P5` (two-pass sentence in `Overview`, L42-44); `P6` (`Variance`, `Two-pass place-set deduction`, `impl selection and Core.ImplicitAs`, `Assignment rules`, `Future work`); `P7` (`owned` overlap); `P8` (`Acyclicity` bullet); `P9` (`Infinite regular place sets` link); `P10` (`Two-type checking` link); `P11` (`safety_effects.md` link, `[[overwrites]]`, `temporal_safety.md` link); `P13` (`move`/`mix` flow-sensitive acyclicity rewrites at L335, 343); `P14` (`Core.Rc` acyclicity); `P19` (C++ heuristic/permissive links); `P20` (Tree Borrows link). |
@@ -359,7 +359,7 @@ example upgrades (all strictly from descendants of each seeding proposal):
 | [mechanisms.md](../mechanisms.md) | `P11` (whole) | Lands with `P1`-`P7`, `P10`, `safety_effects.md`, and `temporal_safety.md` already present. `P12` (`initialization.md` and `Core.MaybeUnformed` bullets); `P13` (upgrade Overview to `Core.Buf`, add `single_ownership.md` link); `P14`-`P17`, `P19`-`P20` add their own links as docs land. |
 | [safety_effects.md](../safety_effects.md) | `P11` (split) | Catalog starts with `invalidate(^A)`, `unknown`, and `[[overwrites]]`/`[[ignores]]`. Rows added by `P12` (`init`, `move_from`, L105-108 examples), `P13` (`mix`, `move`, L50-55 examples, `places.md#return` link [L65-66], subsumption, 'before implied return effects' rule), `P16` (`Effect parameters and associated effects`, `effect(E)`), `P17` (`shared`), `P18` (lock acquire/release, `where locked`, `guarded`, `TryAcquireLock`), and `P19` (`destroy`, `unknown` C++ default, `captures`). |
 | [temporal_safety.md](../temporal_safety.md) | `P11` (whole) | `P12` (`Core.MaybeUnformed`); `P13` (`Core.Buf` walkthroughs, `mix`/`move`); `P14` (`Core.Rc`); `P16` (HOF link); `P17` (`shared`); `P19` (C++ link); `P20` (Rust `&mut T` link); `P21` (`library_examples.md` links). |
-| [initialization.md](../initialization.md) | `P12` (whole) | `P13` (upgrade `PairOfBoxes.Swap` to `move` and raw-storage to `Core.Buf`); `P17` (cross-thread link); `P18` (globals link); `P19` (C++ non-destructive moves link); `P21` (`library_examples.md` links). |
+| [initialization.md](../initialization.md) | `P12` (whole) | `P13` (upgrade `PairOfBoxes.Swap` to `move` and raw-storage to `Core.Buf`); `P14` (`Core.Rc` non-escaping `Core.MaybeUnformed` note); `P16` (`call`-constraint and callback clause in non-escaping `Core.MaybeUnformed`); `P17` (cross-thread link); `P18` (globals link); `P19` (`Core.CppCompat.Const` non-overwritability, C++ non-destructive moves link); `P21` (`library_examples.md` links). |
 | [single_ownership.md](../single_ownership.md) | `P13` (whole) | `P14` (arena-backed `Core.Rc` link); `P21` (`library_examples.md` links). |
 | [multiple_ownership.md](../multiple_ownership.md) | `P14` (split) | `P17` (`Cross-thread safety`, `shared` paragraph [L208-210], and `Core.Arc` links); `P21` (`library_examples.md` links). |
 | [inheritance.md](../inheritance.md) | `P15` (whole) | `P17` (`shared` base-class detail); `P19` (`unsafe extend base` C++ link). |
@@ -416,20 +416,20 @@ example upgrades (all strictly from descendants of each seeding proposal):
 #### P1: Core places, const on place sets, and place-set argument syntax
 
 -   **Prerequisites:** `P0`
--   **Decision load and estimated size:** **7 new decided** + 4 `#8118` + 0 open
-    packets; **777 spec+prose lines** (135 proposal + 602 owned doc sections +
-    40 incremental diffs); **~1291 total lines** est. / **~1449 lines** high
-    (+514-672 alternatives from 791L raw decided/`#8118` + 0L raw open).
+-   **Decision load and estimated size:** **8 new decided** + 4 `#8118` + 0 open
+    packets; **870 spec+prose lines** (135 proposal + 695 owned doc sections +
+    40 incremental diffs); **~1513 total lines** est. / **~1711 lines** high
+    (+643-841 alternatives from 989L raw decided/`#8118` + 0L raw open).
 -   **Living design-doc sections owned:**
     -   [mutability.md](../mutability.md) (129L): Overview (20L); Terminology:
         `const`, immutability, permissions, and capabilities (22L); Mutability
         on place sets (74L); Alternatives considered (7L); References (6L)
-    -   [places.md](../places.md) (401L): Overview (16L); Terminology (50L);
-        Kinds of place sets (34L); Place sets in types (40L); Type equality
+    -   [places.md](../places.md) (494L): Overview (16L); Terminology (46L);
+        Kinds of place sets (35L); Place sets in types (40L); Type equality
         (48L); Place-set argument syntax (2L); Prefix `const` and `^` syntax
         (56L); Place-set expressions (38L); Type compatibility and `^A.(as T)`
-        (20L); Single namespace and unions (88L); Alternatives considered (4L);
-        References (5L)
+        (75L); Single namespace and unions (125L); Alternatives considered (4L);
+        References (9L)
 -   **Incremental updates to earlier docs:** Create `places.md` (Part 1: core
     places, `const`-West syntax, `place-expr`, `VoidBase`, unions,
     `Type equality`) and `mutability.md` (Part 1: `Overview`, `Terminology`,
@@ -438,30 +438,39 @@ example upgrades (all strictly from descendants of each seeding proposal):
     (links plus branch editorial cleanups) and `terminology.md` (missing
     period). `Core.CppCompat.VoidBase` already exists in `core/prelude/` on
     `trunk`.
--   **Closed-world deferrals and Workflow 4 notes:** Packs 7 new `decided`
-    packets (5 substantive plus 2 lightweight terminology packets:
+-   **Closed-world deferrals and Workflow 4 notes:** Packs 8 new `decided`
+    packets (6 substantive plus 2 lightweight terminology packets:
     `Separating const and immutable` and `permissions versus capabilities`) plus
     4 `#8118` details because `Const-West` syntax and moving `const` onto place
     sets cannot be split without rewriting four sections of `places.md` one PR
-    later. `places.md` EBNF grammar (L375-431), `Place-set expressions`
-    (L306-340), `Prefix const and ^ syntax` (L254-279), and `Type equality`
-    (L203-239) scope to `P1` tokens here and grow incrementally as `P2`
-    (`maybe_const`, `^default`, parameter decls), `P3` (`val` returns
-    [L261-263], `.any`, erased external place sets, `^eternal`, `#future-work`
-    links
-    [L97, 229]), `P4` (bare `^`, `[[disjoint]]`/`[[may_overlap]]`/`<=`,
-    class-member shorthand), `P5` (`flow_sensitivity.md` and `erasure.md` links
-    at L66-67), `P6` (covariant pointer union deduction, L203-210), `P7`
-    (`owned`, `^unsafe`), `P11` (`safety_effects.md` links), `P12`
-    (`~a` at L194, `Core.MaybeUnformed` adapter), `P13` (`^return`), `P14`
-    (`abstract`), `P15` (dynamic downcast), and `P17` (`shared`) land.
+    later. In `Type compatibility and ^A.(as T)`, `P1` separates place-set type
+    compatibility from value/pointer conversions and makes same-place-set
+    `^A T* -> ^A Core.CppCompat.VoidBase*` a built-in qualifier-preserving
+    pointer conversion (citing `core/prelude/types/cpp/void.carbon`'s existing
+    `TODO` on `trunk` to avoid committing unconstrained generic `T: type` to
+    mutable `VoidBase*` widening), so `P2` adding `maybe_const`, `P6`
+    generalizing to covariant `^A <= ^B`, `P12` adding `Core.MaybeUnformed` and
+    `Core.Storage` `unsafe adapt` rules, `P17` adding `shared` preservation, and
+    `P19` adding `Core.CppCompat.Const(T)` plus structural
+    `Core.CppCompat.NonConst` are purely additive. `places.md` EBNF grammar
+    (L439-462), `Place-set expressions` (L301-338), `Prefix const and ^ syntax`
+    (L245-300), and `Type equality` (L203-239) scope to `P1` tokens here and
+    grow incrementally as `P2` (`maybe_const`, `^default`, parameter decls),
+    `P3` (`val` returns [L261-263], `.any`, erased external place sets,
+    `^eternal`, `#future-work` links [L97, 229]), `P4` (bare `^`,
+    `[[disjoint]]`/`[[may_overlap]]`/`<=`, class-member shorthand), `P5`
+    (`flow_sensitivity.md` and `erasure.md` links at L66-67), `P6` (covariant
+    pointer union deduction, L203-210; `^A <= ^B` `VoidBase*` widening), `P7`
+    (`owned`, `^unsafe`), `P11` (`safety_effects.md` links), `P12` (`~a` at
+    L194, `Core.MaybeUnformed` and `Core.Storage` adapters), `P13` (`^return`),
+    `P14` (`abstract`), `P15` (dynamic downcast), and `P17` (`shared`) land.
     `mutability.md` defers `maybe_const`, parameter-decl link, and `^default`
     bullets (L258-282) to `P2`, `Const-preserving` and `Wrapper` `^A.any`
     (L283-317) to `P3`, immutable borrows/`Two-type checking`/`Templates` to
     `P10`, `mechanisms.md` link (L247) to `P11`, `Callbacks` to `P16`, and C++
     `const&` to `P19`. In `const capabilities instead of write effects`, Option
     3 (`Core.Effect + const ^A`) is noted as a `P16` callback extension.
--   **Owned `decisions/` packets (7 new decided, 4 `#8118`; 2 with
+-   **Owned `decisions/` packets (8 new decided, 4 `#8118`; 3 with
     `Agent analysis`):**
     -   [capabilities.md](../decisions/capabilities.md): Supporting shared
         immutable pointers and limiting pointer types (32L; _direction #8118;
@@ -484,17 +493,21 @@ example upgrades (all strictly from descendants of each seeding proposal):
         Implicit class `PlaceSet` parameter versus explicit class place-set
         parameters (41L; _direction #8118; detail here_)
     -   [places_and_place_sets.md](../decisions/places_and_place_sets.md):
-        Const-West syntax and tuple unions versus pipes and plus (167L;
+        Const-West syntax and tuple unions versus pipes and plus (285L;
         _decided_; has `Agent analysis`)
     -   [places_and_place_sets.md](../decisions/places_and_place_sets.md):
         Untyped place sets as `VoidBase` in pointer types (47L; _decided_)
+    -   [places_and_place_sets.md](../decisions/places_and_place_sets.md):
+        Separating place-set type compatibility from pointer and reference
+        conversions (80L; _decided_; has `Agent analysis`)
     -   [safety_effects.md](../decisions/safety_effects.md): `const`
         capabilities instead of `write` effects (50L; _direction #8118; detail
         here_)
--   **Primary soundness gaps (1):**
-    -   **#19 [Blocking]** (Clear solution): Mutable adapter place-set
-        compatibility strips `Core.MaybeUnformed` and C++ `const` (also touches
-        `P5`, `P12`, `P19`, `P21`). **Retroactive risk.**
+-   **Primary soundness gaps (1 -- resolved):**
+    -   **#19 [Resolved]** (`2026-12-18`): Directional adapter compatibility,
+        `Core.CppCompat.Const(T)`, and `Core.CppCompat.NonConst`-gated
+        `VoidBase*` widening (also touches `P2`, `P5`, `P6`, `P10`, `P12`,
+        `P14`, `P16`, `P17`, `P19`, `P21`).
 -   **Secondary gap touches (owned elsewhere):** #1, #21, #27, #31, #62, #76
 
 #### P2: Place-set parameter declarations and ^default
@@ -514,15 +527,20 @@ example upgrades (all strictly from descendants of each seeding proposal):
     `Explicit place-set parameters and arguments`,
     `Parameter binding categories`), and update `mutability.md` (`maybe_const`,
     parameter-decl link, and `^default` bullets at L258-282) and `places.md`
-    (`maybe_const` and `^default` rows in earlier tables/EBNF).
+    (`maybe_const`, `maybe_const` `VoidBase*` widening, and `^default` rows in
+    earlier tables/EBNF).
 -   **Closed-world deferrals and Workflow 4 notes:**
-    `places.md#Explicit place-set parameters and arguments` uses
+    `places.md#Type compatibility and ^A.(as T)` adds `maybe_const` `VoidBase*`
+    widening while holding back unconstrained checked-generic `T: type`
+    `maybe_const` `VoidBase*` widening until `P19` adds
+    `Core.CppCompat.NonConst` (paralleling `P1`'s deferral for mutable
+    `VoidBase*`). `places.md#Explicit place-set parameters and arguments` uses
     non-invalidating view sketches (`Core.Str`/`Core.Slice`/`Core.View`; full
     declarations and `library_examples.md` link [L488] land in `P21`), defers
     `const ^default.any` parentheticals to `P3`, states semantic subset
     inclusion (`^x <= ^A`/`^x <= ^default`) here while deferring `[[^A <= ^B]]`
     surface constraint syntax to `P4`, defers the invariant-position deduction
-    note (`L572-574`) to `P6`, and defers `RingQueue`'s `invalidate` to `P11`.
+    note (`L661-664`) to `P6`, and defers `RingQueue`'s `invalidate` to `P11`.
     `Parameter binding categories` (L586-650) defers erased external place sets
     (L644) and return exclusions to `P3`, bare `^` and overlap rules to `P4`,
     `owned`
@@ -548,7 +566,8 @@ example upgrades (all strictly from descendants of each seeding proposal):
         mutability, `maybe_const` C++ reverse interop, `[[may_overlap]]`, and
         parameter `^any` contradictions (also touches `P3`, `P4`, `P5`, `P6`,
         `P10`, `P19`). **Retroactive risk.**
--   **Secondary gap touches (owned elsewhere):** #1, #3, #27, #29, #37, #54, #71
+-   **Secondary gap touches (owned elsewhere):** #1, #3, #19, #27, #29, #37,
+    #54, #71
 
 #### P3: Return place sets, const-preserving APIs, and checked generics
 
@@ -763,8 +782,9 @@ example upgrades (all strictly from descendants of each seeding proposal):
     `impl selection and Core.ImplicitAs`, `Assignment rules`, `Future work`),
     and update `flow_sensitivity.md`
     (`alias_tracking.md#two-pass-place-set-deduction` link at L87) and
-    `places.md` (covariant union deduction at L203-210 and invariant-position
-    deduction note at L572-574).
+    `places.md` (covariant union deduction at L203-210, `^A <= ^B` `VoidBase*`
+    widening in `Type compatibility and ^A.(as T)`, and invariant-position
+    deduction note at L661-664).
 -   **Closed-world deferrals and Workflow 4 notes:** `alias_tracking.md` Part 2
     states finite-union `Non-singleton place-set updates` here, deferring the
     `Acyclicity` bullet (`Flow-check pass`) to `P8`,
@@ -810,7 +830,7 @@ example upgrades (all strictly from descendants of each seeding proposal):
     -   **#75 [Blocking]** (Clear solution): `SwapWith` needs covariant widening
         back-propagation into generic type parameters (also touches `P5`,
         `P10`). **Retroactive risk.**
--   **Secondary gap touches (owned elsewhere):** #1, #2, #63, #64, #67, #72
+-   **Secondary gap touches (owned elsewhere):** #1, #2, #19, #63, #64, #67, #72
 
 ### Layer 2: Ownership and core safety categories
 
@@ -955,12 +975,12 @@ example upgrades (all strictly from descendants of each seeding proposal):
 
 -   **Prerequisites:** `P7`
 -   **Decision load and estimated size:** **3 new decided** + 2 `#8118` + 2 open
-    packets; **573 spec+prose lines** (135 proposal + 413 owned doc sections +
-    25 incremental diffs); **~737 total lines** est. / **~793 lines** high
+    packets; **580 spec+prose lines** (135 proposal + 420 owned doc sections +
+    25 incremental diffs); **~744 total lines** est. / **~800 lines** high
     (+164-220 alternatives from 190L raw decided/`#8118` + 116L raw open).
 -   **Living design-doc sections owned:**
-    -   [flow_sensitivity.md](../flow_sensitivity.md) (59L): Conversion between
-        two types (23L); `impl` lookup rules (36L)
+    -   [flow_sensitivity.md](../flow_sensitivity.md) (66L): Conversion between
+        two types (30L); `impl` lookup rules (36L)
     -   [mutability.md](../mutability.md) (354L): `const` pointers and
         references versus immutable borrows (51L); Borrow lifetime across `val`
         returns and non-value returns (55L); Copy-depth immutability (30L);
@@ -1015,7 +1035,7 @@ example upgrades (all strictly from descendants of each seeding proposal):
         lookup matches restrictive queries against uncertain `impl`s in
         covariant and invariant `Self` positions (also touches `P2`, `P12`).
         **Retroactive risk.**
--   **Secondary gap touches (owned elsewhere):** #24, #67, #75
+-   **Secondary gap touches (owned elsewhere):** #19, #24, #67, #75
 
 #### P11: Safety effects, temporal safety, and hybrid mechanisms
 
@@ -1108,14 +1128,14 @@ example upgrades (all strictly from descendants of each seeding proposal):
 
 -   **Prerequisites:** `P11` (transitively depends on `#7640` by way of `P7`;
     directly updates `#7640`'s unformed-state docs)
--   **Decision load and estimated size:** **2 new decided** + 1 `#8118` + 3 open
-    packets; **585 spec+prose lines** (135 proposal + 410 owned doc sections +
-    40 incremental diffs); **~781 total lines** est. / **~829 lines** high
-    (+196-244 alternatives from 209L raw decided/`#8118` + 131L raw open).
+-   **Decision load and estimated size:** **3 new decided** + 1 `#8118` + 3 open
+    packets; **654 spec+prose lines** (135 proposal + 479 owned doc sections +
+    40 incremental diffs); **~921 total lines** est. / **~991 lines** high
+    (+267-337 alternatives from 319L raw decided/`#8118` + 131L raw open).
 -   **Living design-doc sections owned:**
     -   [flow_sensitivity.md](../flow_sensitivity.md) (26L): Methods with weaker
         parameter types (26L)
-    -   [initialization.md](../initialization.md) (whole file, 364L)
+    -   [initialization.md](../initialization.md) (whole file, 433L)
 -   **Incremental updates to earlier docs:** Create `initialization.md` whole,
     update `#7640`'s unformed-state design docs (`/docs/design/values.md`,
     `/docs/design/expressions/as_expressions.md`, and
@@ -1133,20 +1153,27 @@ example upgrades (all strictly from descendants of each seeding proposal):
     L441-442), `safety_effects.md` (`init(^A)` and `move_from(^A)` catalog rows
     and L105-108 examples, `unknown` `move_from` open question, `init` in
     `Alternative return paths`), `places.md` (`~a` at L194, `init(^x)`,
-    `Core.MaybeUnformed` adapter in `^A.(as T)`), `ownership.md`
-    (`Core.MaybeUnformed` bullet), and `temporal_safety.md` (unformed
-    invalidation link).
+    `Core.MaybeUnformed` and `Core.Storage` adapters in `^A.(as T)`),
+    `ownership.md` (`Core.MaybeUnformed` bullet), and `temporal_safety.md`
+    (unformed invalidation link).
 -   **Closed-world deferrals and Workflow 4 notes:** Builds on landed `#7640`
     (drop or narrow any of the three `open` `initialization.md` decision packets
     below that `#7640` settles upon landing). `initialization.md` uses
     `invalidate(^p.owned)` (or non-owning `Handle` fields) in `PairOfBoxes.Swap`
     and `Core.Box` in raw-storage examples until `move` and `Core.Buf` land in
-    `P13`, defers cross-thread (`P17`) and globals (`P18`) links (avoiding hard
-    commitment to unrestricted eager global initializers at
-    `initialization.md:318-320` and `shared` atomic/global notes at L322-327 per
-    Gap `#42`), defers C++ non-destructive-move link to `P19`, and defers
-    `library_examples.md` links (L45, 342) to `P21`.
--   **Owned `decisions/` packets (2 new decided, 1 `#8118`, 3 open):**
+    `P13`, defers the `Core.Rc` escape example in non-escaping mutable
+    `ref T -> ref Core.MaybeUnformed(T)` to `P14` and its `call`-constraint /
+    callback clause to `P16`, defers `Core.CppCompat.Const` subobject notes to
+    `P19` (because `P12` already requires an unformed state for mutable
+    `ref T -> ref Core.MaybeUnformed(T)`, `P19` forbidding safe
+    `Core.UnformedInit` on `Core.CppCompat.Const` and enclosing
+    composites/adapters is purely additive), defers cross-thread (`P17`) and
+    globals (`P18`) links (avoiding hard commitment to unrestricted eager global
+    initializers at `initialization.md:387-389` and `shared` atomic/global notes
+    at L391-396 per Gap `#42`), defers C++ non-destructive-move link to `P19`,
+    and defers `library_examples.md` links (L45, 411) to `P21`.
+-   **Owned `decisions/` packets (3 new decided, 1 `#8118`, 3 open; 1 with
+    `Agent analysis`):**
     -   [initialization.md](../decisions/initialization.md): Two versus three
         local initialization flow states (37L; _open_)
     -   [initialization.md](../decisions/initialization.md): Omitting
@@ -1161,6 +1188,9 @@ example upgrades (all strictly from descendants of each seeding proposal):
         initialization and double-initialization (72L; _decided_)
     -   [initialization.md](../decisions/initialization.md): Non-destructive
         move alongside destructive move for C++ interop (53L; _decided_)
+    -   [initialization.md](../decisions/initialization.md): Directional
+        `Core.MaybeUnformed(T)` conversions and PR `#7640` alignment (110L;
+        _decided_; has `Agent analysis`)
 -   **Primary soundness gaps (7):**
     -   **#18 [Blocking]** (Clear solution): Moving (`~` / `move_from`) from
         non-singleton or container-owned references (also touches `P13`, `P21`).
@@ -1273,7 +1303,9 @@ example upgrades (all strictly from descendants of each seeding proposal):
     links), `mutability.md` (`Core.Rc` copy-depth), `places.md` (`abstract`
     place sets and `Core.Rc` acyclicity carve-out), `alias_tracking.md`
     (`Core.Rc` acyclicity), `temporal_safety.md` (`Core.Rc` `^Q.any`
-    invalidation), and `single_ownership.md` (arena-backed `Core.Rc` link).
+    invalidation), `initialization.md` (`Core.Rc` non-escaping
+    `Core.MaybeUnformed` note), and `single_ownership.md` (arena-backed
+    `Core.Rc` link).
 -   **Closed-world deferrals and Workflow 4 notes:** `multiple_ownership.md`
     defers `Cross-thread safety` (8L), the `shared` paragraph in `unsafe owned`
     (L208-210), and `data_race_safety.md`/`Core.Arc` links to `P17`, and
@@ -1303,8 +1335,8 @@ example upgrades (all strictly from descendants of each seeding proposal):
         `private abstract ^DefaultRcPlaceSet` and `^DefaultArcPlaceSet`
         cross-function effect propagation (also touches `P8`, `P11`, `P17`).
         **Retroactive risk.**
--   **Secondary gap touches (owned elsewhere):** #6, #9, #15, #16, #17, #20,
-    #40, #51, #61
+-   **Secondary gap touches (owned elsewhere):** #6, #9, #15, #16, #17, #19,
+    #20, #40, #51, #61
 
 ### Layer 3: Polymorphism, higher-order functions, and data-race safety (coarse; re-evaluate)
 
@@ -1368,8 +1400,10 @@ example upgrades (all strictly from descendants of each seeding proposal):
 -   **Incremental updates to earlier docs:** Create `higher_order_functions.md`
     whole, add `mutability.md#Callbacks`, add
     `safety_effects.md#Effect parameters and associated effects` (plus
-    `effect(E)` catalog row), and update `README.md`, `mechanisms.md`, and
-    `temporal_safety.md` (`Preventing invalidation` link).
+    `effect(E)` catalog row), and update `README.md`, `mechanisms.md`,
+    `initialization.md` (`call`-constraint and callback clause in non-escaping
+    `Core.MaybeUnformed(T)`), and `temporal_safety.md` (`Preventing
+    invalidation` link).
 -   **Closed-world deferrals and Workflow 4 notes:** Runs in parallel with `P15`
     -> `P17` -> `P18`. `higher_order_functions.md` defers `library_examples.md`
     links to `P21` and cross-references Option 3 (`Core.Effect + const ^A`) from
@@ -1413,7 +1447,7 @@ example upgrades (all strictly from descendants of each seeding proposal):
         `U.I1 = C(^Self.Elts)`, `Core.Move` narrowing, and parameterless
         local-class captures (also touches `P1`, `P3`, `P5`, `P13`, `P15`,
         `P21`). **Retroactive risk.**
--   **Secondary gap touches (owned elsewhere):** #12, #17, #24, #40
+-   **Secondary gap touches (owned elsewhere):** #12, #17, #19, #24, #40
 
 #### P17: Data-race safety I: shared, atomics, threads, and Core.Arc
 
@@ -1442,13 +1476,19 @@ example upgrades (all strictly from descendants of each seeding proposal):
     add `multiple_ownership.md#Cross-thread safety` (plus L208-210), add
     `inheritance.md` `shared` base-class detail (paired with Gap `#16`), and
     update `README.md`, `mechanisms.md`, `erasure.md` (cross-thread send
-    sentence), `places.md` (`shared` qualifier slot), `safety_effects.md`
+    sentence), `places.md` (`shared` qualifier slot and `shared` `VoidBase*`
+    widening), `safety_effects.md`
     (`shared(^A)` catalog row), `mutability.md`
     (`Core.Atomic`/`Core.Arc`/`shared` notes), `temporal_safety.md` (`shared`
     invalidation link), and `initialization.md` (cross-thread link).
 -   **Closed-world deferrals and Workflow 4 notes:** **Coarse Layer 3 boundary
     (re-evaluate before starting Layer 3)** once Cluster 4 (`shared` discussions
-    with `danakj` on Units 44 and 56) concludes. Flipping
+    with `danakj` on Units 44 and 56) concludes. In
+    `places.md#Type compatibility and ^A.(as T)`, `P17` adds `shared`
+    `VoidBase*` widening while holding back unconstrained checked-generic
+    `T: type` `shared` `VoidBase*` widening until `P19` adds
+    `Core.CppCompat.Const(T)` and `Core.CppCompat.NonConst` (paralleling `P1`
+    and `P2`). Flipping
     `CreateThread`/`Core.Arc` ahead of `Core.Mutex`/`guarded` fixes the inverted
     `shared` seam (no fake `SendSharedRef` helper and `shared` place sets versus
     `shared` effect lands with `shared(^A)`), but packs 8 new decided packets
@@ -1512,8 +1552,8 @@ example upgrades (all strictly from descendants of each seeding proposal):
     -   **#66 [Blocking]** (Clear direction with open choices): Concrete owning
         containers in `library_examples.md` lack `shared ref self` accessors
         (also touches `P13`, `P18`, `P21`). **Retroactive risk.**
--   **Secondary gap touches (owned elsewhere):** #6, #7, #8, #9, #14, #27, #38,
-    #46, #47, #53, #56, #65
+-   **Secondary gap touches (owned elsewhere):** #6, #7, #8, #9, #14, #19, #27,
+    #38, #46, #47, #53, #56, #65
 
 #### P18: Data-race safety II: Core.Mutex, guarded variables, and globals
 
@@ -1599,13 +1639,13 @@ example upgrades (all strictly from descendants of each seeding proposal):
 #### P19: C++ interoperability and permissive mode
 
 -   **Prerequisites:** `P18`
--   **Decision load and estimated size:** **4 new decided** + 0 `#8118` + 0 open
-    packets; **883 spec+prose lines** (135 proposal + 693 owned doc sections +
-    55 incremental diffs); **~1099 total lines** est. / **~1166 lines** high
-    (+216-283 alternatives from 333L raw decided/`#8118` + 0L raw open).
+-   **Decision load and estimated size:** **5 new decided** + 0 `#8118` + 0 open
+    packets; **951 spec+prose lines** (135 proposal + 761 owned doc sections +
+    55 incremental diffs); **~1229 total lines** est. / **~1315 lines** high
+    (+278-364 alternatives from 428L raw decided/`#8118` + 0L raw open).
 -   **Living design-doc sections owned:**
-    -   [cpp_interop.md](../cpp_interop.md) (whole file, 658L)
-    -   [mutability.md](../mutability.md) (10L): `Core.CppCompat.Const(T)` (10L)
+    -   [cpp_interop.md](../cpp_interop.md) (whole file, 666L)
+    -   [mutability.md](../mutability.md) (70L): `Core.CppCompat.Const(T)` (70L)
 -   **Incremental updates to earlier docs:** Create `cpp_interop.md` whole, add
     `mutability.md#Core.CppCompat.Const(T)` (plus C++ `const&` link), and update
     `README.md`, `mechanisms.md`, `erasure.md`, `alias_tracking.md`,
@@ -1618,17 +1658,21 @@ example upgrades (all strictly from descendants of each seeding proposal):
     `unsafe adapt` (transitively by way of `P7`) for developer-defined C++ type
     translations and `Core.CppCompat.Const(T)`. **Coarse Layer 4 boundary
     (re-evaluate before starting Layer 4)** once `#1`-`#5` and `#44`/`#46`/`#48`
-    settle. Strong candidate to split into `P19a` (strict C++ interop and
-    signature heuristics; ~690L spec, 2 packets, unlocks `P21`) and `P19b`
-    (permissive mode, `destroy`, and `unsafe return`; ~290L spec, 2 packets,
-    runs in parallel with `P21` because `library_examples.md` uses zero
-    permissive-mode features). Gap `#6` guardrail:
+    settle. Strong candidate to split into `P19a` (strict C++ interop,
+    `Core.CppCompat.Const(T)`/`NonConst`, and signature heuristics; ~730L spec,
+    3 packets, unlocks `P21`) and `P19b` (permissive mode, `destroy`, and
+    `unsafe return`; ~290L spec, 2 packets, runs in parallel with `P21` because
+    `library_examples.md` uses zero permissive-mode features). Gap `#6`
+    guardrail:
     `cpp_interop.md#Migrating C++ callback and observer patterns` (L555-614)
     contains two concrete sketches (registration witness handle and
     `WeakPointerFactory`) that `#6` shows unsound in safe Carbon; before landing
     `P19` with `#6` `Documented Open`, either drop those sketches or mark them
     explicitly as broken/exploratory.
--   **Owned `decisions/` packets (4 new decided; 1 with `Agent analysis`):**
+-   **Owned `decisions/` packets (5 new decided; 2 with `Agent analysis`):**
+    -   [capabilities.md](../decisions/capabilities.md):
+        `Core.CppCompat.Const(T)` as a type with structural
+        `Core.CppCompat.NonConst` (95L; _decided_; has `Agent analysis`)
     -   [cpp_interop_and_permissive_mode.md](../decisions/cpp_interop_and_permissive_mode.md):
         Definite destruction effect (`destroy` versus `invalidate`) in
         permissive mode (79L; _decided_)
@@ -1722,17 +1766,17 @@ example upgrades (all strictly from descendants of each seeding proposal):
 #### P21: Standard-library safety examples
 
 -   **Prerequisites:** `P16`, `P19`
--   **Estimated size:** ~1593 lines (135 proposal + 1443 `library_examples.md` +
+-   **Estimated size:** ~1751 lines (135 proposal + 1601 `library_examples.md` +
     15 incremental; **0 new language decisions** -- dedicated reference
     catalog).
 -   **Living design-doc sections owned:**
-    -   [library_examples.md](../library_examples.md) (whole file, 1393L)
+    -   [library_examples.md](../library_examples.md) (whole file, 1540L)
 -   **Incremental updates to earlier docs:** Create `library_examples.md` whole
     in its complete, final form (zero placeholder rewrites or mid-section
     splits), and add `library_examples.md` reference links to `README.md` and
     earlier design docs.
 -   **Closed-world deferrals and Workflow 4 notes:** Dedicated end-of-pipeline
-    standard-library reference catalog (~1,593 lines, zero new language
+    standard-library reference catalog (~1,751 lines, zero new language
     decisions). Under Workflow 3's decision-scoped sizing rule, zero-decision
     catalogs land whole without artificial mid-catalog splits.
 -   **Owned `decisions/` packets:** None.
@@ -1748,12 +1792,12 @@ example upgrades (all strictly from descendants of each seeding proposal):
 #### TC: Regression and implementation test suite (`test_cases.md`)
 
 -   **Prerequisites:** `P20`, `P21`
--   **Landing vehicle:** **Plain non-proposal PR** (~1546 lines: 1541L
+-   **Landing vehicle:** **Plain non-proposal PR** (~1911 lines: 1906L
     [test_cases.md](../test_cases.md) whole + ~5L optional `README.md` link; 0
     new language decisions, no evolution-proposal boilerplate or
     `Alternatives considered`).
 -   **Living design-doc sections owned:**
-    -   [test_cases.md](../test_cases.md) (whole file, 1494L)
+    -   [test_cases.md](../test_cases.md) (whole file, 1845L)
 -   **Pre-landing checklist:** Strip all temporary `process/`, `decisions/`, and
     `units/` links from [test_cases.md](../test_cases.md) (per
     [process/README.md](README.md#directory-map)) and verify every case aligns
@@ -1764,8 +1808,8 @@ example upgrades (all strictly from descendants of each seeding proposal):
 ## Complete `decisions/` packet coverage map
 
 Every decision packet across all 10 files in `docs/design/safety/decisions/`
-(117 real decision packets plus 7 non-packet cross-reference stubs) is accounted
-for below. `Agent analysis? = Yes` flags the 28 packets containing an
+(120 real decision packets plus 7 non-packet cross-reference stubs) is accounted
+for below. `Agent analysis? = Yes` flags the 31 packets containing an
 `### Agent analysis` subsection; per
 [Workflow 4's Provenance and grounding gate](workflows.md#workflow-4-draft-and-verify-an-incremental-proposal),
 never present unreviewed agent analysis as human rationale:
@@ -1795,6 +1839,7 @@ never present unreviewed agent analysis as human rationale:
 | [capabilities.md](../decisions/capabilities.md) | Callback mutability and `const`-overlap constraints | 88 | open | Yes | `P16` | open |
 | [capabilities.md](../decisions/capabilities.md) | Templates and `const` or flow-sensitive mutability | 60 | open | Yes | `P10` | open |
 | [capabilities.md](../decisions/capabilities.md) | Open const and borrow refinements | 56 | open | No | `P10` | open |
+| [capabilities.md](../decisions/capabilities.md) | `Core.CppCompat.Const(T)` as a type with structural `Core.CppCompat.NonConst` | 95 | decided | Yes | `P19` | decided |
 | [cpp_interop_and_permissive_mode.md](../decisions/cpp_interop_and_permissive_mode.md) | Definite destruction effect (`destroy` versus `invalidate`) in permissive mode | 79 | decided | No | `P19` | decided |
 | [cpp_interop_and_permissive_mode.md](../decisions/cpp_interop_and_permissive_mode.md) | Safe signatures and `unsafe` returns in permissive mode | 49 | decided | No | `P19` | decided |
 | [cpp_interop_and_permissive_mode.md](../decisions/cpp_interop_and_permissive_mode.md) | Mapping C++ const-reference parameters | 58 | decided | No | `P19` | decided |
@@ -1821,6 +1866,7 @@ never present unreviewed agent analysis as human rationale:
 | [initialization.md](../decisions/initialization.md) | Initialization and move-from effects on MaybeUnformed parameters | 84 | proposed (#8118) | No | `P12` | direction #8118; detail here |
 | [initialization.md](../decisions/initialization.md) | Raw-storage initialization and double-initialization | 72 | decided | No | `P12` | decided |
 | [initialization.md](../decisions/initialization.md) | Non-destructive move alongside destructive move for C++ interop | 53 | decided | No | `P12` | decided |
+| [initialization.md](../decisions/initialization.md) | Directional `Core.MaybeUnformed(T)` conversions and PR `#7640` alignment | 110 | decided | Yes | `P12` | decided |
 | [initialization.md](../decisions/initialization.md) | Related decisions in other topic files | 19 | (stub) | -- | N/A (stub) | non-packet cross-reference stub |
 | [ownership.md](../decisions/ownership.md) | Type-based ownership versus place-set-based ownership | 47 | proposed (#8118) | No | `P7` | direction #8118; detail here |
 | [ownership.md](../decisions/ownership.md) | "Freshly allocated place set" versus `Box(T)` for ownership transfer | 30 | superseded by | No | `P7` | superseded |
@@ -1850,12 +1896,13 @@ never present unreviewed agent analysis as human rationale:
 | [places_and_place_sets.md](../decisions/places_and_place_sets.md) | Separate declaration and definition of place sets | 87 | decided | No | `P8` | decided |
 | [places_and_place_sets.md](../decisions/places_and_place_sets.md) | Acyclicity of forward-declared place sets | 110 | decided | Yes | `P8` | decided |
 | [places_and_place_sets.md](../decisions/places_and_place_sets.md) | Interface associated place-set constants and containment | 79 | decided | Yes | `P3` | decided |
-| [places_and_place_sets.md](../decisions/places_and_place_sets.md) | Const-West syntax and tuple unions versus pipes and plus | 167 | decided | Yes | `P1` | decided |
+| [places_and_place_sets.md](../decisions/places_and_place_sets.md) | Const-West syntax and tuple unions versus pipes and plus | 285 | decided | Yes | `P1` | decided |
 | [places_and_place_sets.md](../decisions/places_and_place_sets.md) | Restricting `^A.mutable` to safety-effect expressions | 51 | superseded | Yes | `P11` | superseded (historical context) |
 | [places_and_place_sets.md](../decisions/places_and_place_sets.md) | Single `^default` eliminating `^mutable_default` | 84 | decided | No | `P2` | decided |
 | [places_and_place_sets.md](../decisions/places_and_place_sets.md) | Packaging type with place-set parameters and pointer parameter mutability | 148 | decided | Yes | `P2` | decided |
 | [places_and_place_sets.md](../decisions/places_and_place_sets.md) | Always-`const` `str` versus `maybe_const` `slice` | 55 | decided | No | `P2` | decided |
 | [places_and_place_sets.md](../decisions/places_and_place_sets.md) | Untyped place sets as `VoidBase` in pointer types | 47 | decided | No | `P1` | decided |
+| [places_and_place_sets.md](../decisions/places_and_place_sets.md) | Separating place-set type compatibility from pointer and reference conversions | 80 | decided | Yes | `P1` | decided |
 | [places_and_place_sets.md](../decisions/places_and_place_sets.md) | Pointer variance and forbidding multi-deduced unions in parameters | 55 | decided | No | `P6` | decided |
 | [places_and_place_sets.md](../decisions/places_and_place_sets.md) | Default return place set (`^default.any`) versus narrow and mode-specific defaults | 208 | decided | No | `P3` | decided |
 | [places_and_place_sets.md](../decisions/places_and_place_sets.md) | `erased_external`, recursive `.any`, and return mutability rules | 97 | decided | Yes | `P3` | decided |
@@ -1905,13 +1952,13 @@ with late-layer watch items:
 
 ### Tier 1: Settle before drafting Layer 1 (`P1`-`P6`)
 
-These 9 gaps directly affect `P1`-`P6` syntax, `const` mutability, erased
-external place sets, or flow-sensitivity rules. Resolve them before finalizing
-Layer 1 proposals:
+These 9 gaps (8 remaining; `#19` resolved) directly affect `P1`-`P6` syntax,
+`const` mutability, erased external place sets, or flow-sensitivity rules.
+Resolve the remaining gaps before finalizing Layer 1 proposals:
 
 | Gap(s) | Primary proposal(s) | Affected earlier / peer proposals | Why it poses retroactive risk |
 | :--- | :--- | :--- | :--- |
-| #19 | P1 | P5, P12, P19, P21 | Mutable adapter place-set compatibility (`^A.(as T)`) strips `Core.MaybeUnformed` and C++ `const`. Resolve in `P1` before `P12` and `P19` rely on adapter compatibility. |
+| #19 (Resolved) | P1 | P2, P5, P6, P10, P12, P14, P16, P17, P19, P21 | Resolved (`2026-12-18`): separated place-set compatibility from `unsafe adapt` conversions, unified `VoidBase*` widening with `Core.CppCompat.NonConst`, and kept flow-checked implicit `Core.MaybeUnformed(T) -> T` (noting `#7640` delta). |
 | #67 | P2 | P3, P4, P5, P6, P10, P19 | Multi-part contradictions across place-set mutability (`maybe_const` in `mutable` signature positions, `P3` always-`const` returns, `P10` two-type `impl` lookup), `[[may_overlap]]`, parameter `^any`, and `maybe_const` C++ reverse interop. Settle core parts across `P2`/`P4`/`P6`. |
 | #14 | P3 | P17, P21 | Generic `Core.Deref` and `Core.IndexWith` strip `const` and `shared`. The `const` half blocks `P3`; the `shared` half (awaiting `danakj` feedback on Unit 56) reaches back into `P3`/`P21` when `P17` lands. |
 | #17 | P3 | P7, P11, P14, P16, P21 | Concrete `^x.any` excludes explicit external place sets during destruction and generic returns; also commuting erased external place sets with concrete `const`/`shared`. Settle in `P3` before `P7`/`P11` (`Core.Destroy` and `invalidate`), `P14` (`Core.Rc`), and `P16` (`Core.Effect`; note: if `#17(2)` chooses Option B associated `DestroyEffect: Core.Effect`, add it incrementally in `P16` rather than inverting `P7`/`P11`). |
@@ -1954,7 +2001,7 @@ boundaries) before finalizing Layers 3-4:
 | #20, #62 | P16 | P1, P3, P5, P7, P13, P14, P15, P18, P21 | `#20` candidate solution defines a new core `^X.deps` projection across fields, `owned`, and unowned external arguments (`P3`/`P7`/`P14`); `#62` covers `U.I1 = C(^Self.Elts)` (`P3` `impl where self` scoping), `Core.Move` narrowing (`P13`), and parameterless local-class captures (`P1`, `P3`, `P5`, `P15` `CountTask`). |
 | #34 | P17 | P4, P13, P20 | Cluster 1 `shared(^b.Elt)` propagation upward and across `P13` `move`/`mix` transfers. |
 | #15, #16, #59, #46, #66 | P17, P19 | P5, P13, P14, P15, P18, P21 | Cluster 4 data-race `shared` model (`Core.DeepShared` versus place-based sharing, `ref -> shared ref`, `guarded` value reads, `Core.Rc` smuggling through wrappers/base classes `#16`, container `shared ref self` accessors `#66`). Pending `danakj` discussion on Units 44 & 56; reaches back into `P5`, `P13`, `P14`, `P15`, `P18`, and `P21` (note: settle `#16`'s single-threaded wrapper and base-class `Core.Rc` separate-compilation rule before landing `P14` and `P15`). |
-| #24, #42 | P18 | P10, P12, P16, P21 | `#24` (`Core.ThreadLocal` and locked globals mutating behind active immutable borrows/callbacks in `P10`/`P16`); `#42` (replacing unrestricted eager global initializers with `constinit` plus lazy `OnceCell`, directly contradicting `P12` `initialization.md:318-320` -- avoid committing `P12` to eager globals). |
+| #24, #42 | P18 | P10, P12, P16, P21 | `#24` (`Core.ThreadLocal` and locked globals mutating behind active immutable borrows/callbacks in `P10`/`P16`); `#42` (replacing unrestricted eager global initializers with `constinit` plus lazy `OnceCell`, directly contradicting `P12` `initialization.md:387-389` -- avoid committing `P12` to eager globals). |
 | #1, #44 | P19 | P1, P2, P6, P7, P11, P21 | `#1` (synthesized C++ classes touch `P2` introduced parameters, propose shallow covariance on `Core.Optional(^A T*)` altering `P6`/`P7`, and expose `unknown` on explicit class parameters coupled to `#40`); `#44` (imported C++ destructor `unknown` propagation coupled to `#17`, affecting `Core.Destroy` and effect matching in `P7`/`P11`/`P21`). |
 | #7, #8, #10 | P20 | P4, P7, P11, P15, P17, P18, P19, P21 | `#7` (`!Sync` Rust `&T` may require a single-thread-only immutable borrow mode and synthetic `^CurrentThread` across `P15`/`P17`/`P18`); `#8` requires declaration-visible `Core.UnsafeCell(T)` for LLVM `readonly`/`noalias` and Rust `&T`, updating `Core.Atomic`/`Mutex`/`OnceCell` (`P17`/`P18`); `#10` extends `invalidate` beyond owner-gated mutable-owner invalidation (or adds a boundary effect), affecting `P4`/`P7`/`P11`/`P19`. |
 
@@ -1985,7 +2032,7 @@ proposal because none of that proposal's own decisions depend on it):
 | #16 | Clear direction with open choices | `P17` | Blocking | `P5`, `P14`, `P15` | Yes | `Core.Rc` hidden behind wrappers or base classes escapes `shared(^Q)` |
 | #17 | Clear direction with open choices | `P3` | Blocking | `P7`, `P11`, `P14`, `P16`, `P21` | Yes | Concrete `^x.any` excludes explicit external place sets during destruction and generic returns |
 | #18 | Clear solution | `P12` | Blocking | `P13`, `P21` | No | Moving (`~` / `move_from`) from non-singleton or container-owned references |
-| #19 | Clear solution | `P1` | Blocking | `P5`, `P12`, `P19`, `P21` | Yes | Mutable adapter place-set compatibility strips `Core.MaybeUnformed` and C++ `const` |
+| #19 | Resolved | `P1` | Resolved | `P2`, `P5`, `P6`, `P10`, `P12`, `P14`, `P16`, `P17`, `P19`, `P21` | Yes | Mutable adapter place-set compatibility strips `Core.MaybeUnformed` and C++ `const` (resolved `2026-12-18`) |
 | #20 | Clear direction with open choices | `P16` | Blocking | `P3`, `P7`, `P14`, `P18`, `P21` | Yes | Higher-order effect exclusions miss cross-element multi-owners, `move`/`mix`, and globals |
 | #21 | Clear solution | `P13` | Blocking | `P1`, `P7`, `P21` | Yes | `mix` and `move` conflict with `may_overlap owned` inline storage |
 | #22 | Clear solution | `P13` | Blocking | `P21` | No | `move(^A, ^B)` replacing on non-singleton `ref` arguments causes use-after-free |
