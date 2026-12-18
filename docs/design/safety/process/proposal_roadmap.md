@@ -330,7 +330,7 @@ example upgrades (all strictly from descendants of each seeding proposal):
 | :--- | :--- | :--- |
 | [README.md](../README.md) | `P0` (`trunk`) | `P1` editorial cleanups; `P1`, `P3`, `P4`, `P5`, `P7`, `P11`, `P12`, `P13`, `P14`, `P15`, `P16`, `P17`, `P19`, `P20`, `P21`, and plain PR `TC` (optional) each add their own document link. |
 | [terminology.md](../terminology.md) | `P0` (`trunk`) | `P1` missing-period editorial cleanup. |
-| [places.md](../places.md) | `P1` (split) | `P2` (`Place-set parameter declarations`, `maybe_const`, `^default`); `P3` (`Place sets in returns`, `Comparison with Rust lifetime elision`, `Associated place-set constants`, `Future work`, `val` returns [L261-263], `.any` equality, `#future-work` links); `P4` (`Place-set shortcuts`, bare `^`, `[[disjoint]]`/`[[may_overlap]]`/`<=`, shorthand in `Type equality`, implicit intro at L701); `P5` (`flow_sensitivity.md`/`erasure.md` links at L66-67); `P6` (covariant union deduction at L203-210, invariant-position deduction note at L572-574); `P7` (`owned`, `^unsafe`, `Core.Box`/`^x.owned.any`); `P8` (`Forward-declared` whole including `Forward-declaring owning place sets`, `Acyclicity`, and L1019); `P9` (`Infinite regular place sets` with `ListNode`/`Core.Box`); `P10` (`Value returns`/`Value parameters` borrow links); `P11` (`.mutable`, `safety_effects.md` links, `RingQueue` `invalidate`); `P12` (`~a`, `init`, `Core.MaybeUnformed` adapter); `P13` (`^return`, `Core.Buf` at L843, `Core.Buf`/`move`/`mix` acyclicity at L1118-1129, `~` and ownership-transfer notes in infinite sets); `P14` (`abstract`, `Core.Rc`); `P15` (downcasts, `dyn`); `P17` (`shared`); `P18` (globals); `P19` (C++ returns); `P21` (`library_examples.md` link). |
+| [places.md](../places.md) | `P1` (split) | `P2` (`Place-set parameter declarations`, `maybe_const`, `^default`); `P3` (`Place sets in returns`, `Comparison with Rust lifetime elision`, `Associated place-set constants`, `Future work`, `val` returns [L261-263], `.any` equality, `#future-work` links); `P4` (`Place-set shortcuts`, bare `^`, `[[disjoint]]`/`[[may_overlap]]`/`<=`, shorthand in `Type equality`, implicit intro at L701); `P5` (`flow_sensitivity.md`/`erasure.md` links at L66-67); `P6` (covariant union deduction at L203-210, invariant-position deduction note at L572-574); `P7` (`owned`, `^unsafe`, `Core.Box`/`^x.owned.any`); `P8` (`Forward-declared` whole including `Forward-declaring owning place sets`, `Acyclicity`, and L1019); `P9` (`Infinite regular place sets` with `ListNode`/`Core.Box`); `P10` (`Value returns`/`Value parameters` borrow links); `P11` (`safety_effects.md` links, `RingQueue` `invalidate`); `P12` (`~a`, `init`, `Core.MaybeUnformed` adapter); `P13` (`^return`, `Core.Buf` at L843, `Core.Buf`/`move`/`mix` acyclicity at L1118-1129, `~` and ownership-transfer notes in infinite sets); `P14` (`abstract`, `Core.Rc`); `P15` (downcasts, `dyn`); `P17` (`shared`); `P18` (globals); `P19` (C++ returns); `P21` (`library_examples.md` link). |
 | [mutability.md](../mutability.md) | `P1` (split) | `P2` (`maybe_const`, parameter-decl link, and `^default` bullets, L258-282); `P3` (`Walkthrough` intro, `Const-preserving versus always-const APIs`, `Wrapper` `^A.any`, `Always-const returns`); `P8` (`let ^Sum` forward-declaration syntax/link, L326-328); `P10` (immutable borrows, `val` returns, copy-depth, `Two-type checking and impl lookup`, `Templates`, `Future work`); `P11` (`mechanisms.md` link, L247); `P12` (`Core.MaybeUnformed` two-type contrast, L441-442); `P13` (`Core.Buf` copy-depth, `let ^M;` forward-declared link in `Future work` at L576-578); `P14` (`Core.Rc` copy-depth); `P16` (`Callbacks`); `P17` (`Core.Atomic`/`Core.Arc`/`shared`); `P18` (`Core.Mutex`, `structured-concurrency` link); `P19` (`Core.CppCompat.Const(T)`, C++ `const&`); `P20` (Rust `&T` future work). |
 | [type_erasure.md](../type_erasure.md) | `P3` (split) | `P5` (`erasure.md` and `flow_sensitivity.md` links at L30, 49, 70); `P7`/`P13` (`Core.Box`/`Core.Buf` caller examples); `P11` (`mechanisms.md` link at L67); `P15` (`Inheritance and dynamic polymorphism`). |
 | [alias_tracking.md](../alias_tracking.md) | `P4` (split) | `P5` (two-pass sentence in `Overview`, L42-44); `P6` (`Variance`, `Two-pass place-set deduction`, `impl selection and Core.ImplicitAs`, `Assignment rules`, `Future work`); `P7` (`owned` overlap); `P8` (`Acyclicity` bullet); `P9` (`Infinite regular place sets` link); `P10` (`Two-type checking` link); `P11` (`safety_effects.md` link, `[[overwrites]]`, `temporal_safety.md` link); `P13` (`move`/`mix` flow-sensitive acyclicity rewrites at L335, 343); `P14` (`Core.Rc` acyclicity); `P19` (C++ heuristic/permissive links); `P20` (Tree Borrows link). |
@@ -413,7 +413,7 @@ example upgrades (all strictly from descendants of each seeding proposal):
     [L97, 229]), `P4` (bare `^`, `[[disjoint]]`/`[[may_overlap]]`/`<=`,
     class-member shorthand), `P5` (`flow_sensitivity.md` and `erasure.md` links
     at L66-67), `P6` (covariant pointer union deduction, L203-210), `P7`
-    (`owned`, `^unsafe`), `P11` (`.mutable`, `safety_effects.md` links), `P12`
+    (`owned`, `^unsafe`), `P11` (`safety_effects.md` links), `P12`
     (`~a` at L194, `Core.MaybeUnformed` adapter), `P13` (`^return`), `P14`
     (`abstract`), `P15` (dynamic downcast), and `P17` (`shared`) land.
     `mutability.md` defers `maybe_const`, parameter-decl link, and `^default`
@@ -991,8 +991,8 @@ example upgrades (all strictly from descendants of each seeding proposal):
         Alternatives considered (6L); References (4L)
     -   [temporal_safety.md](../temporal_safety.md) (whole file, 318L)
 -   **Incremental updates to earlier docs:** Create `safety_effects.md` core
-    (seeding `Catalog` with concrete `invalidate(^A)`, `unknown` =
-    `invalidate(^any.mutable.owned)`, and `[[overwrites]]`/`[[ignores]]`),
+    (seeding `Catalog` with concrete `invalidate(^A)`, `unknown` including
+    `invalidate(^any)`, and `[[overwrites]]`/`[[ignores]]`),
     `temporal_safety.md` whole, and `mechanisms.md` whole (landing the hybrid
     model once both place-set capabilities and safety effects exist, with
     `P1`-`P7` and `P10` already landed), and update `README.md`, `mutability.md`
@@ -1000,8 +1000,8 @@ example upgrades (all strictly from descendants of each seeding proposal):
     L67), `flow_sensitivity.md` (`safety_effects.md` and `mechanisms.md` links
     at L48, 73), `erasure.md` (`safety_effects.md` link at L24,
     `Core.Box`/`invalidate` separate-compilation example, and
-    `temporal_safety.md` link at L88), `places.md` (`^A.mutable`,
-    `safety_effects.md` links, and `RingQueue` `invalidate`),
+    `temporal_safety.md` link at L88), `places.md` (`safety_effects.md` links,
+    and `RingQueue` `invalidate`),
     `alias_tracking.md` (`safety_effects.md` link, `[[overwrites(^self, ^A)]]`
     syntax, and `temporal_safety.md` link), and `ownership.md` (`invalidate(^A)`
     syntax plus `safety_effects.md` and `temporal_safety.md` links).
@@ -1032,8 +1032,8 @@ example upgrades (all strictly from descendants of each seeding proposal):
     -   [flow_sensitivity.md](../decisions/flow_sensitivity.md): Effects versus
         types for lifetime-scoped safety properties (61L; _decided_)
     -   [places_and_place_sets.md](../decisions/places_and_place_sets.md):
-        Restricting `^A.mutable` to safety-effect expressions (51L; _decided_;
-        has `Agent analysis`)
+        Restricting `^A.mutable` to safety-effect expressions (51L;
+        _superseded_; has `Agent analysis`)
     -   [safety_effects.md](../decisions/safety_effects.md): `invalidate` effect
         versus lifetime type capabilities (60L; _direction #8118; detail here_;
         has `Agent analysis`)
@@ -1796,7 +1796,7 @@ never present unreviewed agent analysis as human rationale:
 | [places_and_place_sets.md](../decisions/places_and_place_sets.md) | Acyclicity of forward-declared place sets | 110 | decided | Yes | `P8` | decided |
 | [places_and_place_sets.md](../decisions/places_and_place_sets.md) | Interface associated place-set constants and containment | 79 | decided | Yes | `P3` | decided |
 | [places_and_place_sets.md](../decisions/places_and_place_sets.md) | Const-West syntax and tuple unions versus pipes and plus | 167 | decided | Yes | `P1` | decided |
-| [places_and_place_sets.md](../decisions/places_and_place_sets.md) | Restricting `^A.mutable` to safety-effect expressions | 51 | decided | Yes | `P11` | decided |
+| [places_and_place_sets.md](../decisions/places_and_place_sets.md) | Restricting `^A.mutable` to safety-effect expressions | 51 | superseded | Yes | `P11` | superseded (historical context) |
 | [places_and_place_sets.md](../decisions/places_and_place_sets.md) | Single `^default` eliminating `^mutable_default` | 84 | decided | No | `P2` | decided |
 | [places_and_place_sets.md](../decisions/places_and_place_sets.md) | Packaging type with place-set parameters and pointer parameter mutability | 148 | decided | Yes | `P2` | decided |
 | [places_and_place_sets.md](../decisions/places_and_place_sets.md) | Always-`const` `str` versus `maybe_const` `slice` | 55 | decided | No | `P2` | decided |
@@ -1901,7 +1901,7 @@ boundaries) before finalizing Layers 3-4:
 | #15, #16, #59, #46, #66 | P17, P19 | P5, P13, P14, P15, P18, P21 | Cluster 4 data-race `shared` model (`Core.DeepShared` versus place-based sharing, `ref -> shared ref`, `guarded` value reads, `Core.Rc` smuggling through wrappers/base classes `#16`, container `shared ref self` accessors `#66`). Pending `danakj` discussion on Units 44 & 56; reaches back into `P5`, `P13`, `P14`, `P15`, `P18`, and `P21` (note: settle `#16`'s single-threaded wrapper and base-class `Core.Rc` separate-compilation rule before landing `P14` and `P15`). |
 | #24, #42 | P18 | P10, P12, P16, P21 | `#24` (`Core.ThreadLocal` and locked globals mutating behind active immutable borrows/callbacks in `P10`/`P16`); `#42` (replacing unrestricted eager global initializers with `constinit` plus lazy `OnceCell`, directly contradicting `P12` `initialization.md:318-320` -- avoid committing `P12` to eager globals). |
 | #1, #44 | P19 | P1, P2, P6, P7, P11, P21 | `#1` (synthesized C++ classes touch `P2` introduced parameters, propose shallow covariance on `Core.Optional(^A T*)` altering `P6`/`P7`, and expose `unknown` on explicit class parameters coupled to `#40`); `#44` (imported C++ destructor `unknown` propagation coupled to `#17`, affecting `Core.Destroy` and effect matching in `P7`/`P11`/`P21`). |
-| #7, #8, #10 | P20 | P4, P7, P11, P15, P17, P18, P19, P21 | `#7` (`!Sync` Rust `&T` may require a single-thread-only immutable borrow mode and synthetic `^CurrentThread` across `P15`/`P17`/`P18`); `#8` requires declaration-visible `Core.UnsafeCell(T)` for LLVM `readonly`/`noalias` and Rust `&T`, updating `Core.Atomic`/`Mutex`/`OnceCell` (`P17`/`P18`); `#10` extends `invalidate` beyond owner-gated `^any.mutable.owned` (or adds a boundary effect), affecting `P4`/`P7`/`P11`/`P19`. |
+| #7, #8, #10 | P20 | P4, P7, P11, P15, P17, P18, P19, P21 | `#7` (`!Sync` Rust `&T` may require a single-thread-only immutable borrow mode and synthetic `^CurrentThread` across `P15`/`P17`/`P18`); `#8` requires declaration-visible `Core.UnsafeCell(T)` for LLVM `readonly`/`noalias` and Rust `&T`, updating `Core.Atomic`/`Mutex`/`OnceCell` (`P17`/`P18`); `#10` extends `invalidate` beyond owner-gated mutable-owner invalidation (or adds a boundary effect), affecting `P4`/`P7`/`P11`/`P19`. |
 
 ### Full triage table (`#1`-`#77`)
 

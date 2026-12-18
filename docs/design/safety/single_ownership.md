@@ -53,7 +53,8 @@ destroyed `var` parameters.
 
 ### Conditional transfer with `mix`
 
-Restricted to `^any.mutable.owned`, `mix(^A)` models conditional or partial
+Restricted to owned places of mutable owners, `mix(^A)` models conditional or
+partial
 ownership transfers among places in `^A`. For any pair of places `a1.a2` and
 `b1.b2` in `^A` with compatible types where mutable `a1` owns `a2` and mutable
 `b1` owns `b2`, the call may transfer ownership so `a1` owns `b2` and `b1` owns

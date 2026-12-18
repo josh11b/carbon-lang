@@ -288,12 +288,13 @@ place set after destroying the old value (see
 Callers can prevent unwanted invalidations -- even across checked-generic,
 virtual, and higher-order boundaries where an interface method declares
 [`unknown`](safety_effects.md#the-unknown-effect) (which includes
-`invalidate(^any)`, equivalent to `invalidate(^any.mutable.owned)`):
+`invalidate(^any)`, covering owned places of mutable owners):
 
 -   Withhold write access to the owner by passing a `const ref` or a value
     binding (see [mutability, const, and value acquisition](mutability.md)).
-    Because `invalidate` applies only to `^any.mutable.owned`, even a function
-    declared `unknown` cannot invalidate data owned by an owner the callee
+    Because `invalidate` applies only to owned places of mutable owners, even a
+    function declared `unknown` cannot invalidate data owned by an owner the
+    callee
     reaches only through `const` place sets (or through a value argument, which
     excludes overlapping mutable arguments).
 -   Pass a non-owning view type such as `Core.Slice(T)` instead of the owning

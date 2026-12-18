@@ -873,18 +873,22 @@ discussions refined the grammar and keyword rules in
     lexical scope as a notional reference valid only inside `^` expressions (not
     in `typeof(A)` or value expressions).
 -   **Global keywords (`2026-12-14`, updated `2026-12-18`):** Special place-set
-    roots and projections (`any`, `none`, `eternal`, `owned`, `mutable`) are
-    global keywords rather than contextual keywords -- consistent with Carbon's
-    rule against contextual keywords -- resolving as projections only inside `^`
-    while leaving ordinary member lookup (with `r#` raw identifiers for
-    colliding names) untouched outside `^`. On `2026-12-18`, `.fields` and
-    `.erased_external` were dropped from surface syntax: `.fields` was unused
-    outside spec prose (`^x` already overlaps all fields of `x`, classes can
-    declare named place sets for private fields, and requiring a return to be an
-    inline field rather than owned storage such as `Core.Box` leaks an
-    implementation detail into method contracts), and `.erased_external` had no
-    practical surface-code use outside spec prose (erased external place sets
-    remain part of `^x.any` and deep non-overlap semantics).
+    roots (`any`, `none`, `eternal`) and special projections (`any`, `owned`)
+    are global keywords rather than contextual keywords -- consistent with
+    Carbon's rule against contextual keywords -- resolving as projections only
+    inside `^` while leaving ordinary member lookup (with `r#` raw identifiers
+    for colliding names) untouched outside `^`. On `2026-12-18`, `.fields`,
+    `.erased_external`, and `.mutable` were dropped from surface syntax to keep
+    the language smaller and simpler until a demonstrated need arises: `.fields`
+    was unused outside spec prose (`^x` already overlaps all fields of `x`,
+    classes can declare named place sets for private fields, and requiring a
+    return to be an inline field rather than owned storage such as `Core.Box`
+    leaks an implementation detail into method contracts), `.erased_external`
+    had no practical surface-code use (erased external place sets remain part of
+    `^x.any` and deep non-overlap semantics), and `.mutable` had no code or
+    diagnostic uses because mutating effects (`invalidate`, `mix`) already
+    filter to mutable owners automatically (note `mutable` remains a candidate
+    keyword for place-set parameter and declaration modifiers).
 
 Open sub-questions: omitting the space before `^` (`const^A`), replacing `^` for
 bit-flip / bit-xor (pending
@@ -921,9 +925,10 @@ refinements above:
     the `unary` circle, so `^`'s operand must exclude `TypePostfix` `*` so
     `^A*` and `^(A, B)*` keep `*` as the outer pointer type.
 -   **Global keywords and shadowing:** Checking `toolchain/lex/token_kind.def`
-    showed that `any`, `none`, `eternal`, `fields` and `erased_external` (both
-    dropped from surface syntax `2026-12-18`), `owned`, and `mutable` were
-    unreserved. Agent review
+    showed that `any`, `none`, `eternal`, `fields`, `erased_external`, `owned`,
+    and `mutable` were unreserved (`.fields`, `.erased_external`, and `.mutable`
+    projections were subsequently dropped from surface syntax on `2026-12-18`,
+    while `mutable` remains a parameter/declaration modifier). Agent review
     noted that allowing a local variable or struct field named `any` to shadow
     `^any` or `.any` inside `^` is a soundness hazard (silently narrowing
     `invalidate(^x.any)`), and flagged notional `A` escaping into `typeof(A)` or
@@ -933,7 +938,8 @@ refinements above:
 
 ## Restricting `^A.mutable` to safety-effect expressions
 
--   **Status:** decided _(2026-12-14)_
+-   **Status:** superseded _(2026-12-18 -- `.mutable` projection dropped from
+    surface syntax)_
 -   **Units:** [safety_40](../units/safety_40_catalog.md),
     [safety_32](../units/safety_32_place_set_argument_syntax.md)
 -   **Related:**
@@ -972,6 +978,12 @@ expressions or also in pointer, reference, and other type expressions (such as
 Adopted option 1 (`2026-12-14`) in [places.md](../places.md#terminology) and
 [places.md](../places.md#single-namespace-and-unions), because a place-set union
 in a type carries a single combined mutability qualifier.
+
+**Superseded (`2026-12-18`):** Dropped the `.mutable` projection from surface
+syntax entirely to keep place-set syntax smaller and simpler until a
+demonstrated need arises -- mutating effects (`invalidate`, `mix`) already
+filter to mutable owners automatically, and neither source code nor compiler
+diagnostics required writing `^A.mutable`.
 
 ### Agent analysis
 

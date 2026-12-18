@@ -116,8 +116,8 @@ depending on whether an effect states a guarantee or a hazard:
 implementations unrestricted, and calls into C++ have it by default (see
 [C++ interoperability and permissive mode](cpp_interop.md#safety-effects-and-capturing)).
 It includes `invalidate(`[`^any`](places.md#any)`)`. Because a function can
-invalidate only places owned by an owner it can write to, `invalidate(^any)` is
-equivalent to `invalidate(^any.mutable.owned)`.
+invalidate only places owned by an owner it can write to, `invalidate(^any)`
+applies only to owned places reachable through mutable owners.
 
 > **Open question:** Should `unknown` also include `move_from` for every mutable
 > place of type
@@ -131,13 +131,13 @@ This catalog collects the function safety effects across Carbon's safety model.
 | :-- | :-- | :-- |
 | `init(^A)` | Definitely initializes every place in `^A` (generally a singleton place). | [Initialization safety](initialization.md#initialization-and-move-from-effects) |
 | `move_from(^A)` | May leave a place in `^A` unformed (required even on `Core.MaybeUnformed(T)` parameters). | [Initialization safety](initialization.md#initialization-and-move-from-effects) |
-| `invalidate(^A)` | Conservatively invalidates unowned pointers, references, non-copying values, and objects carrying an overlapping unowned external place-set argument (restricted to `^any.mutable.owned`). | [Temporal safety](temporal_safety.md#invalidation-rules) |
+| `invalidate(^A)` | Conservatively invalidates unowned pointers, references, non-copying values, and objects carrying an overlapping unowned external place-set argument (restricted to owned places of mutable owners in `^A`). | [Temporal safety](temporal_safety.md#invalidation-rules) |
 | `destroy(^A)` _(placeholder)_ | Marks places in `^A` as _definitely_ destroyed (generated automatically for locals leaving scope; requires a writable owner) for definite-UB diagnostics in permissive mode. | [C++ interoperability and permissive mode](cpp_interop.md#the-destroy-effect) |
-| `mix(^A)` | Owned places in `^A` (restricted to `^any.mutable.owned`) may have exchanged owners; multi-argument `mix(^A, ^B)` is shorthand for `mix(^(A, B))`. Diagnosed as an error if `^A` includes a place invalidated by the same call. | [Single ownership](single_ownership.md#conditional-transfer-with-mix) |
+| `mix(^A)` | Owned places in `^A` (restricted to owned places of mutable owners) may have exchanged owners; multi-argument `mix(^A, ^B)` is shorthand for `mix(^(A, B))`. Diagnosed as an error if `^A` includes a place invalidated by the same call. | [Single ownership](single_ownership.md#conditional-transfer-with-mix) |
 | `move(^A, ^B)` | Unconditionally transfers every owned member `^A.X` of mutable `^A` to the matching `^B.X` (additive on `^B`). | [Single ownership](single_ownership.md#unconditional-transfer-with-move) |
 | `shared(^A)` | Marks places in `^A` and reachable places as `shared` across threads, making later invalidation or lifetime end an error; invalidates overlapping static non-`shared` place sets and transitions overlapping unnamed local place sets to `shared`. | [Data-race safety](data_race_safety.md#shared-place-sets-and-the-shared-effect) |
 | Lock acquire / release _(syntax open)_ | Updates the caller's set of currently held locks when a function locks or unlocks a guard object. | [Data-race safety](data_race_safety.md#lock-constraints-acquirerelease-effects-deadlocks-and-reentrancy) |
-| `unknown` | Broadest effect; includes `invalidate(^any.mutable.owned)`. | [The `unknown` effect](#the-unknown-effect) |
+| `unknown` | Broadest effect; includes `invalidate(^any)`. | [The `unknown` effect](#the-unknown-effect) |
 | `effect(E)` _(placeholder)_ | Applies a compile-time effect parameter `E` (or `E(^x)`) in a `call` constraint or trailing effect list. | [Higher-order functions](higher_order_functions.md) |
 
 ### Effect parameters and associated effects

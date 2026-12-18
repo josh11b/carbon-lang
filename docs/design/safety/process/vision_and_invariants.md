@@ -77,8 +77,8 @@ Do not propose fixes that violate these ten invariants:
     ([mechanisms.md](../mechanisms.md), [ownership.md](../ownership.md)):**
     Support aliased mutable pointers without introducing Rust-style exclusive
     `&mut` borrows into pure Carbon. Gate `invalidate` on mutable access to an
-    owner (`^any.mutable.owned`) so callers can bound invalidation with `const`
-    or non-owning views (`Core.Slice`).
+    owner (mutable owners' owned places) so callers can bound invalidation with
+    `const` or non-owning views (`Core.Slice`).
 6.  **`const` and `shared` live on place sets, not object types
     ([mutability.md](../mutability.md),
     [data_race_safety.md](../data_race_safety.md)):** Do not introduce

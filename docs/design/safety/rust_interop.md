@@ -84,7 +84,7 @@ that exclusivity at the call boundary.
 Passing a pointer for `&mut T` emits an
 [`invalidate`](temporal_safety.md#invalidation-rules) effect on the passed
 mutable place (an FFI-boundary invalidation extending beyond normal owner-gated
-`^any.mutable.owned` effects), marking other Carbon pointers to the same place
+invalidation), marking other Carbon pointers to the same place
 invalid. It also permits the Rust callee to perform invalidating mutations on
 data owned by the target.
 

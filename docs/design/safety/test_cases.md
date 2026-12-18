@@ -196,7 +196,7 @@ properties:
     place-set parameter, `invalidate(^Q.any)` does not invalidate `self.data` in
     surviving `Core.Rc` or `Core.Arc` objects sharing `^Q`.
 2.  **Unowned element pointers inside `T` do not falsely invalidate their
-    container:** Invalidation remains gated on `^any.mutable.owned`, so
+    container:** Invalidation remains gated on mutable owners' owned places, so
     destroying a `Core.Rc` holding a pointer to an element (`^items.Elts i32*`)
     does not invalidate `^items.Elts` itself (because `i32` owns nothing):
 
@@ -213,8 +213,8 @@ fn RcPreservedValidCases() {
     var r2: Core.Rc(ElemPtr(^items.Elts)) = r1;
   }  // Emits `invalidate(^DefaultRcPlaceSet.any)`.
   // Valid: `r1` survives because `^DefaultRcPlaceSet` is `unsafe owned`.
-  // Valid: `p` survives because `^items.Elts` has no `.owned` storage for
-  // `^any.mutable.owned` to invalidate.
+  // Valid: `p` survives because `^items.Elts` has no `.owned` storage to
+  // invalidate.
   Core.Print(*p + *(r1->ptr));
 }
 ```
@@ -235,7 +235,7 @@ and owned subobjects. Bare `invalidate(^Q)` only invalidated places overlapping
     place sets held by `T`. Including all external place sets of places in an
     untyped place set `^A` inside `^A.any` lets `invalidate(^Q.any)` reach
     mutable external owners cleared by `T`'s destructor (Case 1c) while
-    `^any.mutable.owned` filtering keeps non-owning element pointers
+    mutable-owner gating keeps non-owning element pointers
     (`ElemPtr(^items.Elts)`) from falsely invalidating their backing container.
 
 Changing `Core.Destroy.Op` to `invalidate(^Q.any)` aligns multiple-ownership

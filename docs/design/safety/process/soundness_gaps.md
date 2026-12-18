@@ -202,7 +202,7 @@ place-set parameter `^A` breaks down in four ways:
 2.  **`unknown` invalidation gated on callee-side mutability misses
     `Cpp.X(^A)`:** Under
     [temporal_safety.md](../temporal_safety.md#preventing-invalidation),
-    `.mutable` in `invalidate(^any.mutable.owned)` checks _callee-side_
+    mutable-owner filtering in `invalidate(^any)` checks _callee-side_
     mutability (otherwise an `unknown` function taking
     `const ref items: Core.Buf(i32)` would invalidate a mutable caller's
     `^items.Elts`). Because `Cpp.X(^A of Cpp.std.vector(i32))` declares `^A`
@@ -1144,8 +1144,9 @@ two contradictions with Carbon's invalidation rules:
 1.  **Non-owner / non-owned contradiction:**
     [temporal_safety.md](../temporal_safety.md#invalidation-rules) and
     [safety_effects.md](../safety_effects.md#catalog-of-safety-effects) restrict
-    `invalidate(^A)` to `^any.mutable.owned` through a mutable reference to the
-    _owner_ (and [cpp_interop.md](../cpp_interop.md#future-work) notes that C
+    `invalidate(^A)` to owned places reachable through a mutable reference to
+    the _owner_ (and [cpp_interop.md](../cpp_interop.md#future-work) notes that
+    C
     functions invalidating pointer parameters would require an owning type). In
     `RustFn(&c.i, cb)`, `^c.i` is a field (not an `owned` place), and
     `RustFn(i: &mut i32, ...)` receives no reference to `c`'s owner (the stack
@@ -2385,8 +2386,8 @@ non-overlap with value parameters).
     and member locks like `where locked(h.mu)`): treat `^path.Guarded` as an
     implicit mutable argument checked for overlap against value parameters,
     local immutable borrows, `^` disjoint parameters, and temporarily unformed
-    places (Gap #18), and include `^path.Guarded` in `^any.mutable.owned` (so
-    `invalidate` and `unknown` under `where locked(path)` remain sound). In
+    places (Gap #18), and include `^path.Guarded` in mutable-owner invalidation
+    (so `invalidate` and `unknown` under `where locked(path)` remain sound). In
     addition, require write permission on `^h.mu.Guarded` when forming
     `shared ref h` from a non-`shared` object `h` with `guarded` fields
     (blocking single-threaded interior-mutability UAF such as
@@ -3392,8 +3393,9 @@ avoid unsound tie-breakers on ambiguous effect deduction.
 Expanding Gap #1(2) into pure Carbon,
 [temporal_safety.md](../temporal_safety.md#preventing-invalidation) states that
 passing a `const ref` or value argument prevents an `unknown` interface or
-virtual method from invalidating caller-owned data because `unknown` emits
-`invalidate(^any.mutable.owned)`. Because `const` is shallow on pointers and
+virtual method from invalidating caller-owned data because `unknown` only
+invalidates owned places of mutable owners (`invalidate(^any)`). Because `const`
+is shallow on pointers and
 value acquisition is shallow on `Core.Rc`, a pure-Carbon `impl` or override can
 mutate and invalidate an owner reached through a `const ref` or value receiver:
 
@@ -3427,7 +3429,7 @@ The same bug occurs with `class RcClearer { var rc: Core.Rc(Core.Buf(i32)); }`
 implementing `fn Run(self) unknown` (calling `self.rc->Clear()` through value
 `self`, where `^DefaultRcPlaceSet` is hidden per Gap #16).
 
-**What to resolve:** Define `^any.mutable.owned` in `unknown` to traverse
+**What to resolve:** Define `unknown`'s invalidation to traverse
 transitively through mutable pointers, explicit external place sets, and
 `Core.Rc` fields even when reached behind a `const ref` or value parameter, and
 reconcile [temporal_safety.md](../temporal_safety.md#preventing-invalidation)'s
@@ -3436,7 +3438,7 @@ guarantee for shallow-`const` and multiple-ownership wrappers.
 **Possible solution(s) [Clear direction with open choices]:**
 
 -   **Transitive traversal through mutable pointers and `Core.Rc`:** Define
-    `^any.mutable.owned` in `unknown` to traverse transitively from all
+    `unknown`'s invalidation to traverse transitively from all
     arguments (including through `const ref`, value parameters, and owned
     storage) into every reachable mutable external place set and mutable
     `Core.Rc` (`unsafe owned`) place set, stopping at `shared` boundaries (and
@@ -4181,8 +4183,9 @@ result is bound to a local variable destroyed before return (`E(^none)`).
 [safety_effects.md](../safety_effects.md#the-unknown-effect) and
 [inheritance.md](../inheritance.md#virtual-method-safety-effects) describe
 `unknown` as the broadest effect leaving `impl`s and `override`s unrestricted,
-yet define `unknown` as expanding only to `invalidate(^any.mutable.owned)`.
-Allowing an `impl` or `override` of an `unknown` method to add non-invalidation
+yet define `unknown` as expanding only to `invalidate(^any)` (owned places of
+mutable owners). Allowing an `impl` or `override` of an `unknown` method to add
+non-invalidation
 effects breaks safety in three ways:
 
 1.  **Unannounced `shared(^x)`:** An `override` spawning `CreateThread` on a

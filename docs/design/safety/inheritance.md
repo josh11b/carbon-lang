@@ -217,7 +217,8 @@ is narrower than `B.F`'s
 [`unknown`](safety_effects.md#the-unknown-effect) effect). When derived effects
 cannot be bounded, the base declaration uses `unknown`. Even with `unknown`,
 invalidation remains bounded by `const` capabilities and ownership
-(`invalidate(^any.mutable.owned)`), so callers preserve precision by passing
+(`invalidate(^any)` applies only to owned places of mutable owners), so callers
+preserve precision by passing
 `const` data or non-owning view types. Interface methods called from checked
 generics follow the same rule (see
 [interface and implementation matching](safety_effects.md#interface-and-implementation-matching)).

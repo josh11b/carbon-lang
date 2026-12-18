@@ -153,8 +153,9 @@ fn UseCppCapture() {
   Use(*i_ptr);  // ✅ `i_ptr` is valid.
 
   // `unsafe` is required because `Cpp.X(^A)` carries external place set `^A`.
-  // `DoThing` carries `unknown`, which invalidates `^any.mutable.owned`;
-  // because `x`'s `^A` includes mutable `^v`, this invalidates `i_ptr`.
+  // `DoThing` carries `unknown`, which invalidates owned places of mutable
+  // owners in `^any`; because `x`'s `^A` includes mutable `^v`, this
+  // invalidates `i_ptr`.
   unsafe x.DoThing();
 
   // ❌ Error: `i_ptr` was invalidated by `x.DoThing()`.
@@ -431,7 +432,7 @@ from permissive mode.
 
 Every imported C++ function carries the
 [`unknown`](safety_effects.md#the-unknown-effect) safety effect (which includes
-`invalidate(^any.mutable.owned)`). `unknown` assumes C++ callees respect
+`invalidate(^any)`). `unknown` assumes C++ callees respect
 Carbon's [ownership](ownership.md) model when destroying or deallocating Carbon
 arguments, and conservatively invalidates owned storage of mutable owners
 reachable through arguments or captured in C++ objects (as shown by
