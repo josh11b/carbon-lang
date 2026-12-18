@@ -351,10 +351,10 @@ Agent consistency review (`2026-12-13`) provisionally updated `Core.Deref.Op`
 and `Core.IndexWith.Ref` in
 [library_examples.md](../library_examples.md#core-safety-relevant-interfaces)
 from `ref self` to `const ref self` so single-owning containers (`Core.Box`,
-`Core.Buf`, `HeapArray`, `Core.Array`, `Core.Optional`, `Matrix`, `RingBuffer`)
-act as const-preserving under `maybe_const`. That review flagged reconciling
-value `self` receivers (`Core.Rc`, `Core.Arc`, built-in pointers) with
-`const ref self` as open, and `process/soundness_gaps.md` gap 14 tracks
+`Core.Buf`, `Core.HeapArray`, `Core.Array`, `Core.Optional`, `Matrix`,
+`RingBuffer`) act as const-preserving under `maybe_const`. That review flagged
+reconciling value `self` receivers (`Core.Rc`, `Core.Arc`, built-in pointers)
+with `const ref self` as open, and `process/soundness_gaps.md` gap 14 tracks
 remaining mismatches for `const` and `shared` returns.
 
 ## Not extending value acquisitions into non-value returns

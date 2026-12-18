@@ -1415,7 +1415,7 @@ the safe or `unsafe` Rust projection for non-relocatable types.
 [rust_interop.md](../rust_interop.md),
 [cpp_interop.md](../cpp_interop.md),
 [initialization.md](../initialization.md#temporarily-unformed-fields-of-type-t),
-[library_examples.md](../library_examples.md#heaparray),
+[library_examples.md](../library_examples.md#coreheaparray),
 [philosophy_and_goals.md](/docs/design/interoperability/philosophy_and_goals.md#support-for-c-exceptions-without-bridge-code).
 
 Neither [rust_interop.md](../rust_interop.md) nor
@@ -1438,10 +1438,11 @@ fn SwapAndCall(ref p: PairOfBoxes, cb: fn ()) {
 }
 ```
 
-Unwinding mid-function similarly breaks `HeapArray.Realloc` and `HeapArray.Grow`
-([library_examples.md](../library_examples.md#heaparray)) if a throwing C++ copy
-or panicking Rust `Clone` leaves `self.size` out of sync with `self.alloc`, and
-bypasses return-attached `invalidate`, `move`, `init`, and `Unlock` effects
+Unwinding mid-function similarly breaks `Core.HeapArray.Realloc` and
+`Core.HeapArray.Grow`
+([library_examples.md](../library_examples.md#coreheaparray)) if a throwing C++
+copy or panicking Rust `Clone` leaves `self.size` out of sync with `self.alloc`,
+and bypasses return-attached `invalidate`, `move`, `init`, and `Unlock` effects
 without updating caller flow state.
 
 **What to resolve:** Require fail-stop termination whenever Rust panics or C++
@@ -1924,7 +1925,7 @@ soundness gaps and a direct rule contradiction:
     now noted there as not yet covering external-owner invalidation). If
     `Core.Destroy` permits external-owner invalidation, instantiating any
     container with a typed owning place set (`Core.Box`, `Core.Buf`,
-    `HeapArray`, `Core.Optional`, `Matrix`, `RingBuffer`) on
+    `Core.HeapArray`, `Core.Optional`, `Matrix`, `RingBuffer`) on
     `ClearOnDrop(^items)` drops explicit `^items` from concrete `^g.Elt.any`:
 
     ```carbon
@@ -2048,9 +2049,9 @@ escape, rejecting references derived from containers, slices, and `Core.Rc`.
 -   **Reject container/slice/`Core.Rc` targets for formed `T` and guard
     destruction:** Scope the singleton restriction above to storage whose static
     type is **formed `T`** -- rejecting moves from container elements
-    (`Core.Buf`, `HeapArray`), slices/views (`Core.Slice`), multi-place pointer
-    dereferences, or `Core.Rc` -- while still permitting unformed writes (such
-    as `self.data[i] = Core.MaybeUnformed(i32).MakeUnformed();` on
+    (`Core.Buf`, `Core.HeapArray`), slices/views (`Core.Slice`), multi-place
+    pointer dereferences, or `Core.Rc` -- while still permitting unformed writes
+    (such as `self.data[i] = Core.MaybeUnformed(i32).MakeUnformed();` on
     `ArrayOfSizeAtMost2` or `Core.Buf(Core.MaybeUnformed(T))`) into storage
     already statically typed `Core.MaybeUnformed(T)` alongside `T*` invalidation
     (coordinated with Gap #19(2)). Require moved-from targets either to have a
@@ -2284,7 +2285,7 @@ paralleling
 **Affected docs:**
 [mutability.md](../mutability.md#immutable-borrows-and-value-acquisition),
 [alias_tracking.md](../alias_tracking.md#overlap-and-default-aliasing),
-[library_examples.md](../library_examples.md#heaparray),
+[library_examples.md](../library_examples.md#coreheaparray),
 [library_examples.md](../library_examples.md#corebuf).
 
 Under [alias_tracking.md](../alias_tracking.md#overlap-and-default-aliasing),
@@ -2302,7 +2303,7 @@ let v: Big = h.Val(0);   // Immutably borrows `^h.Elts` (disjoint from `^h`).
 MutateElem(ref h);       // Mutates `h[0].x` while `v` is live.
 Core.Assert(v.x == 1);   // Fails.
 
-var ha: HeapArray(Big) = .Make(2, {.x = 1});
+var ha: Core.HeapArray(Big) = .Make(2, {.x = 1});
 ha.Grow(10, ha.Val(0));  // `Grow` reallocates `^ha.Elts` while copying `init_with` -> UAF.
 ```
 
@@ -4863,7 +4864,7 @@ Three gaps break `[[ignores(^A)]]`:
 3.  **Missing container-destructor propagation:** `ObserverList`'s destructor
     ([test_cases.md](../test_cases.md#13-monotonic-place-set-widening-across-dynamic-observer-unregistration-and-ignores-destruction))
     destroys `self.list: Core.Buf(^Obs Observer*)` after `^Obs` is invalidated,
-    yet `Core.Buf.Destroy` (and `Core.Box`, `Core.Optional`, `HeapArray`,
+    yet `Core.Buf.Destroy` (and `Core.Box`, `Core.Optional`, `Core.HeapArray`,
     `Matrix`, `RingBuffer`, `Core.Rc`, `Core.Arc`) has no conditional
     `[[ignores]]` propagation.
 
@@ -4980,7 +4981,7 @@ wrapper-hidden aliases.
 [data_race_safety.md](../data_race_safety.md#shared-place-sets-and-the-shared-effect),
 [data_race_safety.md](../data_race_safety.md#value-place-sets-and-guarded-fields),
 [library_examples.md](../library_examples.md#corebox),
-[library_examples.md](../library_examples.md#heaparray),
+[library_examples.md](../library_examples.md#coreheaparray),
 [library_examples.md](../library_examples.md#corebuf),
 [library_examples.md](../library_examples.md#matrix),
 [library_examples.md](../library_examples.md#ringbuffer),
@@ -4988,7 +4989,7 @@ wrapper-hidden aliases.
 [library_examples.md](../library_examples.md#corearray).
 
 Every concrete owning container in `library_examples.md` (`Core.Box`,
-`HeapArray`, `Core.Buf`, `Core.RelBuf`, `Matrix`, `RingBuffer`,
+`Core.HeapArray`, `Core.Buf`, `Core.RelBuf`, `Matrix`, `RingBuffer`,
 `Core.Optional`, and `Core.Array`) declares `Ref`, `Front`, `AsSlice`,
 `Core.Deref.Op`, and `Core.IndexWith.Ref` only on non-`shared` `const ref self`.
 Because `shared` and non-`shared` are mutually exclusive
@@ -5278,16 +5279,15 @@ re-deduction.
 
 **Affected docs:**
 [library_examples.md](../library_examples.md#corebox),
-[library_examples.md](../library_examples.md#heaparray),
+[library_examples.md](../library_examples.md#coreheaparray),
 [library_examples.md](../library_examples.md#matrix).
 
 Static factory methods in `library_examples.md` currently express type
-requirements only in comments -- including `Core.Box(T, Dealloc).Make`
-(`Dealloc == DefaultBoxDeallocate`), `HeapArray.Make` / `Matrix.Make`
-(`T: Core.Copy`), and `HeapArray.MakeUnformed` (`T: Core.UnformedInit`). The
-conditional-`self` mechanism used on `Core.Box.Leak` cannot constrain a static
-factory that has no `self` parameter to deduce and equate the class parameter
-from.
+requirements only in comments -- including `Core.Box(T, Dealloc).Make` (`Dealloc ==
+DefaultBoxDeallocate`), `Core.HeapArray.Make` / `Matrix.Make` (`T: Core.Copy`),
+and `Core.HeapArray.MakeUnformed` (`T: Core.UnformedInit`). The conditional-`self`
+mechanism used on `Core.Box.Leak` cannot constrain a static factory that has no
+`self` parameter to deduce and equate the class parameter from.
 
 **What to resolve:** Give static factory constraints a checked Carbon spelling.
 

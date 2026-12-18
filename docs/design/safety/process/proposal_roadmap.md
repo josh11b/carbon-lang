@@ -1165,10 +1165,10 @@ example upgrades (all strictly from descendants of each seeding proposal):
     -   [ownership.md](../decisions/ownership.md): Library ownership-transfer
         helpers versus assignment (22L; _open_)
     -   [ownership.md](../decisions/ownership.md): Primitive `UnsafeAlloc(T)`
-        beneath `HeapArray(T)` and `buf(T)` (51L; _decided_; has `Agent
+        beneath `HeapArray(T)` and `buf(T)` (59L; _decided_; has `Agent
         analysis`)
     -   [ownership.md](../decisions/ownership.md): Raw storage versus HeapArray
-        of MaybeUnformed for buf (58L; _decided_)
+        of MaybeUnformed for buf (69L; _decided_)
     -   [safety_effects.md](../decisions/safety_effects.md): Ownership transfer
         effects (`mix` versus `move`) (57L; _decided_; has `Agent analysis`)
     -   [safety_effects.md](../decisions/safety_effects.md): Ordering of
@@ -1778,8 +1778,8 @@ never present unreviewed agent analysis as human rationale:
 | [ownership.md](../decisions/ownership.md) | Cross-thread sharing of `Rc` versus `Arc` | 70 | decided | No | `P17` | decided |
 | [ownership.md](../decisions/ownership.md) | Modifier before owned place sets versus owned-only with inclusion | 64 | decided | No | `P7` | decided |
 | [ownership.md](../decisions/ownership.md) | Safe `owned` member declarations (`of` versus colon) | 69 | decided | No | `P7` | decided |
-| [ownership.md](../decisions/ownership.md) | Primitive `UnsafeAlloc(T)` beneath `HeapArray(T)` and `buf(T)` | 51 | decided | Yes | `P13` | decided |
-| [ownership.md](../decisions/ownership.md) | Raw storage versus HeapArray of MaybeUnformed for buf | 58 | decided | No | `P13` | decided |
+| [ownership.md](../decisions/ownership.md) | Primitive `UnsafeAlloc(T)` beneath `HeapArray(T)` and `buf(T)` | 59 | decided | Yes | `P13` | decided |
+| [ownership.md](../decisions/ownership.md) | Raw storage versus HeapArray of MaybeUnformed for buf | 69 | decided | No | `P13` | decided |
 | [ownership.md](../decisions/ownership.md) | Including private owned place sets in `^A.owned` | 37 | decided | No | `P7` | decided |
 | [ownership.md](../decisions/ownership.md) | Allowing `^x.fields` and `^x.owned` to overlap for relocation invalidation | 31 | decided | No | `P7` | decided |
 | [ownership.md](../decisions/ownership.md) | Value representation of `Core.Box(T)` | 65 | open | No | `P7` | open |

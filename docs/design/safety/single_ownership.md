@@ -16,7 +16,7 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
     -   [Unconditional transfer with `move`](#unconditional-transfer-with-move)
 -   [Self-referential owning types](#self-referential-owning-types)
 -   [Heap allocation primitives and containers](#heap-allocation-primitives-and-containers)
-    -   [`UnsafeAlloc` and `HeapArray`](#unsafealloc-and-heaparray)
+    -   [`Core.UnsafeHeapArray` and `Core.HeapArray`](#coreunsafeheaparray-and-coreheaparray)
     -   [`Core.Buf`](#corebuf)
     -   [`Matrix` and `RingBuffer`](#matrix-and-ringbuffer)
 -   [Arenas](#arenas)
@@ -38,7 +38,7 @@ moves from one single owner to another without destroying the owned allocation,
 `mix` and `move` [safety effects](safety_effects.md) keep unowned pointers into
 `disjoint owned` data valid across the transfer. Standard containers and arenas
 layer safe APIs over primitive single-owning allocations (`Core.Box` and
-`UnsafeAlloc`).
+`Core.UnsafeHeapArray`).
 
 ## Ownership transfer (`mix` and `move`)
 
@@ -258,55 +258,57 @@ owned by elements valid), popping an element transfers its ownership out with
 elements (such as clearing or shrinking by reallocation) emit
 `invalidate(^Elts.any)`.
 
-### `UnsafeAlloc` and `HeapArray`
+### `Core.UnsafeHeapArray` and `Core.HeapArray`
 
-Heap allocation of a dynamically sized array returns a primitive single-owning
-type (provisionally named [`UnsafeAlloc(T)`](library_examples.md#unsafealloc))
-that does not store its size inline. That omission lets structure-of-arrays and
+Heap allocation of a dynamically sized array returns a foundational
+single-owning type (provisionally named
+[`Core.UnsafeHeapArray(T)`](library_examples.md#coreunsafeheaparray)) that does
+not store its size inline. That omission lets structure-of-arrays and
 parallel-array types store one shared size across several allocations. Its
 resizing and indexing methods are `unsafe` because the caller must pass the
 matching allocation size:
 
 ```carbon
-class UnsafeAlloc(T: Core.Move) {
+class Core.UnsafeHeapArray(T: Core.Destroy) {
   disjoint owned ^Elts of T;
 
   // May shrink and destroy elements: invalidates `^Elts.any`.
   unsafe fn Realloc[U: Core.Copy & Core.Move](
-      ref self: UnsafeAlloc(U), old_size: i32, new_size: i32, init_with: U)
-      invalidate(^Elts.any);
+      ref self: Core.UnsafeHeapArray(U), old_size: i32, new_size: i32,
+      init_with: U) invalidate(^Elts.any);
 
   // Only grows, moving elements without destroying them: invalidates `^Elts`
   // while leaving disjoint data owned by elements (`^Elts.owned`) valid.
   unsafe fn Grow[U: Core.Copy & Core.Move](
-      ref self: UnsafeAlloc(U), old_size: i32, new_size: i32, init_with: U)
-      invalidate(^Elts);
+      ref self: Core.UnsafeHeapArray(U), old_size: i32, new_size: i32,
+      init_with: U) invalidate(^Elts);
 
   fn Swap(ref self, ^ ref other: Self) move(^self, ^other) move(^other, ^self);
   // ...
 }
 ```
 
-> **Open questions:** How should `UnsafeAlloc` initialize elements of
+> **Open questions:** How should `Core.UnsafeHeapArray` initialize elements of
 > non-copyable types (for example, through a generator callback)? Because
-> `UnsafeAlloc` omits an inline size field, should allocator metadata record the
-> element count for `Core.Destroy`, or should non-trivially destructible
-> instantiations require an explicit unsafe teardown taking `size`?
+> `Core.UnsafeHeapArray` omits an inline size field, should allocator metadata
+> record the element count for `Core.Destroy`, or should non-trivially
+> destructible instantiations require an explicit unsafe teardown taking `size`?
 
-[`HeapArray(T)`](library_examples.md#heaparray) wraps `UnsafeAlloc(T)` together
-with an inline `size` field to keep the size in sync, delegates ownership
-through `alias ^Elts = ^alloc.Elts;` without declaring a new `owned` place set,
-and discharges `UnsafeAlloc`'s `unsafe` preconditions (serving both fixed-size
-heap arrays and upfront-initialized containers):
+[`Core.HeapArray(T)`](library_examples.md#coreheaparray) wraps
+`Core.UnsafeHeapArray(T)` together with an inline `size` field to keep the size
+in sync, delegates ownership through `alias ^Elts = ^alloc.Elts;` without
+declaring a new `owned` place set, and discharges `Core.UnsafeHeapArray`'s
+`unsafe` preconditions (serving fixed-size heap arrays, upfront-initialized
+containers, and raw-storage backing by way of `MakeRawStorage`):
 
 ```carbon
-class HeapArray(T: Core.Move) {
-  private var alloc: UnsafeAlloc(T);
+class Core.HeapArray(T: Core.Destroy) {
+  private var alloc: Core.UnsafeHeapArray(T);
   private var size: i32;
   alias ^Elts = ^alloc.Elts;
 
   fn Realloc[U: Core.Copy & Core.Move](
-      ref self: HeapArray(U), new_size: i32, init_with: U)
+      ref self: Core.HeapArray(U), new_size: i32, init_with: U)
       invalidate(^Elts.any) {
     Core.Assert(new_size >= 0);
     unsafe self.alloc.Realloc(self.size, new_size, init_with);
@@ -314,7 +316,7 @@ class HeapArray(T: Core.Move) {
   }
 
   fn Grow[U: Core.Copy & Core.Move](
-      ref self: HeapArray(U), new_size: i32, init_with: U)
+      ref self: Core.HeapArray(U), new_size: i32, init_with: U)
       invalidate(^Elts) {
     Core.Assert(new_size >= self.size);
     unsafe self.alloc.Grow(self.size, new_size, init_with);
@@ -327,19 +329,25 @@ class HeapArray(T: Core.Move) {
 ### `Core.Buf`
 
 [`Core.Buf(T)`](library_examples.md#corebuf) (Carbon's analog of C++'s
-`std::vector`, aliased by the `buf` keyword) separates `size` from
-`capacity`. On growth, `Core.Buf(T)` allocates raw uninitialized storage even
-when `T` has an unformed state -- keeping unused tail capacity in virtual
+`std::vector`, aliased by the `buf` keyword) separates `size` from `capacity` by
+wrapping `Core.HeapArray(Core.Storage(T))` -- storing its `capacity` in
+`alloc`'s `size` field and exposing `alias ^Elts = ^(alloc.Elts.(as T));`
+without declaring foundational ownership of its own. On growth, `Core.Buf(T)`
+allocates raw uninitialized storage by way of `Core.HeapArray(T).MakeRawStorage`
+even when `T` has an unformed state -- keeping unused tail capacity in virtual
 address space without increasing resident memory, and supporting element types
 both with and without an unformed state -- and applies unformed or hardening
 initialization conditionally (using specialization) only when shrinking. The
-excerpt below omits small-buffer optimization, routine accessors, and raw
-storage fields; with small-buffer optimization, `^Elts` would overlap inline
-storage and be declared `may_overlap owned` instead of `disjoint owned`.
+excerpt below omits small-buffer optimization and routine accessors; with
+small-buffer optimization, `^Elts` would combine inline storage with
+`alloc.Elts` and become a `may_overlap owned` place set instead of `disjoint
+owned`.
 
 ```carbon
 class Core.Buf(T: Core.Move) {
-  disjoint owned ^Elts of T;
+  private var alloc: Core.HeapArray(Core.Storage(T));
+  private var size: i32;
+  alias ^Elts = ^(alloc.Elts.(as T));
 
   // Reallocates raw storage if needed without destroying elements.
   fn PushBack(ref self, var x: T) invalidate(^Elts);
@@ -367,16 +375,16 @@ stay always-`const` (`const ^Keys`).
 
 ### `Matrix` and `RingBuffer`
 
-Containers whose entire allocation is initialized upfront can build on
-`HeapArray` without declaring a new `owned` place set.
+Containers whose entire allocation is initialized upfront can also build on
+`Core.HeapArray` without declaring a new `owned` place set.
 [`Matrix(T)`](library_examples.md#matrix) builds with no `unsafe` code, keeps
 every cell initialized (`alloc.Size() == rows * cols`), exposes
-`alias ^Elts = ^alloc.Elts;`, and calls `HeapArray.Grow` in `GrowRows` so
+`alias ^Elts = ^alloc.Elts;`, and calls `Core.HeapArray.Grow` in `GrowRows` so
 pointers to nested owned data (`^Elts.owned`) survive adding rows:
 
 ```carbon
 class Matrix(T: Core.Move) {
-  private var alloc: HeapArray(T);
+  private var alloc: Core.HeapArray(T);
   private var rows: i32;
   private var cols: i32;
   alias ^Elts = ^alloc.Elts;
@@ -404,7 +412,7 @@ class Matrix(T: Core.Move) {
 ```
 
 [`RingBuffer(T)`](library_examples.md#ringbuffer) is a fixed-capacity circular
-buffer built on `HeapArray(Core.MaybeUnformed(T))` (using
+buffer built on `Core.HeapArray(Core.MaybeUnformed(T))` (using
 [`Core.MaybeUnformed(T)`](initialization.md#coremaybeunformedt-and-adapter-conversions)
 with `T: Core.UnformedInit & Core.Move`, discharging its formed-range invariant
 internally with `unsafe as T`). Unlike `Core.Buf`'s uninitialized growth tail,
@@ -429,7 +437,7 @@ for any `T`:
 
 ```carbon
 class BumpArenaAllocatorTrivialDestroy {
-  private var allocs: buf(HeapArray(u8));
+  private var allocs: buf(Core.HeapArray(u8));
   alias ^Elts = ^(allocs.Elts.Elts.(as Core.CppCompat.VoidBase));
 
   fn Allocate[T: Core.TrivialDestroy](ref self, var x: T) -> ^Elts T*;
@@ -461,7 +469,7 @@ class Core.Box(T: Core.Destroy,
 }
 
 class BumpArenaAllocator {
-  private var allocs: buf(HeapArray(u8));
+  private var allocs: buf(Core.HeapArray(u8));
   alias ^Elts = ^(allocs.Elts.Elts.(as Core.CppCompat.VoidBase));
 
   class Deallocator(^A) {

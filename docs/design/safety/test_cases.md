@@ -240,9 +240,9 @@ and owned subobjects. Bare `invalidate(^Q)` only invalidated places overlapping
 
 Changing `Core.Destroy.Op` to `invalidate(^Q.any)` aligns multiple-ownership
 destruction with single-ownership destruction (`Core.Box`, `Core.Buf`,
-`HeapArray`, and scope exit all emit `.any`). Developers who want isolation from
-the shared default `^DefaultRcPlaceSet.any` or `^DefaultArcPlaceSet.any` pass a
-custom `abstract` place set to `Core.Rc` or `Core.Arc`.
+`Core.HeapArray`, and scope exit all emit `.any`). Developers who want isolation
+from the shared default `^DefaultRcPlaceSet.any` or `^DefaultArcPlaceSet.any`
+pass a custom `abstract` place set to `Core.Rc` or `Core.Arc`.
 
 ### 2. `abstract` place-set union algebra and custom-`abstract` `Core.Rc` partitioning
 

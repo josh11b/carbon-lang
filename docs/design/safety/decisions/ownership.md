@@ -331,7 +331,7 @@ emit `invalidate(^Q)` or `invalidate(^Q.any)`?
         [places_and_place_sets.md#erased_external-recursive-any-and-return-mutability-rules](places_and_place_sets.md#erased_external-recursive-any-and-return-mutability-rules)).
     -   **Pluses:** Sound across all three cases above and consistent with
         element/object destruction elsewhere (`Core.Buf.Clear`,
-        `HeapArray.Realloc`, `Core.Box`, and scope exit all emit `.any`).
+        `Core.HeapArray.Realloc`, `Core.Box`, and scope exit all emit `.any`).
         Leaves surviving `Core.Rc` and `Core.Arc` handles valid (because `^Q` is
         `unsafe owned`), leaves unrelated locals and single owners unaffected
         (because `^Q` is `abstract`), and still filters invalidation by
@@ -700,11 +700,12 @@ How owning place sets should be declared in a `class` body, and where `unsafe`
 should be placed — distinguishing:
 
 1.  Composite/wrapper types exposing a public owning place set that aliases or
-    combines private fields' owning place sets (including when forward-declared,
-    as in `Matrix`/`RingBuffer` in `safety_39` and `safety_46`).
-2.  Foundational owning types (such as `UnsafeAlloc`, `Box`, `Buf`, `Rc`) that
-    introduce fresh owning place sets and inevitably use `unsafe` in their
-    implementations.
+    combines private fields' owning place sets (including `Core.Buf` built on
+    `Core.HeapArray(Core.Storage(T))` and `Matrix`/`RingBuffer` in `safety_39`
+    and `safety_46`).
+2.  Foundational owning types (such as `Core.UnsafeHeapArray`, `Core.Box`,
+    `Core.Rc`) that introduce fresh owning place sets and inevitably use
+    `unsafe` in their implementations.
 
 ### Options considered
 
@@ -750,7 +751,8 @@ should be placed — distinguishing:
 
 ## Primitive `UnsafeAlloc(T)` beneath `HeapArray(T)` and `buf(T)`
 
--   **Status:** decided _(naming updated from `SafeAlloc` to `HeapArray`)_
+-   **Status:** decided _(naming updated from `SafeAlloc`/`UnsafeAlloc` to
+    `Core.HeapArray`/`Core.UnsafeHeapArray`)_
 -   **Units:** [safety_39](../units/safety_39_ownership.md)
 -   **Related:**
     [2026-07-07 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.k8f9m2vciixb#heading=h.z71f5qkaw0jv),
@@ -759,34 +761,37 @@ should be placed — distinguishing:
 ### Problem
 
 Whether heap allocation of dynamically sized arrays should expose only a
-size-carrying safe type (`HeapArray(T)`, originally `SafeAlloc(T)`), or also an
-un-sized primitive (`UnsafeAlloc(T)`) underneath it.
+size-carrying safe type (`Core.HeapArray(T)`, originally `SafeAlloc(T)`), or
+also an un-sized primitive (`Core.UnsafeHeapArray(T)`, originally
+`UnsafeAlloc(T)`) underneath it.
 
 ### Options considered
 
-1.  **Size-carrying `HeapArray(T)` only** (`safety_39`)
+1.  **Size-carrying `Core.HeapArray(T)` only** (`safety_39`)
     -   **Pluses:** Stores size inline to keep it in sync with the allocation
         and enable bounds checks.
     -   **Minuses:** Inappropriate for users who need to store a single size for
         several allocations (parallel arrays / structure of arrays).
-2.  **Un-sized `UnsafeAlloc(T)` primitive beneath `HeapArray(T)` and `buf(T)`**
-    (`safety_39`,
+2.  **Un-sized `Core.UnsafeHeapArray(T)` primitive beneath `Core.HeapArray(T)`
+    and `buf(T)`** (`safety_39`,
     [2026-02-24 discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.rqzlfn8r9nep#heading=h.rs549xyhshh0))
     -   **Pluses:** Supports parallel arrays / structure of arrays while letting
-        `HeapArray(T)` wrap it safely.
-    -   **Minuses:** Operations on `UnsafeAlloc(T)` require callers to pass the
-        correct size and are `unsafe`.
+        `Core.HeapArray(T)` wrap it safely.
+    -   **Minuses:** Operations on `Core.UnsafeHeapArray(T)` require callers to
+        pass the correct size and are `unsafe`.
 
 ### Decision and rationale
 
 Adopted option 2 (`safety_39`).
 
-**Naming history:** Originally `SafeAlloc` in `safety_39`; a 2026-04-15 update
-suggested `Alloc`; the
+**Naming history:** Originally `SafeAlloc` and `UnsafeAlloc` in `safety_39`; a
+2026-04-15 update suggested `Alloc`; the
 [2026-07-07 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.k8f9m2vciixb#heading=h.z71f5qkaw0jv)
 noted reserving `alloc` for the function and naming the type `AllocArray` or
 `HeapArray` (noting a C++ heapify algorithm name conflict with "heap array").
-Standardized on `HeapArray` (matching `presentation/09_ownership.md`). Proposal
+Standardized on `Core.HeapArray` and `Core.UnsafeHeapArray` (`2026-12-18`,
+matching `presentation/09_ownership.md`'s `HeapArray` and aligning the unsized
+primitive name). Proposal
 [#8336](https://github.com/carbon-language/carbon-lang/pull/8336) establishes
 `str` (`Core.Str`), `strbuf` (`Core.StrBuf`), `buf` (`Core.Buf`), `box`
 (`Core.Box`), `map` (`Core.Map`), and `set` (`Core.Set`) as prelude keyword
@@ -798,16 +803,18 @@ Agent review while drafting `library_examples.md` (`2026-12-13`) originally
 dropped unconfirmed `slice` and `box` keyword aliases from
 `library_examples.md`'s provisional-spellings table (proposal #8336 subsequently
 established `box`, `buf`, `str`, `strbuf`, `map`, and `set`, leaving `slice`
-unconfirmed) and added open questions
-in [single_ownership.md](../single_ownership.md#unsafealloc-and-heaparray) on
-initializing non-copyable elements in `UnsafeAlloc` and running non-trivial
-destructors without an inline size field.
+unconfirmed) and added open questions in
+[single_ownership.md](../single_ownership.md#coreunsafeheaparray-and-coreheaparray)
+on initializing non-copyable elements in `Core.UnsafeHeapArray` and running
+non-trivial destructors without an inline size field.
 
 ## Raw storage versus HeapArray of MaybeUnformed for buf
 
 -   **Status:** decided _(2026-10-22; `MaybeUnformed(T)` validity options are
     left to open
-    [PR #7640](https://github.com/carbon-language/carbon-lang/pull/7640))_
+    [PR #7640](https://github.com/carbon-language/carbon-lang/pull/7640);
+    `Core.Buf` composition on `Core.HeapArray(Core.Storage(T))` recorded
+    `2026-12-18`)_
 -   **Units:** [safety_39](../units/safety_39_ownership.md)
 -   **Related:**
     [2026-10-22 open discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.agbavytkv95s#heading=h.239h5dr936m),
@@ -817,8 +824,9 @@ destructors without an inline size field.
 ### Problem
 
 Whether `buf(T)` (and similar containers) should store elements between `size`
-and `capacity` in a `HeapArray(MaybeUnformed(T))` initialized to an unformed
-state on allocation and growth, or allocate raw uninitialized storage.
+and `capacity` in a `Core.HeapArray(MaybeUnformed(T))` initialized to an
+unformed state on allocation and growth, or allocate raw uninitialized storage
+(by way of `Core.HeapArray(Core.Storage(T))`).
 
 ### Options considered
 
@@ -827,8 +835,8 @@ Recorded in the
 (attendees: `geoffromer`, `lnihlen`, `chandlerc`, `dwblaikie`, `josh11b`,
 `danakj`):
 
-1.  **`HeapArray(MaybeUnformed(T))` initialized to unformed on allocation and
-    growth** (`safety_39` original `Buf` sketch)
+1.  **`Core.HeapArray(MaybeUnformed(T))` initialized to unformed on allocation
+    and growth** (`safety_39` original `Buf` sketch)
     -   `safety_39` originally declared `class Buf(T: HasUnformed & Move & ...)`
         with `private var alloc: HeapArray(MaybeUnformed(T));`, initializing
         spare capacity with `MaybeUnformed(T).MakeUnformed()`.
@@ -841,23 +849,31 @@ Recorded in the
         increases total resident memory, whereas code is expected to depend on
         the tail of allocations remaining virtual address space only
         (`2026-10-22`).
-2.  **Raw uninitialized storage on growth, with conditional unformed or
-    hardening initialization only when shrinking** (`2026-10-22`)
+2.  **Raw uninitialized storage (`Core.HeapArray(Core.Storage(T))`) on growth,
+    with conditional unformed or hardening initialization only when shrinking**
+    (`2026-10-22`; `Core.HeapArray(Core.Storage(T))` layering noted
+    `2026-12-18`)
     -   **Pluses:** Leaves unused tail capacity uninitialized on growth (keeps
         it virtual address space only); supports both types with and without an
-        unformed state; still performs hardening or unformed initialization when
-        shrinking (such as `PopBack`) by way of a conditional helper using
-        specialization.
+        unformed state; uses `Core.HeapArray`'s `size: i32` field for capacity
+        and `alias ^Elts = ^(alloc.Elts.(as T));` so `Core.Buf` does not need
+        foundational ownership (keeping foundational single-ownership primitives
+        to `Core.Box` and `Core.UnsafeHeapArray`); still performs hardening or
+        unformed initialization when shrinking (such as `PopBack`) by way of a
+        conditional helper using specialization.
     -   **Minuses:** Requires `buf(T)` (and likely other containers) to use raw
-        storage directly rather than `HeapArray(MaybeUnformed(T))`.
+        storage (`Core.Storage(T)`) rather than
+        `Core.HeapArray(MaybeUnformed(T))`.
 
 ### Decision and rationale
 
-Adopted option 2 (`2026-10-22`): `buf(T)` (and likely other containers) will use
-raw storage for allocation, leaving growth uninitialized to avoid increasing
-resident memory, and calling a conditional specialized helper for unformed or
-hardening initialization only on shrink. Separate questions about which types
-`MaybeUnformed(T)` is valid for are deferred to open
+Adopted option 2 (`2026-10-22`, with `Core.HeapArray(Core.Storage(T))`
+composition confirmed `2026-12-18`): `buf(T)` wraps
+`Core.HeapArray(Core.Storage(T))` (storing capacity in `alloc.Size()` without
+foundational ownership on `Core.Buf`), leaving growth uninitialized to avoid
+increasing resident memory, and calling a conditional specialized helper for
+unformed or hardening initialization only on shrink. Separate questions about
+which types `MaybeUnformed(T)` is valid for are deferred to open
 [PR #7640](https://github.com/carbon-language/carbon-lang/pull/7640) (see
 [initialization.md#types-for-which-maybeunformedt-is-valid](initialization.md#types-for-which-maybeunformedt-is-valid)).
 
@@ -907,7 +923,8 @@ such as assignment `impl`s name `^self.owned` without changing whenever a new
 
 Keeping `^x.fields` disjoint from `^x.owned` did not properly invalidate owned
 objects backed by storage within `x` (such as sum types or small-size
-optimization) when `x` is relocated (for example, during `UnsafeAlloc.Grow`).
+optimization) when `x` is relocated (for example, during
+`Core.UnsafeHeapArray.Grow`).
 
 ### Options considered
 

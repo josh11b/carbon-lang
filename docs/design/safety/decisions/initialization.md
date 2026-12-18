@@ -109,9 +109,9 @@ Recorded in the
     -   **Minuses:** Raises a destruction bug when `T` has a non-trivial
         destructor and does not implement `IsUnformed` (destroying a value
         created with `UnformedInit` must run `T`'s destructor); the motivating
-        `buf(T)` case for `HeapArray(MaybeUnformed(T))` was dropped in favor of
-        raw storage (`2026-10-22`; `josh11b` noted the current PR `#7640` option
-        does not appear to work).
+        `buf(T)` case for `Core.HeapArray(MaybeUnformed(T))` was dropped in
+        favor of raw storage (`2026-10-22`; `josh11b` noted the current PR
+        `#7640` option does not appear to work).
 2.  **`MaybeUnformed(T)` valid only when `T` has an unformed state**
     -   **Pluses:** Easiest option to start with and migrate from later if use
         cases motivate relaxing it (`2026-10-22`).

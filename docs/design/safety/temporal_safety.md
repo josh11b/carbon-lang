@@ -228,7 +228,7 @@ Different mutations invalidate different scopes of owned data (see
     valid. Growing a buffer relocates elements without destroying them, so
     `Core.Buf.PushBack` emits `invalidate(^Elts)` rather than
     `invalidate(^Elts.any)`.
--   _Destroying_ elements (as in `Core.Buf.Clear`, `HeapArray.Realloc`, or
+-   _Destroying_ elements (as in `Core.Buf.Clear`, `Core.HeapArray.Realloc`, or
     leaving a local scope) invalidates `^Elts.any` or `^x.any`, invalidating
     both the objects and everything they transitively own.
 -   _Switching alternatives_ of a sum type such as `Core.Optional(T)` or making
