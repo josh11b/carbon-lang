@@ -704,7 +704,10 @@ placeholder `|`...`|` pipe and `^A + ^B` notation introduced in `safety_24` and
         checking).
     -   Type compatibility for `^A T` / `^A ref x: T` allows same type, adapter
         conversions, derived-to-base plus adapter, or base-to-derived plus
-        adapter (rejecting unrelated types or sibling derived types).
+        adapter (rejecting unrelated types or sibling derived types; refined on
+        `2026-12-18` to separate place-set compatibility from value/pointer
+        conversions -- see
+        [#separating-place-set-type-compatibility-from-pointer-and-reference-conversions](#separating-place-set-type-compatibility-from-pointer-and-reference-conversions)).
     -   **Pluses:** Separates safety annotations from the rest of the type (so
         skipping them leaves `i32*` together, `2026-01-08`); concise (minimal
         extra punctuation; `chandlerc` liked omitting the space in `const^A` on
@@ -1329,6 +1332,86 @@ pointer to `Core.CppCompat.VoidBase`, analogous to C/C++ `void*`), except that
 arbitrary restriction for orthogonality
 ([Carbon goals](/docs/project/goals.md#code-that-is-easy-to-read-understand-and-write))
 while still diagnosing accidental mistakes when dereferenced.
+
+## Separating place-set type compatibility from pointer and reference conversions
+
+-   **Status:** decided _(2026-12-18)_
+-   **Units:**
+    [safety_32](../units/safety_32_place_set_argument_syntax.md)
+-   **Related:**
+    [PR #6357: C++ Interop: Mapping pointer types](https://github.com/carbon-language/carbon-lang/pull/6357),
+    [places.md#type-compatibility-and-aas-t](../places.md#type-compatibility-and-aas-t),
+    [initialization.md#directional-coremaybeunformedt-conversions-and-pr-7640-alignment](initialization.md#directional-coremaybeunformedt-conversions-and-pr-7640-alignment),
+    [capabilities.md#corecppcompatconstt-as-a-type-with-structural-corecppcompatnonconst](capabilities.md#corecppcompatconstt-as-a-type-with-structural-corecppcompatnonconst)
+
+### Problem
+
+`safety_32` permitted combining any typed place set with an adapter-related
+explicit type symmetrically without separating place-set type compatibility from
+value, reference, or pointer conversions. Separately, declaring two
+`Core.ImplicitAs` implementations for `^A T* -> ^A Core.CppCompat.VoidBase*`
+(mutable) and `^A T* -> const ^A Core.CppCompat.VoidBase*` collided after
+place-set erasure, failed to preserve `shared`, and left
+`core/prelude/types/cpp/void.carbon`'s `TODO` on `const`-correct widening
+unaddressed in generics.
+
+### Options considered
+
+1.  **Separate place-set type compatibility from underlying `as` / `unsafe as`
+    conversions, and make `VoidBase*` widening a built-in qualifier-preserving
+    pointer conversion** (`2026-12-18`; adopted)
+    -   **Pluses:** Keeps `^A.(as T)` safe as a place-set subset (including for
+        `unsafe adapt` chains such as `alias ^Elts = ^alloc.Elts.(as T);`) while
+        requiring actual value, reference, and pointer conversions to satisfy
+        the underlying directional conversion rules; parallels
+        `Derived* -> Base*` as a built-in pointer conversion (with
+        compiler-synthesized `Core.ImplicitAs` witnesses for `Core.Optional` and
+        generic `ImplicitAs` queries, lowering uniformly to a pointer bitcast
+        with zero erasure collision); preserves `const` and `shared` and avoids
+        committing unconstrained checked-generic `T: type` to mutable
+        `VoidBase*` widening (matching `core/prelude/types/cpp/void.carbon`'s
+        `TODO`).
+    -   **Minuses:** Checked generics that specifically convert a generic
+        mutable `^A T*` to mutable `Core.CppCompat.VoidBase*` cannot rely on
+        unconstrained `T: type` (requiring a non-`Const` constraint once C++
+        `const` adapters are introduced).
+2.  **Keep symmetric adapter compatibility or two `Core.ImplicitAs` `impl`s for
+    `VoidBase*`** (prior draft; rejected `2026-12-18`)
+    -   **Pluses:** Fewer conversion rules in `places.md`.
+    -   **Minuses:** Permits zero-`unsafe` unformed overwrites and C++ `const`
+        stripping across `unsafe adapt` boundaries; two `VoidBase*` `impl`s
+        collide after place-set erasure and drop `shared`.
+
+### Decision and rationale
+
+Adopted option 1 on `2026-12-18`: place-set type compatibility (`^A T*`,
+`^A ref x: T`, `^A.(as T)`) governs only which types can inhabit a place set
+(allowing both safe `adapt` and `unsafe adapt` chains) without granting a safe
+value, reference, or pointer conversion. Widening
+`^A T* -> ^B Core.CppCompat.VoidBase*` (`^A <= ^B`) is a built-in
+qualifier-preserving pointer conversion requiring `shared` to match, never
+stripping `const`, and requiring `T` to be non-`Const` (not unconstrained
+generic `T: type`) whenever the target is not always-`const` (`maybe_const`,
+`mutable`, or `shared`), while non-`shared` always-`const`
+`const ^B Core.CppCompat.VoidBase*` accepts all `T: type`.
+See the coupled decisions for `Core.MaybeUnformed(T)` in
+[initialization.md](initialization.md#directional-coremaybeunformedt-conversions-and-pr-7640-alignment)
+and `Core.CppCompat.Const(T)` / `Core.CppCompat.NonConst` in
+[capabilities.md](capabilities.md#corecppcompatconstt-as-a-type-with-structural-corecppcompatnonconst).
+
+### Agent analysis
+
+Agent soundness auditing (`2026-12-18`) verified that expressing `VoidBase*`
+widening as one user-level `impl forall [^A, T: type] ^A T* as
+Core.ImplicitAs(Core.CppCompat.VoidBase*)` fails under Carbon's own rules: `^A`
+(`maybe_const`) is mutually exclusive with `shared` place sets, a single `impl`
+cannot branch its output type on a constraint, and `Core.Optional(U) ->
+Core.Optional(T)` (`core/prelude/types/optional.carbon`) checks
+`U: Core.ImplicitAs(T)` on full target pointer types (where place sets live on
+`type`, not extended reference types). Modeling `VoidBase*` widening as a
+built-in pointer conversion paralleling `Derived* -> Base*` with
+compiler-synthesized `Core.ImplicitAs` witnesses resolves all three issues while
+lowering uniformly to a pointer bitcast.
 
 ## Pointer variance and forbidding multi-deduced unions in parameters
 

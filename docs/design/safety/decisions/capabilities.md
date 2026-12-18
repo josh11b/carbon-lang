@@ -746,3 +746,99 @@ design). For related open questions, see
 and
 [#deep-immutability-for-rust-shared-references-t](#deep-immutability-for-rust-shared-references-t)
 (leads issue `#8149`).
+
+## `Core.CppCompat.Const(T)` as a type with structural `Core.CppCompat.NonConst`
+
+-   **Status:** decided _(2026-12-18)_
+-   **Units:**
+    [safety_31](../units/safety_31_const_and_mutable.md)
+-   **Related:**
+    [PR #6357: C++ Interop: Mapping pointer types](https://github.com/carbon-language/carbon-lang/pull/6357),
+    [PR #7640: Reworking unformed state](https://github.com/carbon-language/carbon-lang/pull/7640),
+    [mutability.md#corecppcompatconstt](../mutability.md#corecppcompatconstt),
+    [places_and_place_sets.md#separating-place-set-type-compatibility-from-pointer-and-reference-conversions](places_and_place_sets.md#separating-place-set-type-compatibility-from-pointer-and-reference-conversions)
+
+### Problem
+
+`Core.CppCompat.Const(T)` models C++ `const` fields and `const` template
+arguments where Carbon has no place set. Without directional conversion rules
+and a generic widening guard, checked generics such as `Wrapper(T).Ptr()` can
+produce a mutable `^w.x Core.CppCompat.Const(i32)*` and widen it to mutable
+`Core.CppCompat.VoidBase*` (`Cpp.void*`), stripping C++ `const` without
+`unsafe`.
+
+### Options considered
+
+1.  **Option A -- Keep `Core.CppCompat.Const(T)` as an ordinary `type` and gate
+    mutable `VoidBase*` widening on a compiler-synthesized structural
+    non-`Const` constraint (`Core.CppCompat.NonConst`)** (`2026-12-18`; adopted)
+    -   **Pluses:** Preserves Carbon's invariant that all types are values of
+        type `type`; keeps unconstrained checked generics (`[T: type]`)
+        convertible to `const ^A Core.CppCompat.VoidBase*` with no extra
+        constraint while requiring `T: Core.CppCompat.NonConst` only for generic
+        mutable `VoidBase*` widening; concrete non-`Const` types satisfy
+        `Core.CppCompat.NonConst` automatically.
+    -   **Minuses:** Checked generics converting a generic mutable `^A T*` to
+        mutable `Core.CppCompat.VoidBase*` must declare
+        `T: Core.CppCompat.NonConst`.
+2.  **Option B -- Exclude `Core.CppCompat.Const(T)` from ordinary `T: type` in
+    checked generics** (`2026-12-18`; rejected)
+    -   **Pluses:** Avoids adding a non-`Const` constraint on generic mutable
+        `VoidBase*` widening.
+    -   **Minuses:** Violates Carbon's foundational invariant that types are
+        values of type `type` (not viable).
+
+### Decision and rationale
+
+Adopted option A on `2026-12-18` (rejecting option B as incompatible with
+Carbon's "types are values of type `type`" invariant):
+
+-   `Core.CppCompat.Const(T)` is an ordinary Carbon `type` with `unsafe adapt`
+    semantics and idempotent nesting; it implements `Core.Copy` and
+    `Core.Destroy` when `T` does, has no `Core.AssignWith`, `Core.Move`, or
+    `Core.UnformedInit` (suppressing synthesized `Core.AssignWith` on enclosing
+    composites/adapters with transitive `Core.CppCompat.Const` subobjects and
+    requiring every field, base, alternative, and adapted subobject to satisfy
+    `Core.UnformedInit` / `Core.Move` for any safe concrete or checked-generic
+    composite/adapter implementation, with custom overrides needing
+    `unsafe impl`), allows safe construction from `T` and `const`
+    `T -> Core.CppCompat.Const(T)` conversion, maps back to C++ `const T*`, and
+    forces reference/pointer conversions to `T` and member accesses to
+    always-`const` place sets (`const ^X`).
+-   The compiler synthesizes a sealed structural constraint
+    `Core.CppCompat.NonConst` (provisional name) satisfied by a type `T` iff `T`
+    is not `Core.CppCompat.Const(U)` and not an adapter, `Core.MaybeUnformed`,
+    `Core.Storage`, or `array` of a non-`NonConst` type. Built-in
+    `^A T* -> ^B Core.CppCompat.VoidBase*` widening requires `shared` to match,
+    never strips `const`, and requires `T: Core.CppCompat.NonConst` whenever the
+    target is not always-`const` (`maybe_const`, `mutable`, or `shared`), while
+    non-`shared` always-`const` `const ^B Core.CppCompat.VoidBase*` accepts all
+    `T: type`.
+
+### Agent analysis
+
+Agent soundness auditing (`2026-12-18`) established two structural requirements
+for option A:
+
+-   **Structural propagation of `Core.CppCompat.NonConst`:** A shallow rule
+    excluding only `Core.CppCompat.Const(...)` directly is bypassed by safe
+    `class MyConstAdapter { adapt Core.CppCompat.Const(i32); }` (casting `&s.k`
+    to `MyConstAdapter*` and widening to mutable `VoidBase*`), by
+    `array(Core.CppCompat.Const(i32), N)` (unlike C++ where `const int[N]` is
+    `const`), and by `Core.MaybeUnformed(Core.CppCompat.Const(i32))`.
+-   **Blocking in-place overwrites of `Core.CppCompat.Const(T)` and enclosing
+    aggregates:** Top-level `Core.CppCompat.NonConst` intentionally permits
+    `S* -> VoidBase*` for a class `S` containing a `const` field (matching C++),
+    so `Core.CppCompat.Const(T)` omits `Core.AssignWith`, `Core.Move`, and
+    `Core.UnformedInit`, enclosing composites/adapters suppress synthesized
+    `Core.AssignWith`, safe `Core.UnformedInit` and `Core.Move` implementations
+    on any composite or adapter (concrete or checked-generic) require every
+    field, base, alternative, and adapted subobject to satisfy
+    `Core.UnformedInit` / `Core.Move` respectively (custom overrides require
+    `unsafe impl`), and safe `Core.MaybeUnformed(T)` assignment /
+    `MakeUnformed()` / `Core.UnformedInit` require `T: Core.UnformedInit`.
+    Otherwise, generic `OverwriteUnformed`, a checked-generic
+    `impl forall [T: ...] Wrap(T) as Core.UnformedInit {}`, a temporary `~` move
+    (`~o.s`), or default aggregate assignment (`o.s = s`) could overwrite C++
+    `const` fields in place without invalidation (violating C++
+    `[basic.life]/8`).

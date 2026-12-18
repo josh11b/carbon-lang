@@ -407,6 +407,116 @@ how non-destructively moved-from objects enter unformed state (deferred to
 follow-up proposals after PR `#7640`), and C++ rvalue-reference (`&&`)
 parameter/return translation (`safety_44`) remain open.
 
+## Directional `Core.MaybeUnformed(T)` conversions and PR `#7640` alignment
+
+-   **Status:** decided _(2026-12-18; open reconciliation note against pending
+    PR `#7640` on implicit versus explicit `as T` for flow-proven
+    `Core.MaybeUnformed(T)`)_
+-   **Units:**
+    [safety_26](../units/safety_26_initialized_and_unformed_state.md),
+    [safety_29](../units/safety_29_flow_sensitivity_and_impl_selection.md)
+-   **Related:**
+    [PR #7640: Reworking unformed state](https://github.com/carbon-language/carbon-lang/pull/7640),
+    [initialization.md#coremaybeunformedt-and-adapter-conversions](../initialization.md#coremaybeunformedt-and-adapter-conversions),
+    [places_and_place_sets.md#separating-place-set-type-compatibility-from-pointer-and-reference-conversions](places_and_place_sets.md#separating-place-set-type-compatibility-from-pointer-and-reference-conversions)
+
+### Problem
+
+`safety_26` described `T -> Core.MaybeUnformed(T)` as "implicit and always
+allowed", which let mutable container pointers such as `&items.Ref(0)` convert
+to mutable `Core.MaybeUnformed(T)*` and overwrite elements as unformed.
+Meanwhile, pending PR `#7640` gave `Core.MaybeUnformed(T)` `unsafe adapt`
+semantics, restricted mutable `T -> Core.MaybeUnformed(T)`, and changed
+flow-proven `Core.MaybeUnformed(T) -> T` from implicit to explicit `as T`.
+
+### Options considered
+
+For `Core.MaybeUnformed(T) -> T` when flow-sensitive analysis proves a tracked
+place is definitely initialized (`2026-12-18` human review):
+
+1.  **Keep built-in flow-checked implicit `Core.MaybeUnformed(T) -> T` (along
+    with explicit `as T`) and use `unsafe as T` as the escape hatch**
+    (`2026-12-18`; adopted for the safety design, noting reconciliation with
+    pending PR `#7640`)
+    -   **Pluses:** Matches `safety_26` and `flow_sensitivity.md`'s two-type
+        conversion model; avoids redundant `as T` casts when passing a locally
+        initialized `Core.MaybeUnformed(T)` to a `T` target.
+    -   **Minuses:** Differs from pending PR `#7640`, which currently requires
+        explicit `as T` even when flow-proven definitely initialized.
+2.  **Require explicit `as T` matching PR `#7640`** (`2026-12-18`; not adopted
+    here, kept open for integrating `#7640` in the initialization safety
+    proposal)
+    -   **Pluses:** Matches pending PR `#7640` directly and avoids pass-1
+        implicit conversion matching before pass-2 flow checks.
+    -   **Minuses:** More verbose than implicit conversion on flow-proven
+        tracked places.
+
+### Decision and rationale
+
+Adopted option 1 alongside PR `#7640`'s `unsafe adapt` restrictions on
+`2026-12-18`:
+
+-   `T -> Core.MaybeUnformed(T)` is safe (implicit) only for initializing
+    expressions, `const` references and pointers, tracked non-escaping mutable
+    reference call arguments (on types with an unformed state and no transitive
+    `Core.CppCompat.Const` subobjects; never local `let ref` bindings), and
+    copyable or bit-preserving value expressions; mutable
+    `T* -> Core.MaybeUnformed(T)*` and untracked or escaping mutable references
+    require `unsafe as`.
+-   `Core.MaybeUnformed(T) -> T` stays a built-in (non-`Core.ImplicitAs`,
+    non-`Core.As`) conversion available implicitly or with `as T` when flow
+    analysis proves a tracked place is definitely initialized (leaving static
+    type, deduction, and `impl` lookup on `Core.MaybeUnformed(T)`), and requires
+    `unsafe as T` otherwise (including all pointer conversions). The difference
+    with PR `#7640`'s explicit `as T` is tracked as an open reconciliation item
+    for the initialization safety proposal.
+
+### Agent analysis
+
+Agent soundness auditing (`2026-12-18`) identified three necessary guards for
+these rules:
+
+-   **Signature-level non-escaping mutable
+    `ref T -> ref Core.MaybeUnformed(T)`:** Restricting safe mutable conversion
+    strictly to direct function-call arguments (forbidding local `let ref`
+    bindings) and rejecting it whenever the return type or any other parameter's
+    type, type arguments, erased external place sets, or `call` constraints can
+    carry a place set overlapping the converted argument blocks escapes through
+    direct pointer returns (`TakeUnformedAddr`), opaque wrappers
+    (`UnformedHolder(^A)`), value-passed `Core.Rc`/pointers/slices, and
+    callbacks under separate compilation.
+-   **`move_from`, destruction invalidation, `Core.UnformedInit` gating, and
+    handle invalidation on unformed writes:** Safe
+    `Core.MaybeUnformed(T).MakeUnformed()`, safe
+    `Core.MaybeUnformed(T) as Core.UnformedInit`, and safe in-place assignment
+    to `Core.MaybeUnformed(T)` (both unformed writes and formed
+    re-initialization) all require `T: Core.UnformedInit` (matching pending PR
+    `#7640`, which constrains `Core.MaybeUnformed(T)` itself to
+    `T: Core.UnformedInit`, and preventing in-place destruction and
+    reconstruction of types with transitive `Core.CppCompat.Const` subobjects
+    without invalidation). Writing an unformed value to a
+    `Core.MaybeUnformed(T)` place `^P`
+    (including assigning `MakeUnformed()`, not only `~`) runs `T`'s
+    destruction/overwrite invalidation (`invalidate(^P.owned.any)` when
+    overwriting a possibly-formed `T`), demotes overlapping tracked places, and
+    invalidates all overlapping unowned pointers, references, non-copying
+    values, and external-place-set wrappers (including wrappers whose external
+    place-set parameter is declared `of Core.MaybeUnformed(T)`, because
+    `places.md` permits them to hold private `^A T*` fields; only built-in
+    `Core.MaybeUnformed(T)*` pointers and `Core.MaybeUnformed(T)` references
+    stay valid) -- including across calls through `move_from`. Any
+    caller-reachable `^P` (including non-`owned` private `Core.MaybeUnformed`
+    fields of a parameter such as `self`) requires exposing `move_from` covering
+    `^P` in the signature unless `^P` is backed by an `owned` place set
+    (`disjoint owned` or `may_overlap owned`) whose `invalidate` effect is
+    emitted to discharge invalidation of overlapping handles without marking the
+    enclosing owner unformed (such as `RingBuffer`'s `^alloc.Elts` or
+    `Core.Optional`'s `^Elt`).
+-   **Built-in only (not `Core.ImplicitAs(T)`):** Keeping
+    `Core.MaybeUnformed(T)` from implementing `Core.ImplicitAs(T)` prevents
+    checked generics (`fn G[U: Core.ImplicitAs(T)](u: U) -> T`) from bypassing
+    flow checking.
+
 ## Related decisions in other topic files
 
 -   Dynamic initialization of globals before the first thread starts (open;
