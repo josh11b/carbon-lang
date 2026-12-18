@@ -18,8 +18,9 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 -   [Proposal summary table](#proposal-summary-table)
 -   [Cross-cutting incremental-landing plan](#cross-cutting-incremental-landing-plan)
 -   [Detailed proposal specifications](#detailed-proposal-specifications)
-    -   [Layer 0: Accepted baseline (trunk)](#layer-0-accepted-baseline-trunk)
+    -   [Layer 0: Accepted baseline and external prerequisites](#layer-0-accepted-baseline-and-external-prerequisites)
         -   [P0: Memory safety intro (#8118, on trunk)](#p0-memory-safety-intro-8118-on-trunk)
+        -   [External prerequisite: #7640 (Reworking unformed state, pending PR)](#external-prerequisite-7640-reworking-unformed-state-pending-pr)
     -   [Layer 1: Place sets, aliasing, flow sensitivity, and erasure](#layer-1-place-sets-aliasing-flow-sensitivity-and-erasure)
         -   [P1: Core places, const on place sets, and place-set argument syntax](#p1-core-places-const-on-place-sets-and-place-set-argument-syntax)
         -   [P2: Place-set parameter declarations and ^default](#p2-place-set-parameter-declarations-and-default)
@@ -79,6 +80,15 @@ focused, incremental upstream proposals (plus one post-proposal plain PR for
     [library_examples.md](../library_examples.md) whole as a zero-decision
     reference catalog, and [test_cases.md](../test_cases.md) lands last as a
     **plain non-proposal PR** to guide toolchain implementation.
+-   **External pending-PR prerequisite (`#7640`):**
+    [PR #7640: Reworking unformed state](https://github.com/carbon-language/carbon-lang/pull/7640)
+    (introducing `unsafe as`, `unsafe adapt`, `unsafe interface`, `unsafe impl`,
+    and `Core.MaybeUnformed(T)`) is assumed to land before `P7` (first normative
+    user of `unsafe as`). `P12` (`Initialization safety`, a transitive
+    descendant of `P7`) then updates `#7640`'s unformed-state design docs to
+    integrate them with place sets, `init`/`move_from` safety effects, and
+    flow-sensitive safety checking, and `P19` builds on `#7640`'s
+    `unsafe adapt`.
 -   **Single-topic coherence:** Fourteen of the 22 landing-target files land
     whole in a single PR. Eight multi-part documents split along clean
     conceptual seams (`places.md`, `mutability.md`, `type_erasure.md`,
@@ -161,8 +171,9 @@ than raw line count:
 
 ```mermaid
 flowchart TD
-  subgraph L0["Layer 0: Accepted baseline (trunk)"]
+  subgraph L0["Layer 0: Accepted baseline and external prerequisites"]
     P0["P0: Memory safety intro (#8118, on trunk)"]
+    PR7640["#7640: Reworking unformed state (pending PR)"]
   end
   subgraph L1["Layer 1: Place sets, aliasing, flow sensitivity, and erasure"]
     P1["P1: Core places, const on place sets, and place-set argument syntax"]
@@ -204,11 +215,13 @@ flowchart TD
   P4 --> P5
   P5 --> P6
   P6 --> P7
+  PR7640 --> P7
   P7 --> P8
   P7 --> P9
   P7 --> P10
   P10 --> P11
   P11 --> P12
+  PR7640 -.-> P12
   P8 --> P13
   P9 --> P13
   P12 --> P13
@@ -239,7 +252,11 @@ phase's retroactive-risk tier before drafting the proposals it unlocks:
     `#28`,
     `#30`, `#61`, `#69`, `#70`; note `#28` pairs with `#54`), then draft `P1`
     through `P6` sequentially.
-2.  **Phase 2 -- Layer 2 ownership and core categories (`P7`-`P14`):** Resolve
+2.  **Phase 2 -- Layer 2 ownership and core categories (`P7`-`P14`):** Ensure
+    external prerequisite
+    [PR #7640](https://github.com/carbon-language/carbon-lang/pull/7640) has
+    landed before `P7` (`unsafe as`) and `P12` (which updates `#7640`'s
+    unformed-state docs to integrate memory safety mechanisms). Resolve
     [Tier 2 retroactive-risk gaps](#tier-2-settle-before-drafting-layer-2-p7-p14)
     (`#27`, `#43`/`#23`, `#53`, `#54`, `#40`/`#56`, `#50`, `#63`,
     `#45`/`#47`/`#38`, `#21`/`#33`/`#60`, `#65`, `#57`, `#51`), `#16`'s
@@ -272,18 +289,19 @@ phase's retroactive-risk tier before drafting the proposals it unlocks:
 | ID | Layer | Prerequisites | Title | Spec+prose (DocL+Inc) | Decisions (new+#8118/open) | Total (est. / high) | Primary gaps |
 | :--- | :--- | :--- | :--- | ---: | ---: | ---: | :--- |
 | `P0` | L0 | None | Memory safety intro (#8118, on trunk) | 662 (trunk) | 0 | trunk | None |
+| `#7640` | Ext | None | Reworking unformed state (pending PR) | external | -- | external | None |
 | `P1` | L1 | `P0` | Core places, const on place sets, and place-set argument syntax | 777 (602+40) | 7+4/0 | 1291 / 1449 | #19 |
 | `P2` | L1 | `P1` | Place-set parameter declarations and ^default | 361 (201+25) | 3+0/0 | 548 / 605 | #28, #61, #67 |
 | `P3` | L1 | `P2` | Return place sets, const-preserving APIs, and checked generics | 583 (413+35) | 5+0/0 | 901 / 999 | #14, #17 |
 | `P4` | L1 | `P3` | Alias tracking, overlap constraints, and parameter shortcuts | 418 (258+25) | 4+1/1 | 640 / 694 | #13 |
 | `P5` | L1 | `P4` | Two-pass flow sensitivity, auto deduction, and erasure | 416 (256+25) | 1+3/1 | 639 / 699 | #74 (open) |
 | `P6` | L1 | `P5` | Variance, two-pass place-set deduction, and pointer assignment | 540 (380+25) | 5+1/0+1s | 713 / 766 | #29, #30, #52, #69, #70, #75 |
-| `P7` | L2 | `P6` | Ownership foundations | 380 (210+35) | 6+1/1+1s | 664 / 757 | #27, #43, #76 |
+| `P7` | L2 | `P6`, `#7640` | Ownership foundations | 380 (210+35) | 6+1/1+1s | 664 / 757 | #27, #43, #76 |
 | `P8` | L2 | `P7` | Forward-declared place sets and acyclicity | 314 (154+25) | 2+0/0 | 442 / 481 | #53 |
 | `P9` | L2 | `P7` | Infinite regular place sets | 205 (55+15) | 1+0/0 | 237 / 247 | #72 |
 | `P10` | L2 | `P7` | Immutable borrows, value acquisition, and two-type impl lookup | 573 (413+25) | 3+2/2 | 737 / 793 | #23, #54 |
 | `P11` | L2 | `P10` | Safety effects, temporal safety, and hybrid mechanisms | 971 (781+55) | 4+1/2 | 1272 / 1422 | #40, #56, #64 |
-| `P12` | L2 | `P11` | Initialization safety | 585 (410+40) | 2+1/3 | 781 / 829 | #18, #36, #37, #45, #58, #63, #68 |
+| `P12` | L2 | `P11` (updates `#7640`) | Initialization safety | 585 (410+40) | 2+1/3 | 781 / 829 | #18, #36, #37, #45, #58, #63, #68 |
 | `P13` | L2 | `P8`, `P9`, `P12` | Single ownership | 674 (484+55) | 4+0/1 | 832 / 866 | #21, #22, #26, #32, #33, #38, #60, #73 |
 | `P14` | L2 | `P13` | Multiple ownership | 484 (309+40) | 3+0/1 | 659 / 708 | #41, #65 |
 | `P15` | L3 | `P14` | Inheritance and dynamic polymorphism | 424 (259+30) | 1+1/0 | 499 / 523 | #31, #57, #77 |
@@ -350,7 +368,7 @@ example upgrades (all strictly from descendants of each seeding proposal):
 
 ## Detailed proposal specifications
 
-### Layer 0: Accepted baseline (trunk)
+### Layer 0: Accepted baseline and external prerequisites
 
 #### P0: Memory safety intro (#8118, on trunk)
 
@@ -372,6 +390,26 @@ example upgrades (all strictly from descendants of each seeding proposal):
     to `P1`-`P18` below so no rationale is dropped.
 -   **Owned `decisions/` packets:** None.
 -   **Primary soundness gaps:** None.
+
+#### External prerequisite: #7640 (Reworking unformed state, pending PR)
+
+-   **Status:** Pending external PR
+    ([#7640: Reworking unformed state](https://github.com/carbon-language/carbon-lang/pull/7640)),
+    authored outside the safety proposal series and assumed to land before
+    Layer 2 (`P7` and `P12`).
+-   **What it supplies to the DAG:**
+    -   `unsafe as` and `Core.UnsafeAs` (first used normatively in `P7` for
+        `^unsafe` pointer conversions in `ownership.md`).
+    -   `Core.MaybeUnformed(T)` (with `unsafe adapt` semantics),
+        `Core.UnformedInit`, `Core.IsUnformed`, `Core.DefaultOrUnformed`,
+        `Core.AssignToUnformedWith`, and the baseline unformed-state flow rules
+        in `/docs/design/values.md`,
+        `/docs/design/expressions/as_expressions.md`, and
+        `/docs/design/expressions/implicit_conversions.md` (updated and
+        integrated with place sets, `init`/`move_from` effects, and flow-checked
+        safety rules in `P12`).
+    -   `unsafe adapt`, `unsafe interface`, and `unsafe impl` (used in `P12`
+        and later in `P19` for C++ `unsafe adapt` and `Core.CppCompat.Const`).
 
 ### Layer 1: Place sets, aliasing, flow sensitivity, and erasure
 
@@ -778,7 +816,7 @@ example upgrades (all strictly from descendants of each seeding proposal):
 
 #### P7: Ownership foundations
 
--   **Prerequisites:** `P6`
+-   **Prerequisites:** `P6`, `#7640` (`unsafe as`)
 -   **Decision load and estimated size:** **6 new decided** + 1 `#8118` + 1 open
     packets; **380 spec+prose lines** (135 proposal + 210 owned doc sections +
     35 incremental diffs); **~664 total lines** est. / **~757 lines** high
@@ -791,7 +829,10 @@ example upgrades (all strictly from descendants of each seeding proposal):
     `^self.owned`/`may_overlap owned` in `Associated place-set constants`),
     `alias_tracking.md` (`owned` overlap at L66-72), and `type_erasure.md`
     (`Core.Box` caller example).
--   **Closed-world deferrals and Workflow 4 notes:** `ownership.md` states
+-   **Closed-world deferrals and Workflow 4 notes:** `P7` is the first proposal
+    to rely normatively on `#7640`'s `unsafe as` (for `^unsafe` pointer
+    conversions in `ownership.md`), while `#7640`'s `Core.MaybeUnformed`
+    integration is deferred to `P12`. `ownership.md` states
     ownership and relocation invalidation using `#8118`'s conceptual
     invalidation and defers `Forward-declaring owning place sets` and
     `acyclicity` links (L112-114, 179) to `P8`, `mutability.md` copy-depth link
@@ -1065,7 +1106,8 @@ example upgrades (all strictly from descendants of each seeding proposal):
 
 #### P12: Initialization safety
 
--   **Prerequisites:** `P11`
+-   **Prerequisites:** `P11` (transitively depends on `#7640` by way of `P7`;
+    directly updates `#7640`'s unformed-state docs)
 -   **Decision load and estimated size:** **2 new decided** + 1 `#8118` + 3 open
     packets; **585 spec+prose lines** (135 proposal + 410 owned doc sections +
     40 incremental diffs); **~781 total lines** est. / **~829 lines** high
@@ -1075,7 +1117,14 @@ example upgrades (all strictly from descendants of each seeding proposal):
         parameter types (26L)
     -   [initialization.md](../initialization.md) (whole file, 364L)
 -   **Incremental updates to earlier docs:** Create `initialization.md` whole,
-    complete `flow_sensitivity.md` (`Methods with weaker parameter types` --
+    update `#7640`'s unformed-state design docs (`/docs/design/values.md`,
+    `/docs/design/expressions/as_expressions.md`, and
+    `/docs/design/expressions/implicit_conversions.md`) to integrate unformed
+    state with place sets, `init(^A)`/`move_from(^A)` effects, and flow-checked
+    safety rules (replacing `#7640`'s placeholder effect syntax and reconciling
+    any conversion deltas such as implicit versus explicit `as T` on flow-proven
+    definitely initialized `Core.MaybeUnformed(T)`), complete
+    `flow_sensitivity.md` (`Methods with weaker parameter types` --
     `Process`/`MyProcess` lands once in final Carbon syntax with
     `Core.MaybeUnformed` and `init(^self)` -- plus `Core.MaybeUnformed` at
     L57-58 and in `Conversion between two types`), and update `README.md`,
@@ -1087,7 +1136,9 @@ example upgrades (all strictly from descendants of each seeding proposal):
     `Core.MaybeUnformed` adapter in `^A.(as T)`), `ownership.md`
     (`Core.MaybeUnformed` bullet), and `temporal_safety.md` (unformed
     invalidation link).
--   **Closed-world deferrals and Workflow 4 notes:** `initialization.md` uses
+-   **Closed-world deferrals and Workflow 4 notes:** Builds on landed `#7640`
+    (drop or narrow any of the three `open` `initialization.md` decision packets
+    below that `#7640` settles upon landing). `initialization.md` uses
     `invalidate(^p.owned)` (or non-owning `Handle` fields) in `PairOfBoxes.Swap`
     and `Core.Box` in raw-storage examples until `move` and `Core.Buf` land in
     `P13`, defers cross-thread (`P17`) and globals (`P18`) links (avoiding hard
@@ -1563,7 +1614,9 @@ example upgrades (all strictly from descendants of each seeding proposal):
     `temporal_safety.md`, `initialization.md`, `inheritance.md`
     (`unsafe extend base` C++ link), and `data_race_safety.md` (`Globals` C++
     link).
--   **Closed-world deferrals and Workflow 4 notes:** **Coarse Layer 4 boundary
+-   **Closed-world deferrals and Workflow 4 notes:** Builds on `#7640`'s
+    `unsafe adapt` (transitively by way of `P7`) for developer-defined C++ type
+    translations and `Core.CppCompat.Const(T)`. **Coarse Layer 4 boundary
     (re-evaluate before starting Layer 4)** once `#1`-`#5` and `#44`/`#46`/`#48`
     settle. Strong candidate to split into `P19a` (strict C++ interop and
     signature heuristics; ~690L spec, 2 packets, unlocks `P21`) and `P19b`
