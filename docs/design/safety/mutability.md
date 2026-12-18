@@ -568,6 +568,66 @@ which Carbon otherwise expresses in
 [extended types](/docs/design/values.md#extended-types) (see
 [translating C++ types and signatures](cpp_interop.md#translating-c-types-and-signatures)).
 
+`Core.CppCompat.Const(T)` is an ordinary Carbon `type` (satisfying `T: type` in
+generics) with `unsafe adapt` semantics and idempotent nesting
+(`Core.CppCompat.Const(Core.CppCompat.Const(T))` is `Core.CppCompat.Const(T)`):
+
+-   It implements `Core.Copy` when `T: Core.Copy` and `Core.Destroy` when
+    `T: Core.Destroy` (matching C++, where `const` objects can be copied and
+    destroyed), while providing no `Core.AssignWith`, no other mutating
+    `ref self` methods, and no `Core.Move` or `Core.UnformedInit`. For any
+    composite or adapter (class, struct, tuple, array, choice, derived class, or
+    adapter):
+    -   Synthesized default `Core.AssignWith` is suppressed whenever a
+        transitive `Core.CppCompat.Const(U)` subobject is present.
+    -   Safe `Core.UnformedInit` and `Core.Move` implementations (whether
+        synthesized or manual, including checked-generic `impl forall`
+        declarations) require every field, base, alternative, and adapted
+        subobject to itself satisfy `Core.UnformedInit` or `Core.Move`
+        respectively; any custom implementation bypassing that structural
+        requirement needs `unsafe impl` (matching pending
+        [PR #7640](https://github.com/carbon-language/carbon-lang/pull/7640)'s
+        `unsafe interface UnformedInit`). This matches C++'s deleted `operator=`
+        and prevents concrete or checked-generic composites and adapters from
+        overwriting C++ `const` subobjects in place through
+        `Core.MaybeUnformed`, temporary `~` moves, or aggregate assignment
+        without post-monomorphization errors.
+-   Initializing a `Core.CppCompat.Const(T)` from a `T` value or initializing
+    expression (and converting `const ^A T*` / `const ^A ref T` to
+    `const ^A Core.CppCompat.Const(T)*` /
+    `const ^A ref Core.CppCompat.Const(T)`) is safe and implicit.
+-   Converting a `Core.CppCompat.Const(T)` place `^X` to a reference or pointer
+    to `T` (or accessing a member of `Core.CppCompat.Const(T)`) always forces
+    the resulting place set to **always-`const`** (`const ^X`), regardless of
+    `^X`'s input mutability (while value conversions `Core.CppCompat.Const(T) ->
+    T` are safe for copyable `T`). This permits `let ok: const ^s.k i32* =
+    &s.k;`, reading `s.m.a` as `const`, and `let const ref ok = Id(ref s.k);`,
+    while rejecting mutable `^s.k i32*`, `let ref bad = Id(ref s.k);`, and
+    returning `maybe_const` `^A ref i32` from `const ^A ref
+    Core.CppCompat.Const(i32)`. Obtaining a mutable or `maybe_const` reference
+    or pointer to `T` requires `unsafe as`.
+-   Across C++ interop, `Core.CppCompat.Const(T)*` maps back to C++ `const T*`.
+-   To prevent checked generics from manufacturing a mutable
+    `^w.x Core.CppCompat.Const(U)*` and widening it to mutable
+    `Core.CppCompat.VoidBase*` (`Cpp.void*`), the compiler synthesizes a sealed
+    structural marker constraint `Core.CppCompat.NonConst` satisfied by a type
+    `T` if and only if `T` is **not** `Core.CppCompat.Const(U)`, an adapter
+    (`adapt` or `unsafe adapt`) of a non-`NonConst` type,
+    `Core.MaybeUnformed(U)` or `Core.Storage(U)` of a non-`NonConst` type, or
+    `Core.Array(U, N)` (`array(U, N)`) of a non-`NonConst` type (a class,
+    struct, tuple, or derived class merely _containing_ a
+    `Core.CppCompat.Const(U)` field still satisfies top-level `NonConst`,
+    matching C++ where `S*` converts to `void*` while `&s.k` does not; in-place
+    mutation of such aggregates is blocked separately by suppressing synthesized
+    `Core.AssignWith` and gating safe `Core.UnformedInit` and `Core.Move` on
+    every subobject above). The built-in
+    `^A T* -> ^B Core.CppCompat.VoidBase*` pointer conversion
+    ([type compatibility](places.md#type-compatibility-and-aas-t)) requires
+    `shared` to match, never strips `const`, and requires
+    `T: Core.CppCompat.NonConst` whenever the target is not always-`const`
+    (`maybe_const`, `mutable`, or `shared`), while non-`shared` always-`const`
+    `const ^B Core.CppCompat.VoidBase*` accepts all `T: type`.
+
 ## Future work
 
 -   _Fine-grained `const` (view types) and named field groups._ Per-field

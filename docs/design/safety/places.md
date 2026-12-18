@@ -340,7 +340,12 @@ optional.
 
 Combining a typed place set with an explicit type expression (such as `^A i32*`
 or `^A ref x: i32`) yields a place set with the explicit type when the two types
-are identical or connected by one of three conversion sequences:
+are identical or connected by one of three conversion sequences (including safe
+`adapt` and `unsafe adapt` chains such as
+[`Core.MaybeUnformed(T)`](initialization.md#coremaybeunformedt-and-adapter-conversions),
+`Core.Storage(T)`, and
+[`Core.CppCompat.Const(T)`](mutability.md#corecppcompatconstt), as well as
+`Core.CppCompat.VoidBase`):
 
 -   adapter conversions,
 -   derived-to-base and adapter conversions, or
@@ -351,10 +356,60 @@ Unrelated types and distinct derived types of a common base are rejected.
 The subset operator `^A.(as T)` selects the places in `^A` that have type `T`
 or can convert to `T` under these rules, yielding a place set of type `T`. It
 works for adapter narrowing (such as `^alloc.Elts.(as T)` for
+`Core.Storage(T)` or
 [`Core.MaybeUnformed(T)`](initialization.md#coremaybeunformedt-and-adapter-conversions)),
 widening to `Core.CppCompat.VoidBase` to drop a specific element type (as in
 arenas), and dynamic downcasts from a base class or `dyn` interface (see
 [inheritance and dynamic polymorphism](inheritance.md#dyn-interfaces-and-dynamic-casts)).
+
+Place-set type compatibility governs only which types can inhabit a place set;
+it does not by itself authorize a safe value, reference, or pointer conversion.
+Converting a value, reference, or pointer between `^A U*` / `^A ref U` and
+`^A T*` / `^A ref T` must also satisfy the underlying conversion rules (`as`,
+`Core.ImplicitAs`, or `unsafe as`):
+
+-   Ordinary `adapt` types remain symmetric under explicit `as` (with no
+    implicit conversion), while preserving any `unsafe adapt` or
+    `Core.CppCompat.Const` restriction along the adapter chain.
+-   `Core.CppCompat.Const(T)` has `unsafe adapt` semantics: converting a
+    `Core.CppCompat.Const(T)` place `^X` to a reference or pointer to `T` (or
+    accessing its members) always forces the resulting place set to
+    always-`const` (`const ^X`); obtaining a mutable or `maybe_const` reference
+    or pointer to `T` requires `unsafe as` (see
+    [`Core.CppCompat.Const(T)`](mutability.md#corecppcompatconstt)).
+-   `Core.MaybeUnformed(T)` has `unsafe adapt` semantics: `^A.(as T)` remains
+    safe strictly as a place-set subset (for example, in `alias` declarations),
+    while safe `T -> Core.MaybeUnformed(T)` and `Core.MaybeUnformed(T) -> T`
+    conversions follow
+    [initialization safety](initialization.md#coremaybeunformedt-and-adapter-conversions)
+    (mutable `T* -> Core.MaybeUnformed(T)*`, untracked or escaping mutable
+    references, and all `Core.MaybeUnformed(T)* -> T*` pointer conversions
+    require `unsafe as`).
+-   `Core.Storage(T)` has `unsafe adapt` semantics: `^A.(as T)` remains safe
+    strictly as a place-set subset, while all conversions between
+    `Core.Storage(T)` and `T` require `unsafe as` (see
+    [raw-storage initialization](initialization.md#double-initialization-and-raw-storage-initialization)).
+-   Widening `^A T* -> ^B Core.CppCompat.VoidBase*` (`^A <= ^B`) is a built-in
+    qualifier-preserving pointer conversion (paralleling `Derived* -> Base*`,
+    with compiler-synthesized `Core.ImplicitAs` witnesses for `Core.Optional`
+    and generic `ImplicitAs` queries, lowering uniformly to a pointer bitcast
+    with zero erasure collision). It requires `shared` to match (both `shared`
+    or both non-`shared`), never strips `const`, and requires `T` to satisfy the
+    structural, compiler-synthesized non-`Const` constraint
+    `Core.CppCompat.NonConst` whenever the target is not always-`const`
+    (`maybe_const`, `mutable`, or `shared`):
+    -   Always-`const` non-`shared` `const ^B Core.CppCompat.VoidBase*`:
+        accepts any non-`shared` `^A` (`const`, `maybe_const`, or `mutable`) and
+        all `T: type` (including `Core.CppCompat.Const(U)`, adapters,
+        `Core.MaybeUnformed`, `Core.Storage`, or arrays thereof, and
+        unconstrained checked-generic `T: type`).
+    -   `maybe_const` non-`shared` `^B Core.CppCompat.VoidBase*`: requires
+        non-`shared` `maybe_const` or `mutable` `^A` (not always-`const`) and
+        `T: Core.CppCompat.NonConst`.
+    -   `mutable` non-`shared` `^B Core.CppCompat.VoidBase*`: requires
+        non-`shared` `mutable ^A` and `T: Core.CppCompat.NonConst`.
+    -   `shared ^B Core.CppCompat.VoidBase*`: requires `shared ^A` and
+        `T: Core.CppCompat.NonConst`.
 
 ### Single namespace and unions
 
