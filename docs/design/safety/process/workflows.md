@@ -17,6 +17,7 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 -   [Workflow 3: Design the proposal dependency DAG](#workflow-3-design-the-proposal-dependency-dag)
 -   [Workflow 4: Draft and verify an incremental proposal](#workflow-4-draft-and-verify-an-incremental-proposal)
 -   [Workflow 5: Update the trajectory log](#workflow-5-update-the-trajectory-log)
+-   [Workflow 6: Draft a Carbon leads question](#workflow-6-draft-a-carbon-leads-question)
 
 <!-- tocstop -->
 
@@ -27,11 +28,11 @@ before starting any workflow below.
 
 ## Core rule: separate authoring from adversarial verification
 
-Every substantive design edit and every proposal draft must pass an adversarial
-review run in a **fresh context** (a separate subagent that did not author the
-change). The reviewer tries to break the change — constructing counterexamples,
-checking invariants, and auditing provenance — rather than summarizing what
-reads well.
+Every substantive design edit, leads-question draft, and proposal draft must
+pass an adversarial review run in a **fresh context** (a separate subagent that
+did not author the change). The reviewer tries to break the change --
+constructing counterexamples, checking invariants, and auditing provenance --
+rather than summarizing what reads well.
 
 Whenever an edit addresses adversarial findings, re-run every gate affected by
 that edit before finishing. Never claim a verification you did not run directly;
@@ -295,3 +296,46 @@ on every commit):
     [the prek skill](/.agents/skills/prek/SKILL.md).
     If [trajectories.md](trajectories.md) grows past ~1,000 lines, split
     historical sessions into `process/trajectories/`.
+
+## Workflow 6: Draft a Carbon leads question
+
+Use this workflow when preparing a blocking
+[leads question](/.github/ISSUE_TEMPLATE/03_leads_question.yml) issue on GitHub
+(for example, to settle syntax or design tradeoffs ahead of a proposal). Never
+create or edit GitHub issues directly (see
+[the GitHub CLI skill](/.agents/skills/github_cli/SKILL.md)); deliver the draft
+for the human to edit and file.
+
+1.  **Verify compiler and design facts before outlining options:** Before
+    proposing options or stating grammar conflicts, inspect the actual
+    implementation and existing design docs (`toolchain/lex/token_kind.def`,
+    `toolchain/parse/`, `docs/design/`, `decisions/`, and
+    [soundness_gaps.md](soundness_gaps.md)). Do not rely on memory for what
+    Carbon's parser allows, what redeclaration rules require, what prior open
+    discussions already decided, or whether an option was already shown unsound.
+2.  **Scope tightly and keep draft 1 short:** Target **1–2 tightly coupled
+    questions** and roughly **500–900 words** (matching recent Carbon leads
+    questions rather than a full proposal spec). Follow
+    [the leads-question template](/.github/ISSUE_TEMPLATE/03_leads_question.yml)
+    (single-paragraph BLUF `Summary of issue:`, neutral `Details:`, public links
+    in `Any other information`),
+    [Carbon's contribution guidelines](/CONTRIBUTING.md#make-your-point-concisely)
+    (double-hyphen ` -- ` instead of em dashes, `developer` rather than `user`,
+    no walls of text), and
+    [evolution governance](/docs/project/evolution.md#discussion-on-blocking-issues)
+    (surface tradeoffs neutrally rather than advocating or steering with one
+    option's syntax in unrelated examples).
+3.  **Ground examples in `trunk` and plain prose:** Use only constructs already
+    on `trunk` (such as
+    [proposal #8118](/proposals/p008118-memory-safety-intro.md)) or briefly
+    defined inline in a short background paragraph -- avoid unlanded working-doc
+    helper types, internal-only URLs, or local `process/` / `decisions/` /
+    `units/` paths. State each tradeoff in one plain, concrete sentence rather
+    than compressed shorthand.
+4.  **Adversarially review -- then verify "blockers" against the compiler:** Run
+    a fresh-context adversarial review checking parser/keyword hazards,
+    soundness, missing alternatives, scope, neutrality, and Carbon
+    wording/style/brevity. Before rewriting around any finding labeled a
+    "blocker", verify it directly against `toolchain/parse/` or
+    `toolchain/check/` to filter out false positives (for example, valid
+    cross-declaration reuse of an existing `TOKEN_MODIFIER`).
