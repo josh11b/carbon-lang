@@ -128,7 +128,10 @@ When documents disagree, resolve precedence in this order:
 ## Change-propagation contract
 
 When editing safety documentation, update every coupled artifact in the same
-change:
+change (or, for large cross-cutting gap fixes spanning spec docs, library
+sketches, `decisions/`, [test_cases.md](../test_cases.md), and `process/`, in a
+layered commit stack ordered so every intermediate commit keeps valid internal
+links):
 
 | Trigger | Required updates |
 | :--- | :--- |

@@ -36,8 +36,10 @@ rather than summarizing what reads well.
 
 Whenever an edit addresses adversarial findings, re-run every gate affected by
 that edit before finishing. Never claim a verification you did not run directly;
-attribute subagent findings explicitly or re-verify primary files and commands
-yourself.
+verify every subagent finding -- both blockers and incidental side-notes (such
+as alleged broken anchors, missing links, or parser conflicts) -- against
+primary files and commands before acting on it or surfacing it to a human, or
+attribute it explicitly as unverified.
 
 ## Soundness attack checklist
 
@@ -112,13 +114,28 @@ a design rule, library signature, or gap fix:
     change not already settled by a human decision in `decisions/`, present the
     counterexample and options to a human and wait for approval before editing
     landing-target design docs.
-4.  **Adversarially attack the approved fix:** In a fresh reviewer context, run
-    the [Soundness attack checklist](#soundness-attack-checklist) against the
-    change and verify no cases in [test_cases.md](../test_cases.md) regress.
-5.  **Propagate updates across all coupled files:** Follow the
+4.  **Adversarially attack the approved rule sketch before full propagation:**
+    Before editing all coupled design docs, `decisions/`,
+    [test_cases.md](../test_cases.md), and
+    [proposal_roadmap.md](proposal_roadmap.md), run the
+    [Soundness attack checklist](#soundness-attack-checklist) in a fresh
+    reviewer context against a compact rule sketch and minimal valid/invalid
+    counterexamples (checking Carbon syntax and verifying each `❌` case fails
+    only for the stated reason). Iterate on the sketch until clean so soundness
+    hardening does not trigger repeated full-tree re-edits.
+5.  **Propagate updates across all coupled files and split large stacks:**
+    Follow the
     [Change-propagation contract](README.md#change-propagation-contract) --
     including a post-edit search across all non-frozen safety docs for any
-    renamed or removed construct -- and run `prek` per
+    renamed or removed construct -- and verify no cases in
+    [test_cases.md](../test_cases.md) regress. For large cross-cutting gap fixes
+    spanning spec docs, library sketches, `decisions/`,
+    [test_cases.md](../test_cases.md), and `process/`, split the result upfront
+    into a layered stack of reviewable commits (`spec -> library -> decisions ->
+    tests -> process`, ordered so every intermediate commit keeps valid internal
+    links) rather than one monolithic `@` commit. Re-verify the landed diff in a
+    fresh context for cross-file consistency and closed-world roadmap
+    boundaries, and run `prek` per
     [the prek skill](/.agents/skills/prek/SKILL.md) until clean.
 
 ## Workflow 2: Audit cross-document consistency and soundness
@@ -184,7 +201,11 @@ constraints:
     alternative is dropped. Keep late-layer boundaries (such as data-race safety
     and interop while their major open design clusters remain unresolved)
     appropriately coarse so early-layer proposals stay concrete without
-    over-specifying unsettled downstream splits.
+    over-specifying unsettled downstream splits. Prefer heading anchors or
+    section titles over exact `L###` line citations whenever creating or
+    updating entries in [proposal_roadmap.md](proposal_roadmap.md), and refresh
+    file/section line-count estimates at phase checkpoints (or by script right
+    before drafting a Layer) rather than on every individual gap commit.
 4.  **Explicit gap triage:** Tag every active entry in
     [soundness_gaps.md](soundness_gaps.md) with the proposal it blocks, or mark
     it explicitly as a documented open question deferred past that proposal.
@@ -295,9 +316,11 @@ on every commit):
     (and consider updating [workflows.md](workflows.md) or user rules when a
     failure repeats), update the cursor table (`Turns`, `last_step_index`,
     `Commit range`), and run `prek` per
-    [the prek skill](/.agents/skills/prek/SKILL.md).
-    If [trajectories.md](trajectories.md) grows past ~1,000 lines, split
-    historical sessions into `process/trajectories/`.
+    [the prek skill](/.agents/skills/prek/SKILL.md), and commit the checkpoint
+    directly (`jj --no-pager commit -m "checkpoint"`) without waiting for human
+    review when the change only updates [trajectories.md](trajectories.md). If
+    [trajectories.md](trajectories.md) grows past ~1,000 lines, split historical
+    sessions into `process/trajectories/`.
 
 ## Workflow 6: Draft a Carbon leads question
 
