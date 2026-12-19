@@ -192,10 +192,10 @@ leaking no resources). Every other operation on an unformed object is an error.
 
 Because safe code relies on a type's unformed-state invariants for sound
 destruction, assignment, and field access, Carbon defines six
-`unsafe interface`s in `Core` (implemented with `unsafe impl` using Carbon's
-modifier order `extend final unsafe impl`, restricted to the defining library of
-`Self`'s root or `Core`, and initially limited to `final` classes without a
-vtable; see
+`unsafe interface`s in `Core` (implemented with `unsafe impl`, provisionally
+ordered `extend final unsafe impl` matching `#7640`, restricted to the defining
+library of `Self`'s root or `Core`, and initially limited to `final` classes
+without a vtable; see
 [`Core.UnformedInit`](library_examples.md#coredefault-coredefaultorunformed-and-coreunformedinit)):
 
 -   `Core.UnformedInit` (`private let StructT: type; fn Op() ->
@@ -336,8 +336,9 @@ unformed_) plus static-only _uninitialized_:
 -   _Local `Core.MaybeUnformed(T)` initial states:_ `var y:
     Core.MaybeUnformed(T);` always invokes `T.impl(Core.UnformedInit.Op)()` and
     starts _definitely unformed_. `var y: Core.MaybeUnformed(T) = expr;` starts
-    _definitely initialized_ only when `expr` initializes a formed `T`
-    (converted by built-in `T -> Core.MaybeUnformed(T)`) or is a tracked
+    _definitely initialized_ only when `expr` initializes a formed `T` converted
+    by the built-in `T -> Core.MaybeUnformed(T)` conversion (never a user
+    `Core.ImplicitAs`, which leaves `y` _maybe unformed_) or is a tracked
     _definitely initialized_ `Core.MaybeUnformed(T)`, starts _definitely
     unformed_ when initialized directly from `T.impl(Core.UnformedInit.Op)()`,
     and starts _maybe unformed_ otherwise. Parameters of static type
@@ -536,9 +537,21 @@ interior-mutable sentinel fields that could be mutated through `shared ref`;
 member-wise composites expose read-only `Core.MaybeUnformed` member fields) and
 methods opting into `Core.MaybeUnformed(Self)` on `self`. Any user `impl` whose
 `Self` is or can instantiate to `Core.MaybeUnformed(...)` is rejected for
-`Core.Default`, `Core.AssignWith`, and `Core.AssignUnformedWith`, and any user
-`impl` of `Core.ImplicitAs` or `Core.As` whose target type is or can instantiate
-to `Core.MaybeUnformed(...)` is rejected.
+`Core.Default` (orphan-safe, since `Core.Default` has no extra type parameter
+and admits no open blanket; `#7640` also rejects it for
+`Core.AssignUnformedWith`, pending reconciliation of its open-blanket
+interaction). `Core.AssignWith`, `Core.ImplicitAs`, and `Core.As` remain open on
+`Core.MaybeUnformed(...)` so open-world blankets such as
+`impl forall [T: MyInterface] T as Core.AssignWith(LocalTag)` and
+`impl forall [Dest: MyInterface] MySource as Core.As(Dest)` remain valid under
+separate compilation: soundness is preserved because `=` on
+`Core.MaybeUnformed(T)` routes through compiler-sealed
+`T as Core.AssignToUnformedWith(U)` (never `Core.AssignWith`) and
+`var y: Core.MaybeUnformed(T) = expr;` marks `y` _definitely initialized_ only
+for the built-in `T -> Core.MaybeUnformed(T)` conversion (never a user
+`Core.ImplicitAs`). (Note that routing concrete `Core.MaybeUnformed(T)` `=` away
+from `Core.AssignWith` creates a generic-vs-concrete `=` divergence trade-off
+tracked with pending `#7640`.)
 
 Directional, mutability-aware conversions govern `T` and `Core.MaybeUnformed(T)`
 (assuming category-preserving extended-type conversions per pending

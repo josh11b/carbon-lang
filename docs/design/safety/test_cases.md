@@ -1934,18 +1934,28 @@ class NoUnformedHandle {
 // `Core.Storage(NoUnformedHandle)` for arbitrary-`T` backing storage).
 fn BadMaybeUnformed(ref m: Core.MaybeUnformed(NoUnformedHandle));
 
-// ❌ Error: user `impl`s whose `Self` or target is (or can instantiate to)
-// `Core.MaybeUnformed(...)` are rejected for `Default`, `AssignWith`,
-// `AssignUnformedWith`, `ImplicitAs`, and `As`.
+// ❌ Error: user `impl`s whose `Self` is (or can instantiate to)
+// `Core.MaybeUnformed(...)` are rejected for `Core.Default` (orphan-safe;
+// breaks no open blankets).
 impl Core.MaybeUnformed(box(i32)) as Core.Default {
   fn Op() -> Core.MaybeUnformed(box(i32)) {
     return box(i32).impl(Core.UnformedInit.Op)();
   }
 }
+
+// ✅ Allowed to declare (keeps open-world `ImplicitAs`/`As` blankets legal),
+// but initializing a local by way of a user `Core.ImplicitAs` (rather than built-in
+// `T -> Core.MaybeUnformed(T)`) leaves it `_maybe unformed_`, not
+// `_definitely initialized_`:
 impl i32 as Core.ImplicitAs(Core.MaybeUnformed(box(i32))) {
   fn Convert(self) -> Core.MaybeUnformed(box(i32)) {
     return box(i32).impl(Core.UnformedInit.Op)();
   }
+}
+fn RejectUserImplicitAsInit() {
+  var y: Core.MaybeUnformed(box(i32)) = 0;  // `_maybe unformed_` (user `ImplicitAs`).
+  // ❌ Error: `y` is `_maybe unformed_`, not `_definitely initialized_`.
+  let bad: box(i32) = y;
 }
 
 // ❌ Error: `init(^param)` requires a parameter syntactically typed
@@ -2026,9 +2036,10 @@ fn CheckUnformedExplicit(v: Core.MaybeUnformed(box(i32))) -> bool {
 closes the non-trivial destruction hole on arbitrary types (`NoUnformedHandle`)
 while moving container backing storage (`OnceCell`, `Core.Buf`) to
 `Core.Storage(T)`. Forbidding user `impl`s on `Core.MaybeUnformed(...)` for
-`Default`, `AssignWith`, `AssignUnformedWith`, `ImplicitAs`, and `As`, along
-with typed `init` and the two-type covariant-`init` exclusion, closes
-idempotence bypasses. Post-`rhs` 3-state `=` dispatch lets
+`Core.Default`, keeping user `Core.ImplicitAs` results `_maybe unformed_` (so
+open-world `AssignWith`/`ImplicitAs`/`As` blankets remain legal), and enforcing
+typed `init` plus the two-type covariant-`init` exclusion close idempotence and
+unformed-minting bypasses. Post-`rhs` 3-state `=` dispatch lets
 `PostRhsAndRule2Dispatch` skip `invalidate` on genuinely `_definitely unformed_`
 targets while routing `b = TakeAndMake(ref b)` safely through
 `Core.AssignToUnformedWith`. Keeping `Core.IsUnformed` off

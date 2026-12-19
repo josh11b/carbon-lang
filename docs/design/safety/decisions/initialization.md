@@ -208,11 +208,21 @@ Agent soundness auditing (`2026-12-19`) noted three coupled consequences:
     `Core.MaybeUnformed(T)` to `Core.Storage(T)` (with raw-storage
     initialization and explicit `T` destruction when `.Set`).
 -   User `impl`s whose `Self` is or can instantiate to `Core.MaybeUnformed(...)`
-    are forbidden for `Core.Default`, `Core.AssignWith`, and
-    `Core.AssignUnformedWith`, and user `impl`s of `Core.ImplicitAs` and
-    `Core.As` whose target is or can instantiate to `Core.MaybeUnformed(...)`
-    are forbidden, preventing zero-`unsafe` minting of
-    `_definitely initialized_` state from unformed values.
+    are forbidden for `Core.Default` (orphan-safe, breaking no open blankets;
+    `#7640` also forbids `Core.AssignUnformedWith`, pending reconciliation of
+    its open-blanket interaction). `Core.AssignWith`, `Core.ImplicitAs`, and
+    `Core.As` stay open on `Core.MaybeUnformed(...)` so separate-compilation
+    blankets (`impl forall [T: MyInterface] T as Core.AssignWith(LocalTag)`,
+    `impl forall [Dest: MyInterface] MySource as Core.As(Dest)`) remain valid:
+    zero-`unsafe` minting of `_definitely initialized_` state is blocked instead
+    by routing `=` on `Core.MaybeUnformed(T)` strictly through compiler-sealed
+    `T as Core.AssignToUnformedWith(U)` and marking
+    `var y: Core.MaybeUnformed(T) = expr;` `_definitely initialized_` only for
+    the built-in `T -> Core.MaybeUnformed(T)` conversion (never a user
+    `Core.ImplicitAs`, which leaves `y` `_maybe unformed_`). The resulting
+    three-way trade-off between open `Core.AssignWith` blankets, initializing
+    concrete `m = u;`, and generic-vs-concrete `=` equivalence is tracked for
+    reconciliation with `#7640`.
 
 ## Lock-free synchronization with an unformed object
 
@@ -644,9 +654,11 @@ unformed-state hardening.
 Adopted option 1 on `2026-12-19` alongside pending
 [PR #7640](https://github.com/carbon-language/carbon-lang/pull/7640) (and
 assuming [PR #5389](https://github.com/carbon-language/carbon-lang/pull/5389)
-for category-preserving extended-type conversions and move-only assignment),
-aligning declaration modifier order across the safety design docs with Carbon's
-toolchain (`extend final unsafe impl`, `extend unsafe base`).
+for category-preserving extended-type conversions and move-only assignment), and
+provisionally adopting `#7640`'s declaration modifier order across the safety
+design docs (`extend final unsafe impl`, `extend unsafe base`; note that
+`toolchain/check/keyword_modifier_set.h` fixes `Extend -> Decl` but does not yet
+include `unsafe`, so `unsafe`'s final slot remains open for `#7640`).
 
 ### Agent analysis
 

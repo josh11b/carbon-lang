@@ -1087,10 +1087,12 @@ fn Core.MakeUnformed[T: Core.UnformedInit & Core.Destroy](
 //   unformed-safe destruction rule). Does NOT implement `Core.IsUnformed`
 //   (callers invoke `value.(T.impl(Core.IsUnformed.Op))()`).
 // - Rejects user `impl`s whose `Self` is or can instantiate to
-//   `Core.MaybeUnformed(...)` for `Core.Default`, `Core.AssignWith`, and
-//   `Core.AssignUnformedWith`, and rejects user `impl`s of `Core.ImplicitAs`
-//   and `Core.As` whose target is or can instantiate to
-//   `Core.MaybeUnformed(...)`.
+//   `Core.MaybeUnformed(...)` for `Core.Default` (orphan-safe; `#7640` also
+//   rejects `Core.AssignUnformedWith`). Leaves `Core.AssignWith`,
+//   `Core.ImplicitAs`, and `Core.As` open to preserve separate-compilation
+//   blankets; soundness relies on routing `=` through `Core.AssignToUnformedWith`
+//   and starting `var y: Core.MaybeUnformed(T) = expr;` `_definitely initialized_`
+//   only for built-in `T -> Core.MaybeUnformed(T)` (never user `ImplicitAs`).
 // - `T -> Core.MaybeUnformed(T)` is safe (implicit, category-preserving under
 //   `#5389`) for initializing expressions, `const` refs/pointers, tracked
 //   non-escaping mutable reference call arguments (for `T: Core.UnformedInit`;
