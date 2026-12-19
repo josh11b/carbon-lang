@@ -18,7 +18,7 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 -   [Trajectory 1: Safety Unit Markdown Analysis (`2026-11-07` to `2026-11-16`)](#trajectory-1-safety-unit-markdown-analysis-2026-11-07-to-2026-11-16)
     -   [Phase 1.1: Importing and normalizing safety units](#phase-11-importing-and-normalizing-safety-units)
     -   [Phase 1.2: Drafting `README.md` and proposal `#8118`](#phase-12-drafting-readmemd-and-proposal-8118)
--   [Trajectory 2: Evolving units, living design docs, and process (`2026-12-01` to `2026-12-17`)](#trajectory-2-evolving-units-living-design-docs-and-process-2026-12-01-to-2026-12-17)
+-   [Trajectory 2: Evolving units, living design docs, and process (`2026-12-01` to `2026-12-19`)](#trajectory-2-evolving-units-living-design-docs-and-process-2026-12-01-to-2026-12-19)
     -   [Phase 2.1: Syncing proposals, leads issues, and creating `decisions/`](#phase-21-syncing-proposals-leads-issues-and-creating-decisions)
     -   [Phase 2.2: Reverse-scanning units and tightening agent rules](#phase-22-reverse-scanning-units-and-tightening-agent-rules)
     -   [Phase 2.3: Incorporating open discussions and async Google Doc Q&A](#phase-23-incorporating-open-discussions-and-async-google-doc-qa)
@@ -29,6 +29,8 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
     -   [Phase 2.8: Establishing `process/`, constitution, and workflows](#phase-28-establishing-process-constitution-and-workflows)
     -   [Phase 2.9: Incorporating `danakj` feedback and prototype-compiler r4 updates](#phase-29-incorporating-danakj-feedback-and-prototype-compiler-r4-updates)
     -   [Phase 2.10: Designing and adversarially refining the proposal dependency DAG](#phase-210-designing-and-adversarially-refining-the-proposal-dependency-dag)
+    -   [Phase 2.11: Syntax decisions, `#8336` adoption, and leads questions `#8344` & `#8347`](#phase-211-syntax-decisions-8336-adoption-and-leads-questions-8344--8347)
+    -   [Phase 2.12: Prerequisite `#7640` and resolving Gap `#19` (first `P1` blocker)](#phase-212-prerequisite-7640-and-resolving-gap-19-first-p1-blocker)
 
 <!-- tocstop -->
 
@@ -49,7 +51,7 @@ explicit request) using
 | Trajectory | Conversation ID | Dates | Turns | `last_step_index` | Commit range |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | 1. Safety Unit Markdown Analysis | `26b3c8fe-b769-4c65-a595-c083ea978f7e` | `2026-11-07`–`2026-11-16` | 33 | `661` | `zorznrpu..voowvntq` (+ `intro` workspace for `#8118`) |
-| 2. Safety design docs and process | `fbd9b1f3-06a1-435f-b58e-6b1403bd56a2` | `2026-12-01`–`2026-12-17` | 321 | `10386` | `rqsowsnw..qouoyqvn` |
+| 2. Safety design docs and process | `fbd9b1f3-06a1-435f-b58e-6b1403bd56a2` | `2026-12-01`–`2026-12-19` | 369 | `12235` | `rqsowsnw..uvrksvry` |
 
 ## Cross-session lessons learned
 
@@ -88,6 +90,18 @@ explicit request) using
     accepted Carbon proposals (median 231 lines; 53.7% under 250 lines) exposed
     100% example rewrite churn in an abstract `P1` and decision-density spikes
     hidden under line-count ceilings.
+-   **Pruning surface complexity before filing leads questions
+    (`T2.346`–`T2.354`):** Questioning whether each proposed keyword was
+    genuinely needed dropped `^x.fields`, `^x.erased_external`, and `^A.mutable`
+    before asking leads to name them in `#8347`, shrinking both the language and
+    the leads issue.
+-   **Iterative fresh-context soundness attacks on Gap `#19` (`T2.367`):** Four
+    fresh-context adversarial passes caught concrete zero-`unsafe` exploits
+    (escaping mutable `ref T -> ref Core.MaybeUnformed(T)`, wrapper and
+    non-`owned` private-field clobbers, missing `maybe_const` `VoidBase*`
+    widening, checked-generic `Core.UnformedInit`/`Core.Move` bypasses, and
+    direct `Core.MaybeUnformed(CppConstField)` overwrites) plus closed-world
+    roadmap violations.
 
 ### Recurring agent failure modes
 
@@ -128,6 +142,24 @@ explicit request) using
     candidate re-partitioning options without explaining what each option buys,
     what hurts under it, and the deciding question pushed tradeoff analysis back
     onto the human.
+-   **Incomplete cross-file sweeps and stale `@` state (`T2.340`,
+    `T2.358`–`T2.361`):** Narrow search scopes and misapplying "don't touch
+    unrelated code" left stale `.erased_external` references and unlinked leads
+    issues in active `process/` files, while cached `@` IDs produced wrong
+    staging claims until `personality.md`, `jj_review.md`,
+    [README.md](README.md), and [workflows.md](workflows.md) mandated live `jj`
+    checks and post-edit cross-file sweeps.
+-   **Surfacing unverified subagent findings (`T2.332`, `T2.367`–`T2.368`):**
+    Both subagent "blockers" (an alleged `abstract` modifier parser collision)
+    and untouched side-notes (reporting
+    [initialization.md](../initialization.md#overview)'s valid
+    `terminology.md#initialization-safety` link as broken) wasted turns when
+    relayed without checking primary files directly.
+-   **Monolithic staging and multi-file churn during soundness hardening
+    (`T2.367`–`T2.368`):** Propagating Gap `#19` across all 11 coupled files
+    (including exact `proposal_roadmap.md` line counts) before adversarially
+    attacking the rule sketch caused four full-tree re-edit passes and a
+    1,071-line single commit that had to be split into six commits for review.
 
 ### Room for improvement
 
@@ -144,6 +176,20 @@ explicit request) using
     adversarial review of `process/` itself caught 15 concrete defects
     (including silent-ratification loopholes and unratified claims promoted to
     settled semantics) before commit.
+-   **Attack rule sketches before propagating across all coupled files:** Run
+    the fresh-context soundness adversary on a compact rule sketch and minimal
+    counterexamples before editing 10+ files and recalculating roadmap counts.
+-   **Reduce brittle line-number coupling in `proposal_roadmap.md`:** Prefer
+    heading anchors over exact `L###` citations and refresh line-count estimates
+    at phase checkpoints rather than on every individual gap commit.
+-   **Split large cross-cutting gap fixes into a reviewable stack upfront:**
+    When a gap touches design specs, library sketches, decision packets, test
+    cases, and process docs, separate them into layered commits (`spec ->
+    library -> decisions -> tests -> process`) instead of one monolithic `@`
+    commit.
+-   **Verify subagent side-notes with the same bar as blockers:** Inspect the
+    target file, anchor, or compiler rule directly before mentioning any
+    subagent-reported issue to the human.
 
 ## Trajectory 1: Safety Unit Markdown Analysis (`2026-11-07` to `2026-11-16`)
 
@@ -207,7 +253,7 @@ an ask-before-guessing rule to `personality.md`. Trajectory 1 ended on
 `2026-11-16` after the original `~/carbon/safety` directory moved to
 `~/carbon/j/safety`, leaving the session's saved working directory broken.
 
-## Trajectory 2: Evolving units, living design docs, and process (`2026-12-01` to `2026-12-17`)
+## Trajectory 2: Evolving units, living design docs, and process (`2026-12-01` to `2026-12-19`)
 
 ### Phase 2.1: Syncing proposals, leads issues, and creating `decisions/`
 
@@ -582,3 +628,91 @@ intro, re-cutting Layer 1 cleanly (`P1`–`P6`), moving forward-declared (`P8`)
 and infinite regular (`P9`) place sets after ownership (`P7`) to take Gap `#53`
 off the Layer 2 critical path, and marking Layers 3–4 coarse for re-evaluation
 before drafting.
+
+### Phase 2.11: Syntax decisions, `#8336` adoption, and leads questions `#8344` & `#8347`
+
+**Turns:** `T2.322`–`T2.361` (`2026-12-17`–`2026-12-18`) | **Commits:**
+`znqpqnps..uuouttvy`
+
+> **T2.323:** Let's call dots and words decided as allowed without parens.
+> Provisionally I think we will likely allow `->` in addition to `.` and numbers
+> in addition to words (to support `^return.0`), but I'm checking with others
+> before calling it decided. I don't think we will allow other cases without
+> parens. I think that at least resolves gaps enough to proceed, so update all
+> the docs (using the provisional rules for the docs in safety/ but documenting
+> them as provisional in decisions/).
+
+> **T2.334:** Consider the issue done, I'll finish it myself. Sorry, I misspoke.
+> I meant `Core.Buf` will not have foundational ownership. `Core.Box` will have
+> foundational ownership. I wanted to correct it in the local docs.
+> `Core.HeapArray(Core.Storage(T))` would do what we want, using its `size: i32`
+> field to store the capacity of the buf. Also, I think we should rename
+> `Core.UnsafeAlloc` to `Core.UnsafeHeapArray` to match.
+
+> **T2.338:** The leads issue landed as
+> https://github.com/carbon-language/carbon-lang/issues/8344 . Any fixes to make
+> or lessons to learn?
+
+> **T2.340:** I've noticed this has happened before: you say "Because @
+> (sxrpxszp) currently holds..." but @ is currently an empty change ztszwxlt.
+> While we are learning [lessons], can we fix that too?
+
+> **T2.353:** Drop `.erased_external`, I don't see an application for it in
+> practice. `.mutable` I'm less sure of, can we think of uses that might need
+> it? Would it need to appear in diagnostics?
+
+> **T2.354:** Drop it. We can always add it back later if we see a demonstrated
+> need and it is better to be smaller and simpler until then.
+
+> **T2.359:** Why do things keep being left out?
+
+**Summary:** Settled `^` place-expression parsing rules in `#syntax` (first
+dotted paths in `znqpqnps`, then unary expressions without top-level whitespace
+and mandatory parens around `^each x` in `wonpyzwq`; verbatim chat omitted for
+retention). Adopted proposal `#8336` keyword aliases (`box(T)`, `buf(T)` in
+usage examples; `rvwsynwy`, `opwpponl`) and ingested `danakj`'s Unit 44/56
+Google Doc updates (`xqrqlpwl`, `mylvqrkl`). Drafted and linked leads issue
+`#8344` on place-set declaration syntax (`sxrpxszp` moving `Core.Buf` onto
+`Core.HeapArray(Core.Storage(T))` and renaming `Core.UnsafeAlloc` to
+`Core.UnsafeHeapArray`; `ztszwxlt` adding Workflow 6 and live `@` verification
+in `jj_review.md`; `rwktpwnt` linking `#8344`). Before filing keyword-spelling
+leads issue `#8347`, pruned three unnecessary projection keywords: `^x.fields`
+(`pxuplrrx`), `^x.erased_external` (`ysusyttq`), and `^A.mutable` (`qspprmpu`),
+then linked `#8347` (`sxmmtpsr`), cleaned up missed cross-file references
+(`wupszvvm`), and tightened post-edit cross-file sweep rules across
+`personality.md`, `jj_review.md`, [README.md](README.md), and
+[workflows.md](workflows.md) (`uuouttvy`).
+
+### Phase 2.12: Prerequisite `#7640` and resolving Gap `#19` (first `P1` blocker)
+
+**Turns:** `T2.362`–`T2.369` (`2026-12-18`–`2026-12-19`) | **Commits:**
+`mvokstkl..uvrksvry`
+
+> **T2.365:** I'm assuming `#7640` will be landed before the parts of the memory
+> safety design that use unformed state, and that the proposals we are writing
+> will update it to add integration with the safety mechanisms we are developing
+> in this workspace. Perhaps we should add `#7640` as a dependency at an
+> appropriate place in the `proposal_roadmap.md` to make this clearer?
+
+> **T2.366:** "`Core.CppCompat.Const(T)` is not a member of `type`" does not
+> seem viable, and is inconsistent with the invariants we've established with
+> proposals such as "types are values of type `type`". I think that rules out
+> option B. Could you explain option A in more detail for me?
+
+> **T2.368:** That is a lot for one change. Can you split it up and add another
+> change for the pre-existing issue?
+
+**Summary:** Audited pending PR `#7640` directly and added it as a Layer 0
+external prerequisite for `P7` and `P12` in
+[proposal_roadmap.md](proposal_roadmap.md) (`mvokstkl`). Resolved Gap `#19`
+(`P1`'s sole blocking gap), adopting Option A (`Core.CppCompat.Const(T)` stays
+an ordinary `type`, with non-always-`const` `VoidBase*` widening gated on
+structural `Core.CppCompat.NonConst`) and keeping built-in flow-checked implicit
+`Core.MaybeUnformed(T) -> T` (noting `#7640`'s explicit `as T` delta). Four
+fresh-context adversarial review passes hardened escaping mutable
+`ref T -> ref Core.MaybeUnformed(T)`, `move_from` / unformed-write invalidation
+(closing wrapper and non-`owned` private-field holes), all four `VoidBase*`
+target states, checked-generic `Core.UnformedInit`/`Core.Move` gating, and
+closed-world roadmap boundaries. Split the 11-file fix into six layered commits
+(`pmnmktml..uvrksvry`) on request and verified that a subagent-reported broken
+anchor at `initialization.md:35` was a false positive.
