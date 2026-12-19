@@ -709,7 +709,7 @@ extending a base class `B`:
     -   **Pluses:** Preserves the external place-set invariant required by
         `safety_33b`.
     -   **Minuses:** Not separately recorded in `safety_36`.
-2.  **Unsafe escape hatch (`unsafe extend base: B;`)**
+2.  **Unsafe escape hatch (`extend unsafe base: B;`)**
     -   Allows extending an unparameterized base class with `unsafe`.
     -   **Pluses:** Particularly useful for extending C++ base classes in
         Carbon.
@@ -727,14 +727,14 @@ safety effects encompassing all derived `override` implementations (using
 Adopted the core inheritance and `dyn` model (`2026-12-12` human review,
 updating `safety_36` and [inheritance.md](../inheritance.md)): encompassing base
 and `dyn` place-set parameters, `unknown`/bounded virtual method effects, and
-`unsafe extend base` for unparameterized/C++ bases. Five follow-up questions
+`extend unsafe base` for unparameterized/C++ bases. Five follow-up questions
 remain open in [safety_36](../units/safety_36_inheritance.md#open-questions):
 
 1.  How `const`, `maybe_const`, `mutable`, and `shared` on `B(^W)` constrain
     derived fields and `override` methods.
 2.  How `^b.any`, `^b.owned`, `^b.fields`, and virtual `Destroy` cover derived
     classes' owned members and fields.
-3.  Whether `unsafe` is required only on `unsafe extend base: B;`, on every
+3.  Whether `unsafe` is required only on `extend unsafe base: B;`, on every
     derived-to-base conversion, or both (and permissive versus strict C++ base
     class interaction).
 4.  Exact variance rules for place-set widening (`^X <= ^W`) on derived-to-base
