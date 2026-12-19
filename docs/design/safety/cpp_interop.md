@@ -238,7 +238,7 @@ Other design documents cover related C++ constructs: C++ `const` fields and
 `const` template arguments map to
 [`Core.CppCompat.Const(T)`](mutability.md#corecppcompatconstt), and a Carbon
 class with external place-set parameters that extends an unparameterized C++
-base class uses [`unsafe extend base`](inheritance.md#unsafe-extend-base).
+base class uses [`extend unsafe base`](inheritance.md#extend-unsafe-base).
 
 > **Open questions:**
 >

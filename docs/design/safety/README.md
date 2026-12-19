@@ -342,8 +342,9 @@ A binding's type indicates whether it can be in an unformed state, restricting
 potentially unformed objects to operations valid in that state:
 
 -   Local variables have implicit flow-sensitive state tracked by the compiler,
-    marking whether each variable is definitely initialized or maybe unformed
-    (possibly also tracking a separate uninitialized state).
+    marking whether each variable is definitely initialized, definitely
+    unformed, or maybe unformed (plus a static-only uninitialized state for
+    `Core.DefaultOrUnformed` generics).
 -   Objects of types with no unformed state must always be initialized, though
     they may be default initialized for types that support that.
 -   A function's parameter types indicate which parameters may be unformed;

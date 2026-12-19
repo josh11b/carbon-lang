@@ -385,11 +385,13 @@ reader-writer locks -- together with lock acquire and release
 [safety effects](safety_effects.md). Non-reentrant locks can expose safe
 `Lock()` and `Unlock()` methods (`Unlock()` constrained by `where locked(self)`,
 assuming relocking an already-held non-reentrant mutex has defined behavior such
-as deadlocking or trapping rather than undefined behavior). Unlocking applies
-`shared(^Guarded)`, invalidating non-`shared` references and non-copying value
-acquisitions targeting `^Guarded` obtained since lock acquisition and
-propagating across calls when locking and unlocking occur in different functions
-(exact lock-release invalidation semantics remain open below). Lock-held
+as deadlocking or trapping rather than undefined behavior). Unlocking applies `shared(^Guarded)`, invalidating non-`shared` references and
+non-copying value acquisitions targeting `^Guarded` obtained since lock
+acquisition, demoting all tracked `Core.MaybeUnformed(T)` places overlapping
+`^Guarded` to _maybe unformed_ (while requiring non-`Core.MaybeUnformed` `T`
+places in `^Guarded` to be _definitely initialized_), and propagating across
+calls when locking and unlocking occur in different functions (exact
+lock-release invalidation semantics remain open below). Lock-held
 constraints also handle multi-mutex classes cleanly, such as `fn Helper(shared
 ref self) where locked(mu1)`.
 
@@ -654,9 +656,10 @@ abstractions such as [`OnceCell(T)`](library_examples.md#oncecell) write to a
 ```carbon
 class OnceCell(T: Core.Copy & Core.Destroy) {
   fn Get(shared ref self) -> T {
-    // Only the thread that wins the exchange initializes `value`.
+    // Only the thread that wins the exchange initializes raw `Core.Storage(T)`
+    // field `self.value`.
     if (self.state.CompareExchange(.Unset, .Writing)) {
-      self.value unsafe= self.init_fn();  // Placeholder `unsafe` write syntax.
+      init(ref self.value) unsafe= self.init_fn();  // Placeholder `unsafe` write syntax.
       self.state.StoreRelease(.Set);
     }
     // Other callers wait for the write to be published.

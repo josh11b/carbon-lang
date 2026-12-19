@@ -580,16 +580,20 @@ generics) with `unsafe adapt` semantics and idempotent nesting
     adapter):
     -   Synthesized default `Core.AssignWith` is suppressed whenever a
         transitive `Core.CppCompat.Const(U)` subobject is present.
-    -   Safe `Core.UnformedInit` and `Core.Move` implementations (whether
-        synthesized or manual, including checked-generic `impl forall`
-        declarations) require every field, base, alternative, and adapted
-        subobject to itself satisfy `Core.UnformedInit` or `Core.Move`
-        respectively; any custom implementation bypassing that structural
-        requirement needs `unsafe impl` (matching pending
-        [PR #7640](https://github.com/carbon-language/carbon-lang/pull/7640)'s
-        `unsafe interface UnformedInit`). This matches C++'s deleted `operator=`
-        and prevents concrete or checked-generic composites and adapters from
-        overwriting C++ `const` subobjects in place through
+    -   Because `Core.UnformedInit` is an `unsafe interface` whose safe
+        automatic synthesis covers only eligible composites and safe adapters
+        whose every member or adapted subobject satisfies `Core.UnformedInit`,
+        and safe `Core.Move` implementations (whether synthesized or manual,
+        including checked-generic `impl forall` declarations) likewise require
+        every field, base, alternative, and adapted subobject to satisfy
+        `Core.Move`, composites and adapters containing transitive
+        `Core.CppCompat.Const` subobjects never acquire safe `Core.UnformedInit`
+        or `Core.Move` (any custom override requires `unsafe impl`). Because
+        `Core.MaybeUnformed(T)` requires `T: Core.UnformedInit`,
+        `Core.MaybeUnformed(Core.CppCompat.Const(T))` and composites containing
+        it are rejected directly as ill-formed types. This matches C++'s deleted
+        `operator=` and prevents concrete or checked-generic composites and
+        adapters from overwriting C++ `const` subobjects in place through
         `Core.MaybeUnformed`, temporary `~` moves, or aggregate assignment
         without post-monomorphization errors.
 -   Initializing a `Core.CppCompat.Const(T)` from a `T` value or initializing

@@ -13,7 +13,7 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 -   [Overview](#overview)
 -   [The type-erasure problem](#the-type-erasure-problem)
 -   [Base-class place-set parameters](#base-class-place-set-parameters)
-    -   [`unsafe extend base`](#unsafe-extend-base)
+    -   [`extend unsafe base`](#extend-unsafe-base)
 -   [Virtual method safety effects](#virtual-method-safety-effects)
 -   [`dyn` interfaces and dynamic casts](#dyn-interfaces-and-dynamic-casts)
 -   [Alternatives considered](#alternatives-considered)
@@ -185,7 +185,7 @@ class D(^X, ^Y, ^Z) {
 > 3.  What are the exact rules for place-set widening (`^X <= ^W`) on
 >     derived-to-base conversions (`D* -> B*`, `box(D) -> box(B)`)?
 
-### `unsafe extend base`
+### `extend unsafe base`
 
 When a derived class with external place sets must extend a base class that
 cannot be parameterized -- particularly an imported C++ base class, allowing
@@ -195,7 +195,7 @@ incremental C++ migration without rewriting the C++ hierarchy -- we provide an
 ```carbon
 // Imported unparameterized C++ base class:
 class D(^X, ^Y, ^Z) {
-  unsafe extend base: Cpp.Base;
+  extend unsafe base: Cpp.Base;
 }
 ```
 

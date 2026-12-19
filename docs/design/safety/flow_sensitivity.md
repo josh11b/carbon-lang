@@ -54,7 +54,9 @@ static type -> impl selection -> flow-sensitive state
 ```
 
 The flow-check pass tracks a small set of local properties whose flow-sensitive
-state has no source-level name: initialization state (`T` versus
+state has no source-level name: 3-state initialization state (_definitely
+initialized_, _definitely unformed_, or _maybe unformed_, plus static-only
+_uninitialized_ for `Core.DefaultOrUnformed` generics, bridging `T` and
 `Core.MaybeUnformed(T)`), omitted place-set arguments on local variables, active
 immutable borrows, `shared` state on local unnamed place sets, and held locks.
 
@@ -142,7 +144,11 @@ flow-sensitive state for these two-type properties:
 `impl` lookup uses only static types:
 
 -   A query with the restrictive type (`T`) can match an `impl` for either the
-    restrictive type or the uncertain type (`Core.MaybeUnformed(T)`).
+    restrictive type or the uncertain type (`Core.MaybeUnformed(T)`) only when
+    the interface has no covariant `Self` output (explicitly excluding
+    interfaces declaring `init(^param)` on `Core.MaybeUnformed(Self)`, so an
+    idempotent `Core.MaybeUnformed(T)` `impl` cannot discharge `init` as a no-op
+    for `T`).
 -   A query with the uncertain type (`Core.MaybeUnformed(T)`) matches only
     `impl`s for the uncertain type, giving developers a way to pick the
     uncertain overload when both exist.
@@ -187,7 +193,10 @@ interface Process {
 }
 
 class MyProcess {
-  impl as Core.UnformedInit {}
+  unsafe impl as Core.UnformedNoop {
+    where StructT = {};
+    where Value = {};
+  }
   extend impl as Process { ... }
 }
 
