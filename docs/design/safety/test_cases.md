@@ -56,6 +56,7 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
     -   [18. No top-level whitespace in `^` place expressions](#18-no-top-level-whitespace-in--place-expressions)
 -   [Adapter compatibility and `VoidBase*` widening](#adapter-compatibility-and-voidbase-widening)
     -   [19. Directional adapter compatibility, `Core.CppCompat.Const`, and `VoidBase*` widening](#19-directional-adapter-compatibility-corecppcompatconst-and-voidbase-widening)
+    -   [20. Three-state initialization tracking, `Core.AssignToUnformedWith`, typed `init`, and `Core.MaybeUnformed` constraints](#20-three-state-initialization-tracking-coreassigntounformedwith-typed-init-and-coremaybeunformed-constraints)
 
 <!-- tocstop -->
 
@@ -1665,10 +1666,10 @@ class CppConstField {
   impl as Core.Copy { fn Op(self) -> Self { return {.k = self.k}; } }
 }
 
-// ❌ Error: safe `Core.UnformedInit` and `Core.Move` impls require every
-// field/base/alternative/adapted subobject to satisfy `Core.UnformedInit` /
-// `Core.Move`, rejecting both concrete and checked-generic wrappers without
-// post-monomorphization errors.
+// ❌ Error: `Core.UnformedInit` is an `unsafe interface` (no safe manual
+// `impl`; safe synthesis requires every member/adapted subobject to satisfy
+// `Core.UnformedInit`), and safe `Core.Move` requires every
+// field/base/alternative/adapted subobject to satisfy `Core.Move`.
 impl CppConstField as Core.UnformedInit {}
 impl CppConstField as Core.Move {}
 
@@ -1678,8 +1679,8 @@ class GenericWrap(T: type) {
 impl forall [T: Core.Copy] GenericWrap(T) as Core.Copy {
   fn Op(self) -> Self { return {.s = self.s}; }
 }
-// ❌ Error: checked-generic safe `Core.UnformedInit` and `Core.Move` impls
-// must constrain every field (`T: Core.UnformedInit` / `T: Core.Move`).
+// ❌ Error: safe `impl` of `unsafe interface Core.UnformedInit` is rejected,
+// and checked-generic safe `Core.Move` must constrain every field (`T: Core.Move`).
 impl forall [T: Core.Copy & Core.Destroy] GenericWrap(T) as Core.UnformedInit {}
 impl forall [T: Core.Copy & Core.Destroy] GenericWrap(T) as Core.Move {}
 
@@ -1697,11 +1698,11 @@ class BoxField {
 
 class PrivateUnformedSlot(^A of i32) {
   private var slot: Core.MaybeUnformed(^A i32*);
-  // ❌ Error: writing unformed to a non-`owned` private `Core.MaybeUnformed`
-  // field requires `move_from(^self)` (or `may_overlap owned` with
+  // ❌ Error: resetting a non-`owned` private `Core.MaybeUnformed` field to
+  // unformed requires `move_from(^self)` (or `may_overlap owned` with
   // `invalidate`).
   fn BadClear(ref self) {
-    self.slot = Core.MaybeUnformed(^A i32*).MakeUnformed();
+    Core.MakeUnformed(ref self.slot);
   }
 }
 
@@ -1735,7 +1736,7 @@ fn WrapUnformed[^A mutable](^A ref m: Core.MaybeUnformed(box(i32)))
 }
 fn ClobberUnformed(pu: Core.MaybeUnformed(box(i32))*)
     move_from(^*pu) invalidate(^*pu.owned.any) {
-  *pu = Core.MaybeUnformed(box(i32)).MakeUnformed();
+  Core.MakeUnformed(ref *pu);
 }
 
 fn MaybeUnformedConversions(ref items: buf(box(i32)), ref w: BoxField) {
@@ -1757,7 +1758,7 @@ fn MaybeUnformedConversions(ref items: buf(box(i32)), ref w: BoxField) {
 
   // ✅ Allowed: built-in flow-checked implicit (or `as T`) conversion on a
   // tracked place proven definitely initialized (not `Core.ImplicitAs(T)`).
-  var y: Core.MaybeUnformed(i32) = Core.MaybeUnformed(i32).MakeUnformed();
+  var y: Core.MaybeUnformed(i32);
   let pu: ^y Core.MaybeUnformed(i32)* = &y;
   // ❌ Error: `y` is not definitely initialized (requires `unsafe as i32`).
   TakesInt(y);
@@ -1768,16 +1769,16 @@ fn MaybeUnformedConversions(ref items: buf(box(i32)), ref w: BoxField) {
   // ❌ Error: pointers are untracked; `Core.MaybeUnformed(T)* -> T*` requires `unsafe as`.
   let bad_narrow: ^y i32* = &y;
 
-  // Unformed write through `pu` emits `move_from(^*pu)` (demoting `y`) and
+  // Resetting `*pu` to unformed emits `move_from(^*pu)` (demoting `y`) and
   // invalidates overlapping formed references, pointers, and wrappers:
-  *pu = Core.MaybeUnformed(i32).MakeUnformed();
-  // ❌ Error: `y` was demoted to maybe unformed by `*pu = MakeUnformed()`.
+  Core.MakeUnformed(ref *pu);
+  // ❌ Error: `y` was demoted to maybe unformed by `Core.MakeUnformed(ref *pu)`.
   TakesInt(y);
 
   // `move_from` across calls also invalidates external-place-set wrappers
   // (even when `^A` is typed `of Core.MaybeUnformed(box(i32))`), while leaving
   // built-in `Core.MaybeUnformed(box(i32))*` pointers valid:
-  var yb: Core.MaybeUnformed(box(i32)) = Core.MaybeUnformed(box(i32)).MakeUnformed();
+  var yb: Core.MaybeUnformed(box(i32));
   let pub: ^yb Core.MaybeUnformed(box(i32))* = &yb;
   yb = box(i32).Make(42);
   let reader: BoxReader(^yb) = BoxReader(^yb).Make(ref yb);
@@ -1813,12 +1814,12 @@ fn CppConstAndVoidBase[shared ^S](
   let ref bad_id: i32 = ConstPreservingId(ref s.k);
   // ❌ Error: `Core.CppCompat.Const` (and aggregates containing it) lack
   // `Core.UnformedInit`, `Core.Move`, and synthesized `Core.AssignWith`,
-  // blocking `Core.MaybeUnformed` overwrites (even on already-`MaybeUnformed`
-  // bindings), temporary `~` moves, and default aggregate assignment.
+  // rejecting `Core.MaybeUnformed(CppConstField)` directly as an ill-formed
+  // type and blocking `OverwriteUnformed`, temporary `~` moves, and default
+  // aggregate assignment.
   OverwriteUnformed(ref s.k, val_k);
   OverwriteUnformed(ref o.s, s);
   var bad_m: Core.MaybeUnformed(CppConstField) = s;
-  OverwriteUnformed(ref bad_m, s);
   o.s = s;
   var local_s: CppConstField = s;
   var bad_move: CppConstField = ~local_s;
@@ -1904,3 +1905,129 @@ qualifier-preserving `VoidBase*` widening gated on structural
 `shared`, keeps unconstrained `[T: type]` usable for always-`const` `VoidBase*`,
 and blocks checked-generic const-stripping through
 `Wrapper(Core.CppCompat.Const(i32)).Ptr()`.
+
+### 20. Three-state initialization tracking, `Core.AssignToUnformedWith`, typed `init`, and `Core.MaybeUnformed` constraints
+
+Tests the five rules adopted from pending PR `#7640` and their safety-model
+guards ([initialization.md](initialization.md#unformed-state-and-runtime-enforcement),
+[initialization.md](initialization.md#flow-sensitive-tracking-and-uninitialized-declarations)):
+`Core.MaybeUnformed(T)` requires `T: Core.UnformedInit` (arbitrary-`T` storage
+uses `Core.Storage(T)`), user `impl`s of `Core.Default`, `Core.AssignWith`,
+`Core.AssignUnformedWith`, `Core.ImplicitAs`, and `Core.As` cannot target or
+instantiate to `Core.MaybeUnformed(...)`, typed `init(^param)` rejects
+idempotence and two-type covariant-`init` bypasses, `Core.AssignUnformedWith`
+enforces unannotated non-escaping `ref self`, simple assignment selects formed
+versus direct-init versus `Core.AssignToUnformedWith` using `lhs`'s post-`rhs`
+flow state, broad and `Unlock()` demotion protect `_definitely unformed_`
+places, and `Core.MaybeUnformed(T)` does not forward `Core.IsUnformed`:
+
+```carbon
+class NoUnformedHandle {
+  // Custom non-trivial destructor with no `Core.UnformedInit`.
+  private var raw: i32;
+  impl as Core.Destroy { fn Op(ref self); }
+}
+
+// ❌ Error: `Core.MaybeUnformed(T)` requires `T: Core.UnformedInit` (use
+// `Core.Storage(NoUnformedHandle)` for arbitrary-`T` backing storage).
+fn BadMaybeUnformed(ref m: Core.MaybeUnformed(NoUnformedHandle));
+
+// ❌ Error: user `impl`s whose `Self` or target is (or can instantiate to)
+// `Core.MaybeUnformed(...)` are rejected for `Default`, `AssignWith`,
+// `AssignUnformedWith`, `ImplicitAs`, and `As`.
+impl Core.MaybeUnformed(box(i32)) as Core.Default {
+  fn Op() -> Core.MaybeUnformed(box(i32)) {
+    return box(i32).impl(Core.UnformedInit.Op)();
+  }
+}
+impl i32 as Core.ImplicitAs(Core.MaybeUnformed(box(i32))) {
+  fn Convert(self) -> Core.MaybeUnformed(box(i32)) {
+    return box(i32).impl(Core.UnformedInit.Op)();
+  }
+}
+
+// ❌ Error: `init(^param)` requires a parameter syntactically typed
+// `Core.MaybeUnformed(X)` (and checked at call sites for singleton `^param`
+// with selected `impl`'s `X == T`, excluding covariant `init` from two-type
+// `impl` lookup).
+fn BadGenericInit[U: type](ref x: U) init(^x) {}
+
+interface Initer {
+  fn DoInit(ref p: Core.MaybeUnformed(Self)) init(^p);
+}
+impl Core.MaybeUnformed(box(i32)) as Initer {
+  fn DoInit(ref p: Core.MaybeUnformed(Self)) init(^p) {}
+}
+fn RejectCovariantTwoTypeInit() {
+  var b: box(i32);  // `_definitely unformed_`
+  // ❌ Error: `Initer.DoInit` has covariant `init(^p)` on `Core.MaybeUnformed(Self)`,
+  // so restrictive `box(i32)` cannot match `impl Core.MaybeUnformed(box(i32))`.
+  box(i32).(Initer.DoInit)(ref b);
+}
+
+// ❌ Error: `Core.AssignUnformedWith.Op` forbids escaping `^self` into `^any`
+// or strengthening `ref self` to tie `^self` into `other`.
+class EscapeSlot(^S mutable) {
+  var slot: ^S (^any Core.MaybeUnformed(box(i32))*)*;
+}
+impl forall [^S mutable] box(i32) as Core.AssignUnformedWith(EscapeSlot(^S)) {
+  fn Op(ref self: Core.MaybeUnformed(Self), other: EscapeSlot(^S))
+      init(^self) invalidate(^self.owned.any) {
+    *other.slot = &self;  // ❌ Error: `^self` cannot widen into `Op`'s `^any`.
+    self = box(i32).Make(0);
+  }
+}
+
+// Post-`rhs` 3-state `=` dispatch:
+fn TakeAndMake(ref b: box(i32)) -> box(i32) move_from(^b) {
+  var _ = ~b;
+  return box(i32).Make(2);
+}
+
+fn PostRhsAndRule2Dispatch(^ ref b1: box(i32), ref b2: box(i32))
+    mix(^(b1, b2).Elt) {
+  // ✅ Rule 2: `~b1` leaves `b1` genuinely `_definitely unformed_`; `b1 = ~b2`
+  // directly initializes `b1` with no destructor and no `invalidate(^b1.Elt.any)`.
+  var temp: box(i32) = ~b1;
+  b1 = ~b2;
+  b2 = ~temp;
+}
+
+fn PostRhsDemotesRule1() {
+  var b: box(i32) = .Make(1);  // `_definitely initialized_` pre-`rhs`.
+  // `TakeAndMake(ref b)` leaves `b` `_maybe unformed_` post-`rhs`, so `=`
+  // selects Rule 3 (`Core.AssignToUnformedWith`), not formed `Core.AssignWith`.
+  b = TakeAndMake(ref b);  // ✅
+}
+
+// Checked-generic `Core.DefaultOrUnformed` starts `_uninitialized_` and
+// rejects both formed reads and `Core.MaybeUnformed(T)` conversions:
+fn GenericDefaultOrUnformed[
+    T: Core.DefaultOrUnformed & Core.AssignDefaultOrUnformedWith(T) & Core.Destroy](
+    val_t: T) -> T {
+  var x: T;  // Static-only `_uninitialized_`.
+  // ❌ Error: cannot read `_uninitialized_` `x` as `T` or convert to
+  // `Core.MaybeUnformed(T)` (concrete `T` might implement only `Core.Default`).
+  var bad: Core.MaybeUnformed(T) = x;
+  x = val_t;  // ✅ Dispatches through `Core.AssignDefaultOrUnformedWith(T)`.
+  return x;
+}
+
+// `Core.MaybeUnformed(T)` does NOT implement `Core.IsUnformed`:
+fn CheckUnformedExplicit(v: Core.MaybeUnformed(box(i32))) -> bool {
+  // ✅ Invoke `box(i32)`'s `Core.IsUnformed` directly (not on `MaybeUnformed`).
+  return v.(box(i32).impl(Core.IsUnformed.Op))();
+}
+```
+
+**Explanation:** Constraining `Core.MaybeUnformed(T)` to `T: Core.UnformedInit`
+closes the non-trivial destruction hole on arbitrary types (`NoUnformedHandle`)
+while moving container backing storage (`OnceCell`, `Core.Buf`) to
+`Core.Storage(T)`. Forbidding user `impl`s on `Core.MaybeUnformed(...)` for
+`Default`, `AssignWith`, `AssignUnformedWith`, `ImplicitAs`, and `As`, along
+with typed `init` and the two-type covariant-`init` exclusion, closes
+idempotence bypasses. Post-`rhs` 3-state `=` dispatch lets `PostRhsAndRule2Dispatch`
+skip `invalidate` on genuinely `_definitely unformed_` targets while routing
+`b = TakeAndMake(ref b)` safely through `Core.AssignToUnformedWith`. Keeping
+`Core.IsUnformed` off `Core.MaybeUnformed(T)` avoids conflating
+`.Some(unformed)` with `.None` in `Core.Optional(Core.MaybeUnformed(T))`.
