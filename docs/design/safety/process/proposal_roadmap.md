@@ -40,6 +40,7 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
         -   [P14: Multiple ownership](#p14-multiple-ownership)
     -   [Layer 3: Polymorphism, higher-order functions, and data-race safety (coarse; re-evaluate)](#layer-3-polymorphism-higher-order-functions-and-data-race-safety-coarse-re-evaluate)
         -   [P15: Inheritance and dynamic polymorphism](#p15-inheritance-and-dynamic-polymorphism)
+        -   [ExtRet: `Core.ExtReturn` and generalized `Core.CallPrimitive`](#extret-coreextreturn-and-generalized-corecallprimitive)
         -   [P16: Higher-order functions and Core.Effect](#p16-higher-order-functions-and-coreeffect)
         -   [P17: Data-race safety I: shared, atomics, threads, and Core.Arc](#p17-data-race-safety-i-shared-atomics-threads-and-corearc)
         -   [P18: Data-race safety II: Core.Mutex, guarded variables, and globals](#p18-data-race-safety-ii-coremutex-guarded-variables-and-globals)
@@ -95,15 +96,18 @@ focused, incremental upstream proposals (plus one post-proposal plain PR for
         generic `Core.Deref`/`Core.IndexWithPrimitive` rewiring to `P6` to
         unblock `P3`-`P5` against trunk `values.md` if `#5389` takes too long),
         and is built on incrementally by `P6` (`ImplicitAsPrimitive` /
-        `AsPrimitive` place-set outputs and `AssignWithPrimitive`), `P11`
-        (introducing the follow-on `Core.ExtReturn` call-outcome layer carrying
-        `(Core.ExtType, Core.Effect)` with alternative/sum returns in future
-        work), `P12` (category-preserving `T -> Core.MaybeUnformed(T)` and
-        move-only `var other` assignment), `P16` (generalizing
-        `Core.CallPrimitive` from `Core.ExtType` to `Core.ExtReturn` so
-        `call(...)` deduces `Core.Effect`, while `()`-returning operators use
-        plain associated `Core.Effect`), `P17` (`shared` in `Core.Deref`
-        `ResultExtType`), and `P21` (`library_examples.md`).
+        `AsPrimitive` place-set outputs and `AssignWithPrimitive`), `P12`
+        (category-preserving `T -> Core.MaybeUnformed(T)` and move-only
+        `var other` assignment), `ExtRet` (a focused general-Carbon follow-on
+        introducing `Core.ExtReturn` and generalizing `Core.CallPrimitive`'s
+        return output from `Core.ExtType` to `Core.ExtReturn`, with
+        alternative/sum returns in future work), `P16` (plugging `Core.Effect`
+        into `Core.ExtReturn` for higher-order functions, while `()`-returning
+        operators use plain associated `Core.Effect`), `P17` (`shared` in
+        `Core.Deref` `ResultExtType`), and `P21` (`library_examples.md`). `P11`
+        states only the conceptual rule that safety effects attach to a
+        function's extended return and does not depend on `#5389` or reified
+        `Core.ExtReturn`.
     -   [PR #7640: Reworking unformed state](https://github.com/carbon-language/carbon-lang/pull/7640)
         (introducing `unsafe as`, `unsafe adapt`, `unsafe interface`, `unsafe
         impl`, and `Core.MaybeUnformed(T)`) is assumed to land before `P7`
@@ -139,8 +143,8 @@ focused, incremental upstream proposals (plus one post-proposal plain PR for
     explicitly below.
 -   **Parallel workstreams:** `P8` || `P9` || `P10`-`P12` (joining at `P13`,
     keeping `Needs deeper design` Gap `#53` off the Layer 2 critical path);
-    `P15` -> `P17` -> `P18` || `P16`; and `P19` -> `P21` || `P20`. All edges
-    are transitively reduced.
+    `P15` -> `P17` -> `P18` || `ExtRet` -> `P16`; and `P19` -> `P21` || `P20`.
+    All edges are transitively reduced.
 -   **Coarse Layer 3-4 boundaries (re-evaluate before drafting):** Layers 1-2
     (`P1`-`P14`) are specified at high precision. Layers 3-4 (`P15`-`P20`) are
     intentionally kept simpler with fewer proposals for now; **re-evaluate
@@ -180,10 +184,11 @@ than raw line count:
     packets tagged `proposed (#8118)` hold detailed mechanism tradeoffs beyond
     `#8118`'s two high-level alternatives and are assigned to the concrete
     proposal (`P1`-`P18`) specifying that mechanism (`direction #8118; detail
-    here`). The two `superseded` packets (`alias_tracking.md` widening versus
-    blanket `impl`; `ownership.md` freshly allocated place set versus `Box`)
-    are tracked as historical context on `P6` and `P7` with 0 active
-    alternative lines.
+    here`). The three `superseded` packets (`alias_tracking.md` widening versus
+    blanket `impl`; `ownership.md` freshly allocated place set versus `Box`;
+    `places_and_place_sets.md` restricting `^A.mutable` to safety-effect
+    expressions) are tracked as historical context on `P6`, `P7`, and `P11`
+    with 0 active alternative lines.
 -   **Zero-decision reference suites (`P21` and plain PR `TC`):**
     [library_examples.md](../library_examples.md) (`P21`, ~1,751 lines, 0 new
     decisions) lands whole as a dedicated reference proposal without artificial
@@ -220,6 +225,7 @@ flowchart TD
   end
   subgraph L3["Layer 3: Polymorphism, HOFs, and data-race safety (coarse; re-evaluate)"]
     P15["P15: Inheritance and dynamic polymorphism"]
+    ExtRet["ExtRet: Core.ExtReturn and generalized Core.CallPrimitive"]
     P16["P16: Higher-order functions and Core.Effect"]
     P17["P17: Data-race safety I: shared, atomics, threads, and Core.Arc"]
     P18["P18: Data-race safety II: Core.Mutex, guarded variables, and globals"]
@@ -247,7 +253,6 @@ flowchart TD
   P7 --> P9
   P7 --> P10
   P10 --> P11
-  PR5389 -.-> P11
   P11 --> P12
   PR5389 -.-> P12
   PR7640 -.-> P12
@@ -256,8 +261,9 @@ flowchart TD
   P12 --> P13
   P13 --> P14
   P14 --> P15
+  PR5389 --> ExtRet
+  ExtRet --> P16
   P14 --> P16
-  PR5389 -.-> P16
   P15 --> P17
   PR5389 -.-> P17
   P17 --> P18
@@ -301,15 +307,23 @@ phase's retroactive-risk tier before drafting the proposals it unlocks:
     single-threaded `Core.Rc` wrapper rule (for `P14`), and remaining Layer 2
     blockers (`#18`, `#22`, `#26`, `#32`, `#36`, `#37`, `#41`, `#58`, `#68`,
     `#72`, `#73`, `#76`), then draft `P7`, run `P8` || `P9` || `P10` -> `P11`
-    -> `P12` in parallel, and join at `P13` -> `P14`.
-3.  **Phase 3 -- Layer 3 polymorphism, HOFs, and data races (`P15`-`P18`):**
-    **Re-evaluate Layer 3 proposal boundaries first** once Cluster 4 (`#15`,
-    `#16`, `#59`, `#46`, `#66`, awaiting `danakj` discussion on Units 44 and
-    56) concludes (splitting `P17` and `P18` where clearer). Settle
+    -> `P12` in parallel, and join at `P13` -> `P14`. Before drafting `P12`,
+    check whether `P12` (whose [initialization.md](../initialization.md) grew
+    from 433L to 796L after `#7640` adoption) stays clearer as one proposal or
+    benefits from splitting core 3-state tracking / `Core.MaybeUnformed` from
+    `Core.Storage` / `AssignUnformedWith` / C++ non-destructive moves.
+3.  **Phase 3 -- Layer 3 polymorphism, HOFs, and data races (`P15`-`P18`, plus
+    `ExtRet`):** **Re-evaluate Layer 3 proposal boundaries for conceptual
+    coherence first** once Cluster 4 (`#15`, `#16`, `#59`, `#46`, `#66`,
+    awaiting `danakj` discussion on Units 44 and 56) concludes (splitting `P17`
+    and `P18` where clearer; `ExtRet` is already separated ahead of `P16` so
+    general-Carbon `Core.ExtReturn` and `Core.CallPrimitive` stay distinct from
+    safety HOFs, and may already have landed externally if alternative/error
+    returns progress earlier). Settle
     [Tier 3](#tier-3-layer-3-4-cross-cutting-watch-list-p15-p20) Layer 3 items
     (`#31`, `#20`/`#62`, `#34`, `#24`/`#42`, Cluster 4) and remaining Layer 3
     blockers (`#25`, `#35`, `#39`, `#55`, `#77`), then run `P15` -> `P17` ->
-    `P18` in parallel with `P16`.
+    `P18` in parallel with `ExtRet` -> `P16`.
 4.  **Phase 4 -- Layer 4 interop and stdlib examples (`P19`-`P21`):**
     **Re-evaluate Layer 4 proposal boundaries first** (including splitting
     `P19` into strict C++ interop versus permissive mode so `P21` runs in
@@ -339,12 +353,13 @@ phase's retroactive-risk tier before drafting the proposals it unlocks:
 | `P8` | L2 | `P7` | Forward-declared place sets and acyclicity | 314 (154+25) | 2+0/0 | 442 / 481 | #53 |
 | `P9` | L2 | `P7` | Infinite regular place sets | 205 (55+15) | 1+0/0 | 237 / 247 | #72 |
 | `P10` | L2 | `P7` | Immutable borrows, value acquisition, and two-type impl lookup | 580 (420+25) | 3+2/2 | 744 / 800 | #23, #54 |
-| `P11` | L2 | `P10` (extends `#5389`) | Safety effects, temporal safety, and hybrid mechanisms | 971 (781+55) | 3+1/2+1s | 1272 / 1422 | #40, #56, #64 |
+| `P11` | L2 | `P10` | Safety effects, temporal safety, and hybrid mechanisms | 971 (781+55) | 3+1/2+1s | 1272 / 1422 | #40, #56, #64 |
 | `P12` | L2 | `P11` (updates `#5389`, `#7640`) | Initialization safety | 654 (479+40) | 6+1/1 | 921 / 991 | #18, #36, #37, #45, #58, #63, #68 |
 | `P13` | L2 | `P8`, `P9`, `P12` | Single ownership | 674 (484+55) | 4+0/1 | 832 / 866 | #21, #22, #26, #32, #33, #38, #60, #73 |
 | `P14` | L2 | `P13` | Multiple ownership | 484 (309+40) | 3+0/1 | 659 / 708 | #41, #65 |
 | `P15` | L3 | `P14` | Inheritance and dynamic polymorphism | 424 (259+30) | 1+1/0 | 499 / 523 | #31, #57, #77 |
-| `P16` | L3 | `P14` (extends `#5389`) | Higher-order functions and Core.Effect | 808 (643+30) | 3+2/2 | 1124 / 1245 | #20, #39, #55, #62 |
+| `ExtRet` | L3 | `#5389` | `Core.ExtReturn` and generalized `Core.CallPrimitive` (core follow-on) | core Carbon | 0 safety | TBD | None |
+| `P16` | L3 | `P14`, `ExtRet` | Higher-order functions and Core.Effect | 808 (643+30) | 3+2/2 | 1124 / 1245 | #20, #39, #55, #62 |
 | `P17` | L3 | `P15` (extends `#5389`) | Data-race safety I: shared, atomics, threads, and Core.Arc | 636 (456+45) | 8+3/3 | 1096 / 1249 | #15, #16, #34, #59, #66 |
 | `P18` | L3 | `P17` | Data-race safety II: Core.Mutex, guarded variables, and globals | 445 (280+30) | 5+2/4 | 774 / 879 | #24, #25, #35, #42, #51 |
 | `P19` | L4 | `P18` | C++ interoperability and permissive mode | 951 (761+55) | 5+0/0 | 1229 / 1315 | #1, #2, #3, #4, #5, #44, #46, #48, #6 (open) |
@@ -388,15 +403,15 @@ example upgrades (all strictly from descendants of each seeding proposal):
 | :--- | :--- | :--- |
 | [README.md](../README.md) | `P0` (`trunk`) | `P1` editorial cleanups; `P1`, `P3`, `P4`, `P5`, `P7`, `P11`, `P12`, `P13`, `P14`, `P15`, `P16`, `P17`, `P19`, `P20`, `P21`, and plain PR `TC` (optional) each add their own document link. |
 | [terminology.md](../terminology.md) | `P0` (`trunk`) | `P1` missing-period editorial cleanup. |
-| [places.md](../places.md) | `P1` (split) | `P2` (`Place-set parameter declarations`, `maybe_const`, `maybe_const` `VoidBase*` widening, `^default`); `P3` (`Place sets in returns`, `Comparison with Rust lifetime elision`, `Associated place-set constants`, `Future work`, `val` returns [L261-263], `.any` equality, `#future-work` links); `P4` (`Place-set shortcuts`, bare `^`, `[[disjoint]]`/`[[may_overlap]]`/`<=`, shorthand in `Type equality`, implicit intro at L701); `P5` (`flow_sensitivity.md`/`erasure.md` links at L66-67); `P6` (covariant union deduction at L203-210, `^A <= ^B` `VoidBase*` widening, invariant-position deduction note at L661-664); `P7` (`owned`, `^unsafe`, `Core.Box`/`^x.owned.any`); `P8` (`Forward-declared` whole including `Forward-declaring owning place sets`, `Acyclicity`, and L1019); `P9` (`Infinite regular place sets` with `ListNode`/`Core.Box`); `P10` (`Value returns`/`Value parameters` borrow links); `P11` (`safety_effects.md` links, `RingQueue` `invalidate`); `P12` (`~a`, `init`, `Core.MaybeUnformed` and `Core.Storage` adapters); `P13` (`^return`, `Core.Buf` at L843, `Core.Buf`/`move`/`mix` acyclicity at L1118-1129, `~` and ownership-transfer notes in infinite sets); `P14` (`abstract`, `Core.Rc`); `P15` (downcasts, `dyn`); `P17` (`shared`, `shared` `VoidBase*` widening); `P18` (globals); `P19` (`Core.CppCompat.Const(T)` / `Core.CppCompat.NonConst` adapter and `VoidBase*` rules, C++ returns); `P21` (`library_examples.md` link). |
+| [places.md](../places.md) | `P1` (split) | `P2` (`Place-set parameter declarations`, `maybe_const`, `maybe_const` `VoidBase*` widening, `^default`); `P3` (`Place sets in returns`, `Comparison with Rust lifetime elision`, `Associated place-set constants`, `Future work`, `val` returns [L261-263], `Core.ExtType`/`#5389` note [L270-278], `.any` equality, `#future-work` links); `P4` (`Place-set shortcuts`, bare `^`, `[[disjoint]]`/`[[may_overlap]]`/`<=`, shorthand in `Type equality`, implicit intro at L701); `P5` (`flow_sensitivity.md`/`erasure.md` links at L66-67, L278); `P6` (covariant union deduction at L203-210, `^A <= ^B` `VoidBase*` widening, invariant-position deduction note at L661-664); `P7` (`owned`, `^unsafe`, `Core.Box`/`^x.owned.any`); `P8` (`Forward-declared` whole including `Forward-declaring owning place sets`, `Acyclicity`, and L1019); `P9` (`Infinite regular place sets` with `ListNode`/`Core.Box`); `P10` (`Value returns`/`Value parameters` borrow links); `P11` (`safety_effects.md` links including conceptual extended-return note at L279-282, `RingQueue` `invalidate`); `P12` (`~a`, `init`, `Core.MaybeUnformed` and `Core.Storage` adapters); `P13` (`^return`, `Core.Buf` at L843, `Core.Buf`/`move`/`mix` acyclicity at L1118-1129, `~` and ownership-transfer notes in infinite sets); `P14` (`abstract`, `Core.Rc`); `P15` (downcasts, `dyn`); `P16` (reified `Core.ExtReturn` cross-reference at L279-282); `P17` (`shared`, `shared` `VoidBase*` widening); `P18` (globals); `P19` (`Core.CppCompat.Const(T)` / `Core.CppCompat.NonConst` adapter and `VoidBase*` rules, C++ returns); `P21` (`library_examples.md` link). |
 | [mutability.md](../mutability.md) | `P1` (split) | `P2` (`maybe_const`, parameter-decl link, and `^default` bullets, L258-282); `P3` (`Walkthrough` intro, `Const-preserving versus always-const APIs`, `Wrapper` `^A.any`, `Always-const returns`); `P8` (`let ^Sum` forward-declaration syntax/link, L326-328); `P10` (immutable borrows, `val` returns, copy-depth, `Two-type checking and impl lookup`, `Templates`, `Future work`); `P11` (`mechanisms.md` link, L247); `P12` (`Core.MaybeUnformed` two-type contrast, L441-442); `P13` (`Core.Buf` copy-depth, `let ^M;` forward-declared link in `Future work` at L576-578); `P14` (`Core.Rc` copy-depth); `P16` (`Callbacks`); `P17` (`Core.Atomic`/`Core.Arc`/`shared`); `P18` (`Core.Mutex`, `structured-concurrency` link); `P19` (`Core.CppCompat.Const(T)`, C++ `const&`); `P20` (Rust `&T` future work). |
 | [type_erasure.md](../type_erasure.md) | `P3` (split) | `P5` (`erasure.md` and `flow_sensitivity.md` links at L30, 49, 70); `P7`/`P13` (`Core.Box`/`Core.Buf` caller examples); `P11` (`mechanisms.md` link at L67); `P15` (`Inheritance and dynamic polymorphism`). |
 | [alias_tracking.md](../alias_tracking.md) | `P4` (split) | `P5` (two-pass sentence in `Overview`, L42-44); `P6` (`Variance`, `Two-pass place-set deduction`, `impl selection and Core.ImplicitAs`, `Assignment rules`, `Future work`); `P7` (`owned` overlap); `P8` (`Acyclicity` bullet); `P9` (`Infinite regular place sets` link); `P10` (`Two-type checking` link); `P11` (`safety_effects.md` link, `[[overwrites]]`, `temporal_safety.md` link); `P13` (`move`/`mix` flow-sensitive acyclicity rewrites at L335, 343); `P14` (`Core.Rc` acyclicity); `P19` (C++ heuristic/permissive links); `P20` (Tree Borrows link). |
 | [flow_sensitivity.md](../flow_sensitivity.md) | `P5` (split) | `P6` (`alias_tracking.md#two-pass-place-set-deduction` link, L87); `P10` (`Conversion between two types` and `impl lookup rules` grounded in `const`/mutable); `P11` (`safety_effects.md` and `mechanisms.md` links, L48, 73); `P12` (`Methods with weaker parameter types` `Process`/`MyProcess` plus `Core.MaybeUnformed` examples). |
-| [erasure.md](../erasure.md) | `P5` (whole) | `P11` (`safety_effects.md` link at L24, `Core.Box`/`invalidate` walkthrough, and `temporal_safety.md` link at L88); `P17` (cross-thread send sentence); `P19`/`P20` (C++/Rust interop links). |
+| [erasure.md](../erasure.md) | `P5` (whole) | `P11` (`safety_effects.md` link at L24, `Core.Box`/`invalidate` walkthrough, and `temporal_safety.md` link at L88); `P16` (reified `Core.ExtReturn` / `ResultExtReturn` erasure detail); `P17` (cross-thread send sentence); `P19`/`P20` (C++/Rust interop links). |
 | [ownership.md](../ownership.md) | `P7` (whole) | `P8` (forward-declaration and acyclicity links); `P10` (copy-depth link); `P11` (`invalidate(^A)` syntax plus `safety_effects.md` and `temporal_safety.md` links); `P12` (`Core.MaybeUnformed`); `P13` (`single_ownership.md`); `P14` (`multiple_ownership.md`, `Core.Rc`); `P21` (`library_examples.md` links). |
 | [mechanisms.md](../mechanisms.md) | `P11` (whole) | Lands with `P1`-`P7`, `P10`, `safety_effects.md`, and `temporal_safety.md` already present. `P12` (`initialization.md` and `Core.MaybeUnformed` bullets); `P13` (upgrade Overview to `Core.Buf`, add `single_ownership.md` link); `P14`-`P17`, `P19`-`P20` add their own links as docs land. |
-| [safety_effects.md](../safety_effects.md) | `P11` (split) | Catalog starts with `invalidate(^A)`, `unknown`, and `[[overwrites]]`/`[[ignores]]`. Rows added by `P12` (`init`, `move_from`, L105-108 examples), `P13` (`mix`, `move`, L50-55 examples, `places.md#return` link [L65-66], subsumption, 'before implied return effects' rule), `P16` (`Effect parameters and associated effects`, `effect(E)`), `P17` (`shared`), `P18` (lock acquire/release, `where locked`, `guarded`, `TryAcquireLock`), and `P19` (`destroy`, `unknown` C++ default, `captures`). |
+| [safety_effects.md](../safety_effects.md) | `P11` (split) | Catalog starts with `invalidate(^A)`, `unknown`, and `[[overwrites]]`/`[[ignores]]`. Rows added by `P12` (`init`, `move_from`, L105-108 examples), `P13` (`mix`, `move`, L50-55 examples, `places.md#return` link [L65-66], subsumption, 'before implied return effects' rule), `P16` (`Effect parameters and associated effects`, `effect(E)`, and reified `Core.ExtReturn` / `Core.CallPrimitive` details in `Overview` and `Future work`), `P17` (`shared`), `P18` (lock acquire/release, `where locked`, `guarded`, `TryAcquireLock`), and `P19` (`destroy`, `unknown` C++ default, `captures`). |
 | [temporal_safety.md](../temporal_safety.md) | `P11` (whole) | `P12` (`Core.MaybeUnformed`); `P13` (`Core.Buf` walkthroughs, `mix`/`move`); `P14` (`Core.Rc`); `P16` (HOF link); `P17` (`shared`); `P19` (C++ link); `P20` (Rust `&mut T` link); `P21` (`library_examples.md` links). |
 | [initialization.md](../initialization.md) | `P12` (whole) | `P13` (upgrade `PairOfBoxes.Swap` to `move` and raw-storage to `Core.Buf`); `P14` (`Core.Rc` non-escaping `Core.MaybeUnformed` note); `P16` (`call`-constraint and callback clause in non-escaping `Core.MaybeUnformed`); `P17` (cross-thread link); `P18` (globals link); `P19` (`Core.CppCompat.Const` non-overwritability, C++ non-destructive moves link); `P21` (`library_examples.md` links). |
 | [single_ownership.md](../single_ownership.md) | `P13` (whole) | `P14` (arena-backed `Core.Rc` link); `P21` (`library_examples.md` links). |
@@ -436,11 +451,11 @@ example upgrades (all strictly from descendants of each seeding proposal):
     ([#5389: Generic across extended types](https://github.com/carbon-language/carbon-lang/pull/5389)),
     authored outside the safety proposal series and kept scoped to
     `Core.ExtType` (no changes required to `#5389` itself; `Core.ExtReturn`
-    lands as a follow-on in `P11`/`P16`). Currently assumed to land before `P3`
-    (with downstream updates in `P6`, `P11`, `P12`, `P16`, `P17`, and `P21`),
-    leaving open shifting the hard gate and Gap `#14`'s generic
-    `Core.Deref`/`Core.IndexWithPrimitive` rewiring to `P6` if `#5389` takes too
-    long.
+    lands separately as general-Carbon follow-on `ExtRet` before `P16`).
+    Currently assumed to land before `P3` (with downstream updates in `P6`,
+    `P12`, `ExtRet`, `P16`, `P17`, and `P21`), leaving open shifting the hard
+    gate and Gap `#14`'s generic `Core.Deref`/`Core.IndexWithPrimitive` rewiring
+    to `P6` if `#5389` takes too long.
 -   **What it supplies to the DAG:**
     -   First-class `Core.ExtType`, `exttype(...)`, `exttypeof(...)`, `.type`,
         `fwd` bindings/arguments/returns, and `implicit_into` / `implicit_from`
@@ -451,9 +466,10 @@ example upgrades (all strictly from descendants of each seeding proposal):
         bindings and expressions (`P3`, `P17`), keeping those safety components
         erased and out of Pass-1 `impl` selection (`P5` / `erasure.md`).
         Function safety effects (`Core.Effect`) live in a separate follow-on
-        call-outcome layer `Core.ExtReturn` (`P11`, `P16`, embedding
-        `Core.ExtType` as a single-branch effect-free return and supporting
-        future alternative/sum returns) rather than inside `Core.ExtType`.
+        call-outcome layer `Core.ExtReturn` (reified in `ExtRet` and wired to
+        `Core.Effect` in `P16`, embedding `Core.ExtType` as a single-branch
+        effect-free return and supporting future alternative/sum returns)
+        rather than inside `Core.ExtType`.
     -   `Core.IndexWithPrimitive` / `Core.IndexValWith` / `Core.IndexRefWith` /
         `Core.IndirectIndexWith` (and the same `ResultExtType` pattern for
         `Core.Deref`), enabling const-preserving and `shared`-preserving generic
@@ -473,9 +489,10 @@ example upgrades (all strictly from descendants of each seeding proposal):
         than `Core.ExtReturn`).
     -   `Core.CallPrimitive`, `Core.Call`, and `call(...)` /
         `call[val/ref/var](...)` facet type syntax with `ref`/`var` parameters
-        and `ResultExtType: Core.ExtType`, generalized as a follow-on in `P16`
-        to `ResultExtReturn: Core.ExtReturn` so higher-order functions deduce
-        `E: Core.Effect` while pure `Core.ExtType` generics remain effect-free.
+        and `ResultExtType: Core.ExtType`, generalized as a general-Carbon
+        follow-on in `ExtRet` to `ResultExtReturn: Core.ExtReturn` so `P16` can
+        deduce `E: Core.Effect` while pure `Core.ExtType` generics remain
+        effect-free.
 
 #### External prerequisite: #7640 (Reworking unformed state, pending PR)
 
@@ -542,14 +559,18 @@ example upgrades (all strictly from descendants of each seeding proposal):
     (L439-462), `Place-set expressions` (L301-338), `Prefix const and ^ syntax`
     (L245-300), and `Type equality` (L203-239) scope to `P1` tokens here and
     grow incrementally as `P2` (`maybe_const`, `^default`, parameter decls),
-    `P3` (`val` returns [L261-263], `.any`, erased external place sets,
-    `^eternal`, `#future-work` links [L97, 229]), `P4` (bare `^`,
-    `[[disjoint]]`/`[[may_overlap]]`/`<=`, class-member shorthand), `P5`
-    (`flow_sensitivity.md` and `erasure.md` links at L66-67), `P6` (covariant
-    pointer union deduction, L203-210; `^A <= ^B` `VoidBase*` widening), `P7`
-    (`owned`, `^unsafe`), `P11` (`safety_effects.md` links), `P12` (`~a` at
-    L194, `Core.MaybeUnformed` and `Core.Storage` adapters), `P13` (`^return`),
-    `P14` (`abstract`), `P15` (dynamic downcast), and `P17` (`shared`) land.
+    `P3` (`val` returns [L261-263], `Core.ExtType`/`#5389` note [L270-278],
+    `.any`, erased external place sets, `^eternal`, `#future-work` links [L97,
+    229]), `P4` (bare `^`, `[[disjoint]]`/`[[may_overlap]]`/`<=`, class-member
+    shorthand), `P5` (`flow_sensitivity.md` and `erasure.md` links at L66-67,
+    L278), `P6` (covariant pointer union deduction, L203-210; `^A <= ^B`
+    `VoidBase*` widening), `P7` (`owned`, `^unsafe`), `P11` (`safety_effects.md`
+    links including the conceptual extended-return note at L279-282), `P12`
+    (`~a` at L194, `Core.MaybeUnformed` and `Core.Storage` adapters), `P13`
+    (`^return`), `P14` (`abstract`), `P15` (dynamic downcast), `P16` (reified
+    `Core.ExtReturn` reference at L279-282), and `P17` (`shared`) land. `P1`
+    itself remains independent of `#5389` (citing only trunk `values.md`
+    extended types if needed).
     `mutability.md` defers `maybe_const`, parameter-decl link, and `^default`
     bullets (L258-282) to `P2`, `Const-preserving` and `Wrapper` `^A.any`
     (L283-317) to `P3`, immutable borrows/`Two-type checking`/`Templates` to
@@ -1130,9 +1151,10 @@ example upgrades (all strictly from descendants of each seeding proposal):
 
 #### P11: Safety effects, temporal safety, and hybrid mechanisms
 
--   **Prerequisites:** `P10` (transitively depends on `#5389` by way of `P3`;
-    introduces the follow-on `Core.ExtReturn` call-outcome layer carrying
-    `(Core.ExtType, Core.Effect)`, with alternative/sum returns in future work)
+-   **Prerequisites:** `P10` (does not depend on `#5389` or reified
+    `Core.ExtReturn`; states conceptually that safety effects attach to a
+    function's extended return, with reified `Core.ExtReturn` landing later in
+    `ExtRet` / `P16`)
 -   **Decision load and estimated size:** **3 new decided** + 1 `#8118` + 2
     open + 1 superseded packets; **971 spec+prose lines** (135 proposal + 781
     owned doc sections + 55 incremental diffs); **~1272 total lines** est. /
@@ -1174,13 +1196,16 @@ example upgrades (all strictly from descendants of each seeding proposal):
     `multiple_ownership.md` (`P14`), `inheritance.md` (`P15`),
     `higher_order_functions.md` (`P16`), `data_race_safety.md` (`P17`), and
     interop (`P19`/`P20`). `safety_effects.md` defers the `places.md#return`
-    link (L65-66) to `P13` and grows its catalog in `P12` (`init`/`move_from`,
-    L105-108), `P13` (`mix`/`move`, L50-55, subsumption, 'before implied return
-    effects'), `P16` (`effect(E)`), `P17` (`shared`), `P18` (lock
-    acquire/release, `where locked`, `guarded`, `TryAcquireLock`), and `P19`
-    (`destroy`, `captures`, C++ `unknown`). `temporal_safety.md` uses `Core.Box`
-    in walkthroughs until `Core.Buf` lands in `P13`, and defers links for
-    `Core.MaybeUnformed` (`P12`), `mix`/`move` (`P13`), `Core.Rc` (`P14`),
+    link (L65-66) to `P13`, defers reified `Core.ExtReturn` and
+    `Core.CallPrimitive` integration (`Overview`, `Future work`) to `ExtRet` /
+    `P16` (stating only the conceptual extended-return model and future
+    alternative-return paths here), and grows its catalog in `P12`
+    (`init`/`move_from`, L105-108), `P13` (`mix`/`move`, L50-55, subsumption,
+    'before implied return effects'), `P16` (`effect(E)`), `P17` (`shared`),
+    `P18` (lock acquire/release, `where locked`, `guarded`, `TryAcquireLock`),
+    and `P19` (`destroy`, `captures`, C++ `unknown`). `temporal_safety.md` uses
+    `Core.Box` in walkthroughs until `Core.Buf` lands in `P13`, and defers links
+    for `Core.MaybeUnformed` (`P12`), `mix`/`move` (`P13`), `Core.Rc` (`P14`),
     `higher_order_functions.md` (`P16`), `data_race_safety.md` (`P17`),
     `cpp_interop.md` (`P19`), `rust_interop.md` (`P20`), and
     `library_examples.md` (`P21`).
@@ -1226,11 +1251,14 @@ example upgrades (all strictly from descendants of each seeding proposal):
     of `P7`; directly updates `#7640`'s unformed-state docs)
 -   **Decision load and estimated size:** **6 new decided** + 1 `#8118` + 1 open
     packets (line counts pending next phase-checkpoint refresh; baseline **654
-    spec+prose lines**, **~921 total lines** est. / **~991 lines** high).
+    spec+prose lines**, **~921 total lines** est. / **~991 lines** high; after
+    `#7640` adoption, [initialization.md](../initialization.md) grew from 433L
+    to 796L, pushing `P12` to ~997 spec+prose lines).
 -   **Living design-doc sections owned:**
     -   [flow_sensitivity.md](../flow_sensitivity.md) (26L): Methods with weaker
         parameter types (26L)
-    -   [initialization.md](../initialization.md) (whole file, 433L)
+    -   [initialization.md](../initialization.md) (whole file; 433L baseline,
+        796L current)
 -   **Incremental updates to earlier docs:** Create `initialization.md` whole,
     update `#7640`'s unformed-state design docs (`/docs/design/values.md`,
     `/docs/design/expressions/as_expressions.md`, and
@@ -1253,7 +1281,11 @@ example upgrades (all strictly from descendants of each seeding proposal):
     (unformed invalidation link).
 -   **Closed-world deferrals and Workflow 4 notes:** Builds on landed `#7640`
     (re-evaluate the remaining `open` `initialization.md` decision packet below
-    once `#7640` lands). `initialization.md` uses `invalidate(^p.owned)` (or
+    once `#7640` lands, and check before Phase 2 whether the expanded `P12`
+    stays clearer as one proposal or splits core 3-state tracking /
+    `Core.MaybeUnformed` / `init`+`move_from` from `Core.Storage` /
+    `AssignUnformedWith` / C++ non-destructive moves). `initialization.md` uses
+    `invalidate(^p.owned)` (or
     non-owning `Handle` fields) in `PairOfBoxes.Swap` and `Core.Box` in
     raw-storage examples until `move` and `Core.Buf` land in `P13`, defers the
     `Core.Rc` escape example in non-escaping mutable
@@ -1485,12 +1517,41 @@ example upgrades (all strictly from descendants of each seeding proposal):
 -   **Secondary gap touches (owned elsewhere):** #7, #16, #33, #38, #47, #53,
     #56, #62
 
+#### ExtRet: `Core.ExtReturn` and generalized `Core.CallPrimitive`
+
+-   **Prerequisites:** `#5389` (focused general-Carbon follow-on to `#5389`;
+    separated ahead of `P16` for conceptual coherence so the core-Carbon
+    call-outcome meta-type stays distinct from memory-safety higher-order
+    functions, and may alternatively land earlier as an external general-Carbon
+    proposal if alternative/error returns motivate it first)
+-   **Decision load and estimated size:** Core Carbon follow-on proposal (0
+    safety-only `decisions/` packets; cross-references `P11`'s `Alternative
+    return paths` packet and `P16`'s `Effect propagation` packet).
+-   **Living design-doc sections owned:** Core Carbon docs
+    (`/docs/design/extended_types.md` / `/docs/design/values.md` and
+    `Core.CallPrimitive` in `/docs/design/functions.md`; no standalone
+    `docs/design/safety/*.md` file).
+-   **Scope and Workflow 4 notes:** Introduces `Core.ExtReturn` as a separate
+    call-outcome layer wrapping `Core.ExtType` (with plain `Core.ExtType`
+    embedding implicitly as a single-branch, effect-free return so pure
+    `#5389` `Core.ExtType` generics remain effect-free by default), generalizes
+    `Core.CallPrimitive`'s associated return output from `ResultExtType:
+    Core.ExtType` to `ResultExtReturn: Core.ExtReturn` with its own
+    compatibility/variance relation, establishes the Pass-1 (non-safety ABI and
+    return-alternative core) versus Pass-2 (erased safety layer) boundary, and
+    reserves the extension hook for per-branch safety effects (wired in `P16`)
+    and future tagged sums of `(ExtType_i, Effect_i)` return alternatives.
+-   **Owned `decisions/` packets:** None (cross-references
+    [decisions/safety_effects.md](../decisions/safety_effects.md#alternative-return-paths-error-returns-and-per-branch-effects)
+    and
+    [decisions/erasure_and_polymorphism.md](../decisions/erasure_and_polymorphism.md#effect-propagation-for-higher-order-functions-effect-parameters-versus-apply_effect)).
+-   **Primary soundness gaps:** None.
+
 #### P16: Higher-order functions and Core.Effect
 
--   **Prerequisites:** `P14` (transitively depends on `#5389` by way of `P3`;
-    generalizes `#5389`'s `Core.CallPrimitive` and `call(...)` return output
-    from `Core.ExtType` to `Core.ExtReturn` so callbacks deduce `Core.Effect`,
-    while keeping `()`-returning operators on plain associated `Core.Effect`)
+-   **Prerequisites:** `P14`, `ExtRet` (plugs `Core.Effect` into `ExtRet`'s
+    `Core.ExtReturn` and `Core.CallPrimitive.ResultExtReturn`, keeping
+    `()`-returning operators on plain associated `Core.Effect`)
 -   **Decision load and estimated size:** **3 new decided** + 2 `#8118` + 2 open
     packets; **808 spec+prose lines** (135 proposal + 643 owned doc sections +
     30 incremental diffs); **~1124 total lines** est. / **~1245 lines** high
@@ -1504,10 +1565,13 @@ example upgrades (all strictly from descendants of each seeding proposal):
 -   **Incremental updates to earlier docs:** Create `higher_order_functions.md`
     whole, add `mutability.md#Callbacks`, add
     `safety_effects.md#Effect parameters and associated effects` (plus
-    `effect(E)` catalog row), and update `README.md`, `mechanisms.md`,
-    `initialization.md` (`call`-constraint and callback clause in non-escaping
-    `Core.MaybeUnformed(T)`), and `temporal_safety.md` (`Preventing
-    invalidation` link).
+    `effect(E)` catalog row and reified `Core.ExtReturn` / `Core.CallPrimitive`
+    details in `Overview` and `Future work`), and update `README.md`,
+    `mechanisms.md`, `places.md` (reified `Core.ExtReturn` cross-reference at
+    L279-282), `erasure.md` (reified `Core.ExtReturn` / `ResultExtReturn`
+    erasure detail), `initialization.md` (`call`-constraint and callback clause
+    in non-escaping `Core.MaybeUnformed(T)`), and `temporal_safety.md`
+    (`Preventing invalidation` link).
 -   **Closed-world deferrals and Workflow 4 notes:** Runs in parallel with `P15`
     -> `P17` -> `P18`. `higher_order_functions.md` defers `library_examples.md`
     links to `P21` and cross-references Option 3 (`Core.Effect + const ^A`) from
