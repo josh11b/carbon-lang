@@ -536,6 +536,8 @@ docs while keeping the underlying mechanism open:
     [safety_26](../units/safety_26_initialized_and_unformed_state.md),
     [safety_40](../units/safety_40_catalog.md)
 -   **Related:**
+    [2025-09-10 open discussion ("effects in return forms")](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.0#heading=h.s17tjb1gmgrw),
+    [2025-09-11 open discussion ("Memory safety")](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.0#bookmark=id.78o44njrscot),
     [2026-04-15 memory safety syntax](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.h6lecvcwu214#heading=h.gkvlt02317b7),
     [2026-04-21 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.h6lecvcwu214#heading=h.vaovg883ycdl),
     [2026-05-12 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.3ifnhz83n73d#heading=h.145y92gfgusv),
@@ -602,6 +604,26 @@ Swift's `throws`. (The
 discussion also noted interaction with errors and alternative returns as an open
 safety-syntax question, observing that LLVM does not support using flag
 registers across function boundaries.)
+
+Earlier open-discussion notes on
+[2025-09-10](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.0#heading=h.s17tjb1gmgrw)
+and
+[2025-09-11](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.0#bookmark=id.78o44njrscot)
+layered function effects into return/category effects, safety effects, and
+control/alternative effects so safety effects can be predicated on which return
+alternative is taken. Following that layering, on `2026-12-19` `josh11b` decided
+to keep pending
+[PR #5389](https://github.com/carbon-language/carbon-lang/pull/5389) scoped to
+`Core.ExtType` (expressions, bindings, parameters, and products) and model
+function call outcomes in a separate follow-on `Core.ExtReturn` layer (into
+which `Core.ExtType` embeds as a single-branch, effect-free return): single
+`(Core.ExtType, Core.Effect)` pairs initially, with sums of
+`(ExtType_i, Effect_i)` return alternatives (covering error returns,
+associative-container operations that behave differently when a key is already
+present, `TryAcquireLock`, and conditional `init`) planned as future work on
+`Core.ExtReturn`. `()`-returning operator interfaces (`Core.AssignWith`,
+`Core.Destroy`, `Core.Move`) stay on fixed effects or plain associated
+`Core.Effect` constants rather than using `Core.ExtReturn`.
 
 ## Runtime semantics of invalidated pointers (poison and comparison)
 

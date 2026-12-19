@@ -87,16 +87,23 @@ focused, incremental upstream proposals (plus one post-proposal plain PR for
         `implicit_from` interface variance, `AsPrimitive` /
         `ImplicitAsPrimitive`, `AssignWithPrimitive`, `IndexWithPrimitive` /
         `IndexValWith` / `IndexRefWith` / `IndirectIndexWith`, and
-        `CallPrimitive` + `call(...)` facet type syntax) is assumed to land
-        before `P3` (first normative user of safety-annotated return
-        `Core.ExtType` for `Core.Deref` and `Core.IndexWith`), and is extended
-        incrementally by `P6` (`ImplicitAsPrimitive` / `AsPrimitive` place-set
-        outputs and `AssignWithPrimitive`), `P11` (safety effects as part of
-        return `Core.ExtType`), `P12` (category-preserving
-        `T -> Core.MaybeUnformed(T)` and move-only `var other` assignment),
-        `P16` (`CallPrimitive` / `call(...)` deducing `Core.Effect` from
-        `ResultExtType`), `P17` (`shared` in `Core.Deref` `ResultExtType`), and
-        `P21` (`library_examples.md`).
+        `CallPrimitive` + `call(...)` facet type syntax) stays scoped to
+        `Core.ExtType` with no changes required to `#5389` itself. It is
+        currently assumed to land before `P3` (first normative user of
+        safety-annotated return `Core.ExtType` for `Core.Deref` and
+        `Core.IndexWith`, leaving open deferring `#5389` and Gap `#14`'s
+        generic `Core.Deref`/`Core.IndexWithPrimitive` rewiring to `P6` to
+        unblock `P3`-`P5` against trunk `values.md` if `#5389` takes too long),
+        and is built on incrementally by `P6` (`ImplicitAsPrimitive` /
+        `AsPrimitive` place-set outputs and `AssignWithPrimitive`), `P11`
+        (introducing the follow-on `Core.ExtReturn` call-outcome layer carrying
+        `(Core.ExtType, Core.Effect)` with alternative/sum returns in future
+        work), `P12` (category-preserving `T -> Core.MaybeUnformed(T)` and
+        move-only `var other` assignment), `P16` (generalizing
+        `Core.CallPrimitive` from `Core.ExtType` to `Core.ExtReturn` so
+        `call(...)` deduces `Core.Effect`, while `()`-returning operators use
+        plain associated `Core.Effect`), `P17` (`shared` in `Core.Deref`
+        `ResultExtType`), and `P21` (`library_examples.md`).
     -   [PR #7640: Reworking unformed state](https://github.com/carbon-language/carbon-lang/pull/7640)
         (introducing `unsafe as`, `unsafe adapt`, `unsafe interface`, `unsafe
         impl`, and `Core.MaybeUnformed(T)`) is assumed to land before `P7`
@@ -274,7 +281,10 @@ phase's retroactive-risk tier before drafting the proposals it unlocks:
     [PR #5389](https://github.com/carbon-language/carbon-lang/pull/5389) has
     landed before `P3` (`Core.ExtType` place sets and `Core.Deref` /
     `Core.IndexWith` return extended types) and `P6` (`Core.ImplicitAsPrimitive`
-    / `Core.AssignWithPrimitive`). Resolve remaining
+    / `Core.AssignWithPrimitive`) -- or, if `#5389` takes too long to land,
+    defer `#5389` and Gap `#14`'s generic `Core.Deref`/`Core.IndexWithPrimitive`
+    rewiring to `P6` so `P3`-`P5` can land against trunk `values.md`. Resolve
+    remaining
     [Tier 1 retroactive-risk gaps](#tier-1-settle-before-drafting-layer-1-p1-p6)
     (`#67`, `#14` `const`, `#17`, `#49`, `#29`/`#52`/`#75`, `#64` erased
     external place-set recursion; `#19` resolved) and remaining Layer 1 blockers
@@ -424,22 +434,30 @@ example upgrades (all strictly from descendants of each seeding proposal):
 
 -   **Status:** Pending external PR
     ([#5389: Generic across extended types](https://github.com/carbon-language/carbon-lang/pull/5389)),
-    authored outside the safety proposal series and assumed to land before `P3`
-    (with downstream updates in `P6`, `P11`, `P12`, `P16`, `P17`, and `P21`).
+    authored outside the safety proposal series and kept scoped to
+    `Core.ExtType` (no changes required to `#5389` itself; `Core.ExtReturn`
+    lands as a follow-on in `P11`/`P16`). Currently assumed to land before `P3`
+    (with downstream updates in `P6`, `P11`, `P12`, `P16`, `P17`, and `P21`),
+    leaving open shifting the hard gate and Gap `#14`'s generic
+    `Core.Deref`/`Core.IndexWithPrimitive` rewiring to `P6` if `#5389` takes too
+    long.
 -   **What it supplies to the DAG:**
     -   First-class `Core.ExtType`, `exttype(...)`, `exttypeof(...)`, `.type`,
         `fwd` bindings/arguments/returns, and `implicit_into` / `implicit_from`
         interface variance (`/docs/design/extended_types.md`,
         `/docs/design/generics/variance.md`). Safety proposals extend
-        `Core.ExtType` to carry place sets (with `const`/`maybe_const`/
-        `mutable`/`shared`) on `ref`/`val` bindings and returns (`P3`, `P17`)
-        and safety effects (`Core.Effect`) on function return extended types
-        (`P11`, `P16`), while keeping those safety components erased and out of
-        Pass-1 `impl` selection (`P5` / `erasure.md`).
+        `Core.ExtType` strictly with an erased Pass-2 layer for place sets and
+        `const`/`maybe_const`/`mutable`/`shared` qualifiers on `ref`/`val`
+        bindings and expressions (`P3`, `P17`), keeping those safety components
+        erased and out of Pass-1 `impl` selection (`P5` / `erasure.md`).
+        Function safety effects (`Core.Effect`) live in a separate follow-on
+        call-outcome layer `Core.ExtReturn` (`P11`, `P16`, embedding
+        `Core.ExtType` as a single-branch effect-free return and supporting
+        future alternative/sum returns) rather than inside `Core.ExtType`.
     -   `Core.IndexWithPrimitive` / `Core.IndexValWith` / `Core.IndexRefWith` /
         `Core.IndirectIndexWith` (and the same `ResultExtType` pattern for
         `Core.Deref`), enabling const-preserving and `shared`-preserving generic
-        indexing and dereferencing (`P3`, `P17`, Gap `#14`).
+        indexing and dereferencing (`P3` [or `P6` fallback], `P17`, Gap `#14`).
     -   `Core.AsPrimitive` / `Core.ImplicitAsPrimitive` (and
         `Core.UnsafeAsPrimitive` when combined with `#7640`), taking `Dest:
         type` as input and outputting `ResultExtType: Core.ExtType` for
@@ -450,11 +468,14 @@ example upgrades (all strictly from descendants of each seeding proposal):
     -   `Core.AssignWithPrimitive(implicit_into U: Core.ExtType)`, supporting
         consuming `var other` move-only assignment alongside value assignment on
         `Core.AssignWith` / `Core.AssignUnformedWith` /
-        `Core.AssignToUnformedWith` (`P6`, `P12`, `P13`).
+        `Core.AssignToUnformedWith` (`P6`, `P12`, `P13`; `()`-returning
+        operators stay on fixed effects or plain associated `Core.Effect` rather
+        than `Core.ExtReturn`).
     -   `Core.CallPrimitive`, `Core.Call`, and `call(...)` /
         `call[val/ref/var](...)` facet type syntax with `ref`/`var` parameters
-        and `ResultExtType: Core.ExtType`, extended in `P16` so higher-order
-        functions deduce `E: Core.Effect` directly from `ResultExtType`.
+        and `ResultExtType: Core.ExtType`, generalized as a follow-on in `P16`
+        to `ResultExtReturn: Core.ExtReturn` so higher-order functions deduce
+        `E: Core.Effect` while pure `Core.ExtType` generics remain effect-free.
 
 #### External prerequisite: #7640 (Reworking unformed state, pending PR)
 
@@ -637,7 +658,9 @@ example upgrades (all strictly from descendants of each seeding proposal):
 #### P3: Return place sets, const-preserving APIs, and checked generics
 
 -   **Prerequisites:** `P2`, `#5389` (`Core.ExtType` and
-    `Core.IndexWithPrimitive`)
+    `Core.IndexWithPrimitive`; fallback: if `#5389` takes too long, defer
+    `#5389` and Gap `#14`'s generic `Core.Deref`/`Core.IndexWithPrimitive`
+    rewiring to `P6` to unblock `P3`-`P5`)
 -   **Decision load and estimated size:** **5 new decided** + 0 `#8118` + 0 open
     packets; **583 spec+prose lines** (135 proposal + 413 owned doc sections +
     35 incremental diffs); **~901 total lines** est. / **~999 lines** high
@@ -1108,7 +1131,8 @@ example upgrades (all strictly from descendants of each seeding proposal):
 #### P11: Safety effects, temporal safety, and hybrid mechanisms
 
 -   **Prerequisites:** `P10` (transitively depends on `#5389` by way of `P3`;
-    adds safety effects to function return `Core.ExtType`)
+    introduces the follow-on `Core.ExtReturn` call-outcome layer carrying
+    `(Core.ExtType, Core.Effect)`, with alternative/sum returns in future work)
 -   **Decision load and estimated size:** **3 new decided** + 1 `#8118` + 2
     open + 1 superseded packets; **971 spec+prose lines** (135 proposal + 781
     owned doc sections + 55 incremental diffs); **~1272 total lines** est. /
@@ -1464,8 +1488,9 @@ example upgrades (all strictly from descendants of each seeding proposal):
 #### P16: Higher-order functions and Core.Effect
 
 -   **Prerequisites:** `P14` (transitively depends on `#5389` by way of `P3`;
-    extends `#5389`'s `Core.CallPrimitive` and `call(...)` facet type syntax
-    with `Core.Effect` on `ResultExtType`)
+    generalizes `#5389`'s `Core.CallPrimitive` and `call(...)` return output
+    from `Core.ExtType` to `Core.ExtReturn` so callbacks deduce `Core.Effect`,
+    while keeping `()`-returning operators on plain associated `Core.Effect`)
 -   **Decision load and estimated size:** **3 new decided** + 2 `#8118` + 2 open
     packets; **808 spec+prose lines** (135 proposal + 643 owned doc sections +
     30 incremental diffs); **~1124 total lines** est. / **~1245 lines** high

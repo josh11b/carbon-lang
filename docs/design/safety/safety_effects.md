@@ -28,18 +28,26 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 ## Overview
 
 Safety effects are output annotations on a function's return -- forming part of
-the return's [extended type](/docs/design/values.md#extended-types)
-(`Core.ExtType`, per pending
-[PR #5389: Generic across extended types](https://github.com/carbon-language/carbon-lang/pull/5389))
--- that tell callers how to update their local flow-sensitive safety state (see
-[compile-time mechanisms](mechanisms.md)). Including safety effects in the
-return extended type lets generic interfaces such as `Core.CallPrimitive` carry
-and deduce callback effects through their associated `ResultExtType`. Each
-effect uses its own trailing keyword after the signature, with no separate
+a function's _extended return_ (provisional `Core.ExtReturn`, a call-outcome
+layer built as a follow-on to pending
+[PR #5389: Generic across extended types](https://github.com/carbon-language/carbon-lang/pull/5389)
+rather than added to `Core.ExtType` itself) -- that tell callers how to update
+their local flow-sensitive safety state (see
+[compile-time mechanisms](mechanisms.md)). `Core.ExtType` remains strictly the
+type of expressions, bindings, parameters, and tuple/struct products (carrying
+erased `ref`/`val` place sets and qualifiers, with no effects or control
+alternatives), and embeds implicitly into `Core.ExtReturn` as a single-branch,
+effect-free return. Today a `Core.ExtReturn` pairs a return `Core.ExtType` with
+a `Core.Effect`; separating it from `Core.ExtType` keeps pure `#5389` generic
+code effect-free by default, lets follow-on generalizations of
+`Core.CallPrimitive` carry and deduce callback effects through their associated
+return output without polluting expression/binding extended types, and gives a
+direct upgrade path to multi-alternative returns in [Future work](#future-work).
+Each effect uses its own trailing keyword after the signature, with no separate
 introducer and no delimiters between effects. The compiler checks each function
 body against its declared effects, and uses those effects only to validate code
 -- never to drive `impl` selection, which depends solely on static non-safety
-types and categories (see
+types, categories, and return-alternative structure (see
 [erasure](erasure.md#overloading-and-impl-selection)).
 
 ## Syntax and placement
@@ -197,12 +205,21 @@ reference parameter-named place sets without cluttering the parameter list.
 
 ## Future work
 
--   _Alternative return paths and per-branch effects._ Functions such as
-    `TryAcquireLock` (locking only on success) or conditional `init(^A)` need
-    different effects on different return paths. How alternative return paths
-    are distinguished (for example, by name or designator rather than by type),
-    how per-branch effects are written, and how error returns interact with
-    effects are all open design questions.
+-   _Alternative return paths and per-branch effects on `Core.ExtReturn`._
+    Functions such as error-returning APIs, associative-container insertions
+    that behave differently when a key is already present, `TryAcquireLock`
+    (locking only on success), and conditional `init(^A)` need multiple return
+    paths with different payload categories and different safety effects per
+    branch. Extending `Core.ExtReturn` from a single `(Core.ExtType,
+    Core.Effect)` pair to a tagged sum of `(ExtType_i, Effect_i)` alternatives
+    (with unconditional effects distributing across branches and `^return` in
+    each branch referring to `ExtType_i`, while Pass-1 ABI/lowering sees the
+    alternative tags and non-safety payload `<type, category, phase>` and Pass 2
+    checks erased per-branch place sets and effects) is planned as future work
+    on `Core.ExtReturn`. How alternative return paths are distinguished (for
+    example, by name or designator rather than by type), how per-branch effects
+    are written, how multi-branch `Core.ExtReturn` values reify into locals, and
+    how error returns interact with effects remain open design questions.
 -   _Capture-to-global effects for C++ interoperability._ We may add an effect
     such as `captures(^A, ^Cpp.my_global)` to model C++ functions that store
     addresses in globals (see

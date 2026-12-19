@@ -61,14 +61,17 @@ Only static type information participates in `impl` selection (see
 overloading or specializing `impl`s or functions on place-set properties (such
 as `shared`), because those properties may be absent during typechecking due to
 flow sensitivity or unavailable when called from C++. Likewise, although
-place-set annotations on `ref`/`val` bindings and safety effects on function
-returns are part of `Core.ExtType` (per pending
-[PR #5389](https://github.com/carbon-language/carbon-lang/pull/5389)), those
-safety components are erased before lowering and do not participate in Pass-1
-`impl` selection or specialization: `impl` lookup matches only the non-safety
-extended-type structure (object type and `val`/`ref`/`var` category), and then
-validates or deduces place sets and safety effects from the selected `impl`'s
-parameters and associated `ResultExtType`.
+place-set annotations and qualifiers on `ref`/`val` bindings and expressions are
+part of `Core.ExtType` (per pending
+[PR #5389](https://github.com/carbon-language/carbon-lang/pull/5389)), and
+safety effects on function returns belong to the follow-on `Core.ExtReturn`
+layer ([safety effects](safety_effects.md#overview)), those safety components
+are erased before lowering and do not participate in Pass-1 `impl` selection,
+coherence, or specialization: Pass-1 `impl` lookup and lowering see only the
+non-safety core (object type, `val`/`ref`/`var` category, and any
+return-alternative structure), and Pass 2 then validates or deduces place sets
+and safety effects from the selected `impl`'s parameters and associated
+`ResultExtType` / `ResultExtReturn`.
 
 > **Open question:** Should a function be able to opt into specialization on
 > whether a particular place set is `const`? Unlike `disjoint` or `shared`,

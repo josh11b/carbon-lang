@@ -52,7 +52,7 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
     -   [`Core.Copy` and `Core.Move`](#corecopy-and-coremove)
     -   [`Core.Iterate`](#coreiterate)
     -   [`Core.ImplicitAs` and `Core.AssignWith`](#coreimplicitas-and-coreassignwith)
-    -   [`Core.Call` and `Core.Effect`](#corecall-and-coreeffect)
+    -   [`Core.Call`, `Core.ExtReturn`, and `Core.Effect`](#corecall-coreextreturn-and-coreeffect)
 -   [Future work](#future-work)
 -   [Alternatives considered](#alternatives-considered)
 -   [References](#references)
@@ -79,7 +79,7 @@ proposals:
 | Category | Accepted or existing Carbon | Provisional safety or library spellings |
 | :-- | :-- | :-- |
 | Types and aliases | `Core.Str` (`str`), `Core.StrBuf` (`strbuf`), `Core.Buf` (`buf`), `Core.Box` (`box`), `Core.Map` (`map`), `Core.Set` (`set`) (names, keywords, prelude placement, and basic roles from #8336; full APIs and safety annotations remain provisional), `Core.Optional`, `Core.MaybeUnformed`, `Core.Array` (`array(T, N)`), `Core.Int`, `Core.IntLiteral`, `Core.CppCompat.VoidBase`, `Core.CppCompat.NullptrT` | `Core.Slice`, `Core.View`, `Core.RelBuf`, `Core.BufWriter`, `DefaultBoxDeallocate`, `DefaultHasher`, `Core.UnsafeHeapArray`, `Core.HeapArray`, `Matrix`, `RingBuffer`, `RingQueue`, `BumpArenaAllocatorTrivialDestroy`, `BumpArenaAllocator`, `Core.Rc`, `Core.Arc`, `Core.Storage`, `Core.Mutex`, `Core.Atomic`, `Core.AtomicInt`, `OnceCell`, `Core.ThreadLocal`, `Core.CppCompat.Const` |
-| Interfaces and helpers | `Core.Deref`, `Core.IndexWith`, `Core.IndirectIndexWith`, `Core.Copy`, `Core.Default`, `Core.UnformedInit`, `Core.Iterate`, `Core.ImplicitAs`, `Core.AssignWith`, `Core.Call`, `Core.Destroy` (as a prelude constraint; accepted destructor syntax uses `fn destroy`), `Core.TrivialDestroy`, `Core.SelfDestruct` | `Core.ExtType`, `Core.AsPrimitive`, `Core.ImplicitAsPrimitive`, `Core.UnsafeAsPrimitive`, `Core.AssignWithPrimitive`, `Core.IndexWithPrimitive`, `Core.IndexValWith`, `Core.IndexRefWith`, `Core.CallPrimitive` (pending `#5389` / `#7640`), `Core.DefaultOrUnformed`, `Core.UnformedInvalid`, `Core.UnformedNoop`, `Core.IsUnformed`, `Core.UnformedHardenInit`, `Core.UnformedHarden`, `Core.AssignUnformedWith`, `Core.AssignUnformed`, `Core.AssignToUnformedWith`, `Core.AssignDefaultOrUnformedWith` (pending `#7640`), `Core.MakeUnformed`, `Core.MakeUnformedHeapArray`, `Core.MakeUnformedUnsafeHeapArray`, `impl as Core.Destroy` (destructor-interface effect syntax), `unsafe Core.SelfDestruct`, `Core.DynamicDestroy`, `Core.Move`, `Core.Effect`, `Core.ThreadGuard`, `BoxDeallocate`, `Core.SliceFromRawParts`, `Allocator.Delete`, `CreateThread`, `Callback(...)`, `Core.CppCompat.NonConst` |
+| Interfaces and helpers | `Core.Deref`, `Core.IndexWith`, `Core.IndirectIndexWith`, `Core.Copy`, `Core.Default`, `Core.UnformedInit`, `Core.Iterate`, `Core.ImplicitAs`, `Core.AssignWith`, `Core.Call`, `Core.Destroy` (as a prelude constraint; accepted destructor syntax uses `fn destroy`), `Core.TrivialDestroy`, `Core.SelfDestruct` | `Core.ExtType`, `Core.AsPrimitive`, `Core.ImplicitAsPrimitive`, `Core.UnsafeAsPrimitive`, `Core.AssignWithPrimitive`, `Core.IndexWithPrimitive`, `Core.IndexValWith`, `Core.IndexRefWith`, `Core.CallPrimitive` (pending `#5389` / `#7640`), `Core.DefaultOrUnformed`, `Core.UnformedInvalid`, `Core.UnformedNoop`, `Core.IsUnformed`, `Core.UnformedHardenInit`, `Core.UnformedHarden`, `Core.AssignUnformedWith`, `Core.AssignUnformed`, `Core.AssignToUnformedWith`, `Core.AssignDefaultOrUnformedWith` (pending `#7640`), `Core.MakeUnformed`, `Core.MakeUnformedHeapArray`, `Core.MakeUnformedUnsafeHeapArray`, `impl as Core.Destroy` (destructor-interface effect syntax), `unsafe Core.SelfDestruct`, `Core.DynamicDestroy`, `Core.Move`, `Core.ExtReturn`, `Core.Effect`, `Core.ThreadGuard`, `BoxDeallocate`, `Core.SliceFromRawParts`, `Allocator.Delete`, `CreateThread`, `Callback(...)`, `Core.CppCompat.NonConst` |
 | Syntax and annotations | `ref`, `val`, `var`, `choice`, `adapt`, conditional methods | `fwd`, `exttype(...)`, `exttypeof(...)`, `implicit_into`, `implicit_from`, `call(...)` / `call[val/ref/var](...)` (pending `#5389`), `unsafe as` / `unsafe adapt` / `unsafe interface` / `unsafe impl` / `private` interface members (pending `#7640`), place-set `const` / `mutable` / `of`, `^A`, `^unsafe`, `^return`, `alias ^X = ...`, `^A.(as T)`, `disjoint owned`, `may_overlap owned`, `unsafe disjoint owned`, `abstract`, `shared`, `guarded ^Guarded;`, `guarded(...)`, `~`, `unsafe fn`, prefix `unsafe`, `unsafe=`, `init(ref storage) = ...`, trailing `invalidate(...)` / `move(...)` / `mix(...)` / `shared(...)`, `E(^y)`, `effect(E)`, `- invalidate(...)`, `^F f: FT`, `[[overwrites]]`, `[[ignores]]`, `[[disjoint]]`, `where locked(...)` / `where readlocked(...)`, `if let`, leading-dot `.Make(...)` / `.Unset`, class-parameter defaults |
 
 The declarations follow three simplifying conventions:
@@ -1674,26 +1674,41 @@ impl forall [^A, T: type] ^A T* as Core.Destroy {
 }
 ```
 
-### `Core.Call` and `Core.Effect`
+### `Core.Call`, `Core.ExtReturn`, and `Core.Effect`
 
 Under pending
 [PR #5389](https://github.com/carbon-language/carbon-lang/pull/5389), indirect
 calls lower to `Core.CallPrimitive` (with named constraint `Core.Call` and
 `call(...)` / `call[val/ref/var](...)` facet type syntax supporting `ref` and
-`var` parameters and `ResultExtType: Core.ExtType`). Extending `Core.ExtType` to
-carry function safety effects (`Core.Effect`) on return extended types lets
-higher-order functions deduce `Core.Effect` parameters directly from
-`Core.CallPrimitive.ResultExtType` (see
-[effect propagation with `Core.Effect`](higher_order_functions.md#effect-propagation-with-coreeffect)).
+`var` parameters and an associated `Core.ExtType` return). Keeping `#5389`
+scoped to `Core.ExtType`, follow-on safety proposals introduce `Core.ExtReturn`
+(embedding `Core.ExtType` as a single-branch, effect-free return, pairing return
+`Core.ExtType` with `Core.Effect` now, and generalizing to sums of
+`(ExtType_i, Effect_i)` return alternatives in future work) and generalize
+`Core.CallPrimitive`'s associated return output to
+`ResultExtReturn: Core.ExtReturn` so higher-order functions deduce `Core.Effect`
+parameters without adding effects to `Core.ExtType` (see
+[effect propagation with `Core.Effect`](higher_order_functions.md#effect-propagation-with-coreeffect)
+and [safety effects](safety_effects.md#overview)). `()`-returning operator
+interfaces (`Core.AssignWithPrimitive`, `Core.Destroy`, `Core.Move`) stay on
+fixed effects or plain associated `Core.Effect` constants when variable effects
+are needed.
 
 ```carbon
-// Extended-type callable interface from `#5389`, with `ResultExtType` carrying
-// return category, place sets, and `Core.Effect` (simplified signature):
+// Follow-on generalization of `#5389`'s `Core.CallPrimitive`, with
+// `ResultExtReturn` carrying the return `Core.ExtType` and `Core.Effect`
+// (and future alternative return paths; simplified signature):
 interface Core.CallPrimitive(implicit_into Self: Core.ExtType,
                              ... implicit_into each Arg: Core.ExtType) {
-  let implicit_from ResultExtType: Core.ExtType;
-  fn Op(fwd self: Self, ... fwd each arg: each Arg) -> fwd ResultExtType;
+  let implicit_from ResultExtReturn: Core.ExtReturn;
+  fn Op(fwd self: Self, ... fwd each arg: each Arg) -> fwd ResultExtReturn;
 }
+
+// Provisional compile-time type of function call outcomes (currently a single
+// `(Core.ExtType, Core.Effect)` pair into which plain `Core.ExtType` embeds as
+// effect-free; future work generalizes this to sums of `(ExtType_i, Effect_i)`
+// return alternatives):
+class Core.ExtReturn;
 
 // Provisional compile-time type of safety-effect values and effect parameters
 // (including place-parameterized `E(^y)` and exclusions such as

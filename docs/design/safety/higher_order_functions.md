@@ -47,10 +47,11 @@ In the examples below, `call(...)` builds on the callable extended-type facet
 syntax (`Core.CallPrimitive` and `call(...)` / `call[val/ref/var](...)`) from
 pending
 [PR #5389: Generic across extended types](https://github.com/carbon-language/carbon-lang/pull/5389),
-extended with safety effects (`Core.Effect`) on the return `Core.ExtType` and
-place sets on `ref`/`val` parameter extended types. `Core.Effect`,
-`effect(...)`, `- invalidate(...)`, the lambda capture form `[ref x]`, and
-by-reference `for` iteration over spans remain provisional safety spellings.
+with place sets on `ref`/`val` parameter `Core.ExtType`s and a follow-on
+`Core.ExtReturn` return layer carrying safety effects (`Core.Effect`) alongside
+the return `Core.ExtType`. `Core.ExtReturn`, `Core.Effect`, `effect(...)`,
+`- invalidate(...)`, the lambda capture form `[ref x]`, and by-reference `for`
+iteration over spans remain provisional safety spellings.
 
 ## Body checking and mutability conflicts
 
@@ -181,16 +182,18 @@ fn TooBroad() {
 
 What we want is an _effect parameter_: a compile-time parameter of type
 `Core.Effect` that stands for whatever effects the callback has. A function's
-effects are part of its
-[return extended type](/docs/design/values.md#function-calls-and-returns)
-(`Core.ExtType`), which is the associated constant `ResultExtType` of
-`Core.CallPrimitive` (per pending
-[PR #5389](https://github.com/carbon-language/carbon-lang/pull/5389)), so `E`
-can be deduced from the callback like any other associated constant. The
-higher-order function then lists `effect(E)` among its own effects, scaling its
-effects with the callback's effects for both expressivity (accepting callbacks
-with diverse effects) and precision (emitting no unnecessary invalidations when
-a callback has empty or narrower effects):
+effects are part of its _extended return_ (`Core.ExtReturn`), a follow-on
+generalization of
+[PR #5389](https://github.com/carbon-language/carbon-lang/pull/5389)'s
+`Core.CallPrimitive` return associated constant from `Core.ExtType` to
+`Core.ExtReturn` (with plain `Core.ExtType` embedding implicitly as a
+single-branch, effect-free return so pure `Core.ExtType` generics remain
+effect-free by default). Because the extended return is an associated output of
+`Core.CallPrimitive`, `E` can be deduced from the callback like any other
+associated constant. The higher-order function then lists `effect(E)` among its
+own effects, scaling its effects with the callback's effects for both
+expressivity (accepting callbacks with diverse effects) and precision (emitting
+no unnecessary invalidations when a callback has empty or narrower effects):
 
 ```carbon
 class Core.Buf(T: Core.Move) {
@@ -537,10 +540,13 @@ without needing field-level effect summaries.)
 
 Interface methods can always declare broad effects such as `unknown` or
 `invalidate(^any)` when simplicity outweighs precision. As a proposed extension,
-interfaces could also declare associated constants of type `Core.Effect` (with
-_effect literals_ -- compile-time expressions denoting concrete effect lists --
-supplying their values in `impl`s) to gain precision at the cost of more verbose
-signatures.
+interfaces -- especially `()`-returning operator interfaces such as
+`Core.Destroy`, `Core.AssignWith`, and `Core.Move` that have no return payload
+or alternatives -- could also declare plain associated constants of type
+`Core.Effect` (with _effect literals_ -- compile-time expressions denoting
+concrete effect lists -- supplying their values in `impl`s) to gain precision at
+the cost of more verbose signatures, rather than wrapping `()` in
+`Core.ExtReturn`.
 
 Consider moving a generic object `u` after extracting a pointer from it (using
 placeholder `^Self.Elts` and `^Self.Elt` syntax -- a full declaration must tie

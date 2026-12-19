@@ -383,7 +383,17 @@ calls in a loop not invalidating `f` by way of `^f.any` or invalidating a
 rejects `apply_effect` (option 3) for the three reasons recorded above. (Note:
 when the higher-order function itself has invalidation effects, as in
 `Deduplicate`, the callback's reachable places `^COMPARE.any` must also be
-required disjoint from the invalidated place set.)
+required disjoint from the invalidated place set.) On `2026-12-19`, `josh11b`
+refined how option 4 builds on pending
+[PR #5389](https://github.com/carbon-language/carbon-lang/pull/5389): rather
+than placing `Core.Effect` inside `Core.ExtType` (or modifying `#5389`),
+follow-on safety proposals introduce a separate `Core.ExtReturn` call-outcome
+layer (embedding `Core.ExtType` as a single-branch, effect-free return and
+supporting future sums of `(ExtType_i, Effect_i)` alternatives) and generalize
+`Core.CallPrimitive`'s associated return output to `Core.ExtReturn`, while
+keeping `()`-returning interfaces (`Core.AssignWith`, `Core.Destroy`,
+`Core.Move`) on fixed effects or plain associated `Core.Effect` constants (see
+[decisions/safety_effects.md#alternative-return-paths-error-returns-and-per-branch-effects](safety_effects.md#alternative-return-paths-error-returns-and-per-branch-effects)).
 
 **Open sub-questions in `safety_53`:**
 

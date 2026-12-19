@@ -276,6 +276,10 @@ rather than its object `type` (`<exttype>.type` strips category and place-set
 qualifiers, while C++ `Core.CppCompat.Const(T)` remains inside `.type` as an
 ordinary type; see
 [erasure and `impl` selection](erasure.md#overloading-and-impl-selection)).
+`Core.ExtType` stays strictly the type of expressions, bindings, parameters, and
+tuple/struct products; function safety effects (and future alternative return
+paths) live in the separate call-outcome `Core.ExtReturn` layer (see
+[safety effects](safety_effects.md#overview)).
 
 Because `shared` and `const` are mutually exclusive
 ([data-race safety](data_race_safety.md#shared-place-sets-and-the-shared-effect)),
