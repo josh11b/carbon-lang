@@ -92,7 +92,7 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
     -   [74. Constant-condition branch pruning and unreachable-code diagnostics are unspecified](#74-constant-condition-branch-pruning-and-unreachable-code-diagnostics-are-unspecified)
     -   [75. `SwapWith` needs covariant widening back-propagation into generic type parameters](#75-swapwith-needs-covariant-widening-back-propagation-into-generic-type-parameters)
     -   [76. Multi-alternative `choice` types need ownership, pattern-binding, and invalidation rules](#76-multi-alternative-choice-types-need-ownership-pattern-binding-and-invalidation-rules)
-    -   [77. `unsafe extend base` declaration-only escape hole and `extend base:` qualifier checking](#77-unsafe-extend-base-declaration-only-escape-hole-and-extend-base-qualifier-checking)
+    -   [77. `extend unsafe base` declaration-only escape hole and `extend base:` qualifier checking](#77-extend-unsafe-base-declaration-only-escape-hole-and-extend-base-qualifier-checking)
 
 <!-- tocstop -->
 
@@ -276,7 +276,7 @@ checked or marked `unsafe`.
 -   **C++ base classes and shallow `Core.Optional` covariance:** Recurse
     synthesis into C++ base classes, and require `unsafe` on derived-to-base
     upcasts from parameterized synthesized C++ classes to unparameterized C++
-    bases (matching `unsafe extend base`). Make `Core.Optional(^A T*)` shallowly
+    bases (matching `extend unsafe base`). Make `Core.Optional(^A T*)` shallowly
     covariant in `^A` by value only, keeping inner place sets invariant (such as
     `^B` in `Core.Optional(^A (^B T*)*)`).
 -   **`_Nonnull`, `mutable`, and complex fields:** Map unchecked C++ `_Nonnull`
@@ -2642,18 +2642,21 @@ Three gaps extend open questions in
     (`{ var a: i32 = 0; p = (~Core.Box(C(^a)).Make({.p = &a})).Leak(); } *(*p).p`),
     unless invalidating `^a` still invalidates `^unsafe C(^a)*` or
     `Core.Box.Leak()` forbids types carrying non-`^eternal` external place sets.
-3.  **Unconditional `Core.MaybeUnformed(T) as Core.UnformedInit`:** Implementing
-    `Core.UnformedInit` for every `T: Core.Destroy` allows safe
-    `Core.MaybeUnformed(T).MakeUnformed()` on non-trivially-destructible types
-    without an unformed state (for example, a custom resource handle whose bit
-    patterns are all valid; note `Core.Box(i32)` has a null unformed state under
-    #8336), risking destructor UB on scope exit or double-init on assignment
-    unless constrained to types with a valid unformed state.
+3.  **Unconditional `Core.MaybeUnformed(T) as Core.UnformedInit` (resolved):**
+    Resolved by constraining `Core.MaybeUnformed(T)` itself to
+    `T: Core.UnformedInit` (matching PR `#7640`), moving arbitrary-`T`
+    uninitialized backing storage (including `OnceCell.value`) to
+    `Core.Storage(T)`, and moving constrained unformed heap-array construction
+    to checked free factories `Core.MakeUnformedHeapArray` /
+    `Core.MakeUnformedUnsafeHeapArray` (see
+    [initialization.md](../initialization.md#coremaybeunformedt-and-adapter-conversions),
+    [library_examples.md](../library_examples.md#coremaybeunformed), and
+    [decisions/initialization.md](../decisions/initialization.md#types-for-which-maybeunformedt-is-valid)).
 
-**What to resolve:** Decide whether `CreateThread` rejects `^unsafe` captures,
-whether `Core.Box.Leak()` forbids non-`^eternal` external place sets (or
-whether invalidating `^a` invalidates `^unsafe C(^a)*`), and resolve the
-`Core.MaybeUnformed(T)` `Core.UnformedInit` constraint.
+**What to resolve:** Decide whether `CreateThread` rejects `^unsafe` captures
+and whether `Core.Box.Leak()` forbids non-`^eternal` external place sets (or
+whether invalidating `^a` invalidates `^unsafe C(^a)*`). (Sub-item 3 is
+resolved.)
 
 **Possible solution(s) [Clear direction with open choices]:**
 
@@ -2696,10 +2699,8 @@ whether invalidating `^a` invalidates `^unsafe C(^a)*`), and resolve the
     [ownership.md](../ownership.md#unsafe-and-coreboxleak) (note that safe
     inward conversion is sound only if comparing dangling `^unsafe` pointers is
     `unsafe` or Gap #50 drops LLVM `poison` semantics).
--   **Constrain `Core.MaybeUnformed(T) as Core.UnformedInit`:** Restrict the
-    `impl` to `T:! Core.UnformedInit` (types with a valid unformed state), and
-    use `Core.Storage(T)` (or an `unsafe` constructor) for types such as
-    `OnceCell.value` that manage initialization manually.
+-   **Sub-item 3 (resolved):** `Core.MaybeUnformed(T)` is constrained to
+    `T: Core.UnformedInit`, and `OnceCell.value` uses `Core.Storage(T)`.
 -   **Open choice:** Whether to provide `Core.Box.LeakEternal()` alongside
     opaque `^unsafe T*`, and inward `^A T* -> ^unsafe T*` conversion rules.
     Related to Gaps #50 and #68.
@@ -4819,22 +4820,22 @@ synthesized) on capturing local classes.
 Three interacting assignment and effect-ordering conflicts break core examples:
 
 1.  **`Core.AssignWith.Op` takes restrictive `ref self: Self` with no
-    `init(^self)`:**
-    [library_examples.md](../library_examples.md#coreimplicitas-and-coreassignwith)
-    declares `fn Op(ref self, other: U)` on formed `Self` without `init(^self)`.
-    Assigning to an unformed local (`var i: i32; i = 0;`) or moved-from box
-    (`b1 = ~b2;`) either fails two-type lookup or lets a custom `AssignWith`
-    read unformed `self` and mark it formed.
-2.  **2-state tracking plus missing `move` on `Core.Box.AssignWith` break
-    `SwapBoxes` and `Swap(PairOfBoxes)`:** Under 2-state tracking
-    (`definitely initialized` versus `maybe unformed`), moving out of `b1`
-    leaves `b1` `maybe unformed`, forcing `b1 = ~b2;` to emit
-    `invalidate(^b1.Elt.any)` -- breaking `SwapBoxes`, `SwapBoxes2`
-    ([single_ownership.md](../single_ownership.md#unconditional-transfer-with-move)),
-    and `Swap(ref p: PairOfBoxes)`
-    ([initialization.md](../initialization.md#temporarily-unformed-fields-of-type-t)).
-    `Core.Box` and `Core.Optional`'s `Core.AssignWith` signatures also omit
-    `move(^other, ^self)`.
+    `init(^self)` (resolved):** Resolved by adopting PR `#7640`'s
+    `Core.AssignUnformedWith(U)`, compiler-sealed `Core.AssignToUnformedWith(U)`
+    (with `invalidate(^self.owned.any)` and Arm 3 TOCTOU / Arm 4 `Core.Move` +
+    `Core.Destroy` guards), and `Core.AssignDefaultOrUnformedWith(U)` while
+    keeping `Core.AssignWith(U)` fixed at formed `ref self: Self` (see
+    [initialization.md](../initialization.md#assignment-to-unformed-and-maybe-unformed-targets),
+    [library_examples.md](../library_examples.md#coreimplicitas-and-coreassignwith),
+    and
+    [decisions/initialization.md](../decisions/initialization.md#unformed-state-unsafe-interfaces-coreisunformed-synthesis-and-coreassignunformedwith)).
+2.  **2-state tracking (resolved) plus missing `move` on `Core.Box.AssignWith`
+    (still open):** Three-state local flow tracking plus post-`rhs` Rule 2
+    direct in-place initialization (with no destructor and no
+    `invalidate(^lhs.owned.any)`) resolves `SwapBoxes`, `SwapBoxes2`, and
+    `Swap(PairOfBoxes)` without spurious invalidation. `Core.Box` and
+    `Core.Optional`'s formed `Core.AssignWith` signatures still omit
+    `move(^other, ^self)` (coupled to sub-item 3 below).
 3.  **Unordered `invalidate(^self.Elt.any)` plus `move(^other, ^self)`:**
     [safety_effects.md](../safety_effects.md#composition-ordering-and-subsumption)
     declares that safety effects on one signature are unordered. On
@@ -4843,10 +4844,10 @@ Three interacting assignment and effect-ordering conflicts break core examples:
     value, while applying `invalidate` before `move` on an aliased call
     `ReplaceRef(ref b, ref b)` causes use-after-free.
 
-**What to resolve:** Reconcile `=` dispatch across initialized, definitely
-unformed, and maybe-unformed targets without breaking types that lack a
-queryable unformed state, add `move` to owning move-assignments, and define
-pre/post semantics for simultaneous `invalidate` and `move`.
+**What to resolve:** Add `move(^other, ^self)` to owning move-assignments and
+define pre/post semantics for simultaneous `invalidate` and `move` (sub-item 1
+and the 2-state tracking / unformed `=` dispatch portion of sub-item 2 are
+resolved).
 
 **Possible solution(s) [Clear direction with open choices]:**
 
@@ -5302,17 +5303,21 @@ falling back to `Core.UnformedInit`.
 
 **Possible solution(s) [Clear solution]:**
 
--   **Disable `Core.UnformedInit` fallback outside function bodies:** Reject
-    package-scope globals, `guarded` globals, and `static` class `var`
-    declarations without an explicit initializer unless `T` implements
-    `Core.Default`, or the variable is typed `Core.MaybeUnformed(T)` with
-    `T: Core.UnformedInit` (preserving Gap #27(3)). Note that an unguarded
-    `var g: Core.MaybeUnformed(T);` or raw `Core.Storage(T)` global becomes
-    permanently `shared` and un-assignable in safe code (and Gap #58 recommends
-    `unsafe` `init(ref storage)`), so safe post-declaration initialization
-    applies only to `guarded` globals or synchronized wrappers such as
-    `OnceCell` that encapsulate `Core.Storage` with `unsafe`. Related to Gaps
-    #27(3), #42, and #58.
+-   **Disable `Core.UnformedInit` fallback outside function bodies:**
+    [initialization.md](../initialization.md#flow-sensitive-tracking-and-uninitialized-declarations)
+    now explicitly scopes `Core.DefaultOrUnformed`'s fallback to
+    `Core.UnformedInit` to local `var` declarations inside function bodies;
+    update [data_race_safety.md](../data_race_safety.md#globals) and
+    `toolchain/check/handle_let_and_var.cpp` to reject package-scope globals,
+    `guarded` globals, and `static` class `var` declarations without an explicit
+    initializer unless `T` implements `Core.Default` or the variable is typed
+    `Core.MaybeUnformed(T)` with `T: Core.UnformedInit` (preserving resolved Gap
+    #27(3)). Note that an unguarded `var g: Core.MaybeUnformed(T);` or raw
+    `Core.Storage(T)` global becomes permanently `shared` and un-assignable in
+    safe code (and Gap #58 recommends `unsafe` `init(ref storage)`), so safe
+    post-declaration initialization applies only to `guarded` globals or
+    synchronized wrappers such as `OnceCell` that encapsulate `Core.Storage`
+    with `unsafe`. Related to Gaps #27(3), #42, and #58.
 
 ## Unspecified compiler rules and open-question refinements
 
@@ -5375,9 +5380,11 @@ re-deduction.
 [library_examples.md](../library_examples.md#matrix).
 
 Static factory methods in `library_examples.md` currently express type
-requirements only in comments -- including `Core.Box(T, Dealloc).Make` (`Dealloc ==
-DefaultBoxDeallocate`), `Core.HeapArray.Make` / `Matrix.Make` (`T: Core.Copy`),
-and `Core.HeapArray.MakeUnformed` (`T: Core.UnformedInit`). The conditional-`self`
+requirements only in comments -- including `Core.Box(T, Dealloc).Make`
+(`Dealloc == DefaultBoxDeallocate`) and `Core.HeapArray.Make` / `Matrix.Make`
+(`T: Core.Copy`; unformed heap-array construction moved to checked free
+factories `Core.MakeUnformedHeapArray` / `Core.MakeUnformedUnsafeHeapArray`).
+The conditional-`self`
 mechanism used on `Core.Box.Leak` cannot constrain a static factory that has no
 `self` parameter to deduce and equate the class parameter from.
 
@@ -5523,17 +5530,17 @@ invalidation semantics.
     under Gap #43's downward-only invalidation without falsely invalidating
     pointers during in-place mutation of the active alternative).
 
-### 77. `unsafe extend base` declaration-only escape hole and `extend base:` qualifier checking
+### 77. `extend unsafe base` declaration-only escape hole and `extend base:` qualifier checking
 
 **Affected docs:**
 [inheritance.md](../inheritance.md#base-class-place-set-parameters),
-[inheritance.md](../inheritance.md#unsafe-extend-base).
+[inheritance.md](../inheritance.md#extend-unsafe-base).
 
 Two open questions in [inheritance.md](../inheritance.md) carry concrete
 soundness hazards:
 
-1.  **Declaration-only `unsafe extend base`:** Requiring `unsafe` only on
-    `unsafe extend base: Cpp.Base;` lets a safe caller in another file construct
+1.  **Declaration-only `extend unsafe base`:** Requiring `unsafe` only on
+    `extend unsafe base: Cpp.Base;` lets a safe caller in another file construct
     `D(^local)`, implicitly upcast it to unparameterized `Cpp.Base`, and return
     `Core.Box(Cpp.Base)` past `local`'s scope with no auditable `unsafe` at the
     upcast site.
@@ -5549,6 +5556,6 @@ extensions and enforce qualifier compatibility directly at `extend base:`.
 
 -   Check `const`, `shared`, and Gap #16 `unsafe owned` compatibility directly
     at `extend base:`.
--   Drop the declaration-only `unsafe extend base` option; require `unsafe`
+-   Drop the declaration-only `extend unsafe base` option; require `unsafe`
     either at derived-to-base upcasts (narrower, matching Gap #1) or at
     construction of `D`. Related to Gaps #1 and #16.
