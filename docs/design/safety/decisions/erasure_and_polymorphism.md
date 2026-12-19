@@ -44,7 +44,8 @@ Model 2's effect-based `.derived` capture tracking was rejected with Model 2 in
 proposal #8118. (The `^A.(as T)` subset notation for dynamic casts carried
 forward into [safety_40](../units/safety_40_catalog.md).)
 
-Note also `safety_11`'s compile-time generic-erasure goal: non-generic users of
+Note also `safety_11`'s compile-time generic-erasure goal: non-generic
+developers using
 types like `Core.Box` and `Core.Buf` should act the same as if the generic code
 were monomorphized with the specific argument type, preserving which specific
 pointers in the contained type can reference which places.
@@ -66,7 +67,7 @@ like `Swap` affect individual place sets without affecting their union.
 
 ### Options considered
 
-1.  **`template` effects** — delay checking of effects until after generic
+1.  **`template` effects** -- delay checking of effects until after generic
     instantiation/monomorphization (optionally contained from being viral by
     asserting effects are bounded by an explicit effects expression;
     `safety_14`, "Option: `template` effects").
@@ -171,8 +172,8 @@ interface (`SecretCopy`) allowing a generic function to copy `i` and call
 
 ### Problem
 
-Whether place-set (`^A`) parameters — especially explicit `[]` deduced function
-parameters and parameters to types — should be erased before lowering
+Whether place-set (`^A`) parameters -- especially explicit `[]` deduced function
+parameters and parameters to types -- should be erased before lowering
 (`runtime`) or default to `checked-generic` (included in specifics and
 specialization, such as `disjoint` versus `may_overlap` and `const`).
 
@@ -394,8 +395,9 @@ required disjoint from the invalidated place set.)
     compiler should solve across multiple uses of `E` with tie-breakers (prefer
     not using `^any`, prefer a more specific parameter, ideally yielding the
     most-specific effect on the higher-order function though choices might not
-    be ordered), or use a simpler algorithm and let the user supply `E`
-    explicitly (noting automatic deduction is much friendlier to the user, and
+    be ordered), or use a simpler algorithm and let the developer supply `E`
+    explicitly (noting automatic deduction is much friendlier to the developer,
+    and
     syntax for explicit `E` is unspecified).
 
 ## Generic (place-parameterized) effect parameters versus concrete-place `call` constraints
@@ -418,7 +420,7 @@ callbacks with `ref` parameters, whose place parameters are free to vary?
 
 1.  **Require specific (possibly symbolic) places in every `call` constraint
     (`call(^S.Elts ref x: T)`) with non-generic effect parameters**
-    (`safety_30`, "Function types" — "Simple, but maybe too limited";
+    (`safety_30`, "Function types" -- "Simple, but maybe too limited";
     `safety_53`, "Generic effect parameters", noting `BigEffects` did not need
     effect parameterization and arguing that disallowing `forall` in facet types
     would already fix places in every `call` constraint)
@@ -452,7 +454,7 @@ callbacks with `ref` parameters, whose place parameters are free to vary?
 
 2.  **Free place parameters on `call` constraints with generic
     (place-parameterized) effect parameters (`E(^x)`, applied to `^none` for
-    locals)** (`safety_30`, "Function types" — "Complex, but expressive",
+    locals)** (`safety_30`, "Function types" -- "Complex, but expressive",
     describing semantic and syntactic support for types with free place-set
     parameters and place-set-parameterized witnesses; `safety_53`, "Generic
     effect parameters")
@@ -483,7 +485,7 @@ _generic_") for two recorded reasons:
 -   Requiring concrete places in `call` constraints fails for unnamable local
     variables (`CallsTransformOnALocal`).
 
-**Open sub-question — typed versus untyped place parameters on effects**
+**Open sub-question -- typed versus untyped place parameters on effects**
 (`safety_53`, "Alternative: typed place parameters on effects"): Untyped place
 parameters in effect types gain types by way of effect deduction (similar to
 untyped positional lambda parameters), avoiding extra ceremony in the normal
@@ -602,10 +604,10 @@ aligns with the "name path" approach to `let`/`var` when redeclaring entities
 from another scope (`2026-11-24`). Options 4 and 5 were rejected during the
 `2026-11-19` discussion (`chandlerc`, `josh11b`).
 
-Other aspects of the syntax — such as deduced or captured parameters in `[...]`
-on `let`/`var` statements (discussed on `2026-11-24`) — are out of scope of this
-decision, as are broader declaration forms sketched on `2026-11-19`
-(`let effect E(^s): Core.Effect;` and `let class C(T: type);`).
+Other aspects of the syntax -- such as deduced or captured parameters in `[...]`
+on `let`/`var` statements (discussed on `2026-11-24`) -- are out of scope of
+this decision, as are broader declaration forms sketched on `2026-11-19` (`let
+effect E(^s): Core.Effect;` and `let class C(T: type);`).
 
 Remaining open sub-questions:
 
@@ -629,7 +631,7 @@ Remaining open sub-questions:
 ### Problem
 
 How to obtain greater precision than `unknown` or `invalidate(^any)` when the
-effects of an interface method vary by implementation — illustrated in
+effects of an interface method vary by implementation -- illustrated in
 `safety_53` ("Extension: Associated effects") by moving a generic `U: Core.Move
 & I`, where `buf(i32)` returns a pointer into `disjoint owned` `^Self.Elts`
 (need not be invalidated by moving `u`) while `Core.Optional(i32)` returns a

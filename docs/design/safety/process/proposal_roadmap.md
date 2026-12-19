@@ -329,7 +329,7 @@ phase's retroactive-risk tier before drafting the proposals it unlocks:
 | `P8` | L2 | `P7` | Forward-declared place sets and acyclicity | 314 (154+25) | 2+0/0 | 442 / 481 | #53 |
 | `P9` | L2 | `P7` | Infinite regular place sets | 205 (55+15) | 1+0/0 | 237 / 247 | #72 |
 | `P10` | L2 | `P7` | Immutable borrows, value acquisition, and two-type impl lookup | 580 (420+25) | 3+2/2 | 744 / 800 | #23, #54 |
-| `P11` | L2 | `P10` (extends `#5389`) | Safety effects, temporal safety, and hybrid mechanisms | 971 (781+55) | 4+1/2 | 1272 / 1422 | #40, #56, #64 |
+| `P11` | L2 | `P10` (extends `#5389`) | Safety effects, temporal safety, and hybrid mechanisms | 971 (781+55) | 3+1/2+1s | 1272 / 1422 | #40, #56, #64 |
 | `P12` | L2 | `P11` (updates `#5389`, `#7640`) | Initialization safety | 654 (479+40) | 6+1/1 | 921 / 991 | #18, #36, #37, #45, #58, #63, #68 |
 | `P13` | L2 | `P8`, `P9`, `P12` | Single ownership | 674 (484+55) | 4+0/1 | 832 / 866 | #21, #22, #26, #32, #33, #38, #60, #73 |
 | `P14` | L2 | `P13` | Multiple ownership | 484 (309+40) | 3+0/1 | 659 / 708 | #41, #65 |
@@ -1109,10 +1109,11 @@ example upgrades (all strictly from descendants of each seeding proposal):
 
 -   **Prerequisites:** `P10` (transitively depends on `#5389` by way of `P3`;
     adds safety effects to function return `Core.ExtType`)
--   **Decision load and estimated size:** **4 new decided** + 1 `#8118` + 2 open
-    packets; **971 spec+prose lines** (135 proposal + 781 owned doc sections +
-    55 incremental diffs); **~1272 total lines** est. / **~1422 lines** high
-    (+301-451 alternatives from 401L raw decided/`#8118` + 219L raw open).
+-   **Decision load and estimated size:** **3 new decided** + 1 `#8118` + 2
+    open + 1 superseded packets; **971 spec+prose lines** (135 proposal + 781
+    owned doc sections + 55 incremental diffs); **~1272 total lines** est. /
+    **~1422 lines** high (+301-451 alternatives from 401L raw decided/`#8118` +
+    219L raw open).
 -   **Living design-doc sections owned:**
     -   [mechanisms.md](../mechanisms.md) (whole file, 238L)
     -   [safety_effects.md](../safety_effects.md) (173L): Overview (10L); Syntax
@@ -1159,8 +1160,8 @@ example upgrades (all strictly from descendants of each seeding proposal):
     `higher_order_functions.md` (`P16`), `data_race_safety.md` (`P17`),
     `cpp_interop.md` (`P19`), `rust_interop.md` (`P20`), and
     `library_examples.md` (`P21`).
--   **Owned `decisions/` packets (4 new decided, 1 `#8118`, 2 open; 4 with
-    `Agent analysis`):**
+-   **Owned `decisions/` packets (3 new decided, 1 `#8118`, 2 open, 1
+    superseded; 4 with `Agent analysis`):**
     -   [flow_sensitivity.md](../decisions/flow_sensitivity.md): Effects versus
         types for lifetime-scoped safety properties (61L; _decided_)
     -   [places_and_place_sets.md](../decisions/places_and_place_sets.md):

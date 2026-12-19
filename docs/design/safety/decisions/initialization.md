@@ -182,7 +182,7 @@ Recorded in the
 Additional `2026-10-22` notes: attendees also briefly considered dedicated
 syntax rather than a parameterized type for idempotency (noting natural keywords
 suggest "definitely unformed" rather than "maybe unformed", and discussing
-`indeterminate` — a single word, though in C/C++ it describes objects rather
+`indeterminate` -- a single word, though in C/C++ it describes objects rather
 than types and allows bit-masking with `0` to produce `0`, unlike poisoned
 uninitialized memory), and `josh11b` noted it was unclear how developers tell
 which checking tier (static, dynamic, or unsafe) applies.

@@ -246,15 +246,15 @@ _(Historical note on open leads issue
 [#6068](https://github.com/carbon-language/carbon-lang/issues/6068): prior to
 moving `const` onto place sets, the
 [2025-11-20 open discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.1ji9ixn9bbnn#heading=h.krdp35i2de3k)
-— attendees: `danakj`, `dwblaikie`, `geoffromer`, `jonmeow`, `chandlerc`,
-`zygoloid`, `josh11b` — expected `#6068` to follow
+-- attendees: `danakj`, `dwblaikie`, `geoffromer`, `jonmeow`, `chandlerc`,
+`zygoloid`, `josh11b` -- expected `#6068` to follow
 [PR #5389](https://github.com/carbon-language/carbon-lang/pull/5389)
 (interface-opt-in conversions overridable by `impl`s, with one implicit
 conversion) while adding `const` by way of a blanket `impl` so it would not
 count as a separate conversion. Moving `const` onto place sets removes `const T`
-from ordinary type-interface `impl` lookup — and
+from ordinary type-interface `impl` lookup -- and
 [2026-09-24](erasure_and_polymorphism.md#erasing-place-set-parameters-before-lowering-versus-checked-generic-specialization)
-additionally recorded initially not overloading on place-set properties — while
+additionally recorded initially not overloading on place-set properties -- while
 `#6068` remains open for `MaybeUnformed(T)` and `partial T`.)_
 
 ## Two-type versus three-type approach for const and mutable
@@ -342,8 +342,8 @@ overloads or allowing callers to bypass class invariants.
 2.  **C++-style `const` overloading** (`safety_31`, `2025-12-15`)
     -   **Pluses:** Not separately recorded in `safety_31`.
     -   **Minuses:** Beyond the trade-offs in option 1, `2025-12-15` noted that
-        the non-const-generic C++ use case — overloading on `const` in
-        copy-on-write types to decide whether to make a defensive copy — has
+        the non-const-generic C++ use case -- overloading on `const` in
+        copy-on-write types to decide whether to make a defensive copy -- has
         been considered a mistake.
 
 ### Decision and rationale
@@ -418,7 +418,7 @@ distinct as terminology and concepts.
 2.  **Separate const and immutable concepts while using `const` syntax plus
     flow-sensitive immutable borrows for value acquisitions** (`safety_31`,
     `2026-11-19`, `2026-12-04`)
-    -   **Pluses:** Clarifies two distinct properties — const is about correct
+    -   **Pluses:** Clarifies two distinct properties -- const is about correct
         API use and the capabilities of a handle (place sets are const: "will
         not change through this path"), whereas immutability is about absence of
         mutation on the object itself (places are immutable: "will not change by
@@ -453,7 +453,7 @@ declare these meanings formally.)
 ### Problem
 
 Whether Carbon's safety terminology should use "permissions", "capabilities", or
-distinguish the two terms — noting `2026-02-10` argued for "permissions" on
+distinguish the two terms -- noting `2026-02-10` argued for "permissions" on
 places and place sets, whereas proposal #8118 (`README.md`) used "type
 capabilities and place capabilities" and `2026-12-04` used "capabilities" for
 handles and types.

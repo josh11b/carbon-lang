@@ -29,7 +29,7 @@ signatures when assigning pointers through pointers (`dst = src`).
     (similar to Rust requiring `src`'s lifetime not be shorter than `dst`'s;
     note `safety_24` wrote "overlap", while
     [safety_30](../units/safety_30_points-to_and_aliasing.md) requires the LHS
-    static place set to be a **superset** of the RHS — `p_static_a =
+    static place set to be a **superset** of the RHS -- `p_static_a =
     p_static_ab` is rejected even though `^a` overlaps `^(a, b)`)
     -   **Pluses:** Eliminates `<-` and `smoosh` assignment effects.
     -   **Minuses:** Removes the expressivity of asserting that `dst` and `src`
@@ -220,7 +220,7 @@ declarations.
     -   **Variant (`#7063` comment, 2026-04-15):** Folding `pre(...)` and
         `post(...)` side-effect-free contract assertions into the same `effects`
         block (for example, `effects invalidate(^*a), pre(Core.Assert(b > 10)),
-        post(Core.Assert(b < 10));` — see
+        post(Core.Assert(b < 10));` -- see
         [#7063 comment](https://github.com/carbon-language/carbon-lang/issues/7063#issuecomment-4254580005)).
         Not adopted because `pre` is not specific to a return and should appear
         before `post` (`2026-04-15`, `2026-04-20`; `2026-03-19` also noted
@@ -407,7 +407,7 @@ separately decided in `safety_39`:
 
 Normal `ref` invariance widens `^flow.*p` to `^(a, b)` on `Assign(ref p, &b)`
 (required for soundness if `Assign` is a no-op). Stronger contracts are needed
-to avoid widening or to allow overwriting an invalidated pointer — for example,
+to avoid widening or to allow overwriting an invalidated pointer -- for example,
 holding a dangling dead pointer into a vector across `push_back` before
 reassigning it to a new element, or updating a local class holding both a string
 and a pointer into the vector where replacing the object must destroy the old
@@ -416,7 +416,7 @@ string while the pointer field is invalid (`2026-03-31`, `chandlerc`, `josh11b`,
 invalidation applies per-object at a moment in time without poisoning the type
 (so two objects of the same type `^b.Elts i32*` created before and after
 `b.PushBack(4)` have different validity) and invalidates any existing object
-whose type has an external place-set argument overlapping the invalidation —
+whose type has an external place-set argument overlapping the invalidation --
 including objects with private pointer fields under separate compilation
 (`2026-04-21`, `2026-10-22`). There will definitely be a way for individual
 methods (such as destructors or assignment) to opt into being called on a
@@ -544,7 +544,7 @@ docs while keeping the underlying mechanism open:
 ### Problem
 
 Safety effects attach to function returns, and some operations require different
-effects on different return paths — for example, `init(^A)` gated on a
+effects on different return paths -- for example, `init(^A)` gated on a
 success return (`safety_26`, `safety_40`) and `TryAcquireLock` needing multiple
 return paths with different lock effects so callers branch to know which effect
 occurred (`safety_43`, `2026-04-21`). How Carbon distinguishes alternative
@@ -568,7 +568,7 @@ discussion (attendees: `chandlerc`, `josh11b`, `zygoloid`, discussing
     -   **Minuses:** More ambiguous (`2026-04-15`); nested wrappers such as
         `Optional(Optional(T))` also cause trouble given Carbon's implicit
         `T -> Optional(T)` conversions (and potentially the inverse when
-        destructuring a return) — converting `nullopt` to
+        destructuring a return) -- converting `nullopt` to
         `Optional(Optional(T))` is ambiguous, whereas converting `nullptr` to
         `Optional(Optional(T*))` is not (`2026-04-15`).
 
@@ -639,7 +639,7 @@ Recorded in the
     not UB, while control flow on the resulting boolean is UB** (adopted)
     -   Pointers themselves are not unsafe; only an unsafe operation that
         invalidates a pointer (such as freeing its allocation) can cause UB if
-        the pointer is used later — `poison` itself is not UB, and without
+        the pointer is used later -- `poison` itself is not UB, and without
         freeing there is no UB (`2026-03-31`).
     -   **Pluses:** Allows moving pointer comparisons across function calls
         (such as `abort()`) while still enabling important replacement
@@ -700,8 +700,8 @@ Recorded in the
 
 ### Decision and rationale
 
-Resolution (`2025-11-04`): adopted option 3 — user-supplied effects written in a
-function declaration are unordered and all happen before the implied effects
+Resolution (`2025-11-04`): adopted option 3 -- user-supplied effects written in
+a function declaration are unordered and all happen before the implied effects
 that occur upon function return (such as destroying `var` parameters).
 
 ## Related decisions in other topic files

@@ -223,8 +223,8 @@ Adopted option 1 (`safety_33`): disjoint place-set parameters and bare `^`
 `^B.any`, excluding separately named external place sets), matching
 [2025-11-24](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.1ji9ixn9bbnn#heading=h.ebos4sja4bqe).
 The explicit `[[disjoint(^A, ^B)]]` annotation applies literally (shallowly) to
-`^A` and `^B` — write `[[disjoint(^A.any, ^B.any)]]` when deep non-overlap is
-needed — because the explicit annotation is the fallback used when parameter
+`^A` and `^B` -- write `[[disjoint(^A.any, ^B.any)]]` when deep non-overlap is
+needed -- because the explicit annotation is the fallback used when parameter
 markings are not expressive enough and must be able to express every case even
 if more verbose.
 

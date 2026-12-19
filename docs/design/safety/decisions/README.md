@@ -44,7 +44,7 @@ decisions to whichever topic file fits best. Add, split, or merge topic files
 
 ## Conventions
 
--   **Keep human-considered rationale strict — do not invent rationale:** In
+-   **Keep human-considered rationale strict -- do not invent rationale:** In
     **Options considered** and **Decision and rationale**, document only
     options, pluses, minuses, and justifications explicitly present in human
     sources (units, proposals, issues, discussions, or human review decisions).

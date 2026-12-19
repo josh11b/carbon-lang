@@ -126,7 +126,7 @@ a forest) or only requiring at most one owner.
 
 ### Decision and rationale
 
-**Decided (for now):** Adopted option 2 — enforce unique ownership without
+**Decided (for now):** Adopted option 2 -- enforce unique ownership without
 forbidding ownership cycles, accepting memory leaks (like Rust) as memory-safe
 (matching `safety_39`'s invariant that every object in safe strict code has an
 owner or is leaked and never deallocated). Earlier, `safety_06` raised whether
@@ -225,7 +225,7 @@ scoped `var`'s place set to an `Rc` that outlives it, and pointers to both
         -   Requiring `abstract` (an initially empty place set that
             non-`abstract` place sets cannot convert to, and whose union with
             any non-`abstract` place set is non-`abstract`) removes the scenario
-            where a user gives a scoped `var`'s place set to an `Rc` that
+            where a developer gives a scoped `var`'s place set to an `Rc` that
             continues to exist after the `var` goes out of scope. The
             `2026-09-24` discussion (`josh11b`, `danakj`, `chandlerc`) motivated
             `abstract` specifically over passing a local variable's place `^x`:
@@ -242,7 +242,7 @@ scoped `var`'s place set to an `Rc` that outlives it, and pointers to both
             while leaving fields typed with `^Q` (`self.data`) un-invalidated so
             other `Rc` objects remain usable.
         -   Defaulting to `^DefaultRcPlaceSet` allows direct use (`rc->Foo()`)
-            without naming a place set, while letting users pass their own
+            without naming a place set, while letting developers pass their own
             `abstract` place set to partition `Rc` objects and prevent indirect
             invalidation of raw pointers.
     -   **Minuses:**
@@ -262,7 +262,7 @@ Adopted option 3 (`safety_52`) for the reasons recorded above. (`safety_52`,
 form a cycle through an unowned back-pointer that destroys itself during
 `r->Foo()`, because writing a class's place-set parameter to refer to the place
 owning the `Rc` requires naming a place that does not yet exist at its
-declaration — preserved by forbidding cyclic forward-declared place sets in
+declaration -- preserved by forbidding cyclic forward-declared place sets in
 [places_and_place_sets.md#acyclicity-of-forward-declared-place-sets](places_and_place_sets.md#acyclicity-of-forward-declared-place-sets).
 Cyclic `Rc` graphs built using an `abstract` place set are instead protected
 from use-after-free during `r->Foo()` by `Rc`'s `invalidate(^Q.any)` effect
@@ -467,7 +467,7 @@ Adopted option 2 (`safety_52`). `safety_52` ("Unsafe place sets") also restricts
 otherwise the resulting place set might be partially unable to be invalidated,
 increasing type-system complexity.
 
-**Open sub-question — dereferencing `^unsafe T*` and invalidating leaked owned
+**Open sub-question -- dereferencing `^unsafe T*` and invalidating leaked owned
 subobjects:** The
 [2026-02-19 open discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.rqzlfn8r9nep#heading=h.squfca8sksm0)
 (attendees: `geoffromer`, `josh11b`, `chandlerc`, `wolffg`, `cjdb`) observed
@@ -700,7 +700,7 @@ later if desired.
 ### Problem
 
 How owning place sets should be declared in a `class` body, and where `unsafe`
-should be placed — distinguishing:
+should be placed -- distinguishing:
 
 1.  Composite/wrapper types exposing a public owning place set that aliases or
     combines private fields' owning place sets (including `Core.Buf` built on
@@ -774,7 +774,8 @@ also an un-sized primitive (`Core.UnsafeHeapArray(T)`, originally
 1.  **Size-carrying `Core.HeapArray(T)` only** (`safety_39`)
     -   **Pluses:** Stores size inline to keep it in sync with the allocation
         and enable bounds checks.
-    -   **Minuses:** Inappropriate for users who need to store a single size for
+    -   **Minuses:** Inappropriate for developers who need to store a single
+        size for
         several allocations (parallel arrays / structure of arrays).
 2.  **Un-sized `Core.UnsafeHeapArray(T)` primitive beneath `Core.HeapArray(T)`
     and `buf(T)`** (`safety_39`,

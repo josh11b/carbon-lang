@@ -29,7 +29,7 @@ Loops iterating through recursive data structures (such as `ListNode` with
     -   **Minuses:** Approximation that erases the number of iterations and
         which branch was taken for conditionals (`safety_06`). Shape analysis to
         derive a loop's summary/automaton/regular expression is heavyweight,
-        especially for users to understand its limitations (`2025-10-06`).
+        especially for developers to understand its limitations (`2025-10-06`).
 2.  **Conservative `.any` (`^n->any`)**
     -   **Pluses:** Conservatively includes everything possible.
     -   **Minuses:** Not recorded beyond being conservative.
@@ -44,7 +44,8 @@ Loops iterating through recursive data structures (such as `ListNode` with
 4.  **Bounded path depth (`2025-10-06`)**
     -   **Pluses:** Limits the analysis to a finite set of objects.
     -   **Minuses:** Loses precision past the depth limit (open question on
-        `2025-10-06` whether users could move subexpressions into variables to
+        `2025-10-06` whether developers could move subexpressions into variables
+        to
         recover precision).
 
 ### Decision and rationale
@@ -223,11 +224,11 @@ infer place-set arguments when passed to constrained generics.
 -   **`A2`:** Infer `|^p, ^q|` and reject the call unless `x` is explicitly
     cast.
 -   **`B1` (rejected):** Retroactively infer `|^p + ^q, ^p + ^q|` at `x`'s
-    declaration using knowledge of future statements — rejected as a violation
+    declaration using knowledge of future statements -- rejected as a violation
     of information accumulation.
 -   **`B2` / `B3`:** Flow-sensitively change `x`'s type (`B2`) or widen the
     contents of its place-set arguments (`B3`) at the call.
--   **`C` (rejected):** Require explicit place-set arguments on local `var x` —
+-   **`C` (rejected):** Require explicit place-set arguments on local `var x` --
     rejected as too verbose.
 
 ### Decision and rationale
@@ -579,7 +580,7 @@ adopted option 1 and extended the rule across `places.md`, `alias_tracking.md`,
 
 ## Interface associated place-set constants and containment
 
--   **Status:** decided _(core model in `safety_35` — instance-associated and
+-   **Status:** decided _(core model in `safety_35` -- instance-associated and
     bounded by `^self.any` or interface arguments; four follow-up questions
     remain open)_
 -   **Units:**
@@ -1140,7 +1141,7 @@ place-set parameters together.
         avoids positional ambiguity when omitting parts (letting callers omit
         the place set and write only the type like C++); matches pointer syntax
         and keeps multiple pointer/type pairs aligned (analogy to `std::span`).
-    -   **Minuses (`2026-01-29`):** Generic-forwarding risk (`chandlerc`) —
+    -   **Minuses (`2026-01-29`):** Generic-forwarding risk (`chandlerc`) --
         passing a packaged type/place-set argument from a generic straight into
         `Slice` looks easy even when unlikely to be right, whereas generic
         forwarding benefits from singular and non-singular things looking
@@ -1149,7 +1150,7 @@ place-set parameters together.
 **Unannotated `[^A]` on function pointer parameters (`safety_33` versus
 `safety_34`):**
 
-1.  **Model A — Inherit `^A`'s `maybe_const` (`safety_33` original wording,
+1.  **Model A -- Inherit `^A`'s `maybe_const` (`safety_33` original wording,
     earlier `safety_34` `fn F[^A](p: ^A i32*)` examples):**
     `fn F[^A](p: ^A i32*) -> ^A i32*` is const-preserving and forbids mutating
     `*p` in the body.
@@ -1159,7 +1160,7 @@ place-set parameters together.
         meaning; prevents implicit `^A` from taking a mutable pointer (requiring
         explicit `[^A mutable]`); prevents mutating `*q` in
         `fn F(p: const ^A i32*, q: ^A i32*)` without `[^A mutable]`.
-2.  **Model B — Mirror `ref` parameters by way of `^*p <= ^A` (`safety_34`
+2.  **Model B -- Mirror `ref` parameters by way of `^*p <= ^A` (`safety_34`
     implicit-introduction rule and `BufWriter` /
     `fn F(p: const ^A i32*, q: ^A i32*)` examples; `safety_33` `^*p`
     unification note):** `p: ^A i32*` makes `^*p` mutable (`<= ^A`);
@@ -1183,7 +1184,7 @@ const-preserving signatures write `const` uniformly on the input (`p: const ^A*
 **Open syntax sub-questions from `safety_33`:** inline
 `^<id1> of <id2>: <constraint>` versus separate `[<id2>: <constraint>]`;
 modifier ordering (`[const | mutable] ^<id>` versus `^<id> [const | mutable]`
-versus `^<id> [of T] [const | mutable]` — `safety_33` originally placed
+versus `^<id> [of T] [const | mutable]` -- `safety_33` originally placed
 `[const | mutable]` before `^<id>`, then moved it after `^<id>` on `2026-02-04`
 to distinguish a declaration from casting to `const` with the `const ^<id>`
 operator); omitting `()` for types whose only parameter is a place set such as
@@ -1192,7 +1193,7 @@ in signatures, `2026-01-29`, `2026-02-05`); explicit spelling for local
 flow-sensitive defaults (`^flowsensitive` or numbered `^~1`, `^~2` where `~`
 means flow-sensitive, `danakj`, `2026-02-05`, so callers can specify a later
 parameter while keeping independent defaults for earlier ones); and named /
-struct-pattern parameter syntax (`{^A ...}` versus `^{A ...}` — `2025-12-03`
+struct-pattern parameter syntax (`{^A ...}` versus `^{A ...}` -- `2025-12-03`
 noted naming lets callers mention only a subset and lets types add place sets as
 they evolve).
 
@@ -1270,7 +1271,7 @@ Recorded on
     `maybe_const` (`^A of T`, defaulting to mutable when unannotated)**
     (adopted; `2026-01-29` also noted having no default for `slice` as
     reasonable)
-    -   **Pluses:** Strings are `const` far more often than other types —
+    -   **Pluses:** Strings are `const` far more often than other types --
         `std::string_view` and all its predecessors are `const`-only with little
         friction, while mutable callers use `slice`/`span` (needing only a
         convenient conversion to `str`, `chandlerc`, `2026-01-29`);
@@ -1464,7 +1465,7 @@ parameters are resolved from constraints, and where overlap constraints live.
 ### Decision and rationale
 
 Adopted the rules above (`safety_33`). Open sub-questions: whether to also
-forbid unions of one deduced plus one explicit place set (set difference —
+forbid unions of one deduced plus one explicit place set (set difference --
 likely forbid until a use case appears), and whether to support `[[^A == ^B]]`
 (complexity concern for general paths versus short alias use case).
 
@@ -1531,7 +1532,7 @@ above):
             return does not work for some callers are offset by cases where the
             broad default does not need to be overridden at all.
         -   Carbon callers of C++ code assume returns alias parameters, causing
-            spurious invalidations — for example, if a temporary is passed to
+            spurious invalidations -- for example, if a temporary is passed to
             the function, the return is invalidated once that temporary is
             destroyed, whether or not the temporary was referenced by the
             return, rejecting code that works in C++ when moved to Carbon
@@ -1631,7 +1632,7 @@ above):
         `^unsafe` for `Box.Leak`; see
         [ownership.md#boxleak-and-converting-unsafe-place-sets](ownership.md#boxleak-and-converting-unsafe-place-sets).)_
     -   **Variant (`^unsafe(any)`, `2026-03-06`):** Considered defaulting C++
-        returns to `^unsafe(any)` — like `^any`, except invalidations require
+        returns to `^unsafe(any)` -- like `^any`, except invalidations require
         `unsafe` to override rather than forbidding use outright (not needed in
         permissive mode). Noted that invalidated places may already be
         accessible with `unsafe`, and `any` can still be a lie if unobservable
@@ -1715,9 +1716,9 @@ returns, and how returns determine `const` versus const-preserving mutability.
         Excluding external place sets from untyped `^A.erased_external` would
         leave `invalidate(^Q.any)` unsound for that case unless `Core.Destroy`
         separately used a typed projection such as `^Q.(as T).any`.
--   **Return exclusion rules:** `ref` and type-parameter returns — including
+-   **Return exclusion rules:** `ref` and type-parameter returns -- including
     `-> ^any ref` (`2026-02-23`, attendees: `josh11b`, `zygoloid`, `chandlerc`)
-    — exclude `val` (no addresses) and `var` (destroyed at end of function)
+    -- exclude `val` (no addresses) and `var` (destroyed at end of function)
     place sets while retaining their external and `erased_external` place sets;
     `val` returns retain `val` place sets (immutably borrowing them) and exclude
     only `var`.
@@ -1744,7 +1745,7 @@ returns, and how returns determine `const` versus const-preserving mutability.
         const-preserving over `^(self, rhs)` can be slightly surprising, it is
         the desired behavior for const-preserving functions; callers wanting an
         always-mutable return from `self` write its place set directly
-        (`-> ^self ref i32` or `-> ^y ref i32` — noting that naming an explicit
+        (`-> ^self ref i32` or `-> ^y ref i32` -- noting that naming an explicit
         `^A` on `ref self` additionally makes `self` and `rhs` disjoint). C++
         interop uses a separate translation excluding `const` parameters from
         mutable returns because C++ does not use the const-preserving
@@ -1790,8 +1791,8 @@ external place sets of places in `^A`.
 
 How a function (such as a `split_at_mut` equivalent on a slice or `Buf`) can
 return multiple views or pointers whose place sets are mutually disjoint while
-each overlaps (is contained in) an input place set — communicating non-overlap
-to callers without seeing the function definition — and how that interacts with
+each overlaps (is contained in) an input place set -- communicating non-overlap
+to callers without seeing the function definition -- and how that interacts with
 `safety_34` forbidding implicitly introducing an unconstrained `^A` only in a
 return (`fn F() -> ^A i32*`).
 
@@ -1862,11 +1863,11 @@ file, `safety_34`).
         properties from its lexically first encounter (which would reject
         `fn F(const ^A ref x: ..., ^A ref y: ...)` because `^A`'s first use is
         `const` / `maybe_const`). Chose instead to determine `^A` consistently
-        across all uses in the signature — supporting the `2026-02-03` principle
-        that adding `^A` across parameters and returns should not change
-        meaning, and refined on `2026-02-04` so implicitly introduced `^A` is
-        always equivalent to `[^A]` with per-binding `^x <= ^A` mutability
-        constraints.
+        across all uses in the signature -- supporting the `2026-02-03`
+        principle that adding `^A` across parameters and returns should not
+        change meaning, and refined on `2026-02-04` so implicitly introduced
+        `^A` is always equivalent to `[^A]` with per-binding `^x <= ^A`
+        mutability constraints.
     -   **Type inference and member access (`2026-01-20`, attendees:
         `chandlerc`, `josh11b`, `zygoloid`):** An implicitly introduced `^X`
         acquires the type of its first binding (`^X ref a: C`), becomes untyped

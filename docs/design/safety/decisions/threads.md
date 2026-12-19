@@ -31,7 +31,7 @@ state).
         `MaybeUnformed` state and must not track a flow-sensitive unformed bit
         (moves must copy or atomically update to a valid state), illustrated by
         a `BadAtomicI32` implementing `UnformedInvalid` (setting `i64.Max` on
-        move-from) that would expose an invalid value to another thread —
+        move-from) that would expose an invalid value to another thread --
         motivating an `unsafe` marker trait (like `Sync`) to distinguish
         `AtomicI32` from `BadAtomicI32`.
     -   **Pluses:**
@@ -93,7 +93,7 @@ pointer-representation value acquisitions (Rules 1–2 versus Rules 3–4 in
     -   **Minuses:** Allows cross-thread data races when copying/reading
         copy-representation types.
 2.  **Prevent data races through unowned pointers (Rules 3 and 4)**
-    (`safety_37`, "Rules" and "Questions") — `safety_37` listed either
+    (`safety_37`, "Rules" and "Questions") -- `safety_37` listed either
     preventing copying a pointer that can reach a non-thread-safe type to
     another thread, or preventing more than one thread from reading it by
     invalidating pointers on send.
@@ -110,11 +110,11 @@ and attempted data-race prevention through unowned pointers "until it’s shown 
 be too problematic." `terminology.md` notes that while security evidence does
 not currently require preventing non-temporal data races, preventing them
 remains highly valuable for correctness, debugging, and fearless concurrency.
-(`safety_37`'s tentative modeling — an unterminated value acquisition plus an
+(`safety_37`'s tentative modeling -- an unterminated value acquisition plus an
 unterminated mutate effect on the origin thread, an unterminated value
 acquisition on the created thread making cross-thread pointers `const` or deeply
 `const` for both threads, or a "thread-hostile mutable pointer" acting like
-destruction for non-thread-safe types — was replaced by the `shared` place
+destruction for non-thread-safe types -- was replaced by the `shared` place
 attribute.)
 
 ## Value acquisition of internally mutable types (`Mutex`, `Atomic`)
@@ -294,7 +294,7 @@ multiple mutexes).
     -   **Pluses:** Not separately listed in `safety_43`.
     -   **Minuses:** `Optional(LockType)` returned from `TryLock` does not let
         static analysis tell whether `Some` or `None` occurred without an
-        effect on `Lock` — the caller must branch on the return type choice
+        effect on `Lock` -- the caller must branch on the return type choice
         (with `match`) so the appropriate effect takes place on each execution
         branch; passing lock objects was replaced by `TODO`s for lock-held
         constraints to support cases like a `shared ref` to a class containing
@@ -309,7 +309,7 @@ multiple mutexes).
         (versus whole-class locking) was motivated by classes with read-only or
         atomic fields alongside guarded fields (common, such as `BankAccount`'s
         read-only `denomination_id` alongside guarded `balance`) and classes
-        with multiple mutexes (rarer) — allowing unguarded read-only fields to
+        with multiple mutexes (rarer) -- allowing unguarded read-only fields to
         remain readable without locking while guarded fields require the lock.
     -   **Minuses:** Not separately recorded beyond `TryAcquireLock` needing
         two return paths/types with different effects (`safety_43`,
@@ -413,13 +413,13 @@ reference.
 
 ### Options considered
 
-1.  **Explicit conversion with `as`** — given `ref c: C`, write
+1.  **Explicit conversion with `as`** -- given `ref c: C`, write
     `let shared ref s: C = c as shared`
     -   **Pluses:** Not recorded in `safety_43`.
     -   **Minuses:** `shared` is not a type, and `as` is for type conversion.
-2.  **Modified `ref` expression** — given `var c: C`, write `shared ref c`
+2.  **Modified `ref` expression** -- given `var c: C`, write `shared ref c`
     -   **Pluses / Minuses:** Not separately recorded in `safety_43`.
-3.  **Lambda `shared ref` binding** — given `var c: C` or `ref c: C`, write
+3.  **Lambda `shared ref` binding** -- given `var c: C` or `ref c: C`, write
     `fn [shared ref c]() {...}`
     -   **Pluses / Minuses:** Not separately recorded in `safety_43`.
 
@@ -594,15 +594,15 @@ already holding its lock.
 
 Adopted option 3 (`2026-12-04` _Ending safety effects_ and `2026-12-16` human
 review, refining `safety_43` / `2026-04-20`): locking reentrant mutexes does not
-use safety effects at all — lock acquire/release safety effects cover only
-non-reentrant locks (since reentrant mutexes are rare — roughly 1000:1 — and
+use safety effects at all -- lock acquire/release safety effects cover only
+non-reentrant locks (since reentrant mutexes are rare -- roughly 1000:1 -- and
 perform poorly; Carbon uses "reentrant" rather than "recursive" terminology per
 the
 [2026-12-10 Discord discussion](https://discord.com/channels/655572317891461132/963846118964350976/1580467409544941609))
-— while safe reentrant mutexes enforce their contract in the type system through
-a lifetime-scoped object representing the locked state. Exact type-system
-mechanics remain open alongside scoped threads and first-class immutable
-borrows.
+-- while safe reentrant mutexes enforce their contract in the type system
+through a lifetime-scoped object representing the locked state. Exact
+type-system mechanics remain open alongside scoped threads and first-class
+immutable borrows.
 
 ## Lifetime and invalidation of `shared` places in unstructured threads
 
@@ -622,7 +622,7 @@ borrows.
 When an unowned reference or pointer is captured into an unstructured thread
 (`CreateThread`), what prevents the origin thread from subsequently destroying
 the underlying local variable or invalidating an owned subobject (such as
-`^b.Elts`) while the child thread still uses it — and how does that interact
+`^b.Elts`) while the child thread still uses it -- and how does that interact
 with `Arc.Destroy` running `invalidate(^Q.any)` on `Arc`'s `owned` place set
 while `Arc`'s `data` pointer and `Deref` reference use `shared ^Q`?
 
@@ -631,9 +631,10 @@ while `Arc`'s `data` pointer and `Deref` reference use `shared ^Q`?
 1.  **Incoming "cannot be owned" / eternal constraint on unstructured thread
     captures** (`2025-11-10`, `josh11b`)
     -   Treat unstructured thread capture of non-owned pointers as an incoming
-        requirement ("cannot be owned" — restricted to globals such as `^global`
-        or leaked allocations such as `Box.Leak()`) rather than a propagated
-        effect, because no future free of a captured pointer is valid.
+        requirement ("cannot be owned" -- restricted to globals such as
+        `^global` or leaked allocations such as `Box.Leak()`) rather than a
+        propagated effect, because no future free of a captured pointer is
+        valid.
     -   **Pluses:** Rejects non-eternal unowned captures directly at the
         signature boundary (`2025-11-10`).
     -   **Minuses:** Does not unify with propagating unstructured sharing out of
@@ -645,15 +646,15 @@ while `Arc`'s `data` pointer and `Deref` reference use `shared ^Q`?
     (`safety_43`, `safety_52`, confirmed by `danakj` on Unit 43 Google Doc
     thread `doco.rE2TfgUYcELq9gCWZOA8AA`, `2026-12-11`)
     -   Invalidating or ending the lifetime of a `shared` place is an error.
-    -   Capturing any unowned pointer or reference — or a type with an unowned
-        `shared` place-set parameter (such as `^A` inside `Arc(C(shared ^A))`) —
-        into `CreateThread` emits the unstructured `shared` effect on that place
-        **even when its place set is already `shared`**. Thus capturing an
-        unowned `shared ^MyArc ref i32` obtained from `Arc.Deref` into
-        `CreateThread` marks `^MyArc` as `shared` and causes `Arc.Destroy()` to
-        be rejected, while calling a non-spawning function taking
-        `shared ^MyArc ref i32` leaves the place unshared so `Arc.Destroy()`
-        succeeds.
+    -   Capturing any unowned pointer or reference -- or a type with an unowned
+        `shared` place-set parameter (such as `^A` inside
+        `Arc(C(shared ^A))`) -- into `CreateThread` emits the unstructured
+        `shared` effect on that place **even when its place set is already
+        `shared`**. Thus capturing an unowned `shared ^MyArc ref i32` obtained
+        from `Arc.Deref` into `CreateThread` marks `^MyArc` as `shared` and
+        causes `Arc.Destroy()` to be rejected, while calling a non-spawning
+        function taking `shared ^MyArc ref i32` leaves the place unshared so
+        `Arc.Destroy()` succeeds.
     -   Sending an owning object across threads inspects its place-set
         parameters (not private fields) and runs its `Destroy` invalidation
         effects on the origin thread. Because `Arc` marks its owned parameter
@@ -1157,10 +1158,10 @@ design), and `ThreadLocal(T)` (see
 ### Problem
 
 How structured concurrency (`safety_48`) should end temporary sharing when a
-scoped thread joins — while accounting for unstructured sharing (such as leaking
-a thread) occurring inside the structured scope, idempotent joins (explicit
-`join` plus destructor `join`), and thread-local storage (`ThreadLocal(T)`,
-`2026-07-21`).
+scoped thread joins -- while accounting for unstructured sharing (such as
+leaking a thread) occurring inside the structured scope, idempotent joins
+(explicit `join` plus destructor `join`), and thread-local storage
+(`ThreadLocal(T)`, `2026-07-21`).
 
 ### Options considered
 
@@ -1257,7 +1258,7 @@ current thread's instance):
 
 1.  **Exemption from deeply `shared`:** As a global, `^global_thread_local` is
     `shared`, and `safety_43` defines a `shared` place set as including anything
-    reachable from its places — yet `^global_thread_local.Elt` is _not_
+    reachable from its places -- yet `^global_thread_local.Elt` is _not_
     `shared`.
 2.  **Preventing sharing without unshareable place types:**
     `^global_thread_local.Elt` must not be shared because later calls to

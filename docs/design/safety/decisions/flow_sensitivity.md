@@ -24,7 +24,7 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 Whether safety effects and flow-sensitive state should participate in overload
 resolution and `impl` selection, or whether flow-sensitive checking should run
 as a second pass after static type checking. On `2025-12-15` (`josh11b`,
-`zygoloid`), attendees observed a six-way incompatibility — not all of: (A)
+`zygoloid`), attendees observed a six-way incompatibility -- not all of: (A)
 flow-sensitive local place-set type arguments, (B) implicit place-set
 conversions during calls, (C) `impl`s parameterized by constrained place sets,
 (D) `impl` selection depending on place sets, (E) deduction of place-set
@@ -240,10 +240,10 @@ recorded above.
 
 ### Problem
 
-When a temporary safety property has a definite end point — such as temporary
+When a temporary safety property has a definite end point -- such as temporary
 immutability (from value acquisition or Rust shared borrows) or temporary
-sharing to a scoped thread in structured concurrency — should it be tracked with
-paired safety effects or tied to an object's lifetime in the type system?
+sharing to a scoped thread in structured concurrency -- should it be tracked
+with paired safety effects or tied to an object's lifetime in the type system?
 
 ### Options considered
 
@@ -264,7 +264,7 @@ Recorded in the
     events, non-reentrant toggles, and permanent transitions**
     -   Use non-erasable place parameters on types (representing a capability
         inside the type and a restriction outside; callers convert a place's
-        type to satisfy the parameter constraint when constructing the object —
+        type to satisfy the parameter constraint when constructing the object --
         equivalently, attaching lifetime-scoped safety effects to the API of a
         type with that lifetime).
     -   **Pluses:** Ties the safety property directly to the object's lifetime;

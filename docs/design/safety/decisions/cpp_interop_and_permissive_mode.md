@@ -106,13 +106,13 @@ checking.
 function categories (allowing a single `unsafe return` in category 2 instead of
 marking every C++ call in the body, per `2026-03-24` part 1):
 
-1.  **Unsafe signature** — callers must mark calls `unsafe` ("the signature
+1.  **Unsafe signature** -- callers must mark calls `unsafe` ("the signature
     isn't accurate, but trust me this call is okay").
-2.  **Safe signature with an `unsafe` return statement** — marks that the
+2.  **Safe signature with an `unsafe` return statement** -- marks that the
     signature is accurate even when the checker cannot prove it (for example, a
     wrapper around a C++ function whose safety contract is unknown, or returning
     a value involving `^Cpp.any` or conditional invalidation).
-3.  **Safe signature with compiler-validated return statement** — compiler
+3.  **Safe signature with compiler-validated return statement** -- compiler
     checks that the return fulfills the contract while permissive mode still
     allows other body operations that would require `unsafe` in strict mode.
 
@@ -222,8 +222,8 @@ without an `unsafe` marker.
 
 `safety_44` specifies the following heuristics (eagerly synthesizing a Carbon
 type with at most one combined place-set parameter if any field has external
-place-set parameters — combining field parameters to avoid depending on private
-field implementation details per `2026-03-24` part 2 — and giving C++ calls the
+place-set parameters -- combining field parameters to avoid depending on private
+field implementation details per `2026-03-24` part 2 -- and giving C++ calls the
 `unknown` safety effect, which conservatively invalidates owned memory of
 non-`const` owners per `2026-03-24` part 1's `UniquePtr` example):
 
