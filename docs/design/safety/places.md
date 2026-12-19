@@ -267,6 +267,16 @@ where `const` precedes the type it qualifies rather than following it):
     and `val` types; in parameter types, `<place-expr>` may also be bare
     disjoint `^`)
 
+For `ref` and `val` bindings and returns, the place set and its `const` /
+`maybe_const` / `mutable` / `shared` qualifiers are part of the binding's or
+return's [extended type](/docs/design/values.md#extended-types) (`Core.ExtType`,
+per pending
+[PR #5389: Generic across extended types](https://github.com/carbon-language/carbon-lang/pull/5389)),
+rather than its object `type` (`<exttype>.type` strips category and place-set
+qualifiers, while C++ `Core.CppCompat.Const(T)` remains inside `.type` as an
+ordinary type; see
+[erasure and `impl` selection](erasure.md#overloading-and-impl-selection)).
+
 Because `shared` and `const` are mutually exclusive
 ([data-race safety](data_race_safety.md#shared-place-sets-and-the-shared-effect)),
 only one may appear in a prefix. Because Carbon's `TypePrefix` precedence level

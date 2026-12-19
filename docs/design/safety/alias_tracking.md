@@ -412,11 +412,15 @@ fn G() {
 For implicit conversions whose result carries a place set (such as
 `let ref s: i32 = {} as C;`, where `C` converts to a reference), the place of a
 reference is part of its [extended type](/docs/design/values.md#extended-types)
-rather than its type. `Core.ImplicitAs` therefore takes the target type as input
-and produces the extended return type (including its place set) as an associated
-output, handling both explicit target place sets
-(`let ^(n, m) ref r: i32 = {} as C;`) and flow-sensitive place-set inference
-(`let ref s: i32 = {} as C;`) uniformly.
+(`Core.ExtType`, per pending
+[PR #5389: Generic across extended types](https://github.com/carbon-language/carbon-lang/pull/5389))
+rather than its type. `Core.ImplicitAsPrimitive` and `Core.AsPrimitive`
+therefore take `Dest: type` as input and produce
+`let implicit_from ResultExtType: Core.ExtType where .type = Dest;` (carrying
+the result's category and place set) as an associated output, handling both
+explicit target place sets (`let ^(n, m) ref r: i32 = {} as C;`) and
+flow-sensitive place-set inference (`let ref s: i32 = {} as C;`) uniformly
+without putting place sets into the `impl` lookup key.
 
 ## Assignment rules
 

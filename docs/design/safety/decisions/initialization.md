@@ -41,7 +41,8 @@ state was left open pending PR #7640.
 2.  **Three states (`_definitely initialized_`, `_definitely unformed_`,
     `_maybe unformed_`, plus static-only `_uninitialized_` for
     `Core.DefaultOrUnformed`-only generics)** (`README.md`,
-    [PR #7640](https://github.com/carbon-language/carbon-lang/pull/7640); adopted)
+    [PR #7640](https://github.com/carbon-language/carbon-lang/pull/7640);
+    adopted)
     -   **Pluses:** Moves definite unformed-read errors to compile time,
         supports direct in-place initialization (with no destructor and no
         `invalidate`) on genuinely `_definitely unformed_` assignment targets
@@ -71,9 +72,10 @@ Agent soundness auditing (`2026-12-19`) established four guards required for
 3-state tracking under Carbon's place-set and checked-generic rules:
 
 -   Checked-generic `var x: T;` constrained to `T: Core.UnformedInit` without
-    knowing whether concrete `T` also implements `Core.Default` starts statically
-    in `_maybe unformed_` (avoiding a join bug when one branch remains at the
-    `Core.DefaultOrUnformed` start state and another branch moves out of `x`).
+    knowing whether concrete `T` also implements `Core.Default` starts
+    statically in `_maybe unformed_` (avoiding a join bug when one branch
+    remains at the `Core.DefaultOrUnformed` start state and another branch moves
+    out of `x`).
 -   Any call or write passing or writing through a mutable place set overlapping
     a genuinely `_definitely unformed_` place `^x` (including opaque wrappers,
     closures, erased external place sets, mutable pointers/references, or
@@ -209,8 +211,8 @@ Agent soundness auditing (`2026-12-19`) noted three coupled consequences:
     are forbidden for `Core.Default`, `Core.AssignWith`, and
     `Core.AssignUnformedWith`, and user `impl`s of `Core.ImplicitAs` and
     `Core.As` whose target is or can instantiate to `Core.MaybeUnformed(...)`
-    are forbidden, preventing zero-`unsafe` minting of `_definitely initialized_`
-    state from unformed values.
+    are forbidden, preventing zero-`unsafe` minting of
+    `_definitely initialized_` state from unformed values.
 
 ## Lock-free synchronization with an unformed object
 
@@ -566,10 +568,10 @@ these rules:
     `Core.CppCompat.Const` subobjects and preventing in-place destruction and
     reconstruction without invalidation). Transitioning a
     `Core.MaybeUnformed(T)` place `^P` to unformed (by `~` moves, provisional
-    `Core.MakeUnformed(ref m)`, or `move_from` calls; `Core.AssignToUnformedWith`
-    omits unformed-preserving `=` assignment) runs `T`'s destruction/overwrite
-    invalidation (`invalidate(^P.owned.any)` when overwriting a possibly-formed
-    `T`), demotes overlapping tracked places, and
+    `Core.MakeUnformed(ref m)`, or `move_from` calls;
+    `Core.AssignToUnformedWith` omits unformed-preserving `=` assignment) runs
+    `T`'s destruction/overwrite invalidation (`invalidate(^P.owned.any)` when
+    overwriting a possibly-formed `T`), demotes overlapping tracked places, and
     invalidates all overlapping unowned pointers, references, non-copying
     values, and external-place-set wrappers (including wrappers whose external
     place-set parameter is declared `of Core.MaybeUnformed(T)`, because

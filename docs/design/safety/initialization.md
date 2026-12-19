@@ -251,12 +251,12 @@ vtable; see
         (evaluating `Core.UnformedInvalid.StructT` fields strictly before
         hardened-only fields with short-circuiting `and`, and the normal check
         strictly before the hardened check with mandatory short-circuiting
-        `or`).
-    Otherwise synthesis is disabled and the type must forward-declare and
-    implement `Core.IsUnformed` directly with `unsafe impl`.
-    `Core.MaybeUnformed(T)` itself does **not** implement `Core.IsUnformed` (so
-    `Core.Optional(Core.MaybeUnformed(T))` does not conflate `.Some(unformed)`
-    with `.None`); callers invoke `value.(T.impl(Core.IsUnformed.Op))()`.
+        `or`). Otherwise synthesis is disabled and the type must forward-declare
+        and implement `Core.IsUnformed` directly with `unsafe impl`.
+        `Core.MaybeUnformed(T)` itself does **not** implement `Core.IsUnformed`
+        (so `Core.Optional(Core.MaybeUnformed(T))` does not conflate
+        `.Some(unformed)` with `.None`); callers invoke
+        `value.(T.impl(Core.IsUnformed.Op))()`.
 -   `Core.UnformedHardenInit` and `Core.UnformedHarden` (compiler-bridged per
     implementing type to `Core.UnformedHardenInit`, with hardened `StructT` a
     superset of `UnformedInit.StructT`) customize hardening initialization.
@@ -451,13 +451,13 @@ invalidate(^self.owned.any);`) and uses three companion interfaces in `Core`
     4.  `T: Core.UnformedNoop & Core.Move & Core.Destroy & Core.AssignWith(U)`
         where `U impls Core.ImplicitAs(.Self)` -> materializes
         `new_val: T = other as T;` strictly before destroying `self` (a no-op
-        when unformed) and move-initializing `self` from `~new_val`.
-    Non-movable (`!Core.Move`) types needing _maybe unformed_ assignment
-    implement `Core.AssignUnformedWith(U)` directly (arm 1). Built-in pointers
-    `^A T*` get dedicated `[[overwrites(^self, ^A)]]` arms with `other: ^B T*`
-    (`^B <= ^A`) across `Core.AssignWith`, `Core.AssignUnformedWith`, and
-    `Core.AssignToUnformedWith` so reassigning an invalidated _maybe unformed_
-    pointer succeeds.
+        when unformed) and move-initializing `self` from `~new_val`. Non-movable
+        (`!Core.Move`) types needing _maybe unformed_ assignment implement
+        `Core.AssignUnformedWith(U)` directly (arm 1). Built-in pointers `^A T*`
+        get dedicated `[[overwrites(^self, ^A)]]` arms with `other: ^B T*`
+        (`^B <= ^A`) across `Core.AssignWith`, `Core.AssignUnformedWith`, and
+        `Core.AssignToUnformedWith` so reassigning an invalidated _maybe
+        unformed_ pointer succeeds.
 -   **Compiler-sealed `Core.AssignDefaultOrUnformedWith(U)`** (`require impls
     Core.DefaultOrUnformed & Core.AssignWith(U); fn Op(ref self:
     Self.(Core.DefaultOrUnformed.ResultT), other: U) init(^self)
@@ -520,9 +520,9 @@ Pass 1:
 
 ## `Core.MaybeUnformed(T)` and adapter conversions
 
-`Core.MaybeUnformed(T)` (`fn Core.MaybeUnformed(generic T: Core.UnformedInit)
--> type`) is a compiler-recognized, idempotent, deducible built-in type
-constructor valid **only when `T` implements `Core.UnformedInit`** (arbitrary-`T`
+`Core.MaybeUnformed(T)` (`fn Core.MaybeUnformed(generic T: Core.UnformedInit) ->
+type`) is a compiler-recognized, idempotent, deducible built-in type constructor
+valid **only when `T` implements `Core.UnformedInit`** (arbitrary-`T`
 uninitialized backing storage such as `Core.Buf`, `Core.Optional` default
 storage, and `OnceCell.value` uses `Core.Storage(T)` instead). It shares `T`'s
 object representation with `unsafe adapt` semantics and a bit-preserving value

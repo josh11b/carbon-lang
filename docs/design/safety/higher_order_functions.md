@@ -43,12 +43,14 @@ deduces the callback's effects into a compile-time parameter, lists that
 parameter among its own effects, and constrains the parameter's type to exclude
 effects its body cannot tolerate.
 
-In the examples below, `call(...)` is placeholder syntax for a callable facet
-type constraint with effects and `ref` parameters (Carbon's current
-[`Core.Call`](/docs/design/functions.md#indirect-calls-and-the-call-interface)
-interface supports only value parameters so far). Likewise, `Core.Effect`,
+In the examples below, `call(...)` builds on the callable extended-type facet
+syntax (`Core.CallPrimitive` and `call(...)` / `call[val/ref/var](...)`) from
+pending
+[PR #5389: Generic across extended types](https://github.com/carbon-language/carbon-lang/pull/5389),
+extended with safety effects (`Core.Effect`) on the return `Core.ExtType` and
+place sets on `ref`/`val` parameter extended types. `Core.Effect`,
 `effect(...)`, `- invalidate(...)`, the lambda capture form `[ref x]`, and
-by-reference `for` iteration over spans are placeholder spellings.
+by-reference `for` iteration over spans remain provisional safety spellings.
 
 ## Body checking and mutability conflicts
 
@@ -180,13 +182,15 @@ fn TooBroad() {
 What we want is an _effect parameter_: a compile-time parameter of type
 `Core.Effect` that stands for whatever effects the callback has. A function's
 effects are part of its
-[extended return type](/docs/design/values.md#function-calls-and-returns), which
-is an associated constant of `Core.Call`, so `E` can be deduced from the
-callback like any other associated constant. The higher-order function then
-lists `effect(E)` among its own effects, scaling its effects with the callback's
-effects for both expressivity (accepting callbacks with diverse effects) and
-precision (emitting no unnecessary invalidations when a callback has empty or
-narrower effects):
+[return extended type](/docs/design/values.md#function-calls-and-returns)
+(`Core.ExtType`), which is the associated constant `ResultExtType` of
+`Core.CallPrimitive` (per pending
+[PR #5389](https://github.com/carbon-language/carbon-lang/pull/5389)), so `E`
+can be deduced from the callback like any other associated constant. The
+higher-order function then lists `effect(E)` among its own effects, scaling its
+effects with the callback's effects for both expressivity (accepting callbacks
+with diverse effects) and precision (emitting no unnecessary invalidations when
+a callback has empty or narrower effects):
 
 ```carbon
 class Core.Buf(T: Core.Move) {

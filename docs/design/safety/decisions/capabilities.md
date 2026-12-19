@@ -798,11 +798,11 @@ Carbon's "types are values of type `type`" invariant):
     `Core.Destroy` when `T` does, has no `Core.AssignWith`, `Core.Move`, or
     `Core.UnformedInit` (suppressing synthesized `Core.AssignWith` and safe
     `Core.UnformedInit` synthesis on enclosing composites/adapters with
-    transitive `Core.CppCompat.Const` subobjects, rejecting
-    `Core.MaybeUnformed` directly, and requiring every field, base,
-    alternative, and adapted subobject to satisfy `Core.Move` for any safe
-    concrete or checked-generic composite/adapter implementation, with custom
-    overrides needing `unsafe impl`), allows safe construction from `T` and `const`
+    transitive `Core.CppCompat.Const` subobjects, rejecting `Core.MaybeUnformed`
+    directly, and requiring every field, base, alternative, and adapted
+    subobject to satisfy `Core.Move` for any safe concrete or checked-generic
+    composite/adapter implementation, with custom overrides needing
+    `unsafe impl`), allows safe construction from `T` and `const`
     `T -> Core.CppCompat.Const(T)` conversion, maps back to C++ `const T*`, and
     forces reference/pointer conversions to `T` and member accesses to
     always-`const` place sets (`const ^X`).
@@ -832,13 +832,14 @@ for option A:
     `S* -> VoidBase*` for a class `S` containing a `const` field (matching C++),
     so `Core.CppCompat.Const(T)` omits `Core.AssignWith`, `Core.Move`, and
     `Core.UnformedInit`, enclosing composites/adapters suppress synthesized
-    `Core.AssignWith` and safe `Core.UnformedInit` synthesis (`Core.UnformedInit`
-    is an `unsafe interface`), safe `Core.Move` implementations on any composite
-    or adapter (concrete or checked-generic) require every field, base,
-    alternative, and adapted subobject to satisfy `Core.Move` (custom overrides
-    require `unsafe impl`), and `Core.MaybeUnformed(T)` itself requires
-    `T: Core.UnformedInit`. Otherwise, generic `OverwriteUnformed`, a
-    checked-generic `impl forall [T: ...] Wrap(T) as Core.Move {}`, a temporary
-    `~` move (`~o.s`), or default aggregate assignment (`o.s = s`) could
-    overwrite C++ `const` fields in place without invalidation (violating C++
+    `Core.AssignWith` and safe `Core.UnformedInit` synthesis
+    (`Core.UnformedInit` is an `unsafe interface`), safe `Core.Move`
+    implementations on any composite or adapter (concrete or checked-generic)
+    require every field, base, alternative, and adapted subobject to satisfy
+    `Core.Move` (custom overrides require `unsafe impl`), and
+    `Core.MaybeUnformed(T)` itself requires `T: Core.UnformedInit`. Otherwise,
+    generic `OverwriteUnformed`, a checked-generic
+    `impl forall [T: ...] Wrap(T) as Core.Move {}`, a temporary `~` move
+    (`~o.s`), or default aggregate assignment (`o.s = s`) could overwrite C++
+    `const` fields in place without invalidation (violating C++
     `[basic.life]/8`).

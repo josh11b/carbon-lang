@@ -20,6 +20,7 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 -   [Detailed proposal specifications](#detailed-proposal-specifications)
     -   [Layer 0: Accepted baseline and external prerequisites](#layer-0-accepted-baseline-and-external-prerequisites)
         -   [P0: Memory safety intro (#8118, on trunk)](#p0-memory-safety-intro-8118-on-trunk)
+        -   [External prerequisite: #5389 (Generic across extended types, pending PR)](#external-prerequisite-5389-generic-across-extended-types-pending-pr)
         -   [External prerequisite: #7640 (Reworking unformed state, pending PR)](#external-prerequisite-7640-reworking-unformed-state-pending-pr)
     -   [Layer 1: Place sets, aliasing, flow sensitivity, and erasure](#layer-1-place-sets-aliasing-flow-sensitivity-and-erasure)
         -   [P1: Core places, const on place sets, and place-set argument syntax](#p1-core-places-const-on-place-sets-and-place-set-argument-syntax)
@@ -59,7 +60,7 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
 This roadmap decomposes Carbon's landing-target memory safety specification
 (`docs/design/safety/*.md`, 22 files, 12,070 lines) and decision ledger
-(`docs/design/safety/decisions/*.md`, 10 files, 120 real decision packets plus
+(`docs/design/safety/decisions/*.md`, 10 files, 121 real decision packets plus
 7 non-packet cross-reference stubs) into an acyclic dependency graph (DAG) of
 focused, incremental upstream proposals (plus one post-proposal plain PR for
 [test_cases.md](../test_cases.md)) per
@@ -80,15 +81,30 @@ focused, incremental upstream proposals (plus one post-proposal plain PR for
     [library_examples.md](../library_examples.md) whole as a zero-decision
     reference catalog, and [test_cases.md](../test_cases.md) lands last as a
     **plain non-proposal PR** to guide toolchain implementation.
--   **External pending-PR prerequisite (`#7640`):**
-    [PR #7640: Reworking unformed state](https://github.com/carbon-language/carbon-lang/pull/7640)
-    (introducing `unsafe as`, `unsafe adapt`, `unsafe interface`, `unsafe impl`,
-    and `Core.MaybeUnformed(T)`) is assumed to land before `P7` (first normative
-    user of `unsafe as`). `P12` (`Initialization safety`, a transitive
-    descendant of `P7`) then updates `#7640`'s unformed-state design docs to
-    integrate them with place sets, `init`/`move_from` safety effects, and
-    flow-sensitive safety checking, and `P19` builds on `#7640`'s
-    `unsafe adapt`.
+-   **External pending-PR prerequisites (`#5389` and `#7640`):**
+    -   [PR #5389: Generic across extended types](https://github.com/carbon-language/carbon-lang/pull/5389)
+        (introducing first-class `Core.ExtType`, `fwd`, `implicit_into` /
+        `implicit_from` interface variance, `AsPrimitive` /
+        `ImplicitAsPrimitive`, `AssignWithPrimitive`, `IndexWithPrimitive` /
+        `IndexValWith` / `IndexRefWith` / `IndirectIndexWith`, and
+        `CallPrimitive` + `call(...)` facet type syntax) is assumed to land
+        before `P3` (first normative user of safety-annotated return
+        `Core.ExtType` for `Core.Deref` and `Core.IndexWith`), and is extended
+        incrementally by `P6` (`ImplicitAsPrimitive` / `AsPrimitive` place-set
+        outputs and `AssignWithPrimitive`), `P11` (safety effects as part of
+        return `Core.ExtType`), `P12` (category-preserving
+        `T -> Core.MaybeUnformed(T)` and move-only `var other` assignment),
+        `P16` (`CallPrimitive` / `call(...)` deducing `Core.Effect` from
+        `ResultExtType`), `P17` (`shared` in `Core.Deref` `ResultExtType`), and
+        `P21` (`library_examples.md`).
+    -   [PR #7640: Reworking unformed state](https://github.com/carbon-language/carbon-lang/pull/7640)
+        (introducing `unsafe as`, `unsafe adapt`, `unsafe interface`, `unsafe
+        impl`, and `Core.MaybeUnformed(T)`) is assumed to land before `P7`
+        (first normative user of `unsafe as`). `P12` (`Initialization safety`, a
+        transitive descendant of `P7`) then updates `#7640`'s unformed-state
+        design docs to integrate them with place sets, `init`/`move_from` safety
+        effects, and flow-sensitive safety checking, and `P19` builds on
+        `#7640`'s `unsafe adapt`.
 -   **Single-topic coherence:** Fourteen of the 22 landing-target files land
     whole in a single PR. Eight multi-part documents split along clean
     conceptual seams (`places.md`, `mutability.md`, `type_erasure.md`,
@@ -107,8 +123,8 @@ focused, incremental upstream proposals (plus one post-proposal plain PR for
 -   **100% coverage and provenance flags:** All 360 `##`/`###` content
     sections (382 `##`/`###` headings including 22 `Table of contents` blocks;
     38 nested `####` subsections are included in their parent `###` line
-    counts) across all 22 landing-target files, all 120 real decision packets
-    in `decisions/` (**31 packets** containing `### Agent analysis` subsections
+    counts) across all 22 landing-target files, all 121 real decision packets
+    in `decisions/` (**34 packets** containing `### Agent analysis` subsections
     are flagged in both the proposal cards and coverage map to support
     [Workflow 4's Provenance and grounding gate](workflows.md#workflow-4-draft-and-verify-an-incremental-proposal))
     plus 7 non-packet cross-reference stubs, and all 77 entries (`#1`-`#77`,
@@ -174,6 +190,7 @@ than raw line count:
 flowchart TD
   subgraph L0["Layer 0: Accepted baseline and external prerequisites"]
     P0["P0: Memory safety intro (#8118, on trunk)"]
+    PR5389["#5389: Generic across extended types (pending PR)"]
     PR7640["#7640: Reworking unformed state (pending PR)"]
   end
   subgraph L1["Layer 1: Place sets, aliasing, flow sensitivity, and erasure"]
@@ -212,16 +229,20 @@ flowchart TD
   P0 --> P1
   P1 --> P2
   P2 --> P3
+  PR5389 --> P3
   P3 --> P4
   P4 --> P5
   P5 --> P6
+  PR5389 -.-> P6
   P6 --> P7
   PR7640 --> P7
   P7 --> P8
   P7 --> P9
   P7 --> P10
   P10 --> P11
+  PR5389 -.-> P11
   P11 --> P12
+  PR5389 -.-> P12
   PR7640 -.-> P12
   P8 --> P13
   P9 --> P13
@@ -229,13 +250,16 @@ flowchart TD
   P13 --> P14
   P14 --> P15
   P14 --> P16
+  PR5389 -.-> P16
   P15 --> P17
+  PR5389 -.-> P17
   P17 --> P18
   P18 --> P19
   P16 --> P20
   P18 --> P20
   P16 --> P21
   P19 --> P21
+  PR5389 -.-> P21
   P20 -.-> TC
   P21 -.-> TC
 ```
@@ -246,7 +270,11 @@ Work through the DAG in four phases plus a final plain PR, clearing each
 phase's retroactive-risk tier before drafting the proposals it unlocks:
 
 1.  **Phase 1 -- Layer 1 place sets, aliasing, flow sensitivity, and erasure
-    (`P1`-`P6`):** Resolve remaining
+    (`P1`-`P6`):** Ensure external prerequisite
+    [PR #5389](https://github.com/carbon-language/carbon-lang/pull/5389) has
+    landed before `P3` (`Core.ExtType` place sets and `Core.Deref` /
+    `Core.IndexWith` return extended types) and `P6` (`Core.ImplicitAsPrimitive`
+    / `Core.AssignWithPrimitive`). Resolve remaining
     [Tier 1 retroactive-risk gaps](#tier-1-settle-before-drafting-layer-1-p1-p6)
     (`#67`, `#14` `const`, `#17`, `#49`, `#29`/`#52`/`#75`, `#64` erased
     external place-set recursion; `#19` resolved) and remaining Layer 1 blockers
@@ -289,28 +317,29 @@ phase's retroactive-risk tier before drafting the proposals it unlocks:
 | ID | Layer | Prerequisites | Title | Spec+prose (DocL+Inc) | Decisions (new+#8118/open) | Total (est. / high) | Primary gaps |
 | :--- | :--- | :--- | :--- | ---: | ---: | ---: | :--- |
 | `P0` | L0 | None | Memory safety intro (#8118, on trunk) | 662 (trunk) | 0 | trunk | None |
+| `#5389` | Ext | None | Generic across extended types (pending PR) | external | -- | external | None |
 | `#7640` | Ext | None | Reworking unformed state (pending PR) | external | -- | external | None |
 | `P1` | L1 | `P0` | Core places, const on place sets, and place-set argument syntax | 870 (695+40) | 8+4/0 | 1513 / 1711 | None (#19 resolved) |
 | `P2` | L1 | `P1` | Place-set parameter declarations and ^default | 361 (201+25) | 3+0/0 | 548 / 605 | #28, #61, #67 |
-| `P3` | L1 | `P2` | Return place sets, const-preserving APIs, and checked generics | 583 (413+35) | 5+0/0 | 901 / 999 | #14, #17 |
+| `P3` | L1 | `P2`, `#5389` | Return place sets, const-preserving APIs, and checked generics | 583 (413+35) | 5+0/0 | 901 / 999 | #14, #17 |
 | `P4` | L1 | `P3` | Alias tracking, overlap constraints, and parameter shortcuts | 418 (258+25) | 4+1/1 | 640 / 694 | #13 |
 | `P5` | L1 | `P4` | Two-pass flow sensitivity, auto deduction, and erasure | 416 (256+25) | 1+3/1 | 639 / 699 | #74 (open) |
-| `P6` | L1 | `P5` | Variance, two-pass place-set deduction, and pointer assignment | 540 (380+25) | 5+1/0+1s | 713 / 766 | #29, #30, #52, #69, #70, #75 |
+| `P6` | L1 | `P5` (uses `#5389`) | Variance, two-pass place-set deduction, and pointer assignment | 540 (380+25) | 5+1/0+1s | 713 / 766 | #29, #30, #52, #69, #70, #75 |
 | `P7` | L2 | `P6`, `#7640` | Ownership foundations | 380 (210+35) | 6+1/1+1s | 664 / 757 | #27, #43, #76 |
 | `P8` | L2 | `P7` | Forward-declared place sets and acyclicity | 314 (154+25) | 2+0/0 | 442 / 481 | #53 |
 | `P9` | L2 | `P7` | Infinite regular place sets | 205 (55+15) | 1+0/0 | 237 / 247 | #72 |
 | `P10` | L2 | `P7` | Immutable borrows, value acquisition, and two-type impl lookup | 580 (420+25) | 3+2/2 | 744 / 800 | #23, #54 |
-| `P11` | L2 | `P10` | Safety effects, temporal safety, and hybrid mechanisms | 971 (781+55) | 4+1/2 | 1272 / 1422 | #40, #56, #64 |
-| `P12` | L2 | `P11` (updates `#7640`) | Initialization safety | 654 (479+40) | 3+1/3 | 921 / 991 | #18, #36, #37, #45, #58, #63, #68 |
+| `P11` | L2 | `P10` (extends `#5389`) | Safety effects, temporal safety, and hybrid mechanisms | 971 (781+55) | 4+1/2 | 1272 / 1422 | #40, #56, #64 |
+| `P12` | L2 | `P11` (updates `#5389`, `#7640`) | Initialization safety | 654 (479+40) | 6+1/1 | 921 / 991 | #18, #36, #37, #45, #58, #63, #68 |
 | `P13` | L2 | `P8`, `P9`, `P12` | Single ownership | 674 (484+55) | 4+0/1 | 832 / 866 | #21, #22, #26, #32, #33, #38, #60, #73 |
 | `P14` | L2 | `P13` | Multiple ownership | 484 (309+40) | 3+0/1 | 659 / 708 | #41, #65 |
 | `P15` | L3 | `P14` | Inheritance and dynamic polymorphism | 424 (259+30) | 1+1/0 | 499 / 523 | #31, #57, #77 |
-| `P16` | L3 | `P14` | Higher-order functions and Core.Effect | 808 (643+30) | 3+2/2 | 1124 / 1245 | #20, #39, #55, #62 |
-| `P17` | L3 | `P15` | Data-race safety I: shared, atomics, threads, and Core.Arc | 636 (456+45) | 8+3/3 | 1096 / 1249 | #15, #16, #34, #59, #66 |
+| `P16` | L3 | `P14` (extends `#5389`) | Higher-order functions and Core.Effect | 808 (643+30) | 3+2/2 | 1124 / 1245 | #20, #39, #55, #62 |
+| `P17` | L3 | `P15` (extends `#5389`) | Data-race safety I: shared, atomics, threads, and Core.Arc | 636 (456+45) | 8+3/3 | 1096 / 1249 | #15, #16, #34, #59, #66 |
 | `P18` | L3 | `P17` | Data-race safety II: Core.Mutex, guarded variables, and globals | 445 (280+30) | 5+2/4 | 774 / 879 | #24, #25, #35, #42, #51 |
 | `P19` | L4 | `P18` | C++ interoperability and permissive mode | 951 (761+55) | 5+0/0 | 1229 / 1315 | #1, #2, #3, #4, #5, #44, #46, #48, #6 (open) |
 | `P20` | L4 | `P16`, `P18` | Rust interoperability | 336 (171+30) | 0+0/1 | 356 / 356 | #7, #8, #9, #10, #11, #47, #49, #50, #12 (open) |
-| `P21` | L4 | `P16`, `P19` | Standard-library safety examples | 1751 (1601+15) | 0 | 1751 (catalog) | #71 (open) |
+| `P21` | L4 | `P16`, `P19` (uses `#5389`) | Standard-library safety examples | 1751 (1601+15) | 0 | 1751 (catalog) | #71 (open) |
 | `TC` | Plain PR | `P20`, `P21` | Regression and implementation test suite (`test_cases.md`) | 1911 (1906+5) | 0 | 1911 (plain PR) | None |
 
 Column key for the last four columns:
@@ -390,6 +419,42 @@ example upgrades (all strictly from descendants of each seeding proposal):
     to `P1`-`P18` below so no rationale is dropped.
 -   **Owned `decisions/` packets:** None.
 -   **Primary soundness gaps:** None.
+
+#### External prerequisite: #5389 (Generic across extended types, pending PR)
+
+-   **Status:** Pending external PR
+    ([#5389: Generic across extended types](https://github.com/carbon-language/carbon-lang/pull/5389)),
+    authored outside the safety proposal series and assumed to land before `P3`
+    (with downstream updates in `P6`, `P11`, `P12`, `P16`, `P17`, and `P21`).
+-   **What it supplies to the DAG:**
+    -   First-class `Core.ExtType`, `exttype(...)`, `exttypeof(...)`, `.type`,
+        `fwd` bindings/arguments/returns, and `implicit_into` / `implicit_from`
+        interface variance (`/docs/design/extended_types.md`,
+        `/docs/design/generics/variance.md`). Safety proposals extend
+        `Core.ExtType` to carry place sets (with `const`/`maybe_const`/
+        `mutable`/`shared`) on `ref`/`val` bindings and returns (`P3`, `P17`)
+        and safety effects (`Core.Effect`) on function return extended types
+        (`P11`, `P16`), while keeping those safety components erased and out of
+        Pass-1 `impl` selection (`P5` / `erasure.md`).
+    -   `Core.IndexWithPrimitive` / `Core.IndexValWith` / `Core.IndexRefWith` /
+        `Core.IndirectIndexWith` (and the same `ResultExtType` pattern for
+        `Core.Deref`), enabling const-preserving and `shared`-preserving generic
+        indexing and dereferencing (`P3`, `P17`, Gap `#14`).
+    -   `Core.AsPrimitive` / `Core.ImplicitAsPrimitive` (and
+        `Core.UnsafeAsPrimitive` when combined with `#7640`), taking `Dest:
+        type` as input and outputting `ResultExtType: Core.ExtType` for
+        place-set inference on conversions (`P6`,
+        `alias_tracking.md#impl-selection-and-coreimplicitas`) and
+        category-preserving `T -> Core.MaybeUnformed(T)` / `unsafe adapt`
+        conversions (`P12`, `P19`).
+    -   `Core.AssignWithPrimitive(implicit_into U: Core.ExtType)`, supporting
+        consuming `var other` move-only assignment alongside value assignment on
+        `Core.AssignWith` / `Core.AssignUnformedWith` /
+        `Core.AssignToUnformedWith` (`P6`, `P12`, `P13`).
+    -   `Core.CallPrimitive`, `Core.Call`, and `call(...)` /
+        `call[val/ref/var](...)` facet type syntax with `ref`/`var` parameters
+        and `ResultExtType: Core.ExtType`, extended in `P16` so higher-order
+        functions deduce `E: Core.Effect` directly from `ResultExtType`.
 
 #### External prerequisite: #7640 (Reworking unformed state, pending PR)
 
@@ -571,7 +636,8 @@ example upgrades (all strictly from descendants of each seeding proposal):
 
 #### P3: Return place sets, const-preserving APIs, and checked generics
 
--   **Prerequisites:** `P2`
+-   **Prerequisites:** `P2`, `#5389` (`Core.ExtType` and
+    `Core.IndexWithPrimitive`)
 -   **Decision load and estimated size:** **5 new decided** + 0 `#8118` + 0 open
     packets; **583 spec+prose lines** (135 proposal + 413 owned doc sections +
     35 incremental diffs); **~901 total lines** est. / **~999 lines** high
@@ -764,7 +830,9 @@ example upgrades (all strictly from descendants of each seeding proposal):
 
 #### P6: Variance, two-pass place-set deduction, and pointer assignment
 
--   **Prerequisites:** `P5`
+-   **Prerequisites:** `P5` (transitively depends on `#5389` by way of `P3`;
+    directly integrates `Core.ImplicitAsPrimitive` / `Core.AsPrimitive` and
+    `Core.AssignWithPrimitive`)
 -   **Decision load and estimated size:** **5 new decided** + 1 `#8118` + 0 open
     packets; **540 spec+prose lines** (135 proposal + 380 owned doc sections +
     25 incremental diffs); **~713 total lines** est. / **~766 lines** high
@@ -1039,7 +1107,8 @@ example upgrades (all strictly from descendants of each seeding proposal):
 
 #### P11: Safety effects, temporal safety, and hybrid mechanisms
 
--   **Prerequisites:** `P10`
+-   **Prerequisites:** `P10` (transitively depends on `#5389` by way of `P3`;
+    adds safety effects to function return `Core.ExtType`)
 -   **Decision load and estimated size:** **4 new decided** + 1 `#8118` + 2 open
     packets; **971 spec+prose lines** (135 proposal + 781 owned doc sections +
     55 incremental diffs); **~1272 total lines** est. / **~1422 lines** high
@@ -1126,12 +1195,13 @@ example upgrades (all strictly from descendants of each seeding proposal):
 
 #### P12: Initialization safety
 
--   **Prerequisites:** `P11` (transitively depends on `#7640` by way of `P7`;
-    directly updates `#7640`'s unformed-state docs)
--   **Decision load and estimated size:** **3 new decided** + 1 `#8118` + 3 open
-    packets; **654 spec+prose lines** (135 proposal + 479 owned doc sections +
-    40 incremental diffs); **~921 total lines** est. / **~991 lines** high
-    (+267-337 alternatives from 319L raw decided/`#8118` + 131L raw open).
+-   **Prerequisites:** `P11` (transitively depends on `#5389` by way of `P3`
+    for category-preserving `T -> Core.MaybeUnformed(T)` and move-only
+    `AssignWithPrimitive` / `AssignUnformedWithPrimitive`, and on `#7640` by way
+    of `P7`; directly updates `#7640`'s unformed-state docs)
+-   **Decision load and estimated size:** **6 new decided** + 1 `#8118` + 1 open
+    packets (line counts pending next phase-checkpoint refresh; baseline **654
+    spec+prose lines**, **~921 total lines** est. / **~991 lines** high).
 -   **Living design-doc sections owned:**
     -   [flow_sensitivity.md](../flow_sensitivity.md) (26L): Methods with weaker
         parameter types (26L)
@@ -1157,11 +1227,11 @@ example upgrades (all strictly from descendants of each seeding proposal):
     `ownership.md` (`Core.MaybeUnformed` bullet), and `temporal_safety.md`
     (unformed invalidation link).
 -   **Closed-world deferrals and Workflow 4 notes:** Builds on landed `#7640`
-    (drop or narrow any of the three `open` `initialization.md` decision packets
-    below that `#7640` settles upon landing). `initialization.md` uses
-    `invalidate(^p.owned)` (or non-owning `Handle` fields) in `PairOfBoxes.Swap`
-    and `Core.Box` in raw-storage examples until `move` and `Core.Buf` land in
-    `P13`, defers the `Core.Rc` escape example in non-escaping mutable
+    (re-evaluate the remaining `open` `initialization.md` decision packet below
+    once `#7640` lands). `initialization.md` uses `invalidate(^p.owned)` (or
+    non-owning `Handle` fields) in `PairOfBoxes.Swap` and `Core.Box` in
+    raw-storage examples until `move` and `Core.Buf` land in `P13`, defers the
+    `Core.Rc` escape example in non-escaping mutable
     `ref T -> ref Core.MaybeUnformed(T)` to `P14` and its `call`-constraint /
     callback clause to `P16`, defers `Core.CppCompat.Const` subobject notes to
     `P19` (because `P12` already requires an unformed state for mutable
@@ -1169,9 +1239,12 @@ example upgrades (all strictly from descendants of each seeding proposal):
     `Core.UnformedInit` on `Core.CppCompat.Const` and enclosing
     composites/adapters is purely additive), defers cross-thread (`P17`) and
     globals (`P18`) links (avoiding hard commitment to unrestricted eager global
-    initializers at `initialization.md:387-389` and `shared` atomic/global notes
-    at L391-396 per Gap `#42`), defers C++ non-destructive-move link to `P19`,
-    and defers `library_examples.md` links (L45, 411) to `P21`.
+    initializers and `shared` atomic/global notes in
+    `Class fields, globals, and cross-thread boundaries` per Gap `#42`), defers
+    C++ non-destructive-move link to `P19`, and defers `library_examples.md`
+    links (in `Overview`, `Unformed state and runtime enforcement`,
+    `Assignment to unformed and maybe-unformed targets`, and
+    `Double-initialization and raw-storage initialization`) to `P21`.
 -   **Owned `decisions/` packets (6 new decided, 1 `#8118`, 1 open; 4 with
     `Agent analysis`):**
     -   [initialization.md](../decisions/initialization.md): Two versus three
@@ -1389,7 +1462,9 @@ example upgrades (all strictly from descendants of each seeding proposal):
 
 #### P16: Higher-order functions and Core.Effect
 
--   **Prerequisites:** `P14`
+-   **Prerequisites:** `P14` (transitively depends on `#5389` by way of `P3`;
+    extends `#5389`'s `Core.CallPrimitive` and `call(...)` facet type syntax
+    with `Core.Effect` on `ResultExtType`)
 -   **Decision load and estimated size:** **3 new decided** + 2 `#8118` + 2 open
     packets; **808 spec+prose lines** (135 proposal + 643 owned doc sections +
     30 incremental diffs); **~1124 total lines** est. / **~1245 lines** high
@@ -1454,7 +1529,8 @@ example upgrades (all strictly from descendants of each seeding proposal):
 
 #### P17: Data-race safety I: shared, atomics, threads, and Core.Arc
 
--   **Prerequisites:** `P15`
+-   **Prerequisites:** `P15` (transitively depends on `#5389` by way of `P3`;
+    extends `Core.Deref` `ResultExtType` with `shared`)
 -   **Decision load and estimated size:** **8 new decided** + 3 `#8118` + 3 open
     packets; **636 spec+prose lines** (135 proposal + 456 owned doc sections +
     45 incremental diffs); **~1096 total lines** est. / **~1249 lines** high
@@ -1768,7 +1844,9 @@ example upgrades (all strictly from descendants of each seeding proposal):
 
 #### P21: Standard-library safety examples
 
--   **Prerequisites:** `P16`, `P19`
+-   **Prerequisites:** `P16`, `P19` (transitively depends on `#5389` by way of
+    `P3`; aligns `library_examples.md` interfaces with `#5389`'s `*Primitive`
+    extended-type interfaces)
 -   **Estimated size:** ~1751 lines (135 proposal + 1601 `library_examples.md` +
     15 incremental; **0 new language decisions** -- dedicated reference
     catalog).
@@ -1811,8 +1889,8 @@ example upgrades (all strictly from descendants of each seeding proposal):
 ## Complete `decisions/` packet coverage map
 
 Every decision packet across all 10 files in `docs/design/safety/decisions/`
-(120 real decision packets plus 7 non-packet cross-reference stubs) is accounted
-for below. `Agent analysis? = Yes` flags the 31 packets containing an
+(121 real decision packets plus 7 non-packet cross-reference stubs) is accounted
+for below. `Agent analysis? = Yes` flags the 34 packets containing an
 `### Agent analysis` subsection; per
 [Workflow 4's Provenance and grounding gate](workflows.md#workflow-4-draft-and-verify-an-incremental-proposal),
 never present unreviewed agent analysis as human rationale:
@@ -2005,7 +2083,7 @@ boundaries) before finalizing Layers 3-4:
 | #20, #62 | P16 | P1, P3, P5, P7, P13, P14, P15, P18, P21 | `#20` candidate solution defines a new core `^X.deps` projection across fields, `owned`, and unowned external arguments (`P3`/`P7`/`P14`); `#62` covers `U.I1 = C(^Self.Elts)` (`P3` `impl where self` scoping), `Core.Move` narrowing (`P13`), and parameterless local-class captures (`P1`, `P3`, `P5`, `P15` `CountTask`). |
 | #34 | P17 | P4, P13, P20 | Cluster 1 `shared(^b.Elt)` propagation upward and across `P13` `move`/`mix` transfers. |
 | #15, #16, #59, #46, #66 | P17, P19 | P5, P13, P14, P15, P18, P21 | Cluster 4 data-race `shared` model (`Core.DeepShared` versus place-based sharing, `ref -> shared ref`, `guarded` value reads, `Core.Rc` smuggling through wrappers/base classes `#16`, container `shared ref self` accessors `#66`). Pending `danakj` discussion on Units 44 & 56; reaches back into `P5`, `P13`, `P14`, `P15`, `P18`, and `P21` (note: settle `#16`'s single-threaded wrapper and base-class `Core.Rc` separate-compilation rule before landing `P14` and `P15`). |
-| #24, #42 | P18 | P10, P12, P16, P21 | `#24` (`Core.ThreadLocal` and locked globals mutating behind active immutable borrows/callbacks in `P10`/`P16`); `#42` (replacing unrestricted eager global initializers with `constinit` plus lazy `OnceCell`, directly contradicting `P12` `initialization.md:387-389` -- avoid committing `P12` to eager globals). |
+| #24, #42 | P18 | P10, P12, P16, P21 | `#24` (`Core.ThreadLocal` and locked globals mutating behind active immutable borrows/callbacks in `P10`/`P16`); `#42` (replacing unrestricted eager global initializers with `constinit` plus lazy `OnceCell`, directly contradicting `P12` `initialization.md#class-fields-globals-and-cross-thread-boundaries` -- avoid committing `P12` to eager globals). |
 | #1, #44 | P19 | P1, P2, P6, P7, P11, P21 | `#1` (synthesized C++ classes touch `P2` introduced parameters, propose shallow covariance on `Core.Optional(^A T*)` altering `P6`/`P7`, and expose `unknown` on explicit class parameters coupled to `#40`); `#44` (imported C++ destructor `unknown` propagation coupled to `#17`, affecting `Core.Destroy` and effect matching in `P7`/`P11`/`P21`). |
 | #7, #8, #10 | P20 | P4, P7, P11, P15, P17, P18, P19, P21 | `#7` (`!Sync` Rust `&T` may require a single-thread-only immutable borrow mode and synthetic `^CurrentThread` across `P15`/`P17`/`P18`); `#8` requires declaration-visible `Core.UnsafeCell(T)` for LLVM `readonly`/`noalias` and Rust `&T`, updating `Core.Atomic`/`Mutex`/`OnceCell` (`P17`/`P18`); `#10` extends `invalidate` beyond owner-gated mutable-owner invalidation (or adds a boundary effect), affecting `P4`/`P7`/`P11`/`P19`. |
 

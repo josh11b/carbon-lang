@@ -79,8 +79,8 @@ proposals:
 | Category | Accepted or existing Carbon | Provisional safety or library spellings |
 | :-- | :-- | :-- |
 | Types and aliases | `Core.Str` (`str`), `Core.StrBuf` (`strbuf`), `Core.Buf` (`buf`), `Core.Box` (`box`), `Core.Map` (`map`), `Core.Set` (`set`) (names, keywords, prelude placement, and basic roles from #8336; full APIs and safety annotations remain provisional), `Core.Optional`, `Core.MaybeUnformed`, `Core.Array` (`array(T, N)`), `Core.Int`, `Core.IntLiteral`, `Core.CppCompat.VoidBase`, `Core.CppCompat.NullptrT` | `Core.Slice`, `Core.View`, `Core.RelBuf`, `Core.BufWriter`, `DefaultBoxDeallocate`, `DefaultHasher`, `Core.UnsafeHeapArray`, `Core.HeapArray`, `Matrix`, `RingBuffer`, `RingQueue`, `BumpArenaAllocatorTrivialDestroy`, `BumpArenaAllocator`, `Core.Rc`, `Core.Arc`, `Core.Storage`, `Core.Mutex`, `Core.Atomic`, `Core.AtomicInt`, `OnceCell`, `Core.ThreadLocal`, `Core.CppCompat.Const` |
-| Interfaces and helpers | `Core.Deref`, `Core.IndexWith`, `Core.IndirectIndexWith`, `Core.Copy`, `Core.Default`, `Core.UnformedInit`, `Core.Iterate`, `Core.ImplicitAs`, `Core.AssignWith`, `Core.Call`, `Core.Destroy` (as a prelude constraint; accepted destructor syntax uses `fn destroy`), `Core.TrivialDestroy`, `Core.SelfDestruct` | `Core.DefaultOrUnformed`, `Core.UnformedInvalid`, `Core.UnformedNoop`, `Core.IsUnformed`, `Core.UnformedHardenInit`, `Core.UnformedHarden`, `Core.AssignUnformedWith`, `Core.AssignUnformed`, `Core.AssignToUnformedWith`, `Core.AssignDefaultOrUnformedWith` (pending `#7640`), `Core.MakeUnformed`, `Core.MakeUnformedHeapArray`, `Core.MakeUnformedUnsafeHeapArray`, `impl as Core.Destroy` (destructor-interface effect syntax), `unsafe Core.SelfDestruct`, `Core.DynamicDestroy`, `Core.Move`, `Core.Effect`, `Core.ThreadGuard`, `BoxDeallocate`, `Core.SliceFromRawParts`, `Allocator.Delete`, `CreateThread`, `Callback(...)`, `Core.CppCompat.NonConst` |
-| Syntax and annotations | `ref`, `val`, `var`, `choice`, `adapt`, conditional methods | `unsafe as` / `unsafe adapt` / `unsafe interface` / `unsafe impl` / `private` interface members (pending `#7640`), place-set `const` / `mutable` / `of`, `^A`, `^unsafe`, `^return`, `alias ^X = ...`, `^A.(as T)`, `disjoint owned`, `may_overlap owned`, `unsafe disjoint owned`, `abstract`, `shared`, `guarded ^Guarded;`, `guarded(...)`, `~`, `unsafe fn`, prefix `unsafe`, `unsafe=`, `init(ref storage) = ...`, trailing `invalidate(...)` / `move(...)` / `mix(...)` / `shared(...)`, `call(...)`, `E(^y)`, `effect(E)`, `- invalidate(...)`, `^F f: FT`, `[[overwrites]]`, `[[ignores]]`, `[[disjoint]]`, `where locked(...)` / `where readlocked(...)`, `if let`, leading-dot `.Make(...)` / `.Unset`, class-parameter defaults |
+| Interfaces and helpers | `Core.Deref`, `Core.IndexWith`, `Core.IndirectIndexWith`, `Core.Copy`, `Core.Default`, `Core.UnformedInit`, `Core.Iterate`, `Core.ImplicitAs`, `Core.AssignWith`, `Core.Call`, `Core.Destroy` (as a prelude constraint; accepted destructor syntax uses `fn destroy`), `Core.TrivialDestroy`, `Core.SelfDestruct` | `Core.ExtType`, `Core.AsPrimitive`, `Core.ImplicitAsPrimitive`, `Core.UnsafeAsPrimitive`, `Core.AssignWithPrimitive`, `Core.IndexWithPrimitive`, `Core.IndexValWith`, `Core.IndexRefWith`, `Core.CallPrimitive` (pending `#5389` / `#7640`), `Core.DefaultOrUnformed`, `Core.UnformedInvalid`, `Core.UnformedNoop`, `Core.IsUnformed`, `Core.UnformedHardenInit`, `Core.UnformedHarden`, `Core.AssignUnformedWith`, `Core.AssignUnformed`, `Core.AssignToUnformedWith`, `Core.AssignDefaultOrUnformedWith` (pending `#7640`), `Core.MakeUnformed`, `Core.MakeUnformedHeapArray`, `Core.MakeUnformedUnsafeHeapArray`, `impl as Core.Destroy` (destructor-interface effect syntax), `unsafe Core.SelfDestruct`, `Core.DynamicDestroy`, `Core.Move`, `Core.Effect`, `Core.ThreadGuard`, `BoxDeallocate`, `Core.SliceFromRawParts`, `Allocator.Delete`, `CreateThread`, `Callback(...)`, `Core.CppCompat.NonConst` |
+| Syntax and annotations | `ref`, `val`, `var`, `choice`, `adapt`, conditional methods | `fwd`, `exttype(...)`, `exttypeof(...)`, `implicit_into`, `implicit_from`, `call(...)` / `call[val/ref/var](...)` (pending `#5389`), `unsafe as` / `unsafe adapt` / `unsafe interface` / `unsafe impl` / `private` interface members (pending `#7640`), place-set `const` / `mutable` / `of`, `^A`, `^unsafe`, `^return`, `alias ^X = ...`, `^A.(as T)`, `disjoint owned`, `may_overlap owned`, `unsafe disjoint owned`, `abstract`, `shared`, `guarded ^Guarded;`, `guarded(...)`, `~`, `unsafe fn`, prefix `unsafe`, `unsafe=`, `init(ref storage) = ...`, trailing `invalidate(...)` / `move(...)` / `mix(...)` / `shared(...)`, `E(^y)`, `effect(E)`, `- invalidate(...)`, `^F f: FT`, `[[overwrites]]`, `[[ignores]]`, `[[disjoint]]`, `where locked(...)` / `where readlocked(...)`, `if let`, leading-dot `.Make(...)` / `.Unset`, class-parameter defaults |
 
 The declarations follow three simplifying conventions:
 
@@ -1387,8 +1387,12 @@ Carbon removed in favor of the place-set model.
 provisional const-preserving safety update to `Core.Deref`: built-in pointers
 preserve their place set and mutability, single owners such as `Core.Box`
 implement `Op(const ref self) -> ^Elt ref T`, and multiple owners implement
-`Op(self) -> ^Q ref T` (`Core.Rc`) or `Op(self) -> shared ^Q ref T` (`Core.Arc`)
-(reconciling value `self` and `const ref self` receivers remains open).
+`Op(self) -> ^Q ref T` (`Core.Rc`) or `Op(self) -> shared ^Q ref T`
+(`Core.Arc`). Extending `Core.Deref` onto `#5389`'s `Core.ExtType` model
+(parameterizing `Self: Core.ExtType` and outputting `ResultExtType:
+Core.ExtType` carrying place sets, `const`/`maybe_const`, and `shared`
+qualifiers) unifies value `self` versus `const ref self` receivers and `shared`
+returns.
 
 ```carbon
 interface Core.Deref {
@@ -1403,12 +1407,19 @@ final impl forall [^A, T: type] ^A T* as Core.Deref where .Result = T {
 
 ### `Core.IndexWith` and `Core.IndirectIndexWith`
 
-Owners such as `Core.Buf`, `Core.HeapArray`, and `Core.Array` implement
-`Core.IndexWith` (`At(self, i) -> ^Elts val T` and provisional const-preserving
-`Ref(const ref self, i) -> ^Elts ref T`), while non-owning views such as
-`Core.Str`, `Core.Slice`, and `Core.View` implement `Core.IndirectIndexWith`
-(`Ref(self, i) -> ^Elt ref T`, which supplies `Core.IndexWith` through a blanket
-`final impl`).
+Under pending
+[PR #5389](https://github.com/carbon-language/carbon-lang/pull/5389),
+subscripting `a[i]` lowers to the extended-type interface
+`Core.IndexWithPrimitive(implicit_into anchor Self: Core.ExtType, implicit_into
+Subscript: Core.ExtType)` outputting `let implicit_from ResultExtType:
+Core.ExtType;` (extended with place sets and mutability/`shared` qualifiers on
+`Self` and `ResultExtType`). Owners such as `Core.Buf`, `Core.HeapArray`, and
+`Core.Array` implement `Core.IndexWith` (`At(self, i) -> ^Elts val T` and
+provisional const-preserving `Ref(const ref self, i) -> ^Elts ref T`, matching
+`#5389`'s `IndexValWith` + `IndexRefWith` named constraints), while non-owning
+views such as `Core.Str`, `Core.Slice`, and `Core.View` implement
+`Core.IndirectIndexWith` (`Ref(self, i) -> ^Elt ref T`, supplying `IndexWith`
+through `#5389`'s interface variance).
 
 ```carbon
 interface Core.IndexWith(SubscriptType: type) {
@@ -1576,29 +1587,43 @@ interface Core.Iterate {
 
 ### `Core.ImplicitAs` and `Core.AssignWith`
 
-`Core.ImplicitAs` converts between types; a provisional safety extension returns
-an extended type carrying place sets for both explicit and flow-sensitive
-conversions (see
-[`impl` selection and `Core.ImplicitAs`](alias_tracking.md#impl-selection-and-coreimplicitas)).
-`Core.AssignWith` implements `=`. Built-in pointer assignment and destruction
-opt into running on invalidated targets through provisional
-`[[overwrites(^self, ^A)]]` and `[[ignores(^A)]]` contracts, while valid owning
-types use a weaker overwrite-after-destroy contract so assignment replaces
-flow-sensitive place sets (see
+Under pending
+[PR #5389](https://github.com/carbon-language/carbon-lang/pull/5389),
+`Core.ImplicitAsPrimitive` and `Core.AsPrimitive` (plus `Core.UnsafeAsPrimitive`
+with `#7640`) take `Dest: type` as input and produce `ResultExtType:
+Core.ExtType` (extended to carry place sets) as an associated output for both
+explicit and flow-sensitive conversions (see
+[`impl` selection and `Core.ImplicitAs`](alias_tracking.md#impl-selection-and-coreimplicitas)),
+while `Core.ImplicitAs(Dest)` is the `exttype(val Self) -> exttype(var Dest)`
+named constraint. Likewise, `Core.AssignWithPrimitive(implicit_into U:
+Core.ExtType)` implements `=` for both value (`exttype(val U)`, the
+`Core.AssignWith(U)` named constraint) and consuming move-only
+(`exttype(var U)`, used by `Core.Box` and `Core.Optional` above) right-hand
+sides, with the same extended-type generalization on `Core.AssignUnformedWith`,
+`Core.AssignToUnformedWith`, and `Core.AssignDefaultOrUnformedWith`. Built-in
+pointer assignment and destruction opt into running on invalidated targets
+through provisional `[[overwrites(^self, ^A)]]` and `[[ignores(^A)]]` contracts,
+while valid owning types use a weaker overwrite-after-destroy contract so
+assignment replaces flow-sensitive place sets (see
 [flow-sensitive local assignment and overwrite contracts](alias_tracking.md#flow-sensitive-local-assignment-and-overwrite-contracts)).
 
 ```carbon
-interface Core.ImplicitAs(Dest: type) {
-  // Provisional safety extension: associated extended return type carries place
-  // sets.
-  fn Convert(self) -> Dest;
+// Extended-type conversion interface from `#5389` (`ResultExtType` carries
+// category and place sets; `Core.ImplicitAs(Dest)` constrains
+// `exttype(val Self) -> exttype(var Dest)`):
+interface Core.ImplicitAsPrimitive(implicit_into Self: Core.ExtType,
+                                   Dest: type) {
+  let implicit_from ResultExtType: Core.ExtType where .type = Dest;
+  fn Convert(fwd self: Self) -> fwd ResultExtType;
 }
 
-interface Core.AssignWith(U: type) {
-  // Provisional safety extension: bounds invalidations of `self`'s owned
-  // storage; move-only `var other` assignment (on `Core.Box` and
-  // `Core.Optional` above) assumes extended-type generalization under `#5389`.
-  fn Op(ref self: Self, other: U) invalidate(^self.owned.any);
+// Extended-type simple assignment from `#5389` (`Core.AssignWith(U)` constrains
+// `exttype(val U)`; move-only `var other` uses `exttype(var U)`):
+interface Core.AssignWithPrimitive(implicit_into U: Core.ExtType) {
+  fn Op(ref self: Self, fwd other: U) invalidate(^self.owned.any);
+}
+constraint Core.AssignWith(U: type) {
+  extend require impls Core.AssignWithPrimitive(exttype(val U));
 }
 
 // Safe uniform assignment valid on both unformed and formed targets. `impl`s
@@ -1651,16 +1676,23 @@ impl forall [^A, T: type] ^A T* as Core.Destroy {
 
 ### `Core.Call` and `Core.Effect`
 
-`Core.Call` is Carbon's callable interface; a provisional safety extension adds
-`ref` parameters and carries function safety effects in its associated extended
-return type so higher-order functions deduce `Core.Effect` parameters (see
+Under pending
+[PR #5389](https://github.com/carbon-language/carbon-lang/pull/5389), indirect
+calls lower to `Core.CallPrimitive` (with named constraint `Core.Call` and
+`call(...)` / `call[val/ref/var](...)` facet type syntax supporting `ref` and
+`var` parameters and `ResultExtType: Core.ExtType`). Extending `Core.ExtType` to
+carry function safety effects (`Core.Effect`) on return extended types lets
+higher-order functions deduce `Core.Effect` parameters directly from
+`Core.CallPrimitive.ResultExtType` (see
 [effect propagation with `Core.Effect`](higher_order_functions.md#effect-propagation-with-coreeffect)).
 
 ```carbon
-interface Core.Call(... each Arg: type) {
-  let Result: type;
-  // Provisional safety extension: extended return type carries `Core.Effect`.
-  fn Op(self, ... each arg: each Arg) -> Result;
+// Extended-type callable interface from `#5389`, with `ResultExtType` carrying
+// return category, place sets, and `Core.Effect` (simplified signature):
+interface Core.CallPrimitive(implicit_into Self: Core.ExtType,
+                             ... implicit_into each Arg: Core.ExtType) {
+  let implicit_from ResultExtType: Core.ExtType;
+  fn Op(fwd self: Self, ... fwd each arg: each Arg) -> fwd ResultExtType;
 }
 
 // Provisional compile-time type of safety-effect values and effect parameters
@@ -1712,6 +1744,8 @@ TODO: Add links to alternatives considered.
     [#2511: Assignment statements](https://github.com/carbon-language/carbon-lang/pull/2511)
 -   Proposal
     [#5017: Destructor syntax](https://github.com/carbon-language/carbon-lang/pull/5017)
+-   Proposal
+    [#5389: Generic across extended types](https://github.com/carbon-language/carbon-lang/pull/5389)
 -   Proposal
     [#5434: `ref` parameters, arguments, returns and `val` returns](https://github.com/carbon-language/carbon-lang/pull/5434)
 -   Proposal

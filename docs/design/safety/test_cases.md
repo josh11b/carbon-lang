@@ -1909,7 +1909,8 @@ and blocks checked-generic const-stripping through
 ### 20. Three-state initialization tracking, `Core.AssignToUnformedWith`, typed `init`, and `Core.MaybeUnformed` constraints
 
 Tests the five rules adopted from pending PR `#7640` and their safety-model
-guards ([initialization.md](initialization.md#unformed-state-and-runtime-enforcement),
+guards
+([initialization.md](initialization.md#unformed-state-and-runtime-enforcement),
 [initialization.md](initialization.md#flow-sensitive-tracking-and-uninitialized-declarations)):
 `Core.MaybeUnformed(T)` requires `T: Core.UnformedInit` (arbitrary-`T` storage
 uses `Core.Storage(T)`), user `impl`s of `Core.Default`, `Core.AssignWith`,
@@ -2026,8 +2027,9 @@ while moving container backing storage (`OnceCell`, `Core.Buf`) to
 `Core.Storage(T)`. Forbidding user `impl`s on `Core.MaybeUnformed(...)` for
 `Default`, `AssignWith`, `AssignUnformedWith`, `ImplicitAs`, and `As`, along
 with typed `init` and the two-type covariant-`init` exclusion, closes
-idempotence bypasses. Post-`rhs` 3-state `=` dispatch lets `PostRhsAndRule2Dispatch`
-skip `invalidate` on genuinely `_definitely unformed_` targets while routing
-`b = TakeAndMake(ref b)` safely through `Core.AssignToUnformedWith`. Keeping
-`Core.IsUnformed` off `Core.MaybeUnformed(T)` avoids conflating
-`.Some(unformed)` with `.None` in `Core.Optional(Core.MaybeUnformed(T))`.
+idempotence bypasses. Post-`rhs` 3-state `=` dispatch lets
+`PostRhsAndRule2Dispatch` skip `invalidate` on genuinely `_definitely unformed_`
+targets while routing `b = TakeAndMake(ref b)` safely through
+`Core.AssignToUnformedWith`. Keeping `Core.IsUnformed` off
+`Core.MaybeUnformed(T)` avoids conflating `.Some(unformed)` with `.None` in
+`Core.Optional(Core.MaybeUnformed(T))`.

@@ -385,15 +385,15 @@ reader-writer locks -- together with lock acquire and release
 [safety effects](safety_effects.md). Non-reentrant locks can expose safe
 `Lock()` and `Unlock()` methods (`Unlock()` constrained by `where locked(self)`,
 assuming relocking an already-held non-reentrant mutex has defined behavior such
-as deadlocking or trapping rather than undefined behavior). Unlocking applies `shared(^Guarded)`, invalidating non-`shared` references and
-non-copying value acquisitions targeting `^Guarded` obtained since lock
-acquisition, demoting all tracked `Core.MaybeUnformed(T)` places overlapping
-`^Guarded` to _maybe unformed_ (while requiring non-`Core.MaybeUnformed` `T`
-places in `^Guarded` to be _definitely initialized_), and propagating across
-calls when locking and unlocking occur in different functions (exact
-lock-release invalidation semantics remain open below). Lock-held
-constraints also handle multi-mutex classes cleanly, such as `fn Helper(shared
-ref self) where locked(mu1)`.
+as deadlocking or trapping rather than undefined behavior). Unlocking applies
+`shared(^Guarded)`, invalidating non-`shared` references and non-copying value
+acquisitions targeting `^Guarded` obtained since lock acquisition, demoting all
+tracked `Core.MaybeUnformed(T)` places overlapping `^Guarded` to _maybe
+unformed_ (while requiring non-`Core.MaybeUnformed` `T` places in `^Guarded` to
+be _definitely initialized_), and propagating across calls when locking and
+unlocking occur in different functions (exact lock-release invalidation
+semantics remain open below). Lock-held constraints also handle multi-mutex
+classes cleanly, such as `fn Helper(shared ref self) where locked(mu1)`.
 
 We omit deadlock prevention (such as Clang's `EXCLUDES` constraint) because
 tracking every unheld lock across all signatures is verbose, does not prevent

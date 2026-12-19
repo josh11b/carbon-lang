@@ -27,13 +27,20 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
 ## Overview
 
-Safety effects are output annotations on a function's return that tell callers
-how to update their local flow-sensitive safety state (see
-[compile-time mechanisms](mechanisms.md)). Each effect uses its own trailing
-keyword after the signature, with no separate introducer and no delimiters
-between effects. The compiler checks each function body against its declared
-effects, and uses those effects only to validate code -- never to drive `impl`
-selection, which depends solely on static types.
+Safety effects are output annotations on a function's return -- forming part of
+the return's [extended type](/docs/design/values.md#extended-types)
+(`Core.ExtType`, per pending
+[PR #5389: Generic across extended types](https://github.com/carbon-language/carbon-lang/pull/5389))
+-- that tell callers how to update their local flow-sensitive safety state (see
+[compile-time mechanisms](mechanisms.md)). Including safety effects in the
+return extended type lets generic interfaces such as `Core.CallPrimitive` carry
+and deduce callback effects through their associated `ResultExtType`. Each
+effect uses its own trailing keyword after the signature, with no separate
+introducer and no delimiters between effects. The compiler checks each function
+body against its declared effects, and uses those effects only to validate code
+-- never to drive `impl` selection, which depends solely on static non-safety
+types and categories (see
+[erasure](erasure.md#overloading-and-impl-selection)).
 
 ## Syntax and placement
 
