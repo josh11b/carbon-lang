@@ -1025,7 +1025,8 @@ fn BubbleSort[T: IntContainer](ref v: T) {
 
 // Struct bundling container and element pointers with two overlapping place-set
 // parameters (a single `^A` with `^A.any i32*` would violate Gap #43's wrapper
-// ban for owning containers; `[[may_overlap]]` depth is tracked in Gap #67(2)):
+// ban for owning containers; `[[may_overlap]]` depth is an open question in
+// `alias_tracking.md#overlap-constraints`):
 class BubbleParams(^A of T: IntContainer, ^B of i32) [[may_overlap(^A, ^B)]] {
   var v: ^A T*;
   var left_ref: ^B i32*;

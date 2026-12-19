@@ -670,9 +670,9 @@ example upgrades (all strictly from descendants of each seeding proposal):
         callee non-overlap lacks call-site ownership checks and contradicts
         multi-`Core.Rc` `var` parameters (also touches `P4`, `P14`, `P20`).
     -   **#67 [Blocking]** (Clear direction with open choices): Place-set
-        mutability, `maybe_const` C++ reverse interop, `[[may_overlap]]`, and
-        parameter `^any` contradictions (also touches `P3`, `P4`, `P5`, `P6`,
-        `P10`, `P19`). **Retroactive risk.**
+        mutability, `maybe_const` C++ reverse interop, and parameter `^any`
+        contradictions (also touches `P3`, `P4`, `P5`, `P6`, `P10`, `P19`).
+        **Retroactive risk.**
 -   **Secondary gap touches (owned elsewhere):** #1, #3, #19, #27, #29, #37,
     #54, #71
 
@@ -2131,7 +2131,7 @@ Resolve the remaining gaps before finalizing Layer 1 proposals:
 | Gap(s) | Primary proposal(s) | Affected earlier / peer proposals | Why it poses retroactive risk |
 | :--- | :--- | :--- | :--- |
 | #19 (Resolved) | P1 | P2, P5, P6, P10, P12, P14, P16, P17, P19, P21 | Resolved (`2026-12-18`): separated place-set compatibility from `unsafe adapt` conversions, unified `VoidBase*` widening with `Core.CppCompat.NonConst`, and kept flow-checked implicit `Core.MaybeUnformed(T) -> T` (noting `#7640` delta). |
-| #67 | P2 | P3, P4, P5, P6, P10, P19 | Multi-part contradictions across place-set mutability (`maybe_const` in `mutable` signature positions, `P3` always-`const` returns, `P10` two-type `impl` lookup), `[[may_overlap]]`, parameter `^any`, and `maybe_const` C++ reverse interop. Settle core parts across `P2`/`P4`/`P6`. |
+| #67 | P2 | P3, P4, P5, P6, P10, P19 | Multi-part contradictions across place-set mutability (`maybe_const` in `mutable` signature positions, `P3` always-`const` returns, `P10` two-type `impl` lookup), parameter `^any`, and `maybe_const` C++ reverse interop. Settle core parts across `P2`/`P4`/`P6`. |
 | #14 | P3 | P17, P21 | Generic `Core.Deref` and `Core.IndexWith` strip `const` and `shared`. The `const` half blocks `P3`; the `shared` half (awaiting `danakj` feedback on Unit 56) reaches back into `P3`/`P21` when `P17` lands. |
 | #17 | P3 | P7, P11, P14, P16, P21 | Concrete `^x.any` excludes explicit external place sets during destruction and generic returns; also commuting erased external place sets with concrete `const`/`shared`. Settle in `P3` before `P7`/`P11` (`Core.Destroy` and `invalidate`), `P14` (`Core.Rc`), and `P16` (`Core.Effect`; note: if `#17(2)` chooses Option B associated `DestroyEffect: Core.Effect`, add it incrementally in `P16` rather than inverting `P7`/`P11`). |
 | #49 | P20 | P3 | Rust `&'static T` interior-mutable returns contradict `^eternal` meaning immutable-forever. Late-stage Rust gap reaching back into `P3`; clarify never-deallocated versus immutable in `P3`. |
@@ -2252,7 +2252,7 @@ proposal because none of that proposal's own decisions depend on it):
 | #64 | Clear direction with open choices | `P11` | Blocking | `P3`, `P6`, `P7`, `P21` | Yes | `[[ignores(^A)]]` permits laundering invalidated pointers and lacks conditional container-destructor propagation |
 | #65 | Clear direction with open choices | `P14` | Blocking | `P8`, `P11`, `P17` | Yes | `private abstract ^DefaultRcPlaceSet` and `^DefaultArcPlaceSet` cross-function effect propagation |
 | #66 | Clear direction with open choices | `P17` | Blocking | `P13`, `P18`, `P21` | Yes | Concrete owning containers in `library_examples.md` lack `shared ref self` accessors |
-| #67 | Clear direction with open choices | `P2` | Blocking | `P3`, `P4`, `P5`, `P6`, `P10`, `P19` | Yes | Place-set mutability, `maybe_const` C++ reverse interop, `[[may_overlap]]`, and parameter `^any` contradictions |
+| #67 | Clear direction with open choices | `P2` | Blocking | `P3`, `P4`, `P5`, `P6`, `P10`, `P19` | Yes | Place-set mutability, `maybe_const` C++ reverse interop, and parameter `^any` contradictions |
 | #68 | Clear solution | `P12` | Blocking | `P18` | No | Uninitialized non-local `var` declarations fall back to `Core.UnformedInit` |
 | #69 | Clear solution | `P6` | Blocking | None | No | Two-pass deduction omits subset constraints (`<=`) |
 | #70 | Clear solution | `P6` | Blocking | `P9` | No | Pre-call re-deduction can fail to terminate on projected invariant references |

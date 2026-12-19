@@ -228,6 +228,15 @@ needed -- because the explicit annotation is the fallback used when parameter
 markings are not expressive enough and must be able to express every case even
 if more verbose.
 
+**Open sub-question (`2026-12-19`, `josh11b`):** Whether explicit
+`[[may_overlap(^A, ^B)]]` should be deep (`^A.any` may overlap `^B.any`, with
+explicit `[[disjoint]]` subtracting) or shallow (symmetric with
+`[[disjoint(^A, ^B)]]`, using `[[may_overlap(^A.any, ^B.any)]]` for deep
+asymmetric overlap). Under either choice, overlap closes under owned-member and
+prefix projection (for example, `^A` overlapping `^B` entails `^A.Elt` overlaps
+`^B.Elt` for singly owned `Elt`), so this is an expressivity/ergonomics open
+question rather than a soundness gap.
+
 ## Minimal two-pass place-set deduction with iterative re-deduction
 
 -   **Status:** decided _(2025-12-17 discussion)_

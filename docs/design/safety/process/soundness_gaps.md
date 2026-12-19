@@ -81,7 +81,7 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
     -   [64. `[[ignores(^A)]]` permits laundering invalidated pointers and lacks conditional container-destructor propagation](#64-ignoresa-permits-laundering-invalidated-pointers-and-lacks-conditional-container-destructor-propagation)
     -   [65. `private abstract ^DefaultRcPlaceSet` and `^DefaultArcPlaceSet` cross-function effect propagation](#65-private-abstract-defaultrcplaceset-and-defaultarcplaceset-cross-function-effect-propagation)
     -   [66. Concrete owning containers in `library_examples.md` lack `shared ref self` accessors](#66-concrete-owning-containers-in-library_examplesmd-lack-shared-ref-self-accessors)
-    -   [67. Place-set mutability, `maybe_const` C++ reverse interop, `[[may_overlap]]`, and parameter `^any` contradictions](#67-place-set-mutability-maybe_const-c-reverse-interop-may_overlap-and-parameter-any-contradictions)
+    -   [67. Place-set mutability, `maybe_const` C++ reverse interop, and parameter `^any` contradictions](#67-place-set-mutability-maybe_const-c-reverse-interop-and-parameter-any-contradictions)
     -   [68. Uninitialized non-local `var` declarations fall back to `Core.UnformedInit`](#68-uninitialized-non-local-var-declarations-fall-back-to-coreunformedinit)
 -   [Unspecified compiler rules and open-question refinements](#unspecified-compiler-rules-and-open-question-refinements)
     -   [69. Two-pass deduction omits subset constraints (`<=`)](#69-two-pass-deduction-omits-subset-constraints-)
@@ -167,7 +167,7 @@ Seven cross-cutting changes resolve clusters of gaps together:
     restricted inner flow-sensitive place sets:** Requiring `unsafe` to
     dereference `^unsafe T*` directly (with `maybe_unsafe` opt-in rather than
     ordinary `^A` instantiation) and tightening adapter, `maybe_const`, two-type
-    `impl` lookup, `[[may_overlap]]`, parameter `^any`, and flow-local aliasing
+    `impl` lookup, parameter `^any`, and flow-local aliasing
     rules resolve Gaps #27, #28, #29, #30, #52, #54, and #67 (with Gap #19
     resolved, and closing Gap #11(3)).
 7.  **Declaration-visible `Core.TrivialRelocate`, destructive versus
@@ -5133,7 +5133,7 @@ two-pass `impl` selection, or erasure.
     `^shared_default`, and `Core.Slice` `shared` preservation (Gap #15(3)).
     Related to Gaps #14, #15, #24, and #25.
 
-### 67. Place-set mutability, `maybe_const` C++ reverse interop, `[[may_overlap]]`, and parameter `^any` contradictions
+### 67. Place-set mutability, `maybe_const` C++ reverse interop, and parameter `^any` contradictions
 
 **Affected docs:**
 [places.md](../places.md#explicit-place-set-parameters-and-arguments),
@@ -5142,13 +5142,16 @@ two-pass `impl` selection, or erasure.
 [places.md](../places.md#disjoint--and-overlapping-any-in-parameters),
 [mutability.md](../mutability.md#mutability-on-place-sets),
 [mutability.md](../mutability.md#two-type-checking-and-impl-lookup),
-[alias_tracking.md](../alias_tracking.md#overlap-and-default-aliasing),
 [alias_tracking.md](../alias_tracking.md#variance-and-implicit-conversions),
 [erasure.md](../erasure.md#overloading-and-impl-selection),
 [cpp_interop.md](../cpp_interop.md#calling-carbon-from-c).
 
-Four cross-document rule contradictions affect place-set mutability, overlap
-constraints, parameter `^any`, and C++ reverse interop:
+Three cross-document rule contradictions affect place-set mutability, parameter
+`^any`, and C++ reverse interop (sub-item `[[may_overlap(^A, ^B)]]` shallow
+versus deep was moved on `2026-12-19` to an open question in
+[alias_tracking.md](../alias_tracking.md#overlap-constraints), because
+single-ownership member/prefix projection closure eliminates the
+`F(ref box, ref box)` use-after-free):
 
 1.  **Place-set mutability contradictions:**
     -   _Reopened (`maybe_const` in `mutable` signature positions):_
@@ -5181,24 +5184,7 @@ constraints, parameter `^any`, and C++ reverse interop:
         keeping `fn ReadSlice(s: Core.Slice(^A i32)) -> ^A ref i32`
         const-preserving and covering mixed-parameter signatures.
 
-2.  **`[[may_overlap(^A, ^B)]]` shallow versus deep ambiguity:**
-    [alias_tracking.md](../alias_tracking.md#overlap-and-default-aliasing)
-    defines distinct parameters as deeply disjoint (`^A.any` versus `^B.any`)
-    and `[[disjoint(^A, ^B)]]` as shallow, leaving `[[may_overlap(^A, ^B)]]`
-    unspecified. If `[[may_overlap]]` is shallow, `^A.Elt` and `^B.Elt` stay
-    disjoint:
-
-    ```carbon
-    fn ShallowMayOverlapUaf[^A, ^B](^A ref a: Core.Box(i32),
-                                    ^B ref b: Core.Box(i32))
-        [[may_overlap(^A, ^B)]] {
-      var p: i32* = &a.Ref();
-      b = .Make(2);     // If `[[may_overlap]]` is shallow, `^B.Elt` is disjoint from `^A.Elt`!
-      Core.Print(*p);   // Zero-`unsafe` heap use-after-free on `F(ref box, ref box)`.
-    }
-    ```
-
-3.  **Parameter `^any` underspecification (value borrows, desugaring, and
+2.  **Parameter `^any` underspecification (value borrows, desugaring, and
     invariant deduction):** Allowing parameter `^any` to overlap `^`-marked
     parameters is intentional (`2026-02-23` decision: excluding `^` compromises
     the accuracy of the name "any" and yields confusing returns), and
@@ -5210,7 +5196,7 @@ constraints, parameter `^any`, and C++ reverse interop:
     `maybe_const` versus `mutable` in `Work(^C, ^any)`, `shared` rejection, and
     return `^default` membership unspecified.
 
-4.  **`maybe_const` C++ reverse interop:**
+3.  **`maybe_const` C++ reverse interop:**
     [erasure.md](../erasure.md#overloading-and-impl-selection) claims "`const`
     has only two states" and
     [cpp_interop.md](../cpp_interop.md#calling-carbon-from-c) assumes one C++
@@ -5222,10 +5208,9 @@ constraints, parameter `^any`, and C++ reverse interop:
     contradicting [cpp_interop.md](../cpp_interop.md#calling-carbon-from-c).
 
 **What to resolve:** Fix the remaining place-set mutability contradiction,
-define `[[may_overlap]]` as deep, formalize parameter `^any` desugaring
-(including return `^default` membership), and specify how `maybe_const` Carbon
-APIs project to C++ (including multi-parameter, virtual, and function-pointer
-cases).
+formalize parameter `^any` desugaring (including value-borrow non-overlap and
+return `^default` membership), and specify how `maybe_const` Carbon APIs project
+to C++ (including multi-parameter, virtual, and function-pointer cases).
 
 **Possible solution(s) [Clear direction with open choices]:**
 
@@ -5233,17 +5218,6 @@ cases).
     [places.md](../places.md#explicit-place-set-parameters-and-arguments)'s
     `mutable` default for omitted non-pointer arguments to non-return positions;
     returns default to const-preserving `^default.any`.
--   **Define `[[may_overlap(^X, ^Y)]]` as deep with `[[disjoint]]` subtraction
-    (clear solution):** Specify that `[[may_overlap(^X, ^Y)]]` permits `^X.any`
-    to overlap `^Y.any`, matching the distinct-parameter deep default while
-    preserving shallow `[[disjoint(^X, ^Y)]]` for fine-grained exclusions. When
-    both appear on overlapping subplaces (such as
-    `[[may_overlap(^A, ^B), disjoint(^A.b1.Elts, ^B.Elts)]]` or
-    `[[may_overlap(^A, ^B), disjoint(^A, ^B)]]`, which validly expresses
-    disjoint outer handles whose owned or external subplaces may overlap),
-    explicit `[[disjoint]]` subtracts from the allowed overlaps; diagnose a
-    contradiction only when the net permitted overlap is empty (for example,
-    `[[may_overlap(^A, ^B), disjoint(^A.any, ^B.any)]]`).
 -   **Desugar parameter `^any` to a fresh overlapping parameter (clear solution
     modulo return `^default` and class preconditions):** Desugar each parameter
     `^any` to a fresh non-`shared` deduced parameter `^_i` (with mutability from

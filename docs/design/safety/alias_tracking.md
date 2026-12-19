@@ -135,16 +135,28 @@ aliasing defaults:
 -   `[[may_overlap(^A, ^B)]]` allows `^A` and `^B` to overlap while keeping
     their place sets separate in the signature, so one generic type or function
     handles both overlapping and disjoint callers (preserving distinct return
-    place sets without duplicating APIs or forcing widening casts).
+    place sets without duplicating APIs or forcing widening casts). Whenever
+    `^A` may overlap `^B`, overlap closes under member and prefix projection
+    (for example, single-owner `^A.Elt` and `^B.Elt` -- and subobject owned
+    members when one place is a field-prefix of the other -- may overlap as
+    well), and `[[may_overlap]]` never permits a mutable place set to overlap
+    an immutably borrowed non-copying value parameter.
 -   `[[disjoint(^A, ^B)]]` requires `^A` and `^B` to be shallowly disjoint, so
     the callee can mutate one without affecting the other.
 -   `[[^A <= ^B]]` requires `^A` to be a subset of `^B`, so `^A` may overlap
     `^B` and anything disjoint from `^B` is also disjoint from `^A`. This
     constraint participates in deduction when `^B` is a deduced parameter.
 
-> **Open question:** What final syntax should replace the placeholder `[[...]]`
-> delimiters for input overlap constraints (for example, a function-level
-> `where` clause)?
+> **Open questions:**
+>
+> 1.  What final syntax should replace the placeholder `[[...]]` delimiters for
+>     input overlap constraints (for example, a function-level `where` clause)?
+> 2.  Should `[[may_overlap(^A, ^B)]]` be _deep_ (`^A.any` may overlap `^B.any`,
+>     with explicit `[[disjoint]]` subtracting -- directly canceling the deep
+>     distinct-parameter default for asymmetric overlaps such as container plus
+>     element or `Work(^C, ^S)`) or _shallow_ (symmetric with explicit
+>     `[[disjoint(^A, ^B)]]`, relying on projection closure for owned members
+>     and requiring `[[may_overlap(^A.any, ^B.any)]]` for deep overlap)?
 
 ## Variance and implicit conversions
 
