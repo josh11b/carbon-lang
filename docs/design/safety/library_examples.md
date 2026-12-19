@@ -48,7 +48,7 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
     -   [`Core.Deref`](#corederef)
     -   [`Core.IndexWith` and `Core.IndirectIndexWith`](#coreindexwith-and-coreindirectindexwith)
     -   [`Core.Destroy`, `Core.TrivialDestroy`, `Core.SelfDestruct`, and `Core.DynamicDestroy`](#coredestroy-coretrivialdestroy-coreselfdestruct-and-coredynamicdestroy)
-    -   [`Core.Default` and `Core.UnformedInit`](#coredefault-and-coreunformedinit)
+    -   [`Core.Default`, `Core.DefaultOrUnformed`, and `Core.UnformedInit`](#coredefault-coredefaultorunformed-and-coreunformedinit)
     -   [`Core.Copy` and `Core.Move`](#corecopy-and-coremove)
     -   [`Core.Iterate`](#coreiterate)
     -   [`Core.ImplicitAs` and `Core.AssignWith`](#coreimplicitas-and-coreassignwith)
@@ -79,8 +79,8 @@ proposals:
 | Category | Accepted or existing Carbon | Provisional safety or library spellings |
 | :-- | :-- | :-- |
 | Types and aliases | `Core.Str` (`str`), `Core.StrBuf` (`strbuf`), `Core.Buf` (`buf`), `Core.Box` (`box`), `Core.Map` (`map`), `Core.Set` (`set`) (names, keywords, prelude placement, and basic roles from #8336; full APIs and safety annotations remain provisional), `Core.Optional`, `Core.MaybeUnformed`, `Core.Array` (`array(T, N)`), `Core.Int`, `Core.IntLiteral`, `Core.CppCompat.VoidBase`, `Core.CppCompat.NullptrT` | `Core.Slice`, `Core.View`, `Core.RelBuf`, `Core.BufWriter`, `DefaultBoxDeallocate`, `DefaultHasher`, `Core.UnsafeHeapArray`, `Core.HeapArray`, `Matrix`, `RingBuffer`, `RingQueue`, `BumpArenaAllocatorTrivialDestroy`, `BumpArenaAllocator`, `Core.Rc`, `Core.Arc`, `Core.Storage`, `Core.Mutex`, `Core.Atomic`, `Core.AtomicInt`, `OnceCell`, `Core.ThreadLocal`, `Core.CppCompat.Const` |
-| Interfaces and helpers | `Core.Deref`, `Core.IndexWith`, `Core.IndirectIndexWith`, `Core.Copy`, `Core.Default`, `Core.UnformedInit`, `Core.Iterate`, `Core.ImplicitAs`, `Core.AssignWith`, `Core.Call`, `Core.Destroy` (as a prelude constraint; accepted destructor syntax uses `fn destroy`), `Core.TrivialDestroy`, `Core.SelfDestruct` | `impl as Core.Destroy` (destructor-interface effect syntax), `unsafe Core.SelfDestruct`, `Core.DynamicDestroy`, `Core.Move`, `Core.Effect`, `Core.ThreadGuard`, `BoxDeallocate`, `Core.SliceFromRawParts`, `Allocator.Delete`, `CreateThread`, `Callback(...)`, `Core.CppCompat.NonConst` |
-| Syntax and annotations | `ref`, `val`, `var`, `choice`, `adapt`, conditional methods | `unsafe as` / `unsafe adapt` / `unsafe interface` / `unsafe impl` (pending `#7640`), place-set `const` / `mutable` / `of`, `^A`, `^unsafe`, `^return`, `alias ^X = ...`, `^A.(as T)`, `disjoint owned`, `may_overlap owned`, `unsafe disjoint owned`, `abstract`, `shared`, `guarded ^Guarded;`, `guarded(...)`, `~`, `unsafe fn`, prefix `unsafe`, `unsafe=`, `init(ref storage) = ...`, trailing `invalidate(...)` / `move(...)` / `mix(...)` / `shared(...)`, `call(...)`, `E(^y)`, `effect(E)`, `- invalidate(...)`, `^F f: FT`, `[[overwrites]]`, `[[ignores]]`, `[[disjoint]]`, `where locked(...)` / `where readlocked(...)`, `if let`, leading-dot `.Make(...)` / `.Unset`, class-parameter defaults |
+| Interfaces and helpers | `Core.Deref`, `Core.IndexWith`, `Core.IndirectIndexWith`, `Core.Copy`, `Core.Default`, `Core.UnformedInit`, `Core.Iterate`, `Core.ImplicitAs`, `Core.AssignWith`, `Core.Call`, `Core.Destroy` (as a prelude constraint; accepted destructor syntax uses `fn destroy`), `Core.TrivialDestroy`, `Core.SelfDestruct` | `Core.DefaultOrUnformed`, `Core.UnformedInvalid`, `Core.UnformedNoop`, `Core.IsUnformed`, `Core.UnformedHardenInit`, `Core.UnformedHarden`, `Core.AssignUnformedWith`, `Core.AssignUnformed`, `Core.AssignToUnformedWith`, `Core.AssignDefaultOrUnformedWith` (pending `#7640`), `Core.MakeUnformed`, `Core.MakeUnformedHeapArray`, `Core.MakeUnformedUnsafeHeapArray`, `impl as Core.Destroy` (destructor-interface effect syntax), `unsafe Core.SelfDestruct`, `Core.DynamicDestroy`, `Core.Move`, `Core.Effect`, `Core.ThreadGuard`, `BoxDeallocate`, `Core.SliceFromRawParts`, `Allocator.Delete`, `CreateThread`, `Callback(...)`, `Core.CppCompat.NonConst` |
+| Syntax and annotations | `ref`, `val`, `var`, `choice`, `adapt`, conditional methods | `unsafe as` / `unsafe adapt` / `unsafe interface` / `unsafe impl` / `private` interface members (pending `#7640`), place-set `const` / `mutable` / `of`, `^A`, `^unsafe`, `^return`, `alias ^X = ...`, `^A.(as T)`, `disjoint owned`, `may_overlap owned`, `unsafe disjoint owned`, `abstract`, `shared`, `guarded ^Guarded;`, `guarded(...)`, `~`, `unsafe fn`, prefix `unsafe`, `unsafe=`, `init(ref storage) = ...`, trailing `invalidate(...)` / `move(...)` / `mix(...)` / `shared(...)`, `call(...)`, `E(^y)`, `effect(E)`, `- invalidate(...)`, `^F f: FT`, `[[overwrites]]`, `[[ignores]]`, `[[disjoint]]`, `where locked(...)` / `where readlocked(...)`, `if let`, leading-dot `.Make(...)` / `.Unset`, class-parameter defaults |
 
 The declarations follow three simplifying conventions:
 
@@ -137,7 +137,10 @@ class Core.Str(^Elt const of char) {
     fn Op(self) -> Self { return {.ptr = self.ptr, .size = self.size}; }
   }
 
-  impl as Core.UnformedInit {}
+  final unsafe impl as Core.UnformedNoop {
+    where StructT = {};
+    where Value = {};
+  }
 
   impl as Core.IndirectIndexWith(i64) where .ElementType = char {
     fn Ref(self, subscript: i64) -> ^Elt ref char;
@@ -362,7 +365,21 @@ class Core.Box(T: Core.Destroy,
     fn Op(ref self, var other: Self) invalidate(^Elt.any);
   }
 
-  impl as Core.UnformedInit {}
+  // Delegates unformed representation and `Core.IsUnformed` to built-in
+  // non-null pointer `^Elt T*`'s null sentinel (`^Elt` is instance-relative
+  // class-scope shorthand for `^self.Elt`). Forward-declared before
+  // `Core.UnformedInvalid` because `Core.MaybeUnformed(^Elt T*)` disables
+  // `Core.IsUnformed` synthesis.
+  final unsafe impl as Core.IsUnformed;
+  final unsafe impl as Core.UnformedInvalid {
+    where StructT = {.ptr: Core.MaybeUnformed(^Elt T*)};
+    where Value = {.ptr = (^Elt T*).impl(Core.UnformedInit.Op)()};
+  }
+  final unsafe impl as Core.IsUnformed {
+    fn Op(self: Core.MaybeUnformed(Self)) -> bool {
+      return self.ptr.((^Elt T*).impl(Core.IsUnformed.Op))();
+    }
+  }
 
   impl as Core.Destroy {
     // Calls `unsafe Dealloc.Op(self.ptr)` when `self` is formed.
@@ -388,11 +405,6 @@ class Core.UnsafeHeapArray(T: Core.Destroy) {
   // Requires `T: Core.Copy` and `size >= 0`: initializes `size` elements from
   // `init_with`.
   unsafe fn Make(size: i32, init_with: T) -> Self;
-
-  // Requires `T: Core.UnformedInit` and `size >= 0`: allocates `size` unformed
-  // slots typed `Core.MaybeUnformed(T)`.
-  unsafe fn MakeUnformed(size: i32)
-      -> Core.UnsafeHeapArray(Core.MaybeUnformed(T));
 
   // Requires `size >= 0`: allocates `size` raw uninitialized storage slots
   // without touching resident memory for unused tail capacity.
@@ -427,6 +439,12 @@ class Core.UnsafeHeapArray(T: Core.Destroy) {
 
   private var ptr: ^Elts T*;
 }
+
+// Checked generic factory requiring `T: Core.UnformedInit` so
+// `Core.MaybeUnformed(T)` is well-formed (allocates `size >= 0` unformed slots):
+unsafe fn Core.MakeUnformedUnsafeHeapArray(
+    generic T: Core.UnformedInit & Core.Destroy, size: i32)
+    -> Core.UnsafeHeapArray(Core.MaybeUnformed(T));
 ```
 
 ### `Core.HeapArray`
@@ -434,11 +452,11 @@ class Core.UnsafeHeapArray(T: Core.Destroy) {
 `Core.HeapArray` pairs a `Core.UnsafeHeapArray(T)` with its `size`, delegates
 ownership with `alias ^Elts = ^alloc.Elts;` without declaring a new `owned`
 place set, and enforces `Core.UnsafeHeapArray`'s size and bounds preconditions
-behind a safe API. `MakeUnformed` returns
-`Core.HeapArray(Core.MaybeUnformed(T))` so safe code never reads unformed slots
-as formed `T`; `MakeRawStorage` returns `Core.HeapArray(Core.Storage(T))` for
-containers such as `Core.Buf` that leave spare tail capacity uninitialized on
-growth.
+behind a safe API. The checked generic factory `Core.MakeUnformedHeapArray`
+returns `Core.HeapArray(Core.MaybeUnformed(T))` for `T: Core.UnformedInit` so
+safe code never reads unformed slots as formed `T`; `MakeRawStorage` returns
+`Core.HeapArray(Core.Storage(T))` for containers such as `Core.Buf` that leave
+spare tail capacity uninitialized on growth.
 
 ```carbon
 class Core.HeapArray(T: Core.Destroy) {
@@ -452,15 +470,6 @@ class Core.HeapArray(T: Core.Destroy) {
     Core.Assert(size >= 0);
     return {
         .alloc = unsafe Core.UnsafeHeapArray(T).Make(size, init_with),
-        .size = size
-    };
-  }
-
-  // Requires `T: Core.UnformedInit`:
-  fn MakeUnformed(size: i32) -> Core.HeapArray(Core.MaybeUnformed(T)) {
-    Core.Assert(size >= 0);
-    return {
-        .alloc = unsafe Core.UnsafeHeapArray(T).MakeUnformed(size),
         .size = size
     };
   }
@@ -508,6 +517,13 @@ class Core.HeapArray(T: Core.Destroy) {
     }
   }
 }
+
+// Checked generic factory requiring `T: Core.UnformedInit` so
+// `Core.MaybeUnformed(T)` is well-formed (validates `size >= 0` and wraps
+// `Core.MakeUnformedUnsafeHeapArray(T, size)`):
+fn Core.MakeUnformedHeapArray(generic T: Core.UnformedInit & Core.Destroy,
+                              size: i32)
+    -> Core.HeapArray(Core.MaybeUnformed(T));
 ```
 
 ### `Core.Buf`
@@ -779,7 +795,7 @@ class Matrix(T: Core.Move) {
 
 `RingBuffer` is a fixed-capacity circular buffer built on
 `Core.HeapArray(Core.MaybeUnformed(T))` using
-`Core.HeapArray(T).MakeUnformed(capacity)` so elements need not be copyable.
+`Core.MakeUnformedHeapArray(T, capacity)` so elements need not be copyable.
 Narrowing the alias with `.(as T)` exposes a typed `^Elts` of `T` without
 declaring a new `owned` place set, while internal element accessors discharge
 the formed-range invariant (`0..size` relative to `head`) using `unsafe as T`
@@ -801,7 +817,7 @@ class RingBuffer(T: Core.UnformedInit & Core.Move) {
   fn Make(capacity: i32) -> Self {
     Core.Assert(capacity >= 0);
     return {
-        .alloc = Core.HeapArray(T).MakeUnformed(capacity),
+        .alloc = Core.MakeUnformedHeapArray(T, capacity),
         .head = 0,
         .size = 0
     };
@@ -1045,48 +1061,53 @@ impl forall [T: Core.Copy & Core.Destroy]
 
 ### `Core.MaybeUnformed`
 
-`Core.MaybeUnformed(T)` has `unsafe adapt` semantics over `T`'s object
-representation, representing an object that may be initialized or in its
-unformed state (see
+`Core.MaybeUnformed(T)` is a compiler-recognized, idempotent, deducible built-in
+type constructor valid only when `T: Core.UnformedInit`, with `unsafe adapt`
+semantics over `T`'s object representation and a bit-preserving value
+representation (see
 [`Core.MaybeUnformed(T)` and adapter conversions](initialization.md#coremaybeunformedt-and-adapter-conversions)).
-Making a `Core.MaybeUnformed(T)` object unformed invalidates any existing `T*`
-pointers into it.
+Arbitrary-`T` uninitialized backing storage uses
+[`Core.Storage(T)`](#corestorage) instead. Making a `Core.MaybeUnformed(T)`
+object unformed invalidates any existing `T*` pointers into it.
 
 ```carbon
-class Core.MaybeUnformed(T: Core.Destroy) {
-  // Exact constraint on `T` (whether `T` must have an unformed state) is open;
-  // pending `#7640` constrains `Core.MaybeUnformed(T)` to `T: Core.UnformedInit`
-  // and makes `Core.UnformedInit` an `unsafe interface`. Safe `MakeUnformed()`
-  // and safe in-place assignment to `Core.MaybeUnformed(T)` require
-  // `T: Core.UnformedInit`.
-  fn MakeUnformed() -> Self;
+// Builtin-backed type constructor constrained to `T: Core.UnformedInit`:
+fn Core.MaybeUnformed(generic T: Core.UnformedInit) -> type;
 
-  // `T -> Core.MaybeUnformed(T)` is safe (implicit) for initializing
-  // expressions, `const` refs/pointers, tracked non-escaping mutable reference
-  // call arguments (for types with an unformed state and no transitive
-  // `Core.CppCompat.Const` subobjects; no local `let ref` bindings or escaping
-  // returns/parameters), and copyable or bit-preserving values; mutable
-  // `T* -> Core.MaybeUnformed(T)*` and untracked or escaping mutable refs
-  // require `unsafe as`.
-  // `Core.MaybeUnformed(T) -> T` is a built-in (non-`ImplicitAs`/`As`)
-  // conversion available implicitly or with `as T` when flow state proves a
-  // tracked place is definitely initialized (pending `#7640` currently uses
-  // explicit `as T`), and requires `unsafe as T` otherwise (including all
-  // pointer conversions). Making a caller-reachable `Core.MaybeUnformed(T)`
-  // place unformed also runs `T`'s destruction invalidation
-  // (`invalidate(^P.owned.any)`), invalidates overlapping pointers, references,
-  // non-copying values, and external-place-set wrappers (leaving valid only
-  // built-in `Core.MaybeUnformed(T)*` pointers and `Core.MaybeUnformed(T)`
-  // references), and requires `move_from` unless backed by an `owned` place set
-  // whose `invalidate` effect is emitted.
-}
+// Provisional unforming helper: destroys any formed `T` in `m` per `T`'s
+// unformed-safe destruction rule and initializes `m` with
+// `T.impl(Core.UnformedInit.Op)()` (plus hardening when enabled).
+fn Core.MakeUnformed[T: Core.UnformedInit & Core.Destroy](
+    ref m: Core.MaybeUnformed(T)) move_from(^m) invalidate(^m.owned.any);
 
-// Constrained to `T: Core.UnformedInit` so types without an unformed state
-// (including types with transitive `Core.CppCompat.Const` subobjects) do not
-// acquire `Core.UnformedInit`; current prelude on `trunk` still uses
-// `T: Core.Destroy` (updated by pending `#7640`).
-impl forall [T: Core.UnformedInit & Core.Destroy]
-    Core.MaybeUnformed(T) as Core.UnformedInit {}
+// Built-in conversions and interface rules on `Core.MaybeUnformed(T)`:
+// - Delegates `Core.UnformedInit` (and `Core.UnformedHardenInit` when `T` does)
+//   to `T`, and implements `Core.Destroy` when `T: Core.Destroy` (preserving
+//   `T`'s `invalidate` effects and `[[ignores]]` contracts using `T`'s
+//   unformed-safe destruction rule). Does NOT implement `Core.IsUnformed`
+//   (callers invoke `value.(T.impl(Core.IsUnformed.Op))()`).
+// - Rejects user `impl`s whose `Self` is or can instantiate to
+//   `Core.MaybeUnformed(...)` for `Core.Default`, `Core.AssignWith`, and
+//   `Core.AssignUnformedWith`, and rejects user `impl`s of `Core.ImplicitAs`
+//   and `Core.As` whose target is or can instantiate to
+//   `Core.MaybeUnformed(...)`.
+// - `T -> Core.MaybeUnformed(T)` is safe (implicit, category-preserving under
+//   `#5389`) for initializing expressions, `const` refs/pointers, tracked
+//   non-escaping mutable reference call arguments (for `T: Core.UnformedInit`;
+//   no local `let ref` bindings or escaping returns/parameters), and
+//   bit-preserving or copyable values; mutable `T* -> Core.MaybeUnformed(T)*`
+//   and untracked or escaping mutable refs require `unsafe as`.
+// - `Core.MaybeUnformed(T) -> T` is a built-in (non-`ImplicitAs`/`As`)
+//   conversion available implicitly or with `as T` when flow state proves a
+//   tracked place is definitely initialized (pending `#7640` currently uses
+//   explicit `as T`), and requires `unsafe as T` otherwise (including all
+//   pointer conversions). Transitioning a caller-reachable `Core.MaybeUnformed`
+//   place to unformed runs `T`'s destruction invalidation
+//   (`invalidate(^P.owned.any)`), invalidates overlapping pointers, references,
+//   non-copying values, and external-place-set wrappers (leaving valid only
+//   built-in `Core.MaybeUnformed(T)*` pointers and `Core.MaybeUnformed(T)`
+//   references), and requires `move_from` unless backed by an `owned` place set
+//   whose `invalidate` effect is emitted.
 ```
 
 ### `Core.Storage`
@@ -1097,6 +1118,14 @@ without running `T`'s destructor automatically (see
 
 ```carbon
 class Core.Storage(T: type) {
+  // Raw storage conceptually owns its active `T` payload (so explicit
+  // destruction inside owning wrappers such as `OnceCell` is covered by
+  // `invalidate(^self.owned.any)`):
+  may_overlap owned ^Elt of T;
+
+  // Provisional constructor returning uninitialized raw storage:
+  fn Uninit() -> Self;
+
   // Initialized directly through the placeholder raw-storage operator:
   //   `init(ref storage) = <initializing expression>;`
   // Converted to `ref T` by way of `storage unsafe as T`.
@@ -1157,8 +1186,9 @@ unsafe interface Core.ThreadGuard {
 
   // Releases this guard (lock-release effect syntax and exact invalidation
   // semantics remain open in `data_race_safety.md`), applies
-  // `shared(^Guarded)`, and requires non-`Core.MaybeUnformed` guarded places to
-  // be initialized.
+  // `shared(^Guarded)`, demotes tracked `Core.MaybeUnformed(T)` places in
+  // `^Guarded` to _maybe unformed_, and requires non-`Core.MaybeUnformed`
+  // guarded places to be initialized.
   fn Unlock(shared ref self) where locked(self) shared(^Guarded);
 }
 
@@ -1169,7 +1199,7 @@ class Core.Mutex {
     fn Op() -> Self { return Self.Make(); }
   }
 
-  unsafe extend impl as Core.ThreadGuard {
+  extend unsafe impl as Core.ThreadGuard {
     fn Lock(shared ref self);
     fn Unlock(shared ref self) where locked(self) shared(^Guarded);
   }
@@ -1217,7 +1247,8 @@ class Core.AtomicInt(N: Core.IntLiteral) {
 ### `OnceCell`
 
 `OnceCell` illustrates a lock-free global or shared lazy initializer combining
-`Core.Atomic`, `Core.MaybeUnformed`, and Carbon's provisional `unsafe=` write
+`Core.Atomic`, `Core.Storage` (supporting arbitrary `T` without requiring
+`T: Core.UnformedInit`), and Carbon's provisional `unsafe=` initialization
 primitive on `shared` places (see [globals](data_race_safety.md#globals)). Its
 `init_fn` callback is placeholder syntax for a capture-free (or `shared`-safe)
 initializer with no `invalidate` effects.
@@ -1228,14 +1259,14 @@ class OnceCell(T: Core.Copy & Core.Destroy) {
     return {
         .state = Core.Atomic(State).Make(.Unset),
         .init_fn = ~init_fn,
-        .value = Core.MaybeUnformed(T).MakeUnformed()
+        .value = Core.Storage(T).Uninit()
     };
   }
 
   fn Get(shared ref self) -> T {
-    // Only the thread that wins the exchange initializes `value`.
+    // Only the thread that wins the exchange initializes raw storage `value`.
     if (self.state.CompareExchange(.Unset, .Writing)) {
-      self.value unsafe= self.init_fn();
+      init(ref self.value) unsafe= self.init_fn();
       self.state.StoreRelease(.Set);
     }
     while (self.state.LoadAcquire() != .Set) {}
@@ -1243,14 +1274,15 @@ class OnceCell(T: Core.Copy & Core.Destroy) {
   }
 
   impl as Core.Destroy {
-    // On non-`shared` local `OnceCell`s, destroys `self.value` if `.Set`.
+    // On non-`shared` local `OnceCell`s, explicitly destroys `self.value` as
+    // `T` if `.Set`.
     fn Op(ref self) invalidate(^self.owned.any);
   }
 
   private choice State { Unset, Writing, Set }
   private var state: Core.Atomic(State);
   private var init_fn: Callback(fn() -> T);
-  private var value: Core.MaybeUnformed(T);
+  private var value: Core.Storage(T);
 }
 ```
 
@@ -1325,9 +1357,10 @@ reference type constructors (for C++ `T&` and `T&&` template arguments and
 fields). It is an ordinary Carbon `type` with `unsafe adapt` semantics
 (idempotent), implementing `Core.Copy` and `Core.Destroy` when `T` does, with no
 `Core.AssignWith`, `Core.Move`, or `Core.UnformedInit` (suppressing synthesized
-`Core.AssignWith` on enclosing composites and requiring every field, base,
-alternative, and adapted subobject to satisfy `Core.UnformedInit` / `Core.Move`
-for safe composite/adapter implementations), and forcing reference, pointer, and
+`Core.AssignWith` and safe `Core.UnformedInit` synthesis on enclosing
+composites/adapters, rejecting `Core.MaybeUnformed` directly, and requiring
+every field, base, alternative, and adapted subobject to satisfy `Core.Move` for
+safe `Core.Move` implementations), and forcing reference, pointer, and
 member accesses to `T` to always-`const` place sets.
 
 ```carbon
@@ -1435,19 +1468,79 @@ unsafe fn Core.SelfDestruct[T: Core.Destroy](ref t: T)
 > (for example, broadening the bound to `invalidate(^self.any)` versus adding an
 > associated effect) remains open.
 
-### `Core.Default` and `Core.UnformedInit`
+### `Core.Default`, `Core.DefaultOrUnformed`, and `Core.UnformedInit`
 
-Uninitialized local declarations `var x: T;` call `Core.Default.Op()` (starting
-definitely initialized) or `Core.UnformedInit` (starting maybe unformed; see
+Uninitialized **local** declarations `var x: T;` use compiler-sealed
+`Core.DefaultOrUnformed` to choose between `Core.Default.Op()` (starting
+_definitely initialized_) and `Core.UnformedInit.Op()` (starting _definitely
+unformed_ for concrete `T`, or _maybe unformed_ for generic `T:
+Core.UnformedInit`; see
+[unformed state and runtime enforcement](initialization.md#unformed-state-and-runtime-enforcement)
+and
 [flow-sensitive tracking and uninitialized declarations](initialization.md#flow-sensitive-tracking-and-uninitialized-declarations)).
+All six unformed-state interfaces below are `unsafe interface`s (with `private`
+interface members pending `#7640`), sealed to the defining library of `Self`'s
+root or `Core`. Built-in non-null pointer `^A T*` implements `Core.IsUnformed`
+with a null sentinel.
 
 ```carbon
 interface Core.Default {
   fn Op() -> Self;
 }
 
-// Current prelude marker; provisional `.Op()` method signature is under design.
-interface Core.UnformedInit {}
+unsafe interface Core.UnformedInit {
+  private let StructT: type;
+  fn Op() -> Core.MaybeUnformed(Self);
+}
+
+unsafe interface Core.IsUnformed {
+  require impls Core.UnformedInit;
+  fn Op(self: Core.MaybeUnformed(Self)) -> bool;
+}
+
+unsafe interface Core.UnformedInvalid {
+  require impls Core.IsUnformed;
+  private let StructT: type;
+  private let Value: StructT;
+}
+
+unsafe interface Core.UnformedNoop {
+  require impls Core.UnformedInit;
+  private let StructT: type;
+  private let Value: StructT;
+}
+
+unsafe interface Core.UnformedHardenInit {
+  require impls Core.UnformedInit;
+  private let StructT: type;
+  fn Op() -> Core.MaybeUnformed(Self);
+}
+
+unsafe interface Core.UnformedHarden {
+  require impls Core.UnformedInit;
+  private let StructT: type;
+  private let Value: StructT;
+}
+
+// Compiler-sealed interface (no `impl`s outside the `final match_first` block
+// below; also supplies a compiler-sealed destruction witness for `ResultT` when
+// `Self: Core.Destroy`):
+interface Core.DefaultOrUnformed {
+  let ResultT: type;
+  fn Op() -> ResultT;
+}
+
+final match_first {
+  impl forall [T: Core.Default] T as Core.DefaultOrUnformed {
+    where ResultT = T;
+    fn Op() -> T { return T.impl(Core.Default.Op)(); }
+  }
+
+  impl forall [T: Core.UnformedInit] T as Core.DefaultOrUnformed {
+    where ResultT = Core.MaybeUnformed(T);
+    fn Op() -> Core.MaybeUnformed(T) { return T.impl(Core.UnformedInit.Op)(); }
+  }
+}
 ```
 
 ### `Core.Copy` and `Core.Move`
@@ -1504,16 +1597,52 @@ interface Core.ImplicitAs(Dest: type) {
 interface Core.AssignWith(U: type) {
   // Provisional safety extension: bounds invalidations of `self`'s owned
   // storage; move-only `var other` assignment (on `Core.Box` and
-  // `Core.Optional` above) also requires an extended-type extension.
-  fn Op(ref self, other: U) invalidate(^self.owned.any);
+  // `Core.Optional` above) assumes extended-type generalization under `#5389`.
+  fn Op(ref self: Self, other: U) invalidate(^self.owned.any);
+}
+
+// Safe uniform assignment valid on both unformed and formed targets. `impl`s
+// whose `Self` is or can instantiate to `Core.MaybeUnformed(...)` are rejected;
+// `ref self` must remain unannotated and function-scoped non-escaping (see
+// `initialization.md#assignment-to-unformed-and-maybe-unformed-targets`).
+interface Core.AssignUnformedWith(U: type) {
+  require impls Core.UnformedInit;
+  fn Op(ref self: Core.MaybeUnformed(Self), other: U)
+      init(^self) invalidate(^self.owned.any);
+}
+constraint Core.AssignUnformed {
+  extend require impls Core.AssignUnformedWith(Self);
+}
+
+// Compiler-sealed interface (four `final match_first` arms in `Core`:
+// `AssignUnformedWith`, `AssignUnformed` + `ImplicitAs`, `IsUnformed` + `Move`
+// + `Destroy` + `AssignWith` with post-conversion `IsUnformed` re-check, and
+// `UnformedNoop` + `Move` + `Destroy` + `AssignWith`):
+interface Core.AssignToUnformedWith(U: type) {
+  require impls Core.UnformedInit & Core.AssignWith(U);
+  fn Op(ref self: Core.MaybeUnformed(Self), other: U)
+      init(^self) invalidate(^self.owned.any);
+}
+
+// Compiler-sealed interface strictly for static-only `_uninitialized_` places
+// under `Core.DefaultOrUnformed`:
+interface Core.AssignDefaultOrUnformedWith(U: type) {
+  require impls Core.DefaultOrUnformed & Core.AssignWith(U);
+  fn Op(ref self: Self.(Core.DefaultOrUnformed.ResultT), other: U)
+      init(^self) invalidate(^self.owned.any);
 }
 
 // Built-in pointer `^A T*` assignment and destruction opt into running after
-// `^A` is invalidated (provisional contract syntax; assigning a narrower valid
-// pointer `^B T*` with `^B <= ^A` avoids reading `other` in an invalidated
-// `^A`):
-impl forall [^A, T: type] ^A T* as Core.AssignWith(^A T*) {
-  fn Op(ref self, other: Self) [[overwrites(^self, ^A)]];
+// `^A` is invalidated (provisional contract syntax; taking `other: ^B T*` with
+// `^B <= ^A` avoids reading `other` in an invalidated `^A`, and dedicated
+// `[[overwrites(^self, ^A)]]` arms cover `AssignWith`, `AssignUnformedWith`,
+// and `AssignToUnformedWith`):
+impl forall [^A, ^B <= ^A, T: type] ^A T* as Core.AssignUnformedWith(^B T*) {
+  fn Op(ref self: Core.MaybeUnformed(Self), other: ^B T*)
+      init(^self) [[overwrites(^self, ^A)]];
+}
+impl forall [^A, ^B <= ^A, T: type] ^A T* as Core.AssignWith(^B T*) {
+  fn Op(ref self, other: ^B T*) [[overwrites(^self, ^A)]];
 }
 impl forall [^A, T: type] ^A T* as Core.Destroy {
   fn Op(ref self) [[ignores(^A)]];

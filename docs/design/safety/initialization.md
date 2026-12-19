@@ -196,7 +196,7 @@ destruction, assignment, and field access, Carbon defines six
 modifier order `extend final unsafe impl`, restricted to the defining library of
 `Self`'s root or `Core`, and initially limited to `final` classes without a
 vtable; see
-[`Core.UnformedInit`](library_examples.md#coredefault-and-coreunformedinit)):
+[`Core.UnformedInit`](library_examples.md#coredefault-coredefaultorunformed-and-coreunformedinit)):
 
 -   `Core.UnformedInit` (`private let StructT: type; fn Op() ->
     Core.MaybeUnformed(Self);`) declares an unformed representation whose
