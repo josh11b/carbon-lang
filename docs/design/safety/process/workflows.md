@@ -63,8 +63,10 @@ a design rule, library signature, or gap fix:
     active immutable borrows (`let v: T = x;`) across mutations or callbacks.
 5.  **Checked generics and erasure:** Instantiate generic `T` with a type
     carrying erased external place sets, unknown value representation (copy
-    versus reference), unknown destructor effects, `final impl`, or
-    specialization.
+    versus reference), unknown destructor effects, `final impl`,
+    specialization, open-world blankets (`impl forall [T: LocalInterface]`)
+    against any "is or can instantiate to" ban, and generic-vs-concrete
+    substitution equivalence.
 6.  **Higher-order functions and effect parameters:** Test `Core.Effect`,
     place-parameterized `E(^y)`, excluded effects (`- invalidate(...)`),
     `E(^none)`, `^return` parameterization, and associated effects.
