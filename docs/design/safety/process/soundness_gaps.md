@@ -93,6 +93,7 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
     -   [75. `SwapWith` needs covariant widening back-propagation into generic type parameters](#75-swapwith-needs-covariant-widening-back-propagation-into-generic-type-parameters)
     -   [76. Multi-alternative `choice` types need ownership, pattern-binding, and invalidation rules](#76-multi-alternative-choice-types-need-ownership-pattern-binding-and-invalidation-rules)
     -   [77. `extend unsafe base` declaration-only escape hole and `extend base:` qualifier checking](#77-extend-unsafe-base-declaration-only-escape-hole-and-extend-base-qualifier-checking)
+    -   [78. `.any` unions `const` and `shared` owned or external place sets into mutable places](#78-any-unions-const-and-shared-owned-or-external-place-sets-into-mutable-places)
 
 <!-- tocstop -->
 
@@ -113,7 +114,7 @@ Each gap below carries one of four readiness ratings:
 -   **Clear solution** (22 gaps): A concrete fix follows directly from Carbon's
     existing safety model and decided principles, with no major unresolved
     tradeoffs.
--   **Clear direction with open choices** (46 gaps): A sound Carbon-aligned
+-   **Clear direction with open choices** (47 gaps): A sound Carbon-aligned
     mechanism exists, while specific syntax, ergonomic tradeoffs, or coupling to
     other open questions remains unsettled.
 -   **Needs deeper design** (8 gaps): Resolving the gap touches a fundamental
@@ -125,7 +126,7 @@ Each gap below carries one of four readiness ratings:
 | Readiness | Gaps |
 | --- | --- |
 | Clear solution | #13, #18, #21, #22, #23, #28, #29, #32, #33, #34, #36, #37, #43, #48, #60, #68, #69, #70, #72, #73, #75, #76 |
-| Clear direction with open choices | #1, #2, #5, #6, #8, #10, #11, #12, #14, #15, #16, #17, #20, #24, #25, #26, #27, #30, #31, #35, #38, #39, #40, #41, #44, #45, #46, #47, #49, #52, #54, #55, #56, #57, #58, #59, #61, #62, #63, #64, #65, #66, #67, #71, #74, #77 |
+| Clear direction with open choices | #1, #2, #5, #6, #8, #10, #11, #12, #14, #15, #16, #17, #20, #24, #25, #26, #27, #30, #31, #35, #38, #39, #40, #41, #44, #45, #46, #47, #49, #52, #54, #55, #56, #57, #58, #59, #61, #62, #63, #64, #65, #66, #67, #71, #74, #77, #78 |
 | Needs deeper design | #3, #4, #7, #9, #42, #50, #51, #53 |
 | Resolved | #19 |
 
@@ -1994,21 +1995,11 @@ destruction effects through generic containers.
     turn every generic `^x.any` and `^default.any` return such as
     `Identity(ref x)` and `First(ref items)` always-`const`) inside checked
     generic bodies, and forbid binding non-`shared` associated place sets to
-    `shared` place sets. **Open choice on concrete `const`/`shared` substitution
-    into generic default returns:** Substituting a concrete argument's explicit
-    `const` or `shared` external place set into generic `^x.any` still triggers
-    [places.md](../places.md#single-namespace-and-unions)'s single-qualifier
-    union rule and
-    [data_race_safety.md](../data_race_safety.md#shared-place-sets-and-the-shared-effect)'s
-    mixed-`shared` ban -- turning default-return
-    `fn Identity[T: type](ref x: T) -> ref T` (and
-    `fn First[T: type](ref items: Core.Buf(T)) -> ref T`) into `const ref` on
-    mutable `Core.Str(^eternal)` / `Core.Slice(const ^items.Elts i32)` and a
-    hard error on `Core.Slice(shared ^g i32)`. Decide whether generic getters
-    over `ref T` must write precise return place sets (`-> ^x ref T`,
-    `-> ^items.Elts ref T`) or whether `^x.any` tracks per-constituent
-    mutability and `shared` qualifiers (revisiting the single-qualifier union
-    rule).
+    `shared` place sets. (For the coupled concrete and generic `const`/`shared`
+    qualifier-poisoning issue when `.any` unions `const` or `shared` owned and
+    external place sets into mutable places — affecting
+    `fn Identity[T: type](ref x: T) -> ref T`, `Core.Arc`, untyped
+    `^default.any`, and `^A.any` — see Gap `#78`.)
 -   **Open choice for `Core.Destroy`:** Choose between two consistent rules:
     1.  _Option A (matches current placeholder `Core.Destroy.Op`):_ Forbid
         `Core.Destroy` implementations from invalidating external owners
@@ -5242,7 +5233,7 @@ to C++ (including multi-parameter, virtual, and function-pointer cases).
     overloads delegating to one virtual thunk, since virtual methods cannot be
     templates), overload ambiguity on `&Pick` function pointers, and updating
     [erasure.md](../erasure.md#overloading-and-impl-selection)'s two-state
-    claim. Related to Gaps #1(1), #2, #14, #28, and #29.
+    claim. Related to Gaps #1(1), #2, #14, #17, #28, #29, and #78.
 
 ### 68. Uninitialized non-local `var` declarations fall back to `Core.UnformedInit`
 
@@ -5533,3 +5524,76 @@ extensions and enforce qualifier compatibility directly at `extend base:`.
 -   Drop the declaration-only `extend unsafe base` option; require `unsafe`
     either at derived-to-base upcasts (narrower, matching Gap #1) or at
     construction of `D`. Related to Gaps #1 and #16.
+
+### 78. `.any` unions `const` and `shared` owned or external place sets into mutable places
+
+**Affected docs:**
+[places.md](../places.md#single-namespace-and-unions),
+[places.md](../places.md#erased-external-place-sets-and-xany),
+[places.md](../places.md#defaultany-and-return-exclusions),
+[data_race_safety.md](../data_race_safety.md#shared-place-sets-and-the-shared-effect).
+
+Under [places.md](../places.md#single-namespace-and-unions), place-set unions
+carry a single combined mutability (`const ^(A, B) == ^(const A, B)`), and under
+[data_race_safety.md](../data_race_safety.md#shared-place-sets-and-the-shared-effect),
+`shared` place sets are mutually exclusive with non-`shared` place sets. Because
+[places.md](../places.md#erased-external-place-sets-and-xany) defines `^x.any`
+as the recursive union of `^x`, `^x.fields.any`, `^x.owned.any`, and `^x`'s
+erased external place sets (and all external place sets for untyped place sets
+such as `^default`), forming `^x.any`, `^default.any`, or `^A.any` on a
+`mutable` place set collides with inner `const` or `shared` constituents across
+both generic and concrete code:
+
+```carbon
+// 1. Generic default return (`-> ^default.any ref T`):
+fn Identity[T: type](ref x: T) -> ref T { return x; }
+// Calling `Identity(ref s)` on mutable `var s: Core.Str(^eternal)` or
+// `Core.Slice(const ^c i32)` pulls `const` into `^default.any`, turning the
+// return into `const ref`; calling `Identity(ref a)` on mutable `Core.Arc(i32)`
+// or `Core.Slice(shared ^g i32)` mixes `shared` and non-`shared` (hard error).
+
+// 2. Concrete, zero generics (`shared owned` on `Core.Arc` or `const owned`):
+fn IdArc(ref a: Core.Arc(i32)) -> ref Core.Arc(i32) { return a; }
+// `^a.owned` is `shared ^DefaultArcPlaceSet`, colliding with non-`shared` `^a`
+// inside `^a.any` / `^default.any`.
+
+// 3. Concrete, zero generics (untyped `^default.any` pulls explicit `const ^C`):
+fn ConcreteStr[^C const](ref s: Core.Str(^C), ref arr: array(u8, 16))
+    -> ref u8 { return arr[0]; }
+// Because `^default` is untyped, `^default.any` includes `const ^C`, poisoning
+// the return to `const ref u8` (and making `-> RingQueue(u8)` ill-formed).
+
+// 4. Explicit `mutable ^A` with `.any` (and `GetInt` const-stripping hazard):
+fn MakeQueue[T: type, ^A mutable](^A ref arr: array(T, 16))
+    -> RingQueue(^A.any T);
+// Instantiating `T = Core.Str(const ^c)` puts `const ^c` into `^A.any`.
+// Conversely, treating `^x.any` as `mutable` on `fn GetInt[T: I](ref x: T)
+// -> ^x.any i32*` (from `places.md`) strips `const` from `Core.Slice(const ^c i32)`.
+```
+
+**What to resolve:** Define how `.any` (and place-set unions) handles mixed
+`mutable`, `const`, and `shared` constituents across `^x.any`, `^default.any`,
+and `^A.any` so mutable default returns (`Identity`, `IdArc`, `ConcreteStr`)
+stay usable without stripping `const` or `shared` in generic getters (`GetInt`)
+or smuggling `const`/`shared` into `mutable`-constrained types (`RingQueue`).
+
+**Possible solution(s) [Clear direction with open choices]:**
+
+-   **Option A — Per-constituent mutability/`shared` tracking (or separate
+    return/reachability projections):** Revisit
+    [places.md](../places.md#single-namespace-and-unions)'s single-qualifier
+    union rule so `.any` preserves each constituent's own `const` and `shared`
+    qualifiers (for example, `^a.any` keeps `^a` non-`shared` mutable while
+    keeping `^a.owned` `shared`, so `IdArc` returns mutable `ref Core.Arc(i32)`
+    while dereferencing `shared` contents stays `shared`, and `GetInt` only
+    allows returning a `const` constituent when the return type is
+    `const`/`maybe_const`).
+-   **Option B — Keep single-qualifier unions, guard `mutable` `.any`, and
+    require precise non-`.any` returns:** Keep single-qualifier unions, specify
+    that `^P.any` is `mutable` only when `^P` is `mutable` and `^P.any` cannot
+    contain any `const`, `maybe_const`, or `shared`
+    owned/external/erased-external constituents, and require precise non-`.any`
+    return place sets (`-> ^x ref T`, `-> ^a ref Core.Arc(i32)`, `-> ^arr u8`)
+    whenever generic `T`, `Core.Arc`, or `const`-bearing types appear in
+    `^default` (still requires addressing `IdArc` / `^a.any` on `Core.Arc` for
+    invalidation versus return positions). Related to Gaps #14, #17, and #67.

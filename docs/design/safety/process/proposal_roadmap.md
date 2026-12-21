@@ -55,7 +55,7 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
     -   [Tier 1: Settle before drafting Layer 1 (`P1`-`P6`)](#tier-1-settle-before-drafting-layer-1-p1-p6)
     -   [Tier 2: Settle before drafting Layer 2 (`P7`-`P14`)](#tier-2-settle-before-drafting-layer-2-p7-p14)
     -   [Tier 3: Layer 3-4 cross-cutting watch list (`P15`-`P20`)](#tier-3-layer-3-4-cross-cutting-watch-list-p15-p20)
-    -   [Full triage table (`#1`-`#77`)](#full-triage-table-1-77)
+    -   [Full triage table (`#1`-`#78`)](#full-triage-table-1-78)
 
 <!-- tocstop -->
 
@@ -138,7 +138,7 @@ focused, incremental upstream proposals (plus one post-proposal plain PR for
     in `decisions/` (**34 packets** containing `### Agent analysis` subsections
     are flagged in both the proposal cards and coverage map to support
     [Workflow 4's Provenance and grounding gate](workflows.md#workflow-4-draft-and-verify-an-incremental-proposal))
-    plus 7 non-packet cross-reference stubs, and all 77 entries (`#1`-`#77`,
+    plus 7 non-packet cross-reference stubs, and all 78 entries (`#1`-`#78`,
     with `#19` resolved) in [soundness_gaps.md](soundness_gaps.md) map
     explicitly below.
 -   **Parallel workstreams:** `P8` || `P9` || `P10`-`P12` (joining at `P13`,
@@ -292,7 +292,7 @@ phase's retroactive-risk tier before drafting the proposals it unlocks:
     rewiring to `P6` so `P3`-`P5` can land against trunk `values.md`. Resolve
     remaining
     [Tier 1 retroactive-risk gaps](#tier-1-settle-before-drafting-layer-1-p1-p6)
-    (`#67`, `#14` `const`, `#17`, `#49`, `#29`/`#52`/`#75`, `#64` erased
+    (`#67`, `#14` `const`, `#17`, `#78`, `#49`, `#29`/`#52`/`#75`, `#64` erased
     external place-set recursion; `#19` resolved) and remaining Layer 1 blockers
     (`#13`, `#28`, `#30`, `#61`, `#69`, `#70`; note `#28` pairs with `#54`),
     then draft `P1` through `P6` sequentially.
@@ -345,7 +345,7 @@ phase's retroactive-risk tier before drafting the proposals it unlocks:
 | `#7640` | Ext | None | Reworking unformed state (pending PR) | external | -- | external | None |
 | `P1` | L1 | `P0` | Core places, const on place sets, and place-set argument syntax | 870 (695+40) | 8+4/0 | 1513 / 1711 | None (#19 resolved) |
 | `P2` | L1 | `P1` | Place-set parameter declarations and ^default | 361 (201+25) | 3+0/0 | 548 / 605 | #28, #61, #67 |
-| `P3` | L1 | `P2`, `#5389` | Return place sets, const-preserving APIs, and checked generics | 583 (413+35) | 5+0/0 | 901 / 999 | #14, #17 |
+| `P3` | L1 | `P2`, `#5389` | Return place sets, const-preserving APIs, and checked generics | 583 (413+35) | 5+0/0 | 901 / 999 | #14, #17, #78 |
 | `P4` | L1 | `P3` | Alias tracking, overlap constraints, and parameter shortcuts | 418 (258+25) | 4+1/1 | 640 / 694 | #13 |
 | `P5` | L1 | `P4` | Two-pass flow sensitivity, auto deduction, and erasure | 416 (256+25) | 1+3/1 | 639 / 699 | #74 (open) |
 | `P6` | L1 | `P5` (uses `#5389`) | Variance, two-pass place-set deduction, and pointer assignment | 540 (380+25) | 5+1/0+1s | 713 / 766 | #29, #30, #52, #69, #70, #75 |
@@ -615,7 +615,8 @@ example upgrades (all strictly from descendants of each seeding proposal):
         `Core.CppCompat.Const(T)`, and `Core.CppCompat.NonConst`-gated
         `VoidBase*` widening (also touches `P2`, `P5`, `P6`, `P10`, `P12`,
         `P14`, `P16`, `P17`, `P19`, `P21`).
--   **Secondary gap touches (owned elsewhere):** #1, #21, #27, #31, #62, #76
+-   **Secondary gap touches (owned elsewhere):** #1, #21, #27, #31, #62, #76,
+    #78
 
 #### P2: Place-set parameter declarations and ^default
 
@@ -674,7 +675,7 @@ example upgrades (all strictly from descendants of each seeding proposal):
         contradictions (also touches `P3`, `P4`, `P5`, `P6`, `P10`, `P19`).
         **Retroactive risk.**
 -   **Secondary gap touches (owned elsewhere):** #1, #3, #19, #27, #29, #37,
-    #54, #71
+    #54, #71, #78
 
 #### P3: Return place sets, const-preserving APIs, and checked generics
 
@@ -748,7 +749,7 @@ example upgrades (all strictly from descendants of each seeding proposal):
         _decided_; has `Agent analysis`)
     -   [places_and_place_sets.md](../decisions/places_and_place_sets.md):
         Existential return place sets for disjoint subsets (51L; _decided_)
--   **Primary soundness gaps (2):**
+-   **Primary soundness gaps (3):**
     -   **#14 [Blocking]** (Clear direction with open choices): Generic
         `Core.Deref` and `Core.IndexWith` strip `const` and `shared` (also
         touches `P17`, `P21`). **Retroactive risk.**
@@ -756,6 +757,10 @@ example upgrades (all strictly from descendants of each seeding proposal):
         `^x.any` excludes explicit external place sets during destruction and
         generic returns (also touches `P7`, `P11`, `P14`, `P16`, `P21`).
         **Retroactive risk.**
+    -   **#78 [Blocking]** (Clear direction with open choices): `.any` unions
+        `const` and `shared` owned or external place sets into mutable places
+        (also touches `P1`, `P2`, `P7`, `P14`, `P17`, `P21`). **Retroactive
+        risk.**
 -   **Secondary gap touches (owned elsewhere):** #3, #4, #20, #29, #49, #62,
     #64, #67
 
@@ -1007,7 +1012,7 @@ example upgrades (all strictly from descendants of each seeding proposal):
         need ownership, pattern-binding, and invalidation rules (also touches
         `P1`, `P11`).
 -   **Secondary gap touches (owned elsewhere):** #1, #6, #10, #11, #17, #20,
-    #21, #26, #32, #44, #51, #57, #64, #71
+    #21, #26, #32, #44, #51, #57, #64, #71, #78
 
 #### P8: Forward-declared place sets and acyclicity
 
@@ -1469,7 +1474,7 @@ example upgrades (all strictly from descendants of each seeding proposal):
         cross-function effect propagation (also touches `P8`, `P11`, `P17`).
         **Retroactive risk.**
 -   **Secondary gap touches (owned elsewhere):** #6, #9, #15, #16, #17, #19,
-    #20, #40, #51, #61
+    #20, #40, #51, #61, #78
 
 ### Layer 3: Polymorphism, higher-order functions, and data-race safety (coarse; re-evaluate)
 
@@ -1722,7 +1727,7 @@ example upgrades (all strictly from descendants of each seeding proposal):
         containers in `library_examples.md` lack `shared ref self` accessors
         (also touches `P13`, `P18`, `P21`). **Retroactive risk.**
 -   **Secondary gap touches (owned elsewhere):** #6, #7, #8, #9, #14, #19, #27,
-    #38, #46, #47, #53, #56, #65
+    #38, #46, #47, #53, #56, #65, #78
 
 #### P18: Data-race safety II: Core.Mutex, guarded variables, and globals
 
@@ -1956,7 +1961,7 @@ example upgrades (all strictly from descendants of each seeding proposal):
         factory methods lack checked constraints (also touches `P2`, `P7`).
 -   **Secondary gap touches (owned elsewhere):** #8, #14, #15, #17, #18, #19,
     #20, #21, #22, #23, #24, #25, #26, #27, #28, #32, #44, #48, #51, #57, #58,
-    #59, #62, #63, #64, #66
+    #59, #62, #63, #64, #66, #78
 
 ### Post-proposal plain PR (non-proposal)
 
@@ -2124,7 +2129,7 @@ with late-layer watch items:
 
 ### Tier 1: Settle before drafting Layer 1 (`P1`-`P6`)
 
-These 9 gaps (8 remaining; `#19` resolved) directly affect `P1`-`P6` syntax,
+These 10 gaps (9 remaining; `#19` resolved) directly affect `P1`-`P6` syntax,
 `const` mutability, erased external place sets, or flow-sensitivity rules.
 Resolve the remaining gaps before finalizing Layer 1 proposals:
 
@@ -2134,6 +2139,7 @@ Resolve the remaining gaps before finalizing Layer 1 proposals:
 | #67 | P2 | P3, P4, P5, P6, P10, P19 | Multi-part contradictions across place-set mutability (`maybe_const` in `mutable` signature positions, `P3` always-`const` returns, `P10` two-type `impl` lookup), parameter `^any`, and `maybe_const` C++ reverse interop. Settle core parts across `P2`/`P4`/`P6`. |
 | #14 | P3 | P17, P21 | Generic `Core.Deref` and `Core.IndexWith` strip `const` and `shared`. The `const` half blocks `P3`; the `shared` half (awaiting `danakj` feedback on Unit 56) reaches back into `P3`/`P21` when `P17` lands. |
 | #17 | P3 | P7, P11, P14, P16, P21 | Concrete `^x.any` excludes explicit external place sets during destruction and generic returns; also commuting erased external place sets with concrete `const`/`shared`. Settle in `P3` before `P7`/`P11` (`Core.Destroy` and `invalidate`), `P14` (`Core.Rc`), and `P16` (`Core.Effect`; note: if `#17(2)` chooses Option B associated `DestroyEffect: Core.Effect`, add it incrementally in `P16` rather than inverting `P7`/`P11`). |
+| #78 | P3 | P1, P2, P7, P14, P17, P21 | `.any` unions `const` and `shared` owned/external/erased-external place sets into mutable places (`Identity`, `IdArc`, untyped `^default.any`, `^A.any`), colliding with `P1`'s single-qualifier union rule and `P17`'s `shared` exclusivity. Settle in `P3` alongside `#17` and `#67`. |
 | #49 | P20 | P3 | Rust `&'static T` interior-mutable returns contradict `^eternal` meaning immutable-forever. Late-stage Rust gap reaching back into `P3`; clarify never-deallocated versus immutable in `P3`. |
 | #29, #52, #75 | P6 | P2, P3, P5, P10 | `#29` restricts `P2`/`P3` `maybe_const` covariance and const-preserving returns; `#52` (flow-sensitive omitted inner place sets in `C()*`) and `#75` (`SwapWith` covariant widening back-propagation touching `P10` `impl` lookup) retroactively constrain `P5`'s two-pass flow-sensitivity rules. |
 | #64 | P11 | P3, P6, P7, P21 | `[[ignores(^A)]]` permits laundering invalidated pointers, and its candidate solution extends erased external place sets recursively across fields and `owned` descendants (`P3`) while adding an associated `let ^Ignored <= ^self.any` (or erased-external bound) to `Core.Destroy` (`P7`/`P21`). |
@@ -2177,7 +2183,7 @@ boundaries) before finalizing Layers 3-4:
 | #1, #44 | P19 | P1, P2, P6, P7, P11, P21 | `#1` (synthesized C++ classes touch `P2` introduced parameters, propose shallow covariance on `Core.Optional(^A T*)` altering `P6`/`P7`, and expose `unknown` on explicit class parameters coupled to `#40`); `#44` (imported C++ destructor `unknown` propagation coupled to `#17`, affecting `Core.Destroy` and effect matching in `P7`/`P11`/`P21`). |
 | #7, #8, #10 | P20 | P4, P7, P11, P15, P17, P18, P19, P21 | `#7` (`!Sync` Rust `&T` may require a single-thread-only immutable borrow mode and synthetic `^CurrentThread` across `P15`/`P17`/`P18`); `#8` requires declaration-visible `Core.UnsafeCell(T)` for LLVM `readonly`/`noalias` and Rust `&T`, updating `Core.Atomic`/`Mutex`/`OnceCell` (`P17`/`P18`); `#10` extends `invalidate` beyond owner-gated mutable-owner invalidation (or adds a boundary effect), affecting `P4`/`P7`/`P11`/`P19`. |
 
-### Full triage table (`#1`-`#77`)
+### Full triage table (`#1`-`#78`)
 
 Every active entry in [soundness_gaps.md](soundness_gaps.md) is tagged either
 **Blocking** (resolve before finalizing the primary proposal) or
@@ -2263,3 +2269,4 @@ proposal because none of that proposal's own decisions depend on it):
 | #75 | Clear solution | `P6` | Blocking | `P5`, `P10` | Yes | `SwapWith` needs covariant widening back-propagation into generic type parameters |
 | #76 | Clear solution | `P7` | Blocking | `P1`, `P11` | No | Multi-alternative `choice` types need ownership, pattern-binding, and invalidation rules |
 | #77 | Clear direction with open choices | `P15` | Blocking | None | No | `extend unsafe base` declaration-only escape hole and `extend base:` qualifier checking |
+| #78 | Clear direction with open choices | `P3` | Blocking | `P1`, `P2`, `P7`, `P14`, `P17`, `P21` | Yes | `.any` unions `const` and `shared` owned or external place sets into mutable places |
