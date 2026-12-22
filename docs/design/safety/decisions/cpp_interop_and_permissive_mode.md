@@ -273,16 +273,27 @@ non-`const` owners per `2026-03-24` part 1's `UniquePtr` example):
         unconstrained parameter aliasing with `^default` so aliasing
         restrictions do not slow migration to strict Carbon.
     -   **Pluses / Minuses:** `safety_44` notes the rules are a guess aimed at
-        allowing common aliasing without violating C++ expectations.
+        allowing common aliasing without violating C++ expectations. Reaffirmed
+        on `2026-12-21` (`josh11b`): Carbon keeps the conservative "shared XOR
+        mutable" assumption about unannotated C++ implementations, restricting
+        strict callers as necessary.
 3.  **Return aliasing heuristic**
     -   Default `const&` and `const*` returns use `^default` (`^any`), assuming
         aliasing with all arguments (matching Carbon defaults).
-    -   Mutable `T&` and `T*` returns exclude `const` parameters (assuming
-        public C++ APIs do not use `mutable` or `const_cast<T>` to return a
-        mutable reference to a `const` parameter).
-    -   Mutable reference returns are also heuristically assumed not to be
-        `shared` across threads (`2026-03-24` part 2, attendees: `josh11b`,
-        `zygoloid`, `chandlerc`).
+    -   On `2026-12-21` (`josh11b`, `chandlerc`), Carbon replaced separate
+        `const`-parameter exclusion on mutable `T&` and `T*` returns with the
+        uniform qualifier-only `^default.any` narrowing rule shared with Carbon
+        (`Q = mutable` for C++ non-`const` returns including `T&`, `T*`,
+        `std::span<T>`, and synthesized classes, and `Q = const` for C++ `const`
+        returns, with no type-based filtering; see
+        [places_and_place_sets.md#qualifier-only-narrowing-on-default-and-any-no-type-based-filtering](places_and_place_sets.md#qualifier-only-narrowing-on-default-and-any-no-type-based-filtering)).
+        This keeps automatic place-set assignment for unannotated C++ functions
+        aligned with Carbon's defaults while staying broadly permissive of
+        different `const`-correct C++ implementations (still assuming public
+        C++ APIs do not use `mutable` or `const_cast<T>` to return a mutable
+        reference to a `const` parameter, and heuristically treating mutable
+        reference returns as non-`shared` across threads per `2026-03-24` part
+        2, attendees: `josh11b`, `zygoloid`, `chandlerc`).
     -   **Rejected alternative (`safety_44`, superseded by `safety_33b` on
         `2026-03-31`):** Assume no overlap on C++ returns (noting C++ returns
         could reference C++ globals and are otherwise unconstrained) so calls

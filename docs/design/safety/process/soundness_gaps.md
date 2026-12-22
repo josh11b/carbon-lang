@@ -156,14 +156,16 @@ Seven cross-cutting changes resolve clusters of gaps together:
     intersection-checked `maybe_const_or_shared` container accessors resolve
     Gaps #8, #15, #16, #65, and #66 (and unblock Gaps #7, #9, #40, #46, #49, and
     #59).
-5.  **Commuting erased external place sets, `^X.deps`, `repeat(E)`, `E(^ret)`,
-    and scoped `[[ignores]]`:** Preserving explicit external place sets at
-    generic
-    call sites, tracking transitive unowned dependencies, closing higher-order
-    effects under `0..N` repetition and `^return` parameterization, and
-    checking parameter-scoped `[[ignores]]` by entry invalidation resolve Gaps
-    #17, #20, #39, #40, #55, and #64 (and close parts of Gaps #1(2), #12, #44,
-    and #56).
+5.  **Commuting erased external place sets, qualifier-only `^default`/`.any`
+    narrowing, `^X.deps`, `repeat(E)`, `E(^ret)`, and scoped `[[ignores]]`:**
+    Preserving explicit external place sets at generic call sites, giving
+    `^default` and `.any` per-constituent qualifier-only narrowing with no
+    type-based filtering (`2026-12-21` decision), tracking transitive unowned
+    dependencies, closing higher-order effects under `0..N` repetition and
+    `^return` parameterization, and checking parameter-scoped `[[ignores]]` by
+    entry invalidation resolve Gaps #17, #20, #39, #40, #55, #64, and #78 (and
+    close or simplify parts of Gaps #1(2), #2, #3, #4(1), #12, #44, #46(2), and
+    #56).
 6.  **Opaque `^unsafe T*`, directional adapter/variance/mutability rules, and
     restricted inner flow-sensitive place sets:** Requiring `unsafe` to
     dereference `^unsafe T*` directly (with `maybe_unsafe` opt-in rather than
@@ -204,26 +206,24 @@ place-set parameter `^A` breaks down in four ways:
     ([alias_tracking.md](../alias_tracking.md#variance-and-implicit-conversions)).
     A single place-set parameter with one mutability cannot serve both mutable
     and `const` fields.
-2.  **`unknown` invalidation gated on callee-side mutability misses
-    `Cpp.X(^A)`:** Under
-    [temporal_safety.md](../temporal_safety.md#preventing-invalidation),
+2.  **`unknown` invalidation on `Cpp.X(^A)` misses explicit class parameters:**
+    Under [temporal_safety.md](../temporal_safety.md#preventing-invalidation),
     mutable-owner filtering in `invalidate(^any)` checks _callee-side_
     mutability (otherwise an `unknown` function taking
     `const ref items: Core.Buf(i32)` would invalidate a mutable caller's
-    `^items.Elts`). Because `Cpp.X(^A of Cpp.std.vector(i32))` declares `^A`
-    `maybe_const`, a C++ factory
-    `X Make(std::vector<int>& v, [[clang::lifetimebound]] const Cfg& c)` returns
-    `Cpp.X(^default.any)` (mutable-return `const`-exclusion applies only to `T&`
-    and `T*`, not class returns). When `c` is `const`, `^default` deduces as
-    `const` ([places.md](../places.md#always-const-and-preserving-const)),
-    giving `x` a `const` `^A`. Calling `x.DoThing()` then lacks callee write
-    access to `^A` and fails to invalidate `^v.owned`, causing use-after-free in
-    strict Carbon on non-buggy C++. Separately,
+    `^items.Elts`). Previously, `Cpp.X(^A of Cpp.std.vector(i32))` declared `^A`
+    `maybe_const`, so a C++ factory
+    `X Make(std::vector<int>& v, [[clang::lifetimebound]] const Cfg& c)`
+    poisoned `^A` to `const` under single-qualifier `^default.any`. Once `Cpp.X`
+    declares its mutable parameter `^M mutable` (per item 1 above), the
+    `2026-12-21` qualifier-only `^default.any` narrowing rule (Gap #78) applies
+    uniformly to class returns as well as `T&`/`T*`, eliminating the
+    `const Cfg&` poisoning hazard. What remains is that
     [places.md](../places.md#erased-external-place-sets-and-xany) excludes
     explicit external place sets of concrete types from `^self.any`, and
     [places.md](../places.md#any) defines `^any` only in returns over function
     parameters; the rules do not yet specify that `unknown` on a method of
-    `Cpp.X(^A)` reaches class parameter `^A` (needed even for
+    `Cpp.X(^M)` reaches explicit mutable class parameter `^M` (needed even for
     `void DoThing() const { v_ptr->clear(); }` where `self` is `const ref`).
 3.  **Nested, parameterized, and recursive pointer fields hit invariance and
     acyclicity:**
@@ -273,7 +273,8 @@ checked or marked `unsafe`.
     classes fall back to `unsafe`.
 -   **`unknown` reachability:** Make `unknown` traverse explicit mutable class
     place-set parameters (`^M`) even through `const ref self` (unified with
-    Gap #40).
+    Gap #40 and Gap #78's `Q = mutable` reachability set; factory `Cpp.X(^M)`
+    returns already exclude `const` inputs under Gap #78).
 -   **C++ base classes and shallow `Core.Optional` covariance:** Recurse
     synthesis into C++ base classes, and require `unsafe` on derived-to-base
     upcasts from parameterized synthesized C++ classes to unparameterized C++
@@ -327,15 +328,17 @@ reference parameters.
 
 **Possible solution(s) [Clear direction with open choices]:**
 
--   **Shallow non-overlap plus explicit capture bounds:** Do not annotate
-    capture-capable mutable C++ parameters (`ref x: Cpp.X(^A)`) with deep
-    non-overlap (`^`), which contradicts widening `^A` to include `^v`. Emit
-    shallow non-overlap between `^x` and other mutable `ref` parameters paired
-    with an explicit capture constraint `[[^v.any <= ^A]]` (qualifier-filtered
-    into `^M` and `^C` under Gap #1, without `.(as T)` type filtering per the
-    `2026-12-21` decision), letting pass-2 deduction widen
-    flow-sensitive `x: Cpp.X()` automatically while rejecting non-widening
-    static types.
+-   **Shallow non-overlap plus explicit capture bounds:** Keep the conservative
+    "shared XOR mutable" rule (reaffirmed `2026-12-21`) for ordinary C++
+    reference parameters so C++ implementations that assume non-aliasing stay
+    protected, while exempting capture-capable mutable C++ parameters
+    (`ref x: Cpp.X(^A)`) from deep non-overlap (`^`), which contradicts widening
+    `^A` to include `^v`. Emit shallow non-overlap between `^x` and other
+    mutable `ref` parameters paired with an explicit capture constraint
+    `[[^v.any <= ^A]]` (qualifier-filtered into `^M` and `^C` under Gap #1,
+    without `.(as T)` type filtering per the `2026-12-21` decision), letting
+    pass-2 deduction widen flow-sensitive `x: Cpp.X()` automatically while
+    rejecting non-widening static types.
 -   **Transitive and untyped captures:** For transfer functions such as
     `CopyPtr(X& dst, const X& src)`, preserve the mutability of `src`'s mutable
     parameter `^M_src` when widening `dst`'s `^M_dst`, and include `^v.owned`
@@ -406,17 +409,29 @@ resolution, and clarify aliasing/copying semantics for copying-value-rep
         parameters (avoiding splitting thunks and ABIs by value category) and
         rely on `[[clang::lifetimebound]]` or explicit `const ref` when C++
         depends on scalar address identity.
--   **Open core tradeoff on view returns:** Mapping unannotated `const&` to
-    `const ref` whenever the return carries an external place-set parameter
-    breaks temporary arguments (such as `unordered_map::at(MakeKey())` or
-    `Find(v, 42)`) and still misses out-parameter view producers
+-   **Open core tradeoff (confined to `const` C++ returns):** Under the
+    `2026-12-21` qualifier-only `^default.any` narrowing rule (Gap #78),
+    **mutable C++ returns** (`T&`, `T*`, `std::span<T>`, `Cpp.X(^M mutable)`,
+    such as non-`const` `V& unordered_map::at(const Key&)`) use `Q = mutable`
+    and already exclude `const` parameters (retaining only mutable external
+    place sets or shallow-`const` owners inside them), so temporary arguments
+    like `map.at(MakeKey())` do not invalidate mutable returns even if `const&`
+    maps to `const ref`. Conversely, under the `2026-12-21` C++ automatic
+    labeling principle, all **`const` C++ return forms** (`const&`, `const*`,
+    `std::string_view`, `std::span<const T>`, `Cpp.ConstView(^C const)`) must
+    share one uniform rule rather than special-casing `const&`/`const*`. Mapping
+    unannotated `const&` to `const ref` for all `const`-returning functions
+    still breaks temporary arguments on `const` lookups (such as
+    `const V& unordered_map::at(MakeKey()) const` or `Find(v, 42) -> const T*`)
+    and misses out-parameter view producers
     (`void MakeView(const std::string& s, std::string_view& out)`). Candidate
-    directions to compare: (a) keep `const ref` when a return or out-parameter
-    carries an external place set while allowing lifetime-extended temporary
-    arguments whose place feeds the return; (b) require
-    `[[clang::lifetimebound]]` on view/span-returning C++ functions and mark
-    unannotated ones `unsafe`; or (c) add a "borrowed value" parameter mode that
-    contributes its place set to returns without rejecting temporaries.
+    directions to compare for `const` returns and out-parameters: (a) keep
+    `const ref` when a `const` return or out-parameter carries a place set while
+    allowing lifetime-extended temporary arguments whose place feeds the return;
+    (b) require `[[clang::lifetimebound]]` on `const` view/span-returning C++
+    functions and mark unannotated ones `unsafe`; or (c) add a "borrowed value"
+    parameter mode that contributes its place set to returns without rejecting
+    temporaries.
 
 ### 4. Zero-`unsafe` strict-mode hazards on non-buggy C++
 
@@ -443,12 +458,16 @@ framing; the heuristic gaps below remain open):
     }
     ```
 
-    Because `F3`/`F4` exclude `const` parameters from mutable returns, the
-    translated return is `^fb.any ref i32` and requires no `unsafe`. Destroying
-    `u` leaves the returned reference valid in strict Carbon -> use-after-free.
-    Additionally, `^(b, *p).any` omits explicit external place sets of concrete
-    mutable parameters such as `ref b: Cpp.D(^A)`
-    ([places.md](../places.md#erased-external-place-sets-and-xany)).
+    Because `F3`/`F4` previously excluded `const` parameters from mutable
+    returns by way of `^(b, *p).any`, the translated return was
+    `^fb.any ref i32` and required no `unsafe`. Destroying `u` leaves the
+    returned reference valid in strict Carbon -> use-after-free. (The companion
+    issue -- that `^(b, *p).any` omitted explicit mutable external place sets
+    such as `ref b: Cpp.D(^A)`, `std::span<int>::operator[]() const -> int&`,
+    and `const std::vector<int*>& -> int&` -- is resolved in direction by
+    replacing `^(b, *p).any` with uniform qualifier-only `^default.any`
+    narrowing under Gap #78, leaving shallow-`const` owning smart pointers
+    `std::unique_ptr` and `std::shared_ptr` as the remaining part of item 1.)
 
 2.  **Return-only safe classification and `static`/global reference returns:**
     Safe-versus-`unsafe` classification checks only parameter types, ignoring
@@ -495,13 +514,26 @@ safe-versus-`unsafe` heuristic and strict-mode soundness claim.
 **Possible solution(s) [Needs deeper design]:**
 
 -   **Targeted heuristic fixes:**
-    -   Treat unannotated C++ functions taking shallow-`const` owners or views
-        (`const std::unique_ptr<T>&`, `const std::shared_ptr<T>&`,
-        `const std::span<T>&`) as requiring `unsafe` (or rejecting `const`,
-        `shared`, and value arguments without `unsafe`), because even
-        `void Mutate(const std::unique_ptr<int>&)` can mutate through a `const`
-        handle. Also include explicit mutable external place sets of parameters
-        in mutable return place sets (Gap #17).
+    -   Replace `cpp_interop.md#returns`'s separate `^(b, *p).any` rule with
+        Gap #78's uniform qualifier-only `^default.any` narrowing
+        (`Q = mutable` for C++ non-`const` returns, `Q = const` for C++ `const`
+        returns), automatically retaining explicit mutable external place sets
+        even behind `const` parameters (`std::span<int>::operator[]() const`,
+        `const std::vector<int*>&`, `ref b: Cpp.D(^A)`). For shallow-`const`
+        C++ smart pointers (`const std::unique_ptr<T>&`,
+        `const std::shared_ptr<T>&`), choose between:
+        1.  **Model `Cpp.std.unique_ptr` as shallow-`const` (preferred under
+            the `2026-12-21` C++ automatic-labeling principle, unified with
+            Gaps #40, #46(2), and #78):** Keep `Core.Box` deep-`const`, while
+            defining `Cpp.std.unique_ptr`'s `^Elt` not to inherit `const` from
+            `self` (like `Core.Rc`, while keeping `shared` deep and blocking
+            `shared -> value` into C++ `const&` per Gap #46). Then
+            `ExtractOrFallback` automatically includes `^u.Elt` in
+            `mutable(^default.any)` and Gap #40's `unknown` invalidates and
+            borrow-checks `^u.Elt` safely with zero `unsafe`.
+        2.  **Require `unsafe` on shallow-`const` C++ `const&` calls:** Treat
+            unannotated C++ functions taking `const std::unique_ptr<T>&` (or
+            transitive wrappers per Gap #46(2)) as requiring `unsafe`.
     -   Keep synthesized class arity independent of pointee completeness behind
         C++ owning indirections (`std::unique_ptr`, `std::shared_ptr`,
         `std::vector`, `std::list`): never propagate synthesized external
@@ -965,17 +997,28 @@ define the ownership and concurrency mapping for `std::shared_ptr<T>` and
 
 **Possible solution(s) [Clear direction with open choices]:**
 
--   **Block `shared` to value at C++ `const&` for synchronized types:** Reject
-    implicit `shared` to value conversion at C++ `const&` boundaries for any
-    type transitively containing `guarded`, `Core.Atomic`, `Core.Mutex`, or
-    `Core.UnsafeCell` storage (Gap #8).
--   **Propagate shallow `const`ness recursively into Gap #4(1):** Mark any C++
-    type transitively containing `std::unique_ptr<U>` (for non-`const` or
-    shallow-`const` `U`), `std::shared_ptr<U>`, `std::span<U>`, raw pointers, or
-    `mutable` fields -- across struct fields, base classes, and owning
-    containers (`std::vector`, `std::optional`, `std::array`, `std::pair`,
-    `Core.Box`, `Core.Buf`) -- as shallow-`const`, requiring `unsafe` on all
-    unannotated C++ `const&` calls (both `shared` and non-`shared`).
+-   **Block `shared` to value at C++ `const&` for synchronized and
+    shallow-`const` types:** Reject implicit `shared` to value conversion at C++
+    `const&` boundaries for any type transitively containing `guarded`,
+    `Core.Atomic`, `Core.Mutex`, `Core.UnsafeCell` (Gap #8), or shallow-`const`
+    storage (`std::unique_ptr`, `std::shared_ptr`, `std::span`, raw pointers, or
+    `mutable` fields).
+-   **Model `Cpp.std.unique_ptr` as shallow-`const` (simplifying Gap #46(2)
+    with Gaps #4(1), #40, and #78):** Rather than forcing `unsafe` onto every
+    C++ `const&` call whose parameter transitively wraps `std::unique_ptr<U>`
+    (such as `Cpp.C` or `std::vector<std::unique_ptr<std::vector<int>>>`),
+    define `Cpp.std.unique_ptr(U)`'s `^Elt` as shallow-`const` (matching C++'s
+    actual `const` semantics, like `Core.Rc`: `^Elt` does not inherit `const`
+    from `self` and value acquisition borrows `Cpp.std.unique_ptr` shallowly,
+    while keeping `Core.Box` deep-`const`, keeping `shared` deep on
+    `Cpp.std.unique_ptr`, and letting `Core.CppCompat.Const(U)` force `const`
+    for `std::unique_ptr<const U>`). Combined with Gap #78's `Q = mutable`
+    reachability set and Gap #40's unified `unknown` traversal (which treats
+    reachable `mutable` places as potentially mutated and invalidates their
+    owned storage), `MutateC`, `ClearNested`, and Gap #4(1)'s
+    `ExtractOrFallback` are all checked soundly without `unsafe` markers. Keep
+    the transitive `unsafe` fallback for C++ `mutable` fields (unless modeled)
+    and as an alternative if `Cpp.std.unique_ptr` stays deep-`const`.
 -   **Classify `std::shared_ptr<T>` as a non-`shared` multi-owner:** Map mutable
     `std::shared_ptr<T>` to an `abstract unsafe disjoint owned ^Q` multi-owner
     (matching `Core.Rc`, shallow-`const`, with `operator*` `unsafe` per
@@ -984,10 +1027,9 @@ define the ownership and concurrency mapping for `std::shared_ptr<T>` and
     modeled as `Core.Arc`-like (for deep-`const` `T` only), require `shared(^Q)`
     or `unsafe` on `std::shared_ptr<T>` to `std::shared_ptr<const T>`
     conversions.
--   **Open choices:** Ergonomic tradeoffs of transitive shallow-`const`
-    `unsafe` markers without C++ annotations (coupled to Gap #4), exempting
-    `std::unique_ptr<const T>` (`Core.CppCompat.Const(T)`) when `T` is
-    deep-`const`, and `std::shared_ptr<const T>` conversion rules. On
+-   **Open choices:** Shallow-`const` `Cpp.std.unique_ptr` versus transitive
+    `unsafe` markers (coupled to Gap #4(1)), and `std::shared_ptr<const T>`
+    conversion rules. On
     `2026-12-15` (Unit 44 comments), `danakj` noted that (a) forming a value
     argument of a `guarded`-containing struct such as `SyncState` from
     `shared ref` without holding its guard should already be rejected at
@@ -3490,19 +3532,24 @@ guarantee for shallow-`const` and multiple-ownership wrappers.
 
 **Possible solution(s) [Clear direction with open choices]:**
 
--   **Transitive traversal through mutable pointers and `Core.Rc`:** Define
-    `unknown`'s invalidation to traverse transitively from all
-    arguments (including through `const ref`, value parameters, and owned
-    storage) into every reachable mutable external place set and mutable
-    `Core.Rc` (`unsafe owned`) place set, stopping at `shared` boundaries (and
-    using Gaps #16 and #17 so explicit and hidden place sets are visible).
+-   **Unify `unknown` traversal with Gap #78's `Q = mutable` reachability
+    set:** Define `unknown` to traverse the exact same statically `mutable`,
+    non-`shared` reachability set used by Gap #78 for `mutable` return slots
+    (including mutable external place sets, `Core.Rc` `unsafe owned` place
+    sets, and shallow-`const` `Cpp.std.unique_ptr` owned place sets even when
+    reached behind `const ref` or value parameters, stopping at `shared`
+    boundaries and using Gaps #16 and #17 so explicit and hidden place sets are
+    visible) -- treating reachable mutable places as potentially mutated
+    (blocking active immutable borrows) and invalidating their owned storage.
     Narrow [temporal_safety.md](../temporal_safety.md#preventing-invalidation)'s
-    isolation guarantee to single owners reached strictly through `const` or
-    value paths containing no mutable external pointers or `Core.Rc`.
+    isolation guarantee to single deep-`const` owners reached strictly through
+    `const` or value paths containing no mutable external pointers, `Core.Rc`,
+    or shallow-`const` `Cpp.std.unique_ptr`.
 -   **Open choice for `Core.ThreadLocal`:** Zero-field `TlsClearer` still
     reaches `Core.ThreadLocal` storage; close this either by adopting
     re-entrancy-trapping `Core.ThreadLocal.With` (Gap #24) or by having
-    `unknown` invalidate `Core.ThreadLocal` owned data.
+    `unknown` invalidate `Core.ThreadLocal` owned data. Related to Gaps #1(2),
+    #4(1), #16, #17, #46(2), and #78.
 
 ### 41. `Core.Rc` self-destruction cycles and function-local `abstract` place sets
 
