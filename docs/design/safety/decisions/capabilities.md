@@ -724,7 +724,10 @@ for future work.
         that could be part of `T` (adapters, bases/deriveds, field types),
         rather than borrowing all of a coarse place set `^x`.
     -   **Pluses / Minuses:** Optional backwards-compatible precision
-        relaxation; no separate pluses/minuses recorded in `safety_31`.
+        relaxation; no separate pluses/minuses recorded in `safety_31`. On
+        `2026-12-21` (`josh11b`, `chandlerc`), Carbon decided against
+        type-based filtering on place sets for now (see
+        [places_and_place_sets.md#qualifier-only-narrowing-on-default-and-any-no-type-based-filtering](places_and_place_sets.md#qualifier-only-narrowing-on-default-and-any-no-type-based-filtering)).
 -   **Opting out of immutable borrows for generic value bindings**
     (`safety_31`, `safety_33b`, `safety_summit_2025_07`):
     -   When a generic type `T`'s value representation is unknown,

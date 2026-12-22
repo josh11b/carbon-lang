@@ -138,14 +138,14 @@ auto CreateX(std::vector<int>& v) -> X;
 // Carbon: `X` synthesizes to `Cpp.X(^A of Cpp.std.vector(i32))`.
 fn UseCppCapture() {
   var v: Cpp.std.vector(i32);
-
-  // `x`'s omitted place-set argument tracks `^v` flow-sensitively from
-  // `Cpp.CreateX(ref v)` (narrowed from `^v.any` by
-  // `^A of Cpp.std.vector(i32)`), so `v.push_back` does not invalidate `x`.
-  var x: Cpp.X() = Cpp.CreateX(ref v);
-
   v.push_back(1);
   v.push_back(2);
+
+  // `x`'s omitted place-set argument tracks `^v.any` flow-sensitively from
+  // `Cpp.CreateX(ref v)` (covering `^v` and `^v.owned`, without type-based
+  // filtering; a later `v.push_back` would conservatively invalidate `x`
+  // unless `CreateX` is wrapped to return `Cpp.X(^v)`).
+  var x: Cpp.X() = Cpp.CreateX(ref v);
 
   // Flow-sensitive place set of `i_ptr` is `^v.owned` (assuming `std::vector`
   // exposes an owning place set for its elements).

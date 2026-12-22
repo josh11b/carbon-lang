@@ -66,10 +66,14 @@ Alias tracking supports two core requirements:
 Two place sets `^X` and `^Y` _overlap_ when a place in `^X` is a prefix of a
 place in `^Y` (or the other way around), separated only by field members or
 `may_overlap owned` place sets (defined in [ownership](ownership.md)). This
-holds even when `^X` and `^Y` have different types. For example, `^a.b` and
-`^a.b.c` overlap when `c` is a field or a `may_overlap owned` place set, whereas
-`^a.b` and `^a.b.Elt` do not overlap when `Elt` is a `disjoint owned` heap
-allocation.
+holds even when `^X` and `^Y` have different types: Carbon does not use
+place-set types to infer non-overlap or filter `.any` reachability sets,
+because adapters, sum types, C++ unions, C++ casts, and `unsafe` code make
+type-based non-overlap unreliable and avoiding it limits how violated
+assumptions about unsafe code escalate into undefined behavior. For example,
+`^a.b` and `^a.b.c` overlap when `c` is a field or a `may_overlap owned` place
+set, whereas `^a.b` and `^a.b.Elt` do not overlap when `Elt` is a `disjoint
+owned` heap allocation.
 
 Unannotated parameters use `^default`, so omitted place sets in a signature may
 alias:

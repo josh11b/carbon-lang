@@ -398,3 +398,4 @@ extended-types proposal.
 -   [Mapping C++ const-reference parameters](cpp_interop_and_permissive_mode.md#mapping-c-const-reference-parameters)
 -   [Heuristic safety classification and aliasing for calling C++](cpp_interop_and_permissive_mode.md#heuristic-safety-classification-and-aliasing-for-calling-c)
 -   [Place-set shortcuts (implicit introduction, disjoint caret, `^any`, member shorthand)](places_and_place_sets.md#place-set-shortcuts-implicit-introduction-disjoint-caret-any-member-shorthand)
+-   [Qualifier-only narrowing on `^default` and `.any` (no type-based filtering)](places_and_place_sets.md#qualifier-only-narrowing-on-default-and-any-no-type-based-filtering)

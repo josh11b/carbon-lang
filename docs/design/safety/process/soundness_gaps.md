@@ -314,7 +314,8 @@ Under current rules, no translated signature makes this track the capture:
     an omitted argument on `ref x: Cpp.X()` introduces a fresh parameter
     `^_1 <= ^default` that never widens `x`'s `^A` to include `^v`.
 -   Capturing a subobject or element (such as `&pair.i` or `&v[0]` into
-    `Cpp.X(^A of i32)`) requires `^default.any.(as i32)`, not only `^v`.
+    `Cpp.X(^A of i32)`) requires `^default.any` (filtered by qualifier only, not
+    type, per the `2026-12-21` no-type-filtering decision), not only `^v`.
 
 If `Attach` is called without widening `x`'s place set, a later `x.DoThing()`
 does not invalidate `^v.owned`.
@@ -330,8 +331,9 @@ reference parameters.
     capture-capable mutable C++ parameters (`ref x: Cpp.X(^A)`) with deep
     non-overlap (`^`), which contradicts widening `^A` to include `^v`. Emit
     shallow non-overlap between `^x` and other mutable `ref` parameters paired
-    with an explicit capture constraint `[[^v.any.(as T) <= ^A]]` (or split
-    into `^M` and `^C` under Gap #1), letting pass-2 deduction widen
+    with an explicit capture constraint `[[^v.any <= ^A]]` (qualifier-filtered
+    into `^M` and `^C` under Gap #1, without `.(as T)` type filtering per the
+    `2026-12-21` decision), letting pass-2 deduction widen
     flow-sensitive `x: Cpp.X()` automatically while rejecting non-widening
     static types.
 -   **Transitive and untyped captures:** For transfer functions such as
@@ -5579,21 +5581,17 @@ or smuggling `const`/`shared` into `mutable`-constrained types (`RingQueue`).
 
 **Possible solution(s) [Clear direction with open choices]:**
 
--   **Option A — Per-constituent mutability/`shared` tracking (or separate
-    return/reachability projections):** Revisit
-    [places.md](../places.md#single-namespace-and-unions)'s single-qualifier
-    union rule so `.any` preserves each constituent's own `const` and `shared`
-    qualifiers (for example, `^a.any` keeps `^a` non-`shared` mutable while
-    keeping `^a.owned` `shared`, so `IdArc` returns mutable `ref Core.Arc(i32)`
-    while dereferencing `shared` contents stays `shared`, and `GetInt` only
-    allows returning a `const` constituent when the return type is
-    `const`/`maybe_const`).
--   **Option B — Keep single-qualifier unions, guard `mutable` `.any`, and
-    require precise non-`.any` returns:** Keep single-qualifier unions, specify
-    that `^P.any` is `mutable` only when `^P` is `mutable` and `^P.any` cannot
-    contain any `const`, `maybe_const`, or `shared`
-    owned/external/erased-external constituents, and require precise non-`.any`
-    return place sets (`-> ^x ref T`, `-> ^a ref Core.Arc(i32)`, `-> ^arr u8`)
-    whenever generic `T`, `Core.Arc`, or `const`-bearing types appear in
-    `^default` (still requires addressing `IdArc` / `^a.any` on `Core.Arc` for
-    invalidation versus return positions). Related to Gaps #14, #17, and #67.
+-   **Adopted direction (`2026-12-21`, `josh11b`, `chandlerc`) — Qualifier-only
+    per-constituent narrowing on `^default` and `.any` (no type-based
+    filtering):** Keep explicit user-written unions `^(A, B)` single-qualifier
+    ([places.md](../places.md#single-namespace-and-unions)), while giving
+    wildcard reachability sets (`^default` and `.any`) per-constituent
+    `(mutability, shared)` qualifiers narrowed solely by static convertibility
+    (`<= Q` under `mutable <= maybe_const <= const`, with `shared` separate) to
+    the target slot's qualifier `Q` — with no type-based filtering (see
+    [decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#qualifier-only-narrowing-on-default-and-any-no-type-based-filtering)).
+    This resolves `Identity`, `IdArc`, `ConcreteStr`, `MakeQueue`, and
+    `const`-correct C++ non-`const` returns uniformly while keeping `GetInt`
+    sound. Remaining open choice: exact `shared` target narrowing (coupled to
+    Gaps #14 and #66); spec propagation pending Gap #67 Blockers 2–3. Related to
+    Gaps #14, #17, and #67.

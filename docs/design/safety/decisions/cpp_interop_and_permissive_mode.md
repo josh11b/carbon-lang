@@ -330,20 +330,26 @@ questions and future work:
     global mutation can violate it without `unsafe`. Human review aligned
     `cpp_interop.md` with the `2026-03-18` aspirational-goal framing while
     leaving those heuristic gaps open in `process/soundness_gaps.md` gap 4.
--   **Translated signature consistency (`2026-12-13`):** Agent review updated
-    [cpp_interop.md](../cpp_interop.md#parameter-aliasing) and
-    [cpp_interop.md](../cpp_interop.md#returns) to show `unknown` consistently
-    on translated C++ signatures, noted `Cpp.X()` capture narrowing from
-    `^v.any` to `^v` through typed `^A of Cpp.std.vector(i32)`, and narrowed
+-   **Translated signature consistency (`2026-12-13`, updated `2026-12-21`):**
+    Agent review updated [cpp_interop.md](../cpp_interop.md#parameter-aliasing)
+    and [cpp_interop.md](../cpp_interop.md#returns) to show `unknown`
+    consistently on translated C++ signatures and narrowed
     [mutability.md](../mutability.md#mutability-on-place-sets) so the `const&`
     value-parameter rule applies to functions not returning `const&` or `const*`
-    (marking C++ `const` methods and `const&`-returning functions as open).
+    (marking C++ `const` methods and `const&`-returning functions as open). The
+    `2026-12-13` note that `Cpp.X()` narrowed `^v.any` to `^v` through typed
+    `^A of Cpp.std.vector(i32)` was superseded on `2026-12-21` (`josh11b`,
+    `chandlerc`), which rejected implicit type-based filtering on `.any` (see
+    [places_and_place_sets.md#qualifier-only-narrowing-on-default-and-any-no-type-based-filtering](places_and_place_sets.md#qualifier-only-narrowing-on-default-and-any-no-type-based-filtering)).
 
 ## Related decisions in other topic files
 
 -   Default return place set (`^default.any`) versus narrow, `^permissive`,
     `^unsafe`, `^volatile`, and Rust-style defaults: see
     [places_and_place_sets.md#default-return-place-set-defaultany-versus-narrow-and-mode-specific-defaults](places_and_place_sets.md#default-return-place-set-defaultany-versus-narrow-and-mode-specific-defaults).
+-   Qualifier-only narrowing on `^default` and `.any` (no type-based filtering,
+    aligning C++ automatic labeling with Carbon defaults): see
+    [places_and_place_sets.md#qualifier-only-narrowing-on-default-and-any-no-type-based-filtering](places_and_place_sets.md#qualifier-only-narrowing-on-default-and-any-no-type-based-filtering).
 -   Non-destructive move alongside destructive move for C++ interop (decided
     on
     [2026-03-10](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.uohs4zpoythf)):

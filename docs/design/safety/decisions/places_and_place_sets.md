@@ -1777,6 +1777,121 @@ owner (`T` holding `^items Core.Buf(i32)*` and calling `self.items->Clear()`).
 Human review adopted defining untyped `^A.erased_external` to include all
 external place sets of places in `^A`.
 
+## Qualifier-only narrowing on `^default` and `.any` (no type-based filtering)
+
+-   **Status:** decided _(`2026-12-21`; `shared` target narrowing remains
+    coupled to Gaps `#14`/`#66`/`#78`)_
+-   **Units:** [safety_33b](../units/safety_33b_place_sets_in_returns.md),
+    [safety_33](../units/safety_33_place_set_parameter_declarations.md),
+    [safety_44](../units/safety_44_calling_cpp.md)
+-   **Related:**
+    [places.md#type-compatibility-and-aas-t](../places.md#type-compatibility-and-aas-t),
+    [alias_tracking.md#overlap-and-default-aliasing](../alias_tracking.md#overlap-and-default-aliasing),
+    [cpp_interop.md#returns](../cpp_interop.md#returns),
+    [cpp_interop_and_permissive_mode.md](cpp_interop_and_permissive_mode.md#heuristic-safety-classification-and-aliasing-for-calling-c),
+    [capabilities.md#open-const-and-borrow-refinements](capabilities.md#open-const-and-borrow-refinements)
+
+### Problem
+
+Under [places.md](../places.md#single-namespace-and-unions), place-set unions
+carry a single combined mutability (`const ^(A, B) == ^(const A, B)`), and
+`shared` place sets are mutually exclusive with non-`shared` place sets. When
+`^default` or `.any` collects reachable places of mixed qualifiers — such as a
+`mutable` container alongside a `Core.Str` (`const` external place set), a
+`Core.Arc` (`shared` owned storage), a `const` parameter, or a generic `T` —
+single-qualifier `.any` poisons mutable returns to `const`, errors on `shared`,
+and fails on `mutable`-constrained return types such as `RingQueue` or C++
+non-`const` returns (`T&`, `T*`, `std::span<T>`, synthesized C++ classes). At
+the same time, using a place set's type (`of T`) to filter incompatible-type
+places out of `.any` or infer non-overlap raises soundness concerns across
+adapters, sum types, C++ unions, C++ casts, and `unsafe` code.
+
+### Options considered
+
+1.  **Per-constituent `^default` and `.any` with qualifier-only narrowing (no
+    type-based filtering)** (`2026-12-21`, `josh11b`, `chandlerc`; adopted)
+    -   Keep explicit user-written unions `^(A, B)` single-qualifier.
+    -   Give wildcard reachability sets (`^default` and `.any`) per-constituent
+        `(mutability, shared)` qualifiers (single-owned places and fields
+        inherit from their owner; external place sets and `Core.Rc.owned` keep
+        their own; `Core.Arc.owned` stays `shared`).
+    -   In a target slot expecting qualifier `Q`, `^P.any` keeps only the
+        constituents whose static qualifier inside the function is convertible
+        to `Q` (`mutable <= maybe_const <= const`, with `shared` separate) —
+        with **no filtering by type**:
+        -   `Q = mutable` (Carbon `mutable`-constrained parameters such as
+            `RingQueue`/`Cpp.X`, all C++ non-`const` returns, and Carbon
+            omitted `-> ref`/`T*`/`Core.Slice(T)` returns when `^default` has a
+            `mutable` contributor and no `maybe_const` contributor): keeps only
+            statically `mutable`, non-`shared` constituents (and only `mutable`
+            erased external place sets of symbolic `T` at instantiation).
+        -   `Q = maybe_const` (Carbon const-preserving returns when `^default`
+            has a `maybe_const` contributor): keeps statically `mutable` and
+            `maybe_const`, non-`shared` constituents (excluding statically
+            always-`const` and `shared`, while retaining polymorphic erased
+            external place sets of symbolic `T`).
+        -   `Q = const` (Carbon and C++ `const` returns): keeps all
+            non-`shared` constituents as `const`.
+        -   Invalidation effects (`invalidate(^P.any)`) cover all reachable
+            mutable and `shared` owners without conflict.
+    -   **Pluses:** Keeps automatic place-set assignment for unannotated C++
+        function signatures aligned with Carbon's default as closely as
+        possible while staying broadly permissive of different `const`-correct
+        C++ implementations (`josh11b`); avoids relying on place-set types to
+        filter `.any` or infer non-overlap, limiting how violations of
+        assumptions about unsafe code, adapters, sum types, C++ unions, or C++
+        casts can escalate into undefined behavior (`josh11b`, `chandlerc`).
+    -   **Minuses:** Conservatively retains unrelated-type places in
+        `^default.any` (for example, `UseCppCapture` in
+        [cpp_interop.md](../cpp_interop.md#calling-c-functions-and-tracking-captures)
+        tracks full `^v.any` unless wrapped to return `Cpp.X(^v)`); generic
+        `const ref` functions using omitted `^default.any` still retain
+        symbolic `T`'s `const` erased external place sets unless they write a
+        precise non-`.any` return such as `-> ^b.Elts ref T`.
+2.  **Filter `.any` by target type (`of T`) in addition to qualifier**
+    (rejected `2026-12-21`, `josh11b`, `chandlerc`)
+    -   **Pluses:** Drops unrelated-type `const` erased external place sets
+        (such as `Core.Str`'s `char`) in generic `const ref` wrappers and drops
+        unrelated-type owned storage (such as `^v.owned` of `i32`) in
+        `Cpp.CreateX(ref v)`.
+    -   **Minuses:** Relies on type-based filtering or non-overlap that is
+        unreliable across adapters, sum types, C++ unions, C++ casts, and
+        `unsafe` code, increasing how violations of assumptions about unsafe
+        code escalate into undefined behavior (`josh11b`, `chandlerc`).
+3.  **Keep single-qualifier `.any` and either reject `^P.any` in `mutable`
+    positions or gate it on a structural absence-of-`const`/`shared` check**
+    (rejected `2026-12-21`, `josh11b`)
+    -   **Pluses:** Keeps `.any` single-qualifier.
+    -   **Minuses:** Fails on automatic place-set assignment for unannotated
+        `const`-correct C++ functions (which lack explicit `^arr` labels and
+        routinely combine `const` parameters, `std::string_view`,
+        `std::shared_ptr`, or containers of views with mutable returns) and
+        creates concrete-versus-generic cliffs in Carbon.
+
+### Decision and rationale
+
+Adopted option 1 on `2026-12-21` (`josh11b`, `chandlerc`). Carbon does not
+filter place sets or infer non-overlap using types at this time: adapters, sum
+types, C++ unions, C++ casts, and `unsafe` code make type-based filtering
+unreliable, and avoiding it limits how violations of assumptions about unsafe
+code escalate into undefined behavior. Using qualifier-only narrowing on
+per-constituent `^default` and `.any` satisfies the C++ interoperability goal
+that automatic place-set assignment for unannotated C++ function signatures
+match Carbon's defaults as closely as possible while staying broadly permissive
+of different `const`-correct C++ implementations.
+
+### Agent analysis
+
+Agent analysis (`2026-12-21`) additionally noted that implicit type-based
+filtering would leak private field types into public contracts (for example,
+adding a private `Entry` field to `Stats` would silently widen
+`Lookup(ref stats: Stats, ref table: Core.Buf(Entry)) -> ref Entry` and break
+callers), and verified that dropping type filtering keeps
+`GetInt[T: I](const ref x: T) -> ^x.any i32*` sound while confining the
+mutability-precision cost to generic `const ref` wrappers using `^default.any`
+(avoided by writing precise non-`.any` returns such as `Core.Buf.Ref`'s
+`-> ^Elts ref T`).
+
 ## Existential return place sets for disjoint subsets
 
 -   **Status:** decided _(Carbon will support existential return place sets

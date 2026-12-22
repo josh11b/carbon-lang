@@ -376,8 +376,11 @@ widening to `Core.CppCompat.VoidBase` to drop a specific element type (as in
 arenas), and dynamic downcasts from a base class or `dyn` interface (see
 [inheritance and dynamic polymorphism](inheritance.md#dyn-interfaces-and-dynamic-casts)).
 
-Place-set type compatibility governs only which types can inhabit a place set;
-it does not by itself authorize a safe value, reference, or pointer conversion.
+Place-set type compatibility governs only which types can inhabit a place set
+(for type deduction, omitted pointee types, direct compatibility checks, and
+member projections); it does not implicitly filter incompatible-type places out
+of `.any` or prove non-overlap (explicit `^A.(as T)` remains opt-in), and it
+does not by itself authorize a safe value, reference, or pointer conversion.
 Converting a value, reference, or pointer between `^A U*` / `^A ref U` and
 `^A T*` / `^A ref T` must also satisfy the underlying conversion rules (`as`,
 `Core.ImplicitAs`, or `unsafe as`):
