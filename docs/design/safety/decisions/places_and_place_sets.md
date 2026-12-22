@@ -1464,10 +1464,53 @@ parameters are resolved from constraints, and where overlap constraints live.
 
 ### Decision and rationale
 
-Adopted the rules above (`safety_33`). Open sub-questions: whether to also
+Adopted the rules above (`safety_33`). Reaffirmed on `2026-12-22` (`josh11b`):
+non-pointer parameterized classes stay invariant through `P1`-`P6` (preserving
+the `2026-07-14` invariance-first rollout). Opt-in by-value covariance on
+external class place-set parameters (candidate syntax:
+[PR #5389](https://github.com/carbon-language/carbon-lang/pull/5389)'s
+`implicit_from`, mirroring `implicit_into` for future contravariance) is
+deferred to a separate optional proposal after `P6` because variance is
+expected to be controversial and involves syntax choices while nothing
+normative in `P1`-`P18` depends on it. Open sub-questions: whether to also
 forbid unions of one deduced plus one explicit place set (set difference --
 likely forbid until a use case appears), and whether to support `[[^A == ^B]]`
 (complexity concern for general paths versus short alias use case).
+
+### Agent analysis
+
+Agent analysis (`2026-12-22`) verified that while
+[PR #5389](https://github.com/carbon-language/carbon-lang/pull/5389)'s
+`Core.ImplicitAsPrimitive` removes the move-only `Convert(self)` limitation for
+adapters such as `RingQueue` and `Core.BufWriter`, user-written
+`Core.ImplicitAsPrimitive` `impl`s still cannot cleanly replace built-in
+place-set covariance or `.Widen()`/`.AsConst()` helpers:
+
+-   Pass-1 `impl` lookup and coherence erase place-set parameters
+    ([erasure.md](../erasure.md#overloading-and-impl-selection)), causing
+    `Core.Slice(^A T) as Core.ImplicitAsPrimitive(Core.Slice(^B T))` to collide
+    with `final` identity `T as ImplicitAs(T)`
+    ([generics/details.md](/docs/design/generics/details.md)).
+-   Flow-sensitive destination place sets
+    (`var copy: Core.Slice(const i32) = s;`) omit the target place set in Pass 1
+    and select identity rather than a custom widening `impl`.
+-   `if`/`else` (`CommonTypeWith`) and multi-argument union deduction
+    (`Frob`, `DeduceSame`, `Same[^A](s1, s2)`) require computing a third union
+    type rather than converting one operand to the other.
+-   Non-transitivity of `Core.ImplicitAs`
+    ([implicit_conversions.md](/docs/design/expressions/implicit_conversions.md#extensibility))
+    blocks chaining `String -> Core.Str(^self.Elts)` with a user
+    `Core.Str(^self.Elts) -> Core.Str(^B)` conversion.
+
+By contrast, opt-in by-value covariance on erased external place-set parameters
+(`implicit_from ^Elt`, verified against class fields while keeping `ref`,
+mutable `*`, and element type `T` invariant) is a zero-cost
+representation-preserving no-op with no Pass-1 coherence or adapter overhead,
+strictly backwards-compatible to add in an optional post-`P6` proposal (and
+synthesizes `Core.ImplicitAsPrimitive` witnesses automatically). Until that
+optional proposal lands, safe bodies returning invariant views from narrower
+sources write explicit return place sets (`-> Core.Slice(^b.Elts i32)`) or call
+explicit widening helpers (`.AsConst()`, `.Widen()`).
 
 ## Default return place set (`^default.any`) versus narrow and mode-specific defaults
 

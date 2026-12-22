@@ -5254,10 +5254,32 @@ to C++ (including multi-parameter, virtual, and function-pointer cases).
 
 **Possible solution(s) [Clear direction with open choices]:**
 
--   **Place-set mutability rule (clear solution):** Scope
-    [places.md](../places.md#explicit-place-set-parameters-and-arguments)'s
-    `mutable` default for omitted non-pointer arguments to non-return positions;
-    returns default to const-preserving `^default.any`.
+-   **Place-set mutability rule (Items 1–2 progress — Blockers 1–2 settled,
+    Blocker 3 pending):**
+    -   _Item 1 (`maybe_const` in `mutable` signature positions):_ Adopted
+        **Unified B2** (`^default` and deduced `[^A]` promote to `mutable` when
+        appearing directly in a `mutable`-constrained signature position or
+        when contributing parameters are `mutable` with no `maybe_const`
+        contributor, keeping B1 documented as an alternative in `decisions/`).
+    -   _Item 2 (omitted arguments on `maybe_const` class parameters):_ Scope
+        [places.md](../places.md#explicit-place-set-parameters-and-arguments)'s
+        `mutable` default for omitted non-pointer arguments to non-return
+        positions; returns default to `^default.any` / `const ^default.any`
+        (2a), and `Core.Slice(const T)` in `fn` parameters introduces fresh
+        `^_1 maybe_const <= ^default` (2b Option P1).
+    -   _Blocker 1 (`.any` mutability):_ Settled on qualifier-only Option 1C
+        with no type-based filtering (see Gap `#78` and
+        [decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#qualifier-only-narrowing-on-default-and-any-no-type-based-filtering)).
+    -   _Blocker 2 (invariance on `Core.Slice`/`RingQueue`/`Core.Str`):_
+        Settled (`2026-12-22`, `josh11b`): non-pointer classes remain invariant
+        through `P1`-`P6` (safe bodies returning views from narrower sources
+        name explicit return place sets or call explicit widening helpers such
+        as `.AsConst()`), deferring opt-in by-value covariance on external
+        place-set parameters (candidate `#5389` `implicit_from` syntax) to a
+        separate optional proposal after `P6`.
+    -   _Pending before propagating Items 1–2:_ Blocker 3 (value parameters in
+        B2 Clause 2 and nested named pointers such as `SwapPtr` /
+        `Core.Optional(^X i32*)`).
 -   **Desugar parameter `^any` to a fresh overlapping parameter (clear solution
     modulo return `^default` and class preconditions):** Desugar each parameter
     `^any` to a fresh non-`shared` deduced parameter `^_i` (with mutability from

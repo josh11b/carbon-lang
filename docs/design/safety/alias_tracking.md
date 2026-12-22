@@ -538,11 +538,25 @@ cannot remove any place from the set.
 
 ## Future work
 
--   We may add user-defined variance (covariance and contravariance) on
-    parameterized types such as `class Pair(^A, ^B)` so non-pointer types can
-    widen place-set arguments implicitly (for example, widening `Pair(^a, ^b)`
-    to `Pair(^(a, b), ^(a, b))` when an interface requires matching place sets)
-    just as raw pointers do now.
+-   We may add opt-in, compiler-checked user-defined variance on class
+    place-set parameters in a separate optional proposal after core pointer
+    variance lands (candidate syntax:
+    [PR #5389](https://github.com/carbon-language/carbon-lang/pull/5389)'s
+    `implicit_from` for by-value covariance on external place-set parameters
+    such as `class Core.Slice(implicit_from ^Elt of T: type)`, with
+    `implicit_into` as the mirror for future contravariance). By-value
+    covariance on an erased place-set parameter is a zero-cost
+    representation-preserving no-op verified against all fields (keeping `ref`,
+    mutable `*`, and element type parameters `T` invariant), allowing safe
+    bodies to return views through omitted `^default.any` returns (such as
+    `SubStr`, `Frob`, `MakeSlice`, and `MakeQueue`) and widen mutable or
+    `maybe_const` slices to `const` without explicit `.Widen()` or `.AsConst()`
+    calls, while supporting `if`/`else` (`CommonTypeWith`) and union deduction
+    just as raw pointers do. Until that optional proposal lands, non-pointer
+    parameterized classes remain invariant, and safe bodies returning views
+    from narrower sources name the return place set explicitly (for example,
+    `-> Core.Slice(^b.Elts i32)`) or call explicit widening helpers such as
+    `Core.Slice.AsConst`.
 -   Once contravariant place-set parameters exist, deduction will extend to
     positions with opposite variance.
 
