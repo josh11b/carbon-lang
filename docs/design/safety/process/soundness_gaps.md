@@ -5254,8 +5254,8 @@ to C++ (including multi-parameter, virtual, and function-pointer cases).
 
 **Possible solution(s) [Clear direction with open choices]:**
 
--   **Place-set mutability rule (Items 1–2 progress — Blockers 1–2 settled,
-    Blocker 3 pending):**
+-   **Place-set mutability rule (Items 1–2 progress — Blockers 1–2 and 3A
+    settled, Blocker 3B pending):**
     -   _Item 1 (`maybe_const` in `mutable` signature positions):_ Adopted
         **Unified B2** (`^default` and deduced `[^A]` promote to `mutable` when
         appearing directly in a `mutable`-constrained signature position or
@@ -5277,9 +5277,16 @@ to C++ (including multi-parameter, virtual, and function-pointer cases).
         as `.AsConst()`), deferring opt-in by-value covariance on external
         place-set parameters (candidate `#5389` `implicit_from` syntax) to a
         separate optional proposal after `P6`.
-    -   _Pending before propagating Items 1–2:_ Blocker 3 (value parameters in
-        B2 Clause 2 and nested named pointers such as `SwapPtr` /
-        `Core.Optional(^X i32*)`).
+    -   _Blocker 3A (value parameters in B2 Clause 2):_ Settled (`2026-12-22`,
+        `josh11b`): a value parameter's own place `^x` does not count as a
+        `maybe_const` (or `mutable`) contributor blocking `^default` promotion
+        to `mutable` (it is already excluded from non-`val` returns); external
+        place sets in `x`'s type (such as `Core.Slice(const i32)` or
+        `Core.Slice(i32)`) still contribute according to their own mutability.
+    -   _Pending before propagating Items 1–2:_ Blocker 3B (nested named
+        pointers such as `SwapPtr` / `Core.Optional(^X i32*)` and omitted
+        `const` behind mutable `ref` such as `ref a: const i32*` /
+        `ref s: Core.Slice(const i32)`).
 -   **Desugar parameter `^any` to a fresh overlapping parameter (clear solution
     modulo return `^default` and class preconditions):** Desugar each parameter
     `^any` to a fresh non-`shared` deduced parameter `^_i` (with mutability from
