@@ -60,8 +60,8 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 <!-- tocstop -->
 
 This roadmap decomposes Carbon's landing-target memory safety specification
-(`docs/design/safety/*.md`, 22 files, 12,070 lines) and decision ledger
-(`docs/design/safety/decisions/*.md`, 10 files, 122 real decision packets plus 7
+(`docs/design/safety/*.md`, 22 files, 13,066 lines) and decision ledger
+(`docs/design/safety/decisions/*.md`, 10 files, 123 real decision packets plus 7
 non-packet cross-reference stubs) into an acyclic dependency graph (DAG) of
 focused, incremental upstream proposals (plus one post-proposal plain PR for
 [test_cases.md](../test_cases.md)) per
@@ -139,11 +139,11 @@ focused, incremental upstream proposals (plus one post-proposal plain PR for
     future contravariance) is tracked as a separate, strictly additive optional
     proposal after `P6` (benefiting `P19` C++ `std::string_view`/`std::span`
     migration and `P21` view ergonomics without blocking Layer 1).
--   **100% coverage and provenance flags:** All 360 `##`/`###` content
-    sections (382 `##`/`###` headings including 22 `Table of contents` blocks;
+-   **100% coverage and provenance flags:** All 365 `##`/`###` content
+    sections (387 `##`/`###` headings including 22 `Table of contents` blocks;
     38 nested `####` subsections are included in their parent `###` line
-    counts) across all 22 landing-target files, all 122 real decision packets
-    in `decisions/` (**36 packets** containing `### Agent analysis` subsections
+    counts) across all 22 landing-target files, all 123 real decision packets
+    in `decisions/` (**37 packets** containing `### Agent analysis` subsections
     are flagged in both the proposal cards and coverage map to support
     [Workflow 4's Provenance and grounding gate](workflows.md#workflow-4-draft-and-verify-an-incremental-proposal))
     plus 7 non-packet cross-reference stubs, and all 78 entries (`#1`-`#78`,
@@ -355,7 +355,7 @@ phase's retroactive-risk tier before drafting the proposals it unlocks:
 | `P2` | L1 | `P1` | Place-set parameter declarations and ^default | 361 (201+25) | 3+0/0 | 548 / 605 | #28, #61, #67 |
 | `P3` | L1 | `P2`, `#5389` | Return place sets, const-preserving APIs, and checked generics | 583 (413+35) | 6+0/0 | 976 / 1096 | #14, #17, #78 |
 | `P4` | L1 | `P3` | Alias tracking, overlap constraints, and parameter shortcuts | 418 (258+25) | 4+1/1 | 640 / 694 | #13 |
-| `P5` | L1 | `P4` | Two-pass flow sensitivity, auto deduction, and erasure | 416 (256+25) | 1+3/1 | 639 / 699 | #74 (open) |
+| `P5` | L1 | `P4` | Two-pass flow sensitivity, auto deduction, and erasure | 499 (329+35) | 2+3/1 | 799 / 882 | #74 (open) |
 | `P6` | L1 | `P5` (uses `#5389`) | Variance, two-pass place-set deduction, and pointer assignment | 540 (380+25) | 5+1/0+1s | 741 / 803 | #29, #30, #52, #69, #70, #75 |
 | `P7` | L2 | `P6`, `#7640` | Ownership foundations | 380 (210+35) | 6+1/1+1s | 664 / 757 | #27, #43, #76 |
 | `P8` | L2 | `P7` | Forward-declared place sets and acyclicity | 314 (154+25) | 2+0/0 | 442 / 481 | #53 |
@@ -411,7 +411,7 @@ example upgrades (all strictly from descendants of each seeding proposal):
 | :--- | :--- | :--- |
 | [README.md](../README.md) | `P0` (`trunk`) | `P1` editorial cleanups; `P1`, `P3`, `P4`, `P5`, `P7`, `P11`, `P12`, `P13`, `P14`, `P15`, `P16`, `P17`, `P19`, `P20`, `P21`, and plain PR `TC` (optional) each add their own document link. |
 | [terminology.md](../terminology.md) | `P0` (`trunk`) | `P1` missing-period editorial cleanup. |
-| [places.md](../places.md) | `P1` (split) | `P2` (`Place-set parameter declarations`, `maybe_const`, `maybe_const` `VoidBase*` widening, `^default`); `P3` (`Place sets in returns`, `Comparison with Rust lifetime elision`, `Associated place-set constants`, `Future work`, `val` returns [L261-263], `Core.ExtType`/`#5389` note [L270-278], `.any` equality, `#future-work` links); `P4` (`Place-set shortcuts`, bare `^`, `[[disjoint]]`/`[[may_overlap]]`/`<=`, shorthand in `Type equality`, implicit intro at L701); `P5` (`flow_sensitivity.md`/`erasure.md` links at L66-67, L278); `P6` (covariant union deduction at L203-210, `^A <= ^B` `VoidBase*` widening, invariant-position deduction note at L661-664); `P7` (`owned`, `^unsafe`, `Core.Box`/`^x.owned.any`); `P8` (`Forward-declared` whole including `Forward-declaring owning place sets`, `Acyclicity`, and L1019); `P9` (`Infinite regular place sets` with `ListNode`/`Core.Box`); `P10` (`Value returns`/`Value parameters` borrow links); `P11` (`safety_effects.md` links including conceptual extended-return note at L279-282, `RingQueue` `invalidate`); `P12` (`~a`, `init`, `Core.MaybeUnformed` and `Core.Storage` adapters); `P13` (`^return`, `Core.Buf` at L843, `Core.Buf`/`move`/`mix` acyclicity at L1118-1129, `~` and ownership-transfer notes in infinite sets); `P14` (`abstract`, `Core.Rc`); `P15` (downcasts, `dyn`); `P16` (reified `Core.ExtReturn` cross-reference at L279-282); `P17` (`shared`, `shared` `VoidBase*` widening); `P18` (globals); `P19` (`Core.CppCompat.Const(T)` / `Core.CppCompat.NonConst` adapter and `VoidBase*` rules, C++ returns); `P21` (`library_examples.md` link). |
+| [places.md](../places.md) | `P1` (split) | `P2` (`Place-set parameter declarations`, `maybe_const`, `maybe_const` `VoidBase*` widening, `^default`); `P3` (`Place sets in returns`, `Comparison with Rust lifetime elision`, `Associated place-set constants`, `Future work`, `val` returns [L261-263], `Core.ExtType`/`#5389` note [L270-278], `.any` equality, `#future-work` links); `P4` (`Place-set shortcuts`, bare `^`, `[[disjoint]]`/`[[may_overlap]]`/`<=`, shorthand in `Type equality`, implicit intro at L701); `P5` (`Terse => returns` + copying `val`-return clarification, `flow_sensitivity.md`/`erasure.md` links at L66-67, L278, `#5434`/`#5389` references); `P6` (covariant union deduction at L203-210, `^A <= ^B` `VoidBase*` widening, invariant-position deduction note at L661-664, `PickRef` pointer-union illustration in `Terse => returns`); `P7` (`owned`, `^unsafe`, `Core.Box`/`^x.owned.any`); `P8` (`Forward-declared` whole including `Forward-declaring owning place sets`, `Acyclicity`, L1019, and `#class-members-and-declaration-ordering` link / declared public member place-set note in `Terse => returns` and `Future work`); `P9` (`Infinite regular place sets` with `ListNode`/`Core.Box`); `P10` (`Value returns`/`Value parameters` borrow links); `P11` (`safety_effects.md` links including conceptual extended-return note at L279-282 and `Terse => returns` open question, `RingQueue` `invalidate`); `P12` (`~a`, `init`, `Core.MaybeUnformed` and `Core.Storage` adapters); `P13` (`^return`, `Core.Buf` at L843, `Core.Buf`/`move`/`mix` acyclicity at L1118-1129, `~` and ownership-transfer notes in infinite sets); `P14` (`abstract`, `Core.Rc`); `P15` (downcasts, `dyn`); `P16` (reified `Core.ExtReturn` cross-references at L279-282 and `Terse => returns` open question); `P17` (`shared`, `shared` `VoidBase*` widening, `shared` qualifier mention in `Terse => returns`); `P18` (globals); `P19` (`Core.CppCompat.Const(T)` / `Core.CppCompat.NonConst` adapter and `VoidBase*` rules, C++ returns); `P21` (`library_examples.md` link). |
 | [mutability.md](../mutability.md) | `P1` (split) | `P2` (`maybe_const`, parameter-decl link, and `^default` bullets, L258-282); `P3` (`Walkthrough` intro, `Const-preserving versus always-const APIs`, `Wrapper` `^A.any`, `Always-const returns`); `P8` (`let ^Sum` forward-declaration syntax/link, L326-328); `P10` (immutable borrows, `val` returns, copy-depth, `Two-type checking and impl lookup`, `Templates`, `Future work`); `P11` (`mechanisms.md` link, L247); `P12` (`Core.MaybeUnformed` two-type contrast, L441-442); `P13` (`Core.Buf` copy-depth, `let ^M;` forward-declared link in `Future work` at L576-578); `P14` (`Core.Rc` copy-depth); `P16` (`Callbacks`); `P17` (`Core.Atomic`/`Core.Arc`/`shared`); `P18` (`Core.Mutex`, `structured-concurrency` link); `P19` (`Core.CppCompat.Const(T)`, C++ `const&`); `P20` (Rust `&T` future work). |
 | [type_erasure.md](../type_erasure.md) | `P3` (split) | `P5` (`erasure.md` and `flow_sensitivity.md` links at L30, 49, 70); `P7`/`P13` (`Core.Box`/`Core.Buf` caller examples); `P11` (`mechanisms.md` link at L67); `P15` (`Inheritance and dynamic polymorphism`). |
 | [alias_tracking.md](../alias_tracking.md) | `P4` (split) | `P5` (two-pass sentence in `Overview`, L42-44); `P6` (`Variance`, `Two-pass place-set deduction`, `impl selection and Core.ImplicitAs`, `Assignment rules`, `Future work`); `P7` (`owned` overlap); `P8` (`Acyclicity` bullet); `P9` (`Infinite regular place sets` link); `P10` (`Two-type checking` link); `P11` (`safety_effects.md` link, `[[overwrites]]`, `temporal_safety.md` link); `P13` (`move`/`mix` flow-sensitive acyclicity rewrites at L335, 343); `P14` (`Core.Rc` acyclicity); `P19` (C++ heuristic/permissive links); `P20` (Tree Borrows link). |
@@ -419,7 +419,7 @@ example upgrades (all strictly from descendants of each seeding proposal):
 | [erasure.md](../erasure.md) | `P5` (whole) | `P11` (`safety_effects.md` link at L24, `Core.Box`/`invalidate` walkthrough, and `temporal_safety.md` link at L88); `P16` (reified `Core.ExtReturn` / `ResultExtReturn` erasure detail); `P17` (cross-thread send sentence); `P19`/`P20` (C++/Rust interop links). |
 | [ownership.md](../ownership.md) | `P7` (whole) | `P8` (forward-declaration and acyclicity links); `P10` (copy-depth link); `P11` (`invalidate(^A)` syntax plus `safety_effects.md` and `temporal_safety.md` links); `P12` (`Core.MaybeUnformed`); `P13` (`single_ownership.md`); `P14` (`multiple_ownership.md`, `Core.Rc`); `P21` (`library_examples.md` links). |
 | [mechanisms.md](../mechanisms.md) | `P11` (whole) | Lands with `P1`-`P7`, `P10`, `safety_effects.md`, and `temporal_safety.md` already present. `P12` (`initialization.md` and `Core.MaybeUnformed` bullets); `P13` (upgrade Overview to `Core.Buf`, add `single_ownership.md` link); `P14`-`P17`, `P19`-`P20` add their own links as docs land. |
-| [safety_effects.md](../safety_effects.md) | `P11` (split) | Catalog starts with `invalidate(^A)`, `unknown`, and `[[overwrites]]`/`[[ignores]]`. Rows added by `P12` (`init`, `move_from`, L105-108 examples), `P13` (`mix`, `move`, L50-55 examples, `places.md#return` link [L65-66], subsumption, 'before implied return effects' rule), `P16` (`Effect parameters and associated effects`, `effect(E)`, and reified `Core.ExtReturn` / `Core.CallPrimitive` details in `Overview` and `Future work`), `P17` (`shared`), `P18` (lock acquire/release, `where locked`, `guarded`, `TryAcquireLock`), and `P19` (`destroy`, `unknown` C++ default, `captures`). |
+| [safety_effects.md](../safety_effects.md) | `P11` (split) | Catalog starts with `invalidate(^A)`, `unknown`, and `[[overwrites]]`/`[[ignores]]`. Rows added by `P12` (`init`, `move_from`, L105-108 examples), `P13` (`mix`, `move`, L50-55 examples, `places.md#return` link [L65-66], subsumption, 'before implied return effects' rule), `P16` (`Effect parameters and associated effects`, `effect(E)`, and reified `Core.ExtReturn` / `Core.CallPrimitive` details in `Overview`, `Syntax and placement` open question, and `Future work`), `P17` (`shared`), `P18` (lock acquire/release, `where locked`, `guarded`, `TryAcquireLock`), and `P19` (`destroy`, `unknown` C++ default, `captures`). |
 | [temporal_safety.md](../temporal_safety.md) | `P11` (whole) | `P12` (`Core.MaybeUnformed`); `P13` (`Core.Buf` walkthroughs, `mix`/`move`); `P14` (`Core.Rc`); `P16` (HOF link); `P17` (`shared`); `P19` (C++ link); `P20` (Rust `&mut T` link); `P21` (`library_examples.md` links). |
 | [initialization.md](../initialization.md) | `P12` (whole) | `P13` (upgrade `PairOfBoxes.Swap` to `move` and raw-storage to `Core.Buf`); `P14` (`Core.Rc` non-escaping `Core.MaybeUnformed` note); `P16` (`call`-constraint and callback clause in non-escaping `Core.MaybeUnformed`); `P17` (cross-thread link); `P18` (globals link); `P19` (`Core.CppCompat.Const` non-overwritability, C++ non-destructive moves link); `P21` (`library_examples.md` links). |
 | [single_ownership.md](../single_ownership.md) | `P13` (whole) | `P14` (arena-backed `Core.Rc` link); `P21` (`library_examples.md` links). |
@@ -735,8 +735,8 @@ example upgrades (all strictly from descendants of each seeding proposal):
     `Core.Rc` `.any` to `P14`, `inheritance.md` to `P15`, and C++ return
     exclusions to `P19`. `mutability.md` declares a minimal `class D` sketch for
     `Wrapper` (L288; consolidated into the walkthrough in `P10`) and illustrates
-    `Always-const returns` with a concrete field (`const ^self.sum_ ref i32`)
-    until `let ^Sum` lands in `P8`. `type_erasure.md` defers
+    `Always-const returns` with `-> const ref i32` (`Row.CachedSum`) until
+    `let ^Sum` lands in `P8`. `type_erasure.md` defers
     `erasure.md`/`flow_sensitivity.md` links (L30, 49, 70) to `P5`,
     `mechanisms.md` link (L67) to `P11`, `Core.Box`/`Core.Buf` caller examples
     to `P7`/`P13`, and `Inheritance and dynamic polymorphism` to `P15`.
@@ -836,27 +836,39 @@ example upgrades (all strictly from descendants of each seeding proposal):
 #### P5: Two-pass flow sensitivity, auto deduction, and erasure
 
 -   **Prerequisites:** `P4`
--   **Decision load and estimated size:** **1 new decided** + 3 `#8118` + 1 open
-    packets; **416 spec+prose lines** (135 proposal + 256 owned doc sections +
-    25 incremental diffs); **~639 total lines** est. / **~699 lines** high
-    (+223-283 alternatives from 313L raw decided/`#8118` + 34L raw open).
+-   **Decision load and estimated size:** **2 new decided** + 3 `#8118` + 1 open
+    packets; **499 spec+prose lines** (135 proposal + 329 owned doc sections +
+    35 incremental diffs); **~799 total lines** est. / **~882 lines** high
+    (+300-383 alternatives from 430L raw decided/`#8118` + 34L raw open).
 -   **Living design-doc sections owned:**
     -   [erasure.md](../erasure.md) (whole file, 83L)
-    -   [flow_sensitivity.md](../flow_sensitivity.md) (148L): Overview (10L);
+    -   [flow_sensitivity.md](../flow_sensitivity.md) (156L): Overview (10L);
         Two-pass checking (42L); Types with an optional component (33L); `auto`
-        deduction (55L); Alternatives considered (4L); References (4L)
+        deduction (63L); Alternatives considered (4L); References (4L)
+    -   [places.md](../places.md) (65L): Terse `=>` returns (65L)
 -   **Incremental updates to earlier docs:** Create `flow_sensitivity.md` (Part
     1: `Overview`, `Two-pass checking`, `Types with an optional component`,
     `auto` deduction, `Alternatives considered`, `References`) and `erasure.md`
-    whole, and update `README.md`, `places.md` (`flow_sensitivity.md` and
-    `erasure.md` links at L66-67), `type_erasure.md` (`erasure.md` and
-    `flow_sensitivity.md` links at L30, 49, 70), and `alias_tracking.md`
-    (two-pass sentence in `Overview`, L42-44).
+    whole, and update `README.md`, `places.md` (`Terse => returns`, copying
+    `val`-return clarification in `Value returns`, future-work bullet,
+    `#5434`/`#5389` references, and `flow_sensitivity.md`/`erasure.md` links at
+    L66-67), `type_erasure.md` (`erasure.md` and `flow_sensitivity.md` links at
+    L30, 49, 70), `alias_tracking.md` (two-pass sentence in `Overview`, L42-44),
+    and core `/docs/design/functions.md` and `/docs/design/values.md` (updating
+    the pre-safety `=> expr` == `-> auto { return expr; }` rule from `#5434`).
 -   **Closed-world deferrals and Workflow 4 notes:** Every place-set code block
     in `flow_sensitivity.md` Part 1 (`PickTarget` with `^a`/`^b`/`^(a, b)`,
-    `auto` `^i i32*`, `var p: C()* = &x;`) and `erasure.md` (`class D(^A of C)`)
-    lands once in real Carbon syntax from `P1`-`P4` with zero placeholder
-    rewrites. `flow_sensitivity.md` defers the
+    `auto` `^i i32*`, `var p: C()* = &x;`), `erasure.md` (`class D(^A of C)`),
+    and `places.md#Terse => returns` lands once in real Carbon syntax from
+    `P1`-`P4` with zero placeholder rewrites (`P5` states the public-only
+    visibility rule for `private` fields in public `=>` signatures while
+    deferring the `#class-members-and-declaration-ordering` link and "declared
+    public member place set" future-work note to `P8`, `PickRef`'s pointer-union
+    illustration to `P6`, the `safety_effects.md` open-question link to `P11`,
+    reified `Core.ExtReturn` in the open question to `P16`, and the `shared`
+    qualifier mention to `P17`; preserves `P3`'s `#5389` fallback because trunk
+    `values.md` already has `Core.ExtType`, `val`/`ref`/`var`, and tuple/struct
+    extended types). `flow_sensitivity.md` defers the
     `alias_tracking.md#two-pass-place-set-deduction` link (L87) to `P6`,
     `Conversion between two types` and `impl lookup rules` to `P10`,
     `safety_effects.md` and `mechanisms.md` links (L48, 73) to `P11`, and
@@ -867,9 +879,13 @@ example upgrades (all strictly from descendants of each seeding proposal):
     `safety_effects.md`/`temporal_safety.md` links (L24, 84-91) in `P11`,
     cross-thread sends (L93-95) in `P17`, and C++/Rust interop links (L47, 51)
     in `P19`/`P20`.
--   **Owned `decisions/` packets (1 new decided, 3 `#8118`, 1 open):**
+-   **Owned `decisions/` packets (2 new decided, 3 `#8118`, 1 open; 1 with
+    `Agent analysis`):**
     -   [alias_tracking.md](../decisions/alias_tracking.md): Single optional
         place-set parameter on pointers versus two parameters (32L; _decided_)
+    -   [places_and_place_sets.md](../decisions/places_and_place_sets.md):
+        Terse `=>` return extended-type inference (117L; _decided_; has
+        `Agent analysis`)
     -   [erasure_and_polymorphism.md](../decisions/erasure_and_polymorphism.md):
         Erasing place-set parameters before lowering versus `checked-generic`
         specialization (140L; _direction #8118; detail here_)
@@ -911,8 +927,9 @@ example upgrades (all strictly from descendants of each seeding proposal):
     and update `flow_sensitivity.md`
     (`alias_tracking.md#two-pass-place-set-deduction` link at L87) and
     `places.md` (covariant union deduction at L203-210, `^A <= ^B` `VoidBase*`
-    widening in `Type compatibility and ^A.(as T)`, and invariant-position
-    deduction note at L661-664).
+    widening in `Type compatibility and ^A.(as T)`, invariant-position
+    deduction note at L661-664, and `PickRef` pointer-union illustration in
+    `Terse => returns`).
 -   **Closed-world deferrals and Workflow 4 notes:** `alias_tracking.md` Part 2
     states finite-union `Non-singleton place-set updates` here, deferring the
     `Acyclicity` bullet (`Flow-check pass`) to `P8`,
@@ -1049,8 +1066,10 @@ example upgrades (all strictly from descendants of each seeding proposal):
     `Class members and declaration ordering`,
     `Destruction order, globals, and acyclicity`, `Local forward declarations`,
     and `Forward-declaring owning place sets` all together, plus restoring the
-    forward-declared member mention at L1019 in
-    `Associated place-set constants`), and update `ownership.md`
+    forward-declared member mention at L1019 in `Associated place-set constants`
+    and the `#class-members-and-declaration-ordering` link / declared public
+    member place-set note in `Terse => returns` and `Future work`), and update
+    `ownership.md`
     (forward-declaration and acyclicity links at L112-114, 179),
     `alias_tracking.md` (`Flow-check pass` acyclicity bullet), and
     `mutability.md` (`let ^Sum` in `Always-const returns`, L326-328).
@@ -1220,9 +1239,10 @@ example upgrades (all strictly from descendants of each seeding proposal):
     `higher_order_functions.md` (`P16`), `data_race_safety.md` (`P17`), and
     interop (`P19`/`P20`). `safety_effects.md` defers the `places.md#return`
     link (L65-66) to `P13`, defers reified `Core.ExtReturn` and
-    `Core.CallPrimitive` integration (`Overview`, `Future work`) to `ExtRet` /
-    `P16` (stating only the conceptual extended-return model and future
-    alternative-return paths here), and grows its catalog in `P12`
+    `Core.CallPrimitive` integration (`Overview`, `Syntax and placement` open
+    question, `Future work`) to `ExtRet` / `P16` (stating only the conceptual
+    extended-return model and future alternative-return paths here), and grows
+    its catalog in `P12`
     (`init`/`move_from`, L105-108), `P13` (`mix`/`move`, L50-55, subsumption,
     'before implied return effects'), `P16` (`effect(E)`), `P17` (`shared`),
     `P18` (lock acquire/release, `where locked`, `guarded`, `TryAcquireLock`),
@@ -1589,12 +1609,13 @@ example upgrades (all strictly from descendants of each seeding proposal):
     whole, add `mutability.md#Callbacks`, add
     `safety_effects.md#Effect parameters and associated effects` (plus
     `effect(E)` catalog row and reified `Core.ExtReturn` / `Core.CallPrimitive`
-    details in `Overview` and `Future work`), and update `README.md`,
-    `mechanisms.md`, `places.md` (reified `Core.ExtReturn` cross-reference at
-    L279-282), `erasure.md` (reified `Core.ExtReturn` / `ResultExtReturn`
-    erasure detail), `initialization.md` (`call`-constraint and callback clause
-    in non-escaping `Core.MaybeUnformed(T)`), and `temporal_safety.md`
-    (`Preventing invalidation` link).
+    details in `Overview`, `Syntax and placement` open question, and
+    `Future work`), and update `README.md`, `mechanisms.md`, `places.md`
+    (reified `Core.ExtReturn` cross-references at L279-282 and `Terse =>
+    returns` open question), `erasure.md` (reified `Core.ExtReturn` /
+    `ResultExtReturn` erasure detail), `initialization.md` (`call`-constraint
+    and callback clause in non-escaping `Core.MaybeUnformed(T)`), and
+    `temporal_safety.md` (`Preventing invalidation` link).
 -   **Closed-world deferrals and Workflow 4 notes:** Runs in parallel with `P15`
     -> `P17` -> `P18`. `higher_order_functions.md` defers `library_examples.md`
     links to `P21` and cross-references Option 3 (`Core.Effect + const ^A`) from
@@ -2002,8 +2023,8 @@ example upgrades (all strictly from descendants of each seeding proposal):
 ## Complete `decisions/` packet coverage map
 
 Every decision packet across all 10 files in `docs/design/safety/decisions/`
-(121 real decision packets plus 7 non-packet cross-reference stubs) is accounted
-for below. `Agent analysis? = Yes` flags the 34 packets containing an
+(123 real decision packets plus 7 non-packet cross-reference stubs) is accounted
+for below. `Agent analysis? = Yes` flags the 37 packets containing an
 `### Agent analysis` subsection; per
 [Workflow 4's Provenance and grounding gate](workflows.md#workflow-4-draft-and-verify-an-incremental-proposal),
 never present unreviewed agent analysis as human rationale:
@@ -2103,6 +2124,7 @@ never present unreviewed agent analysis as human rationale:
 | [places_and_place_sets.md](../decisions/places_and_place_sets.md) | `erased_external`, recursive `.any`, and return mutability rules | 97 | decided | Yes | `P3` | decided |
 | [places_and_place_sets.md](../decisions/places_and_place_sets.md) | Qualifier-only narrowing on `^default` and `.any` (no type-based filtering) | 115 | decided | Yes | `P3` | decided |
 | [places_and_place_sets.md](../decisions/places_and_place_sets.md) | Existential return place sets for disjoint subsets | 51 | decided | No | `P3` | decided |
+| [places_and_place_sets.md](../decisions/places_and_place_sets.md) | Terse `=>` return extended-type inference | 117 | decided | Yes | `P5` | decided |
 | [places_and_place_sets.md](../decisions/places_and_place_sets.md) | Place-set shortcuts (implicit introduction, disjoint caret, any, member shorthand) | 144 | decided | Yes | `P4` | decided |
 | [places_and_place_sets.md](../decisions/places_and_place_sets.md) | Related decisions in other topic files | 8 | (stub) | -- | N/A (stub) | non-packet cross-reference stub |
 | [safety_effects.md](../decisions/safety_effects.md) | Dropping `<-` and `smoosh` pointer-assignment effects | 36 | decided | No | `P6` | decided |

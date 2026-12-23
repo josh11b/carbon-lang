@@ -1986,6 +1986,123 @@ pointers to private globals from an `impl` file (beyond `const ^eternal` in
 `safety_33b` and public place-set aliases / `abstract` place sets in
 `safety_46`, `safety_52`, and `safety_55`).
 
+## Terse `=>` return extended-type inference
+
+-   **Status:** decided _(`2026-12-23`, `josh11b`; safety effects on `=>` remain
+    open in
+    [safety_effects.md](safety_effects.md#function-effect-annotation-syntax),
+    and place-set deduction for `-> auto` / `-> fwd auto` remains open)_
+-   **Units:** None _(resolves alternative deferred from
+    [proposal #5434](/proposals/p005434-ref-parameters-arguments-returns-and-val-returns.md#-infers-form-not-just-type)
+    and pending
+    [PR #5389](https://github.com/carbon-language/carbon-lang/pull/5389))_
+-   **Related:**
+    [proposal #3848 (Lambdas)](/proposals/p003848-lambdas.md),
+    [proposal #5434 (`=>` infers form, not just type)](/proposals/p005434-ref-parameters-arguments-returns-and-val-returns.md#-infers-form-not-just-type),
+    [PR #5389 (Generic across extended types)](https://github.com/carbon-language/carbon-lang/pull/5389),
+    [places.md#terse--returns](../places.md#terse--returns),
+    [flow_sensitivity.md#auto-deduction](../flow_sensitivity.md#auto-deduction),
+    [safety_effects.md#function-effect-annotation-syntax](safety_effects.md#function-effect-annotation-syntax)
+
+### Problem
+
+[Proposal #5434](/proposals/p005434-ref-parameters-arguments-returns-and-val-returns.md#-infers-form-not-just-type)
+kept terse `=>` functions deducing only the return type (always returning an
+initializing `var` expression, matching `-> auto`) because inferring a `ref` or
+`val` return from the expression after `=>` would often require marking
+parameters `bound` (or inferring `bound`), and pending
+[PR #5389](https://github.com/carbon-language/carbon-lang/pull/5389) carried
+that deferral forward until memory safety matured. With place sets replacing
+`bound` and belonging to `Core.ExtType`, how should `=>` determine the return's
+extended type -- including ephemeral references (which have no return category)
+and private fields or place sets in public `=>` methods?
+
+### Options considered
+
+1.  **Infer return `Core.ExtType` (category and place set) from `expr`, decay
+    ephemeral references to `var`, and reject private place sets in public `=>`
+    functions** (`2026-12-23`, `josh11b`; adopted)
+    -   `=>` determines the return's extended type (`Core.ExtType`) from the
+        extended type of the expression after `=>`, including both its category
+        (`val`, `ref`, `var`, and compound tuple/struct forms) and its place set
+        and qualifiers (with durable entire references normalizing to `ref`,
+        runtime phase kept, and copying `val` returns carrying no borrow place
+        set).
+    -   Ephemeral references (such as `MakePair().0`) decay to initializing
+        `var T` (Option 1A), while dangling `val`/`ref`/pointer returns into
+        `var` parameters or temporaries are rejected.
+    -   Public `=>` functions and methods cannot infer a return place set naming
+        a `private` field or `private` place set (Option 2A), matching the
+        `2026-03-30` public-only place-set rule for explicit signatures.
+    -   **Pluses:** Resolves the deferral in `#5434` and `#5389` now that place
+        sets eliminate `bound` parameter annotations; preserves ergonomic terse
+        member/element returns from temporaries (`MakePair().0`); keeps public
+        visibility simple without resolving multi-enclosing-place-set ambiguity
+        (`josh11b`).
+    -   **Minuses:** Public getters returning a `private` `ref` or non-copying
+        `val` field cannot use terse `=>` without an explicit `->` signature.
+2.  **Keep `=>` returning initializing `var` (`-> auto`)** (`#5434` / `#5389`
+    interim rule; superseded `2026-12-23`)
+    -   **Pluses:** Simple pre-safety rule avoiding `bound` annotations
+        (`#5434`).
+    -   **Minuses:** Explicitly deferred to the memory safety design because
+        terse `=>` functions could not return references or borrowed values
+        (`#5434`, `#5389`).
+3.  **Reject ephemeral references after `=>`** (Option 1B; rejected
+    `2026-12-23`, `josh11b`)
+    -   **Pluses:** No implicit category decay on `=>`.
+    -   **Minuses:** Rejects common expressions such as
+        `fn First() => MakePair().0;`, forcing block syntax or explicit
+        conversions.
+4.  **Widen private place sets in public `=>` methods to an enclosing public
+    place set or `^self.any`** (Option 2B; deferred to future work `2026-12-23`,
+    `josh11b`)
+    -   **Pluses:** Broad widening to `^self.any` lets developers write terse
+        public getters without worrying about place sets until they need more
+        precision (`josh11b`).
+    -   **Minuses:** Narrow widening must answer ambiguity questions when
+        multiple enclosing public place sets exist; broad widening to
+        `^self.any` is pretty broad and ignores applicable defined public place
+        sets (`josh11b`).
+
+### Decision and rationale
+
+Adopted option 1 on `2026-12-23` (`josh11b`). Determining the return
+`Core.ExtType` (both category and place set) from the expression after `=>`
+resolves the alternative deferred in `#5434` and `#5389`. Decaying ephemeral
+references to `var` (1A) preserves existing `=>` ergonomics where no ephemeral
+return category exists, and rejecting private place sets in public `=>`
+functions (2A) is much simpler for now, leaving widening (2B, including broad
+`^self.any` widening) as future work. Placed in `P5` alongside `auto` deduction
+and two-pass flow sensitivity.
+
+### Agent analysis
+
+Agent adversarial review (`2026-12-23`) additionally noted:
+
+-   Changing `=>` to infer extended types breaks the pre-safety equivalence
+    `=> expr` == `-> auto { return expr; }` in `/docs/design/functions.md` and
+    requires updating `/docs/design/functions.md` and `/docs/design/values.md`
+    when `P5` lands.
+-   Return-validity and public-visibility checks must apply recursively across
+    compound tuple/struct extended types, pointer and class place-set arguments,
+    and returned capturing functions (including by-object `[var x]` capture
+    fields, whose anonymous field place `^self.x` must not leak as a private
+    name from a public `=>` function).
+-   Under Option 2A, `fn DerefRc(r: Core.Rc(i32)) => *r;` and
+    `fn DerefArc(a: Core.Arc(i32)) => *a;` are blocked until Gap `#65` exposes
+    public default place sets instead of `private abstract ^DefaultRcPlaceSet` /
+    `^DefaultArcPlaceSet`.
+-   Refactoring `fn First(const ref a: i32, const ref b: i32) => a;` into
+    `-> ref i32 { return a; }` widens the return place set from `^a` to
+    `^default.any`, and editing a public `=>` expression directly changes its
+    inferred API contract.
+-   Under `P1`-`P6` class place-set invariance, `=>` improves view ergonomics
+    (for example,
+    `fn SliceStr(s: Core.Str(), start: i64, count: i64) => s.SubStr(start, count);`
+    infers `Core.Str(^_1)` matching `s`'s fresh parameter rather than widening
+    to `const ^default.any`).
+
 ## Place-set shortcuts (implicit introduction, disjoint caret, any, member shorthand)
 
 -   **Status:** decided _(open sub-questions noted below)_

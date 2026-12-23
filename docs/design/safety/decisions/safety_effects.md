@@ -283,7 +283,10 @@ declarations.
         single-line forms.
 -   **Terse function syntax `=>` (`2026-03-19`):** Put effects before `=>`,
     disallow effects with `=>`, or infer effects automatically from the
-    expression (noted as preferable on `2026-03-19`).
+    expression (noted as preferable on `2026-03-19`). _(Separate from the
+    return `Core.ExtType` -- category and place set -- which `=>` infers from
+    the expression per
+    [places_and_place_sets.md#terse--return-extended-type-inference](places_and_place_sets.md#terse--return-extended-type-inference).)_
 -   **Effect keyword spellings:** `2026-04-15` wrote `invalidates(^XYZ)`, while
     `safety_40` and presentation slides (`15_invalidation.md`) write
     `invalidate(^Elts)`; `2026-05-12` (`chandlerc`, `josh11b`, `danakj`) also

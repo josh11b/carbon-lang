@@ -90,8 +90,11 @@ from effect diffs.
 > spellings (for example, `invalidate` versus `invalidates`, and `move_from`
 > versus `make_unformed`)? When effects wrap across lines, should they sit at
 > column 0 (like Rust's `where`, maximizing line width) or indent by four spaces
-> (matching `clang-format` after `(`)? Should terse `=>` functions place effects
-> before `=>`, disallow them, or infer them from the expression?
+> (matching `clang-format` after `(`)? For terse `=>` functions -- which infer
+> their return `Core.ExtType` (category and place set) from the expression per
+> [terse `=>` returns](places.md#terse--returns) -- should safety effects
+> (`Core.ExtReturn`) go before `=>`, be disallowed, or be inferred from the
+> expression?
 
 ## Composition, ordering, and subsumption
 

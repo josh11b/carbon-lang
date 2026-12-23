@@ -32,6 +32,7 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
     -   [`^default.any` and return exclusions](#defaultany-and-return-exclusions)
     -   [Always `const` and preserving `const`](#always-const-and-preserving-const)
     -   [Value returns](#value-returns)
+    -   [Terse `=>` returns](#terse--returns)
     -   [Special return place sets](#special-return-place-sets)
         -   [`^any`](#any)
         -   [`^eternal`](#eternal)
@@ -904,7 +905,10 @@ let ref r5: i32 = F5(ref c, ref i);  // ✅
 Unlike `ref` returns, `val` returns retain value parameters in `^default.any`
 (while still excluding `var` parameters). Every place set in a `val` return is
 immutably borrowed for the lifetime of the returned value (detailed in
-[mutability, const, and value acquisition](mutability.md)):
+[mutability, const, and value acquisition](mutability.md)). A `val` return of a
+type with a copying value representation (such as `i32` or a pointer type
+`^x i32*`) carries no immutable-borrow place set, so it neither defaults to
+`^default.any` nor fails when `^default` is empty:
 
 ```carbon
 // `^default = ^(x, y, z)`; return immutably borrows `^(x, y, z).any`.
@@ -913,6 +917,71 @@ fn ValReturn(ref x: C, const ref y: C, z: C) -> val C;
 
 > **Open question:** Writing `const` on a `val` return is meaningless; should
 > `-> const val C` be rejected as invalid?
+
+### Terse `=>` returns
+
+In terse `=>` function definitions (both named functions `fn F(...) => expr;`
+and lambdas `fn [...] (...) => expr`), `=>` determines the return's
+[extended type](/docs/design/values.md#extended-types) (`Core.ExtType`) from the
+extended type of `expr` -- including both its expression category (`val`, `ref`,
+`var`/initializing, and compound tuple/struct forms) and its place set (together
+with `const`, `maybe_const`, `mutable`, and `shared` qualifiers) -- rather than
+forcing an initializing (`var`) return or widening the return place set to
+`^default.any`. Because place sets replace `#5434`'s `bound` annotations and
+belong to `Core.ExtType`, this resolves the form-inference question deferred in
+[proposal #5434](/proposals/p005434-ref-parameters-arguments-returns-and-val-returns.md#-infers-form-not-just-type)
+and pending
+[PR #5389](https://github.com/carbon-language/carbon-lang/pull/5389).
+
+Category, phase, validity, and visibility rules apply uniformly to the inferred
+extended return type (recursively across tuple/struct extended types, pointer
+and class place-set arguments, and returned capturing functions):
+
+-   **Category and phase normalization:** Matching
+    [extended return types](/docs/design/values.md#function-calls-and-returns),
+    durable entire references normalize to non-entire `ref`, and the inferred
+    return keeps runtime phase. Ephemeral references (such as `MakePair().0`,
+    which have no ephemeral return category) decay to initializing `var T` by
+    way of move- or copy-initialization (independent of place sets so
+    [erasure](erasure.md) holds), while expressions whose return category or
+    type still carries a temporary place set (such as returning a borrowed `val`
+    or view into a temporary) are rejected.
+-   **Outliving the call:** Every place set in the inferred return must outlive
+    the function call, rejecting `var` parameters and dangling references,
+    borrows, or views into temporaries.
+-   **Public-only place sets:** Per
+    [class members and declaration ordering](#class-members-and-declaration-ordering),
+    a public `=>` function or method cannot infer a return place set naming a
+    `private` field or `private` place set; public accessors over private fields
+    write an explicit `->` return signature naming a public place set (private
+    `=>` methods, public fields, and copying value fields such as
+    `fn Age(self) => self.age_;` remain valid).
+-   **Flow-sensitive captures:** When a local `=>` function (named or lambda)
+    captures a flow-sensitive local pointer, Pass 1 infers the non-safety core
+    of `Core.ExtType` (category and object type) and Pass 2 tracks the return
+    place set flow-sensitively (see
+    [`auto` deduction](flow_sensitivity.md#auto-deduction)).
+
+```carbon
+fn Add(a: i64, b: i64) => a + b;                       // `-> i64` (`var i64`)
+fn IdVal(x: i32) => x;                                 // `-> val i32` (copying, no borrow)
+fn IdRef(ref x: i32) => x;                             // `-> ^x ref i32` (`^x` mutable)
+fn First(const ref a: i32, const ref b: i32) => a;     // `-> ^a ref i32` (const-preserving)
+fn AddrOf(ref x: i32) => &x;                           // `-> val ^x i32*` (no borrow of `x`)
+fn GetD(h: Holder) => h.d;                             // `-> ^h.d val D` (non-copying `Holder`)
+fn PickRef(c: bool, const ref a: i32, const ref b: i32)
+    => *(if c then &a else &b);                        // `-> ^(a, b) ref i32`
+fn FirstOfTemp() => MakePair().0;                      // `-> i32` (ephemeral decays to `var`)
+// ❌ Error: `^x` is a `var` parameter destroyed on return.
+fn BadVar(var x: i32) => x;
+```
+
+> **Open questions:** How safety effects (`Core.ExtReturn`, not `Core.ExtType`)
+> interact with terse `=>` functions remains open in
+> [safety effects](safety_effects.md#syntax-and-placement). Whether `-> auto`,
+> `-> ref auto`, `-> val auto`, and `#5389`'s `-> fwd auto` infer precise return
+> place sets from the `return` expression or default to `^default.any` also
+> remains open.
 
 ### Special return place sets
 
@@ -1369,6 +1438,10 @@ appends to the place set rather than replacing it (see
     place-set arguments while leaving the rest flow-sensitive.
 -   We may add place-set equality constraints `[[^A == ^B]]` so signatures can
     name compound expressions such as `^(B.C, E, F.G)` concisely.
+-   Public terse `=>` methods returning private fields could widen private place
+    sets to an enclosing public place set (such as a declared public member
+    place set or `^self.any`) if a clear rule is found for disambiguating
+    multiple enclosing public place sets without discarding declared precision.
 
 ## Alternatives considered
 
@@ -1377,7 +1450,11 @@ TODO: Add links to alternatives considered.
 ## References
 
 -   Proposal
+    [#5434: `ref` parameters, arguments, returns and `val` returns](/proposals/p005434-ref-parameters-arguments-returns-and-val-returns.md)
+-   Proposal
     [#8118: Memory safety intro](https://github.com/carbon-language/carbon-lang/pull/8118)
+-   Pending
+    [PR #5389: Generic across extended types](https://github.com/carbon-language/carbon-lang/pull/5389)
 -   Leads question
     [#8344: Place set declaration and definition syntax in scopes](https://github.com/carbon-language/carbon-lang/issues/8344)
 -   Leads question

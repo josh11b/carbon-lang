@@ -57,6 +57,8 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 -   [Adapter compatibility and `VoidBase*` widening](#adapter-compatibility-and-voidbase-widening)
     -   [19. Directional adapter compatibility, `Core.CppCompat.Const`, and `VoidBase*` widening](#19-directional-adapter-compatibility-corecppcompatconst-and-voidbase-widening)
     -   [20. Three-state initialization tracking, `Core.AssignToUnformedWith`, typed `init`, and `Core.MaybeUnformed` constraints](#20-three-state-initialization-tracking-coreassigntounformedwith-typed-init-and-coremaybeunformed-constraints)
+-   [Terse `=>` returns](#terse--returns)
+    -   [21. Terse `=>` return extended-type inference](#21-terse--return-extended-type-inference)
 
 <!-- tocstop -->
 
@@ -2045,3 +2047,129 @@ targets while routing `b = TakeAndMake(ref b)` safely through
 `Core.AssignToUnformedWith`. Keeping `Core.IsUnformed` off
 `Core.MaybeUnformed(T)` avoids conflating `.Some(unformed)` with `.None` in
 `Core.Optional(Core.MaybeUnformed(T))`.
+
+## Terse `=>` returns
+
+### 21. Terse `=>` return extended-type inference
+
+**Affected docs and decisions:**
+[places.md](places.md#terse--returns),
+[places.md](places.md#value-returns),
+[flow_sensitivity.md](flow_sensitivity.md#auto-deduction),
+[decisions/places_and_place_sets.md](decisions/places_and_place_sets.md#terse--return-extended-type-inference).
+
+Terse `=>` functions and lambdas determine their return `Core.ExtType` (category
+and place set) from the expression after `=>`, normalizing durable entire
+references to `ref`, decaying ephemeral references to `var`, omitting borrow
+place sets on copying `val` returns, and recursively checking lifetime validity
+and public place-set visibility:
+
+```carbon
+class D {
+  value_rep = const ref;
+  var n: i32;
+}
+
+class Holder {
+  value_rep = const ref;
+  var d: D;
+  var count: i32;
+}
+
+class Row {
+  let ^Sum of i32;
+  fn CachedSum(const ref self) -> const ^self.Sum ref i32 { return self.sum_; }
+  // ✅ Private terse method may infer a private field's place set.
+  private fn PrivateCell(const ref self) => self.cell_;
+
+  // ❌ Error: public `=>` method cannot infer private place set `^self.cell_`.
+  fn BadCell(const ref self) => self.cell_;
+  // ❌ Error: recursive visibility check rejects leaked private `^self.cell_`
+  // inside a returned closure.
+  fn BadMakeGetter(const ref self) => fn [const ref self] => self.cell_;
+
+  // ✅ Copying `val` field carries no place set.
+  fn Tag(self) => self.tag_;
+
+  private var cell_: i32;
+  private ^Sum var sum_: i32;
+  private var tag_: i32;
+}
+
+fn MakePair() -> (i32, i32);
+fn MakeBox() -> box(D);
+fn MakeBuf() -> buf(i32);
+fn UseValue[T: type](v: T);
+fn TakeDisjoint(^ ref a: i32, ref b: i32);
+
+// Valid inferred extended return types:
+fn Add(a: i64, b: i64) => a + b;                       // `-> i64` (`var i64`)
+fn IdVal(x: i32) => x;                                 // `-> val i32` (empty `^default` OK)
+fn IdRef(ref x: i32) => x;                             // `-> ^x ref i32` (mutable)
+fn First(const ref a: i32, const ref b: i32) => a;     // `-> ^a ref i32` (const-preserving)
+fn Sum(const ref r: Row) => r.CachedSum();             // `-> const ^r.Sum ref i32`
+fn PassShared(shared ref a: Core.AtomicInt(32)) => a;  // `-> shared ^a ref Core.AtomicInt(32)`
+fn AddrOf(ref x: i32) => &x;                           // `-> val ^x i32*` (no borrow of `x`)
+fn GetD(h: Holder) => h.d;                             // `-> ^h.d val D` (borrows `^h.d`)
+fn Echo[T: type](x: T) => x;                           // `-> ^x val T` (generic borrow)
+fn PickRef(c: bool, const ref a: i32, const ref b: i32)
+    => *(if c then &a else &b);                        // `-> ^(a, b) ref i32`
+fn FirstOfTemp() => MakePair().0;                      // `-> i32` (ephemeral decays to `var`)
+
+// Rejected dangling inferred place sets:
+// ❌ Error: `^x` is a `var` parameter destroyed on return.
+fn BadVar(var x: i32) => x;
+// ❌ Error: `&x` carries `^x` of destroyed `var` parameter.
+fn BadVarAddr(var x: i32) => &x;
+// ❌ Error: recursive tuple check rejects dangling `^b`.
+fn BadTuple(ref a: i32, var b: i32) => (a, b);
+// ❌ Error: borrowed `val` return references temporary `box(D)` storage.
+fn BadTempVal() => MakeBox().Val();
+// ❌ Error: returned `Core.View` carries temporary `buf(i32)` storage.
+fn BadTempSlice() => MakeBuf().ValueSpan();
+
+fn Callers(var row: Row) {
+  var x: i32 = 1;
+  var y: i32 = 2;
+  let ref rx: i32 = First(ref x, ref y);
+  // ✅ `First` inferred `^a`, not `^default.any`, so `rx` is disjoint from `y`.
+  TakeDisjoint(ref rx, ref y);
+  // ❌ Error: `rx` aliases `^x`.
+  TakeDisjoint(ref rx, ref x);
+
+  // ✅ `AddrOf` returns copying `val ^x i32*` with no immutable borrow of `x`,
+  // so `x` stays mutable while `let` binding `px` is live.
+  let px: auto = AddrOf(ref x);
+  *px = 5;
+  UseValue(px);
+
+  // ❌ Error: `Sum` preserves always-`const` from `CachedSum`.
+  let ref bad_sum: i32 = Sum(ref row);
+  let const ref ok_sum: i32 = Sum(ref row);  // ✅
+
+  var h: Holder = {.d = {.n = 1}, .count = 0};
+  let d: D = GetD(h);
+  h.count += 1;  // ✅ Sibling field `h.count` stays mutable.
+  // ❌ Error: `GetD` inferred `^h.d val D`, immutably borrowing `h.d`.
+  h.d.n = 2;
+  UseValue(d);
+  h.d.n = 2;  // ✅
+
+  // ✅ Flow-sensitive local pointer captured by a local `=>` function or lambda:
+  // Pass 1 infers `ref i32`; Pass 2 tracks `^x`.
+  var p: i32* = &x;
+  fn DerefP[p]() => *p;
+  DerefP() = 6;
+  let f: auto = fn [p] => *p;
+  f() = 7;
+}
+```
+
+**Explanation:** Inferring both category and place set on `=>` eliminates the
+pre-safety `bound`-annotation blocker from `#5434` and `#5389` while keeping
+narrow return aliasing (`First`), always-`const` preservation (`Sum`),
+immutable-borrow tracking (`GetD`), and two-pass flow-sensitive captures
+(`DerefP`, `fn [p] => *p`). Ephemeral references (`MakePair().0`) decay to
+`var`, copying `val` returns (`IdVal`, `AddrOf`) omit borrow place sets, and
+recursive lifetime and public-visibility checks reject dangling `var`/temporary
+returns and leaked private place sets (`BadCell`, `BadMakeGetter`).
