@@ -572,62 +572,69 @@ which Carbon otherwise expresses in
 generics) with `unsafe adapt` semantics and idempotent nesting
 (`Core.CppCompat.Const(Core.CppCompat.Const(T))` is `Core.CppCompat.Const(T)`):
 
--   It implements `Core.Copy` when `T: Core.Copy` and `Core.Destroy` when
-    `T: Core.Destroy` (matching C++, where `const` objects can be copied and
-    destroyed), while providing no `Core.AssignWith`, no other mutating
-    `ref self` methods, and no `Core.Move` or `Core.UnformedInit`. For any
-    composite or adapter (class, struct, tuple, array, choice, derived class, or
-    adapter):
-    -   Synthesized default `Core.AssignWith` is suppressed whenever a
-        transitive `Core.CppCompat.Const(U)` subobject is present.
-    -   Because `Core.UnformedInit` is an `unsafe interface` whose safe
-        automatic synthesis covers only eligible composites and safe adapters
-        whose every member or adapted subobject satisfies `Core.UnformedInit`,
-        and safe `Core.Move` implementations (whether synthesized or manual,
-        including checked-generic `impl forall` declarations) likewise require
-        every field, base, alternative, and adapted subobject to satisfy
-        `Core.Move`, composites and adapters containing transitive
-        `Core.CppCompat.Const` subobjects never acquire safe `Core.UnformedInit`
-        or `Core.Move` (any custom override requires `unsafe impl`). Because
-        `Core.MaybeUnformed(T)` requires `T: Core.UnformedInit`,
+-   **Interfaces on `Core.CppCompat.Const(T)`:** Implements `Core.Copy` when
+    `T: Core.Copy` and `Core.Destroy` when `T: Core.Destroy` (matching C++,
+    where `const` objects can be copied and destroyed). Provides no
+    `Core.AssignWith`, no other mutating `ref self` methods, and no `Core.Move`
+    or `Core.UnformedInit`.
+
+-   **Composites and adapters containing `Core.CppCompat.Const(U)`:** For any
+    class, struct, tuple, array, choice, derived class, or adapter with a
+    transitive `Core.CppCompat.Const(U)` subobject:
+    -   Synthesized default `Core.AssignWith` is suppressed (matching C++'s
+        deleted `operator=`).
+    -   Safe automatic synthesis of `Core.UnformedInit` and safe `Core.Move`
+        implementations (synthesized or manual, including checked-generic
+        `impl forall` declarations) require every field, base, alternative, and
+        adapted subobject to satisfy `Core.UnformedInit` or `Core.Move`,
+        respectively. Such composites and adapters therefore never acquire safe
+        `Core.UnformedInit` or `Core.Move` (custom overrides require
+        `unsafe impl`).
+    -   Because `Core.MaybeUnformed(T)` requires `T: Core.UnformedInit`,
         `Core.MaybeUnformed(Core.CppCompat.Const(T))` and composites containing
-        it are rejected directly as ill-formed types. This matches C++'s deleted
-        `operator=` and prevents concrete or checked-generic composites and
-        adapters from overwriting C++ `const` subobjects in place through
-        `Core.MaybeUnformed`, temporary `~` moves, or aggregate assignment
-        without post-monomorphization errors.
--   Initializing a `Core.CppCompat.Const(T)` from a `T` value or initializing
-    expression (and converting `const ^A T*` / `const ^A ref T` to
-    `const ^A Core.CppCompat.Const(T)*` /
-    `const ^A ref Core.CppCompat.Const(T)`) is safe and implicit.
--   Converting a `Core.CppCompat.Const(T)` place `^X` to a reference or pointer
-    to `T` (or accessing a member of `Core.CppCompat.Const(T)`) always forces
-    the resulting place set to **always-`const`** (`const ^X`), regardless of
-    `^X`'s input mutability (while value conversions `Core.CppCompat.Const(T) ->
-    T` are safe for copyable `T`). This permits `let ok: const ^s.k i32* =
-    &s.k;`, reading `s.m.a` as `const`, and `let const ref ok = Id(ref s.k);`,
-    while rejecting mutable `^s.k i32*`, `let ref bad = Id(ref s.k);`, and
-    returning `maybe_const` `^A ref i32` from `const ^A ref
-    Core.CppCompat.Const(i32)`. Obtaining a mutable or `maybe_const` reference
-    or pointer to `T` requires `unsafe as`.
--   Across C++ interop, `Core.CppCompat.Const(T)*` maps back to C++ `const T*`.
--   To prevent checked generics from manufacturing a mutable
-    `^w.x Core.CppCompat.Const(U)*` and widening it to mutable
+        it are ill-formed types. This prevents overwriting C++ `const`
+        subobjects in place through `Core.MaybeUnformed`, temporary `~` moves,
+        or aggregate assignment without post-monomorphization errors.
+
+-   **Conversions into `Core.CppCompat.Const(T)`:** Initializing from a `T`
+    value or initializing expression, and converting `const ^A T*` or
+    `const ^A ref T` to `const ^A Core.CppCompat.Const(T)*` or
+    `const ^A ref Core.CppCompat.Const(T)`, are safe and implicit.
+
+-   **Conversions out of `Core.CppCompat.Const(T)`:** Converting a
+    `Core.CppCompat.Const(T)` place `^X` to a reference or pointer to `T`, or
+    accessing a member of `Core.CppCompat.Const(T)`, always produces an
+    **always-`const`** place set (`const ^X`), regardless of `^X`'s input
+    mutability (value conversion `Core.CppCompat.Const(T) -> T` stays safe for
+    copyable `T`). This allows `let ok: const ^s.k i32* = &s.k;`, reading
+    `s.m.a` as `const`, and `let const ref ok = Id(ref s.k);`, while rejecting
+    mutable `^s.k i32*`, `let ref bad = Id(ref s.k);`, and returning
+    `maybe_const` `^A ref i32` from `const ^A ref Core.CppCompat.Const(i32)`.
+    Obtaining a mutable or `maybe_const` reference or pointer to `T` requires
+    `unsafe as`.
+
+-   **C++ interoperability:** `Core.CppCompat.Const(T)*` maps back to C++
+    `const T*`.
+
+-   **`Core.CppCompat.NonConst` and `VoidBase*` widening:** To keep checked
+    generics from widening a mutable `Core.CppCompat.Const(U)*` to mutable
     `Core.CppCompat.VoidBase*` (`Cpp.void*`), the compiler synthesizes a sealed
-    structural marker constraint `Core.CppCompat.NonConst` satisfied by a type
-    `T` if and only if `T` is **not** `Core.CppCompat.Const(U)`, an adapter
-    (`adapt` or `unsafe adapt`) of a non-`NonConst` type,
-    `Core.MaybeUnformed(U)` or `Core.Storage(U)` of a non-`NonConst` type, or
-    `Core.Array(U, N)` (`array(U, N)`) of a non-`NonConst` type (a class,
-    struct, tuple, or derived class merely _containing_ a
-    `Core.CppCompat.Const(U)` field still satisfies top-level `NonConst`,
-    matching C++ where `S*` converts to `void*` while `&s.k` does not; in-place
-    mutation of such aggregates is blocked separately by suppressing synthesized
-    `Core.AssignWith` and gating safe `Core.UnformedInit` and `Core.Move` on
-    every subobject above). The built-in
-    `^A T* -> ^B Core.CppCompat.VoidBase*` pointer conversion
-    ([type compatibility](places.md#type-compatibility-and-aas-t)) requires
-    `shared` to match, never strips `const`, and requires
+    structural marker constraint `Core.CppCompat.NonConst`. A type `T` satisfies
+    `NonConst` if and only if `T` is **not**:
+    -   `Core.CppCompat.Const(U)`,
+    -   an `adapt` or `unsafe adapt` of a non-`NonConst` type,
+    -   `Core.MaybeUnformed(U)` or `Core.Storage(U)` of a non-`NonConst` type,
+        or
+    -   `Core.Array(U, N)` (`array(U, N)`) of a non-`NonConst` type.
+
+    A class, struct, tuple, or derived class merely _containing_ a
+    `Core.CppCompat.Const(U)` field still satisfies top-level `NonConst`
+    (matching C++, where `S*` converts to `void*` while `&s.k` does not;
+    in-place mutation of such aggregates is blocked separately by suppressing
+    synthesized `Core.AssignWith` and gating safe `Core.UnformedInit` and
+    `Core.Move` above). The built-in `^A T* -> ^B Core.CppCompat.VoidBase*`
+    conversion ([type compatibility](places.md#type-compatibility-and-aas-t))
+    requires `shared` to match, never strips `const`, and requires
     `T: Core.CppCompat.NonConst` whenever the target is not always-`const`
     (`maybe_const`, `mutable`, or `shared`), while non-`shared` always-`const`
     `const ^B Core.CppCompat.VoidBase*` accepts all `T: type`.

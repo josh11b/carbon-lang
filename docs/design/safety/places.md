@@ -387,12 +387,14 @@ Converting a value, reference, or pointer between `^A U*` / `^A ref U` and
 -   Ordinary `adapt` types remain symmetric under explicit `as` (with no
     implicit conversion), while preserving any `unsafe adapt` or
     `Core.CppCompat.Const` restriction along the adapter chain.
+
 -   `Core.CppCompat.Const(T)` has `unsafe adapt` semantics: converting a
     `Core.CppCompat.Const(T)` place `^X` to a reference or pointer to `T` (or
     accessing its members) always forces the resulting place set to
     always-`const` (`const ^X`); obtaining a mutable or `maybe_const` reference
     or pointer to `T` requires `unsafe as` (see
     [`Core.CppCompat.Const(T)`](mutability.md#corecppcompatconstt)).
+
 -   `Core.MaybeUnformed(T)` has `unsafe adapt` semantics: `^A.(as T)` remains
     safe strictly as a place-set subset (for example, in `alias` declarations),
     while safe `T -> Core.MaybeUnformed(T)` and `Core.MaybeUnformed(T) -> T`
@@ -401,31 +403,26 @@ Converting a value, reference, or pointer between `^A U*` / `^A ref U` and
     (mutable `T* -> Core.MaybeUnformed(T)*`, untracked or escaping mutable
     references, and all `Core.MaybeUnformed(T)* -> T*` pointer conversions
     require `unsafe as`).
+
 -   `Core.Storage(T)` has `unsafe adapt` semantics: `^A.(as T)` remains safe
     strictly as a place-set subset, while all conversions between
     `Core.Storage(T)` and `T` require `unsafe as` (see
     [raw-storage initialization](initialization.md#double-initialization-and-raw-storage-initialization)).
+
 -   Widening `^A T* -> ^B Core.CppCompat.VoidBase*` (`^A <= ^B`) is a built-in
-    qualifier-preserving pointer conversion (paralleling `Derived* -> Base*`,
-    with compiler-synthesized `Core.ImplicitAs` witnesses for `Core.Optional`
+    qualifier-preserving pointer conversion paralleling `Derived* -> Base*`
+    (with compiler-synthesized `Core.ImplicitAs` witnesses for `Core.Optional`
     and generic `ImplicitAs` queries, lowering uniformly to a pointer bitcast
-    with zero erasure collision). It requires `shared` to match (both `shared`
-    or both non-`shared`), never strips `const`, and requires `T` to satisfy the
-    structural, compiler-synthesized non-`Const` constraint
-    `Core.CppCompat.NonConst` whenever the target is not always-`const`
-    (`maybe_const`, `mutable`, or `shared`):
-    -   Always-`const` non-`shared` `const ^B Core.CppCompat.VoidBase*`:
-        accepts any non-`shared` `^A` (`const`, `maybe_const`, or `mutable`) and
-        all `T: type` (including `Core.CppCompat.Const(U)`, adapters,
-        `Core.MaybeUnformed`, `Core.Storage`, or arrays thereof, and
-        unconstrained checked-generic `T: type`).
-    -   `maybe_const` non-`shared` `^B Core.CppCompat.VoidBase*`: requires
-        non-`shared` `maybe_const` or `mutable` `^A` (not always-`const`) and
-        `T: Core.CppCompat.NonConst`.
-    -   `mutable` non-`shared` `^B Core.CppCompat.VoidBase*`: requires
-        non-`shared` `mutable ^A` and `T: Core.CppCompat.NonConst`.
-    -   `shared ^B Core.CppCompat.VoidBase*`: requires `shared ^A` and
-        `T: Core.CppCompat.NonConst`.
+    with zero erasure collision). `shared` must match, `const` is never
+    stripped, and every target other than non-`shared` always-`const` requires
+    `T: Core.CppCompat.NonConst`:
+
+    | Target `VoidBase*` qualifier | Accepted `^A` | Required `T` constraint |
+    | :--------------------------- | :------------ | :---------------------- |
+    | `const ^B` (non-`shared`)    | Any non-`shared` (`const`, `maybe_const`, `mutable`) | Any `T: type` (including `Core.CppCompat.Const`, adapters, `Core.MaybeUnformed`, `Core.Storage`, arrays, and unconstrained generic `T`) |
+    | `^B` (`maybe_const`, non-`shared`) | Non-`shared` `maybe_const` or `mutable` | `T: Core.CppCompat.NonConst` |
+    | `^B` (`mutable`, non-`shared`) | Non-`shared` `mutable` | `T: Core.CppCompat.NonConst` |
+    | `shared ^B`                  | `shared`      | `T: Core.CppCompat.NonConst` |
 
 ### Single namespace and unions
 
@@ -435,23 +432,25 @@ local with the same name) and introduces a notional `A` representing an
 arbitrary object in `^A`; referencing notional `A` outside `^` expressions
 (including in `typeof(A)`) is an error.
 
-Rather than taking an arbitrary Carbon expression -- whose postfix loop would
-greedily parse adjacent parenthesized or tuple types (`^B (const ^A i32*)*`,
-`^A (i32, i32)*`) as function calls and would absorb whitespace-preceded leading
-`.` designators (`^A .T*`, where `.T` names `.Self.T` in a `where` requirement,
-including across line breaks in fluent style) as member access -- syntactically,
-`^` takes a Carbon unary expression (the `unary` circle in Carbon's
+Syntactically, `^` takes a Carbon unary expression (the `unary` circle in
+Carbon's
 [expression precedence diagram](/docs/design/expressions/README.md#precedence)
-and above, excluding postfix pointer type `*`) with **no top-level whitespace**
-anywhere in `place-expr` (no whitespace after `^` or between any two top-level
-tokens outside grouping delimiters `(...)` and `[...]`; nested `^...` inside
-grouping delimiters starts its own top-level scope). Inside `(...)` and `[...]`,
-Carbon's ordinary whitespace and operator-fixity rules apply (so `^(each x)`,
-`^(A . B)`, and `^(const A, B)` allow whitespace, whereas `^(* p)` remains a
-parse error under Carbon's symbolic prefix-operator fixity rule). Other
-syntactically valid unary expressions (such as `^&x`, `^-x`, `^a[i]`, or
-non-place-set calls such as `^A(i32, i32)`) parse inside `^` and are rejected
-during semantic checking. The semantically valid place-expression forms are:
+and above, excluding postfix pointer `*`) with **no top-level whitespace**
+anywhere in `place-expr`. Requiring a whitespace-free unary expression prevents
+adjacent parenthesized or tuple types (`^B (const ^A i32*)*`, `^A (i32, i32)*`)
+from parsing as calls and prevents whitespace-preceded leading `.` designators
+(`^A .T*`, naming `.Self.T` in a `where` requirement, including across line
+breaks) from parsing as member access.
+
+Top-level whitespace means whitespace outside grouping delimiters `(...)` and
+`[...]`; nested `^...` inside grouping delimiters starts its own top-level
+scope. Inside `(...)` and `[...]`, Carbon's ordinary whitespace and
+operator-fixity rules apply (`^(each x)`, `^(A . B)`, and `^(const A, B)` allow
+whitespace, while `^(* p)` remains a parse error under Carbon's symbolic
+prefix-operator fixity rule). Other syntactically valid unary expressions (such
+as `^&x`, `^-x`, `^a[i]`, or non-place-set calls such as `^A(i32, i32)`) parse
+inside `^` and are rejected during semantic checking. The semantically valid
+place-expression forms are:
 
 ```ebnf
 place-expr           ::= '^' place-unary-expr            // no top-level whitespace anywhere in place-expr
@@ -478,63 +477,58 @@ projection-path      ::= word-segment (('.' | '->') path-segment)*
                        | integer-literal
 ```
 
--   No top-level whitespace may appear anywhere in `place-expr` (disambiguating
-    `^(A, B)` and `^C*` from whitespace-delimited bare disjoint `^` in
-    parameters such as `^ (i32, i32)*`, `const ^ i32*`, and `^ ref x: i32`).
-    Top-level whitespace terminates `place-unary-expr`, so `^A (i32, i32)*`,
-    `^A .T*`, and `^(A, B) .T*` (whether on one line or split across lines)
-    parse cleanly, whereas whitespace after `.` (`^A. B*`), inside an each-name
-    (`^each x each T*`), or after symbolic prefix `*` (`^* p`, rejected
-    everywhere by Carbon's operator-fixity rule) is an error; each-names must be
-    parenthesized (`^(each x) each T*`).
--   Separating whitespace is required between `<place-expr>` and a following
-    `<pointee type>`, `ref`, or `val` (while omitted before outer postfix
-    pointer `*`, since postfix pointer `*` is excluded from `place-unary-expr`
-    so `^A*`, `^(A, B)*`, `^(b1, b2).Elt*`, and
+-   **No top-level whitespace:** Disambiguates `^(A, B)` and `^C*` from
+    whitespace-delimited bare disjoint `^` in parameters (`^ (i32, i32)*`,
+    `const ^ i32*`, `^ ref x: i32`). Top-level whitespace terminates
+    `place-unary-expr`, so `^A (i32, i32)*`, `^A .T*`, and `^(A, B) .T*` parse
+    cleanly (even across line breaks), while whitespace after `.` (`^A. B*`),
+    inside an each-name (`^each x each T*`), or after symbolic prefix `*`
+    (`^* p`, rejected by Carbon's operator-fixity rule) is an error; each-names
+    must be parenthesized (`^(each x) each T*`).
+-   **Separating whitespace before a type or category:** Required between
+    `<place-expr>` and a following `<pointee type>`, `ref`, or `val`, and
+    omitted before outer postfix pointer `*` (which is excluded from
+    `place-unary-expr` so `^A*`, `^(A, B)*`, `^(b1, b2).Elt*`, and
     `^packet.(header.Elts, body.Elts)*` keep `*` as the pointer type). Writing
     `^A(i32, i32)*` without separating whitespace parses `A(i32, i32)` as a
-    suffix call inside `^` (rejected semantically) rather than silently
-    splitting before `(`.
--   Because whitespace is permitted inside `(...)` and `[...]`, unary place
-    expressions with no top-level whitespace need no outer parentheses --
-    including dotted and arrow paths (`^A.any`, `^p->any`, `^p->Elts`), numeric
-    tuple element projections (`^return.0`, `^return.0.Elts`), positional
-    parameters (`^$0`, `^$0.Elts`), prefix dereference (`^*p`,
-    `^*a.b`), type subsets (`^A.(as T)`, `^alloc.Elts.(as T)`), interface
-    projections (`^x.(I.Elts)`, `^x.(Core.IndexWith(i32).Elts)`), multi-member
-    projection lists (`^pair.(a, b)`, `^packet.(header.Elts, body.Elts)`), and
-    projections on parenthesized unions (`^(A, B).f`, `^(b1, b2).Elt`). Unions
-    themselves (`^(A, B)`) and expressions with top-level whitespace
-    (`^(each x)`) use outer parentheses `^(...)`.
--   `place-item` accepts optional `abstract` followed by at most one of `const`
-    or `shared` (supporting `^(abstract shared A, abstract shared B)`), with
-    semantic checking rejecting `abstract const` and rejecting `abstract`
-    outside `abstract`-parameter positions.
--   `path-segment` includes the `base` keyword and `integer-literal` for tuple
-    element projections (kept as integer literals immediately after `.` or
-    `->`). `projection-list` requires at least two comma-separated paths so a
-    single interface projection `^x.(I.Elts)` or `^x.(Core.IndexWith(i32).Elts)`
-    parses unambiguously as `('.' | '->') '(' interface-expr '.' identifier ')'`
-    (where `interface-expr` is a Carbon interface expression). To avoid
-    ambiguity with real literals (which are suppressed only immediately after
-    `.` or `->`), a `projection-path` starting with an `integer-literal` cannot
-    chain `.` inside a `projection-list` (write
-    `^(tuple.0.Elts, tuple.1.Elts)` rather than `^tuple.(0.Elts, 1.Elts)`).
--   Postfix `.` and `->` bind tighter than prefix `*`, matching Carbon's
-    ordinary expression precedence: `^*a.b` dereferences field `a.b`, while
-    accessing a member or projection on a pointee writes `^p->any` or
+    suffix call inside `^` (rejected semantically) rather than splitting before
+    `(`.
+-   **Parentheses only where needed:** Whitespace-free unary forms need no outer
+    parentheses -- dotted and arrow paths (`^A.any`, `^p->any`, `^p->Elts`),
+    numeric tuple projections (`^return.0`, `^return.0.Elts`), positional
+    parameters (`^$0`, `^$0.Elts`), prefix dereference (`^*p`, `^*a.b`), type
+    subsets (`^A.(as T)`, `^alloc.Elts.(as T)`), interface projections
+    (`^x.(I.Elts)`, `^x.(Core.IndexWith(i32).Elts)`), multi-member projection
+    lists (`^pair.(a, b)`, `^packet.(header.Elts, body.Elts)`), and projections
+    on parenthesized unions (`^(A, B).f`, `^(b1, b2).Elt`). Unions (`^(A, B)`)
+    and forms with top-level whitespace (`^(each x)`) require outer parentheses.
+-   **`place-item` modifiers:** Accepts optional `abstract` followed by at most
+    one of `const` or `shared` (supporting
+    `^(abstract shared A, abstract shared B)`). Semantic checking rejects
+    `abstract const` and rejects `abstract` outside `abstract`-parameter
+    positions.
+-   **Segments and projection lists:** `path-segment` includes the `base`
+    keyword and `integer-literal` for tuple element projections (kept as integer
+    literals immediately after `.` or `->`). `projection-list` requires at least
+    two comma-separated paths so a single interface projection `^x.(I.Elts)` or
+    `^x.(Core.IndexWith(i32).Elts)` parses unambiguously as
+    `('.' | '->') '(' interface-expr '.' identifier ')'`. To avoid ambiguity
+    with real literals (suppressed only immediately after `.` or `->`), a
+    `projection-path` starting with an `integer-literal` cannot chain `.` inside
+    a `projection-list` (write `^(tuple.0.Elts, tuple.1.Elts)` rather than
+    `^tuple.(0.Elts, 1.Elts)`).
+-   **Precedence:** Postfix `.` and `->` bind tighter than prefix `*`, matching
+    Carbon's ordinary expression precedence: `^*a.b` dereferences field `a.b`,
+    while accessing a member or projection on a pointee writes `^p->any` or
     `^p->Elts` (equivalent to `^(*p).any` or `^(*p).Elts`).
--   Special place-set roots (`any`, `none`, `eternal`, alongside existing
-    keywords `default`, `return`, `unsafe`) and special projections (`any`,
-    `owned`) are reserved as global keywords rather than contextual keywords
-    (consistent with Carbon's rule against contextual keywords, and preserving
+-   **Global keywords (no contextual keywords):** Special roots (`any`, `none`,
+    `eternal`, alongside existing `default`, `return`, `unsafe`) and special
+    projections (`any`, `owned`) are global keywords, preserving
     [raw identifiers](/docs/design/lexical_conventions/words.md#raw-identifiers)
-    uniformly). Special projections resolve only inside `^` expressions, where
-    their keyword status prevents a local variable or struct field from silently
-    shadowing `^any` or `.any`. Member lookup outside `^` stays untouched;
-    Carbon or C++ fields and variables sharing one of those names use standard
-    `r#` raw identifiers everywhere (for example, `x.r#any`, `^x.r#any`, and
-    `^r#none`).
+    uniformly. Special projections resolve only inside `^` expressions,
+    preventing local variables or struct fields from silently shadowing `^any`
+    or `.any`; fields and variables sharing those names use `r#` raw identifiers
+    everywhere (`x.r#any`, `^x.r#any`, `^r#none`).
 
 > **Open question:** Reserving common words such as `any`, `none`, or `owned`
 > as global keywords causes identifier collisions (for example, C++ `std::any`).

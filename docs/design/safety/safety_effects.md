@@ -27,26 +27,26 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
 ## Overview
 
-Safety effects are output annotations on a function's return -- forming part of
-a function's _extended return_ (provisional `Core.ExtReturn`, a call-outcome
-layer separate from `Core.ExtType`) -- that tell callers how to update their
-local flow-sensitive safety state (see
-[compile-time mechanisms](mechanisms.md)). `Core.ExtType` remains strictly the
-type of expressions, bindings, parameters, and tuple/struct products (carrying
-erased `ref`/`val` place sets and qualifiers, with no effects or control
-alternatives), and embeds implicitly into `Core.ExtReturn` as a single-branch,
-effect-free return. `Core.ExtReturn` pairs a return `Core.ExtType` with a
-`Core.Effect`; separating it from `Core.ExtType` keeps pure `Core.ExtType`
-generic code effect-free by default, lets `Core.CallPrimitive` carry and deduce
-callback effects through its associated return output without polluting
-expression/binding extended types, and gives a direct upgrade path to
-multi-alternative returns in [Future work](#future-work).
-Each effect uses its own trailing keyword after the signature, with no separate
-introducer and no delimiters between effects. The compiler checks each function
-body against its declared effects, and uses those effects only to validate code
--- never to drive `impl` selection, which depends solely on static non-safety
-types, categories, and return-alternative structure (see
+Safety effects are output annotations on a function's return that tell callers
+how to update local flow-sensitive state (see
+[compile-time mechanisms](mechanisms.md)). Each effect uses its own trailing
+keyword after the signature, with no separate introducer and no delimiters
+between effects. The compiler checks each function body against its declared
+effects and uses them only for validation -- never to drive `impl` selection,
+which depends solely on static non-safety types, categories, and
+return-alternative structure (see
 [erasure](erasure.md#overloading-and-impl-selection)).
+
+Safety effects belong to a function's _extended return_ (provisional
+`Core.ExtReturn`), kept separate from `Core.ExtType`. `Core.ExtType` describes
+expressions, bindings, parameters, and tuple/struct products (carrying erased
+`ref`/`val` place sets and qualifiers, with no effects or control alternatives),
+and embeds implicitly into `Core.ExtReturn` as a single-branch, effect-free
+return. Pairing a return `Core.ExtType` with a `Core.Effect` inside
+`Core.ExtReturn` keeps pure `Core.ExtType` generics effect-free by default, lets
+`Core.CallPrimitive` carry and deduce callback effects through its associated
+return output, and provides a direct path to multi-alternative returns in
+[Future work](#future-work).
 
 ## Syntax and placement
 
