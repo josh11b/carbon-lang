@@ -372,25 +372,28 @@ unformed_) plus static-only _uninitialized_:
         compile-time error for all types (bypassable only with explicit
         `unsafe as T`, or checked dynamically with future explicit fail-stop
         assertions or `if let` syntax for `Core.IsUnformed` types).
-    -   _Permissive mode:_ Directly using a _definitely unformed_ or
-        _uninitialized_ place remains a compile-time error, except when a
-        _definitely unformed_ place is passed directly to an explicit
-        non-`const` C++ `T&` or `T*` parameter (including nullable
-        `Core.Optional(T*)`, never implicit `ref self` / `this`), which skips
-        `Core.IsUnformed` and transitions the place to _maybe unformed_. Direct
-        formed uses of a _maybe unformed_ place of **static type `T`** (never
-        static `Core.MaybeUnformed(T)`, which still requires `unsafe as T`
-        unless _definitely initialized_) within the current function are
-        permitted without `unsafe as T` for all types: guarded by an implicit
-        local fail-stop `Core.IsUnformed` check when `T impls Core.IsUnformed`
-        holds statically (without changing flow state, and skipped when passed
-        to an explicit non-`const` C++ `T&` or `T*` parameter), and unchecked
-        with initialization hardening otherwise. Temporarily unformed `T` fields
-        (whether _definitely unformed_ or _maybe unformed_) still cannot escape
-        to callers, return, or across `Core.ThreadGuard.Unlock()`, and returning
-        an unchecked _maybe unformed_ value from a permissive function requires
-        `unsafe return` or an unsafe signature (see
-        [safe signatures and `unsafe return`](cpp_interop.md#safe-signatures-and-unsafe-return)).
+    -   _Permissive mode:_
+        -   Directly using a _definitely unformed_ or _uninitialized_ place
+            remains a compile-time error, except when a _definitely unformed_
+            place is passed directly to an explicit non-`const` C++ `T&` or `T*`
+            parameter (including nullable `Core.Optional(T*)`, never implicit
+            `ref self` / `this`). That call skips `Core.IsUnformed` and
+            transitions the place to _maybe unformed_.
+        -   Direct formed uses of a _maybe unformed_ place of **static type
+            `T`** within the current function are permitted without
+            `unsafe as T` for all types (static `Core.MaybeUnformed(T)` still
+            requires `unsafe as T` unless _definitely initialized_). When
+            `T impls Core.IsUnformed` holds statically, an implicit local
+            fail-stop `Core.IsUnformed` check guards the use without changing
+            flow state, except when passed to an explicit non-`const` C++ `T&`
+            or `T*` parameter; otherwise the use is unchecked and relies on
+            initialization hardening.
+        -   Temporarily unformed `T` fields (whether _definitely unformed_ or
+            _maybe unformed_) still cannot escape to callers, return, or across
+            `Core.ThreadGuard.Unlock()`. Returning an unchecked _maybe unformed_
+            value from a permissive function requires `unsafe return` or an
+            unsafe signature (see
+            [safe signatures and `unsafe return`](cpp_interop.md#safe-signatures-and-unsafe-return)).
 -   **Transitions:**
     -   Simple assignment `=` transitions a tracked target place to _definitely
         initialized_ (see
@@ -691,17 +694,16 @@ storage, and `OnceCell.value`) uses `Core.Storage(T)` instead.
     separate-compilation blankets (such as
     `impl forall [T: MyInterface] T as Core.AssignWith(LocalTag)` and
     `impl forall [Dest: MyInterface] MySource as Core.As(Dest)`) stay valid.
-    Soundness holds because concrete `=` on `Core.MaybeUnformed(T)` routes
-    through compiler-sealed `T as Core.AssignToUnformedWith(U)` (and `Core`'s
-    `final match_first` forwarding block on `Core.AssignWithPrimitive` ensures
-    generic `=` and concrete `m = u;` run the same implementation whenever `T`
-    satisfies `Core.AssignToUnformedWithPrimitive(U)`, without minting
-    _definitely initialized_ state in checked generics; when `T` does not
-    satisfy `Core.AssignToUnformedWithPrimitive(U)`, checked-generic `=` may
-    still dispatch to a non-subsumed `Core.AssignWith` blanket while concrete
-    `m = u;` is rejected) and `var y: Core.MaybeUnformed(T) = expr;` starts
-    _definitely initialized_ only on built-in `T -> Core.MaybeUnformed(T)`
-    (never user `Core.ImplicitAs`).
+    Soundness holds for two reasons. First, concrete `=` on
+    `Core.MaybeUnformed(T)` routes through compiler-sealed
+    `T as Core.AssignToUnformedWith(U)`. `Core`'s `final match_first` forwarding
+    block on `Core.AssignWithPrimitive` aligns generic and concrete `=` whenever
+    `T` satisfies `Core.AssignToUnformedWithPrimitive(U)` without minting
+    _definitely initialized_ state in checked generics; otherwise,
+    checked-generic `=` may dispatch to a non-subsumed `Core.AssignWith` blanket
+    while concrete `m = u;` is rejected. Second,
+    `var y: Core.MaybeUnformed(T) = expr;` starts _definitely initialized_ only
+    on built-in `T -> Core.MaybeUnformed(T)`, never user `Core.ImplicitAs`.
 
 Directional, mutability-aware conversions govern `T` and `Core.MaybeUnformed(T)`
 using category-preserving extended-type conversions:

@@ -127,10 +127,10 @@ flow-sensitive state for these two-type properties:
     initializing expressions, values, `const` references and pointers, and
     tracked non-escaping mutable reference call arguments whose underlying
     tracked place's own declared type supports the uncertain state (not merely a
-    safe-adapter projection; whereas local `let ref` bindings, mutable pointer
-    conversions, and untracked or escaping mutable references require
+    safe-adapter projection). By contrast, local `let ref` bindings, mutable
+    pointer conversions, and untracked or escaping mutable references require
     `unsafe as` whenever writing the uncertain state could violate the
-    restrictive invariant, as with
+    restrictive invariant (as with
     [`Core.MaybeUnformed(T)`](initialization.md#coremaybeunformedt-and-adapter-conversions)).
     When a local variable has the restrictive static type (`T`) but its
     flow-sensitive state is uncertain, any call observing it must convert it to

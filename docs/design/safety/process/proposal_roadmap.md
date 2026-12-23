@@ -143,7 +143,7 @@ focused, incremental upstream proposals (plus one post-proposal plain PR for
     sections (387 `##`/`###` headings including 22 `Table of contents` blocks;
     38 nested `####` subsections are included in their parent `###` line
     counts) across all 22 landing-target files, all 124 real decision packets
-    in `decisions/` (**37 packets** containing `### Agent analysis` subsections
+    in `decisions/` (**38 packets** containing `### Agent analysis` subsections
     are flagged in both the proposal cards and coverage map to support
     [Workflow 4's Provenance and grounding gate](workflows.md#workflow-4-draft-and-verify-an-incremental-proposal))
     plus 7 non-packet cross-reference stubs, and all 78 entries (`#1`-`#78`,
@@ -874,8 +874,9 @@ example upgrades (all strictly from descendants of each seeding proposal):
     `alias_tracking.md#two-pass-place-set-deduction` link (L87) to `P6`,
     `Conversion between two types` and `impl lookup rules` to `P10`,
     `safety_effects.md` and `mechanisms.md` links (L48, 73) to `P11`, and
-    `Core.MaybeUnformed(T)` (L57-58) plus `Methods with weaker parameter types`
-    (`Core.MaybeUnformed`/`init`) to `P12`. `erasure.md` states
+    `Core.MaybeUnformed(T)` (L57-58), `initialization hardening sites` (L60-61),
+    plus `Methods with weaker parameter types` (`Core.MaybeUnformed`/`init`) to
+    `P12`. `erasure.md` states
     `Separate compilation and invalidation` using `class D(^A of C)` here,
     upgrading the 2-sentence `Core.Box`/`invalidate` walkthrough and adding
     `safety_effects.md`/`temporal_safety.md` links (L24, 84-91) in `P11`,
@@ -1292,18 +1293,19 @@ example upgrades (all strictly from descendants of each seeding proposal):
 
 -   **Prerequisites:** `P11` (transitively depends on `#5389` by way of `P3`
     for category-preserving `T -> Core.MaybeUnformed(T)` and move-only
-    `AssignWithPrimitive` / `AssignUnformedWithPrimitive`, and on `#7640` by way
-    of `P7`; directly updates `#7640`'s unformed-state docs)
+    `AssignWithPrimitive` / `AssignUnformedWithPrimitive` /
+    `AssignToUnformedWithPrimitive`, and on `#7640` by way of `P7`; directly
+    updates `#7640`'s unformed-state docs)
 -   **Decision load and estimated size:** **7 new decided** + 1 `#8118` + 1 open
     packets (line counts pending next phase-checkpoint refresh; baseline **654
     spec+prose lines**, **~921 total lines** est. / **~991 lines** high; after
     `#7640` adoption and hardening-site rules,
-    [initialization.md](../initialization.md) grew from 433L to ~965L).
+    [initialization.md](../initialization.md) grew from 433L to 979L).
 -   **Living design-doc sections owned:**
     -   [flow_sensitivity.md](../flow_sensitivity.md) (26L): Methods with weaker
         parameter types (26L)
     -   [initialization.md](../initialization.md) (whole file; 433L baseline,
-        796L current)
+        979L current)
 -   **Incremental updates to earlier docs:** Create `initialization.md` whole,
     update `#7640`'s unformed-state design docs (`/docs/design/values.md`,
     `/docs/design/expressions/as_expressions.md`, and
@@ -1315,7 +1317,8 @@ example upgrades (all strictly from descendants of each seeding proposal):
     `flow_sensitivity.md` (`Methods with weaker parameter types` --
     `Process`/`MyProcess` lands once in final Carbon syntax with
     `Core.MaybeUnformed` and `init(^self)` -- plus `Core.MaybeUnformed` at
-    L57-58 and in `Conversion between two types`), and update `README.md`,
+    L57-58, `initialization hardening sites` at L60-61, and
+    `Conversion between two types`), and update `README.md`,
     `mechanisms.md` (`initialization.md` and `Core.MaybeUnformed` two-type
     bullets), `mutability.md` (`Core.MaybeUnformed` two-type contrast at
     L441-442), `safety_effects.md` (`init(^A)` and `move_from(^A)` catalog rows
@@ -1343,8 +1346,8 @@ example upgrades (all strictly from descendants of each seeding proposal):
     globals (`P18`) links (avoiding hard commitment to unrestricted eager global
     initializers and `shared` atomic/global notes in
     `Class fields, globals, and cross-thread boundaries` per Gap `#42`), defers
-    C++ non-destructive-move and permissive-mode `cpp_interop.md` links to
-    `P19`, and defers `library_examples.md`
+    C++ non-destructive-move and permissive-mode formed-use rules and
+    `cpp_interop.md` links to `P19`, and defers `library_examples.md`
     links (in `Overview`, `Unformed state and runtime enforcement`,
     `Assignment to unformed and maybe-unformed targets`, and
     `Double-initialization and raw-storage initialization`) to `P21`.
@@ -1893,7 +1896,7 @@ example upgrades (all strictly from descendants of each seeding proposal):
         `Core.CppCompat.NonConst` (95L; _decided_; has `Agent analysis`)
     -   [cpp_interop_and_permissive_mode.md](../decisions/cpp_interop_and_permissive_mode.md):
         Definite destruction effect (`destroy` versus `invalidate`) in
-        permissive mode (79L; _decided_)
+        permissive mode (98L; _decided_)
     -   [cpp_interop_and_permissive_mode.md](../decisions/cpp_interop_and_permissive_mode.md):
         Safe signatures and `unsafe` returns in permissive mode (49L; _decided_)
     -   [cpp_interop_and_permissive_mode.md](../decisions/cpp_interop_and_permissive_mode.md):
@@ -2060,7 +2063,7 @@ never present unreviewed agent analysis as human rationale:
 | [capabilities.md](../decisions/capabilities.md) | Templates and `const` or flow-sensitive mutability | 60 | open | Yes | `P10` | open |
 | [capabilities.md](../decisions/capabilities.md) | Open const and borrow refinements | 56 | open | No | `P10` | open |
 | [capabilities.md](../decisions/capabilities.md) | `Core.CppCompat.Const(T)` as a type with structural `Core.CppCompat.NonConst` | 95 | decided | Yes | `P19` | decided |
-| [cpp_interop_and_permissive_mode.md](../decisions/cpp_interop_and_permissive_mode.md) | Definite destruction effect (`destroy` versus `invalidate`) in permissive mode | 79 | decided | No | `P19` | decided |
+| [cpp_interop_and_permissive_mode.md](../decisions/cpp_interop_and_permissive_mode.md) | Definite destruction effect (`destroy` versus `invalidate`) in permissive mode | 98 | decided | No | `P19` | decided |
 | [cpp_interop_and_permissive_mode.md](../decisions/cpp_interop_and_permissive_mode.md) | Safe signatures and `unsafe` returns in permissive mode | 49 | decided | No | `P19` | decided |
 | [cpp_interop_and_permissive_mode.md](../decisions/cpp_interop_and_permissive_mode.md) | Mapping C++ const-reference parameters | 58 | decided | No | `P19` | decided |
 | [cpp_interop_and_permissive_mode.md](../decisions/cpp_interop_and_permissive_mode.md) | Heuristic safety classification and aliasing for calling C++ | 147 | decided | Yes | `P19` | decided |

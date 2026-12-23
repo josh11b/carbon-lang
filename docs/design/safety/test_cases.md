@@ -2075,7 +2075,8 @@ fn GenericAssign[T: Core.AssignWith(U), U: type](ref x: T, u: U) {
 }
 fn ForwardMaybeUnformedAssign(ref valid: i32) {
   var m: Core.MaybeUnformed(i32);
-  GenericAssign(ref m, 7);  // ✅ Matches `final match_first` forwarding `impl`.
+  let seven: i32 = 7;
+  GenericAssign(ref m, seven);  // ✅ Matches `final match_first` forwarding `impl`.
   // ❌ Error: `Core.AssignWith` has no `init`, so `m` stays `_maybe unformed_`.
   TakesInt(m);
 
@@ -2084,8 +2085,11 @@ fn ForwardMaybeUnformedAssign(ref valid: i32) {
     var local: i32 = 1;
     mp = &local;
   }  // Invalidates `^*mp`.
-  // ✅ Prioritized `Core.MaybeUnformed(^A T*)` arm preserves `[[overwrites]]`.
+  // ❌ Error: `GenericAssign` has no `[[overwrites]]` contract on `ref x`, so
+  // passing invalidated `^*mp` is rejected at the call site.
   GenericAssign(ref mp, &valid);
+  // ✅ Prioritized `Core.MaybeUnformed(^A T*)` arm preserves `[[overwrites]]`.
+  mp.((Core.MaybeUnformed(i32*)).impl(Core.AssignWith(i32*).Op))(&valid);
 }
 
 // `Core.MaybeUnformed(T)` does NOT implement `Core.IsUnformed`:
@@ -2286,12 +2290,12 @@ fn NoHardeningSafe(cond: bool) -> i32 {
   var y: Core.MaybeUnformed(i32);  // No hardening: local `&y` never escapes; `=` is built-in.
   let p: ^y Core.MaybeUnformed(i32)* = &y;
   *p = 5;
-  return x + y;
+  return x + (y as i32);
 }
 
 // Hardening required at local sites reaching Sink 1 (`unsafe as`) and Sink 4 (escapes).
 fn HardeningStrictSinks(cond: bool) -> i32 {
-  var p: i32*;  // Hardened (0xAAAA...): reaches Sink 1 (`unsafe as i32*`).
+  var p: i32*;  // Hardened (by way of `Core.UnformedHarden`, for example, 0xAAAA...): reaches Sink 1 (`unsafe as i32*`).
   if (cond) { p = GlobalIntPtr(); }
   let q: i32* = p unsafe as i32*;
 
@@ -2337,7 +2341,9 @@ fn HardeningPermissive(cond: bool) -> i32 {
 
   var x: i32;   // Hardened (Sink 2): `i32` has no `Core.IsUnformed`, so permissive read is unchecked.
   if (cond) { x = 7; }
-  return a + x;
+  // Returning an unchecked `_maybe unformed_` value requires `unsafe return`
+  // rather than a category-3 compiler-validated return.
+  unsafe return a + x;
 }
 ```
 
