@@ -440,7 +440,8 @@ class Core.UnsafeHeapArray(T: Core.Destroy) {
 }
 
 // Checked generic factory requiring `T: Core.UnformedInit` so
-// `Core.MaybeUnformed(T)` is well-formed (allocates `size >= 0` unformed slots):
+// `Core.MaybeUnformed(T)` is well-formed (allocates `size >= 0` unformed slots,
+// hardened when initialization hardening is enabled):
 unsafe fn Core.MakeUnformedUnsafeHeapArray(
     generic T: Core.UnformedInit & Core.Destroy, size: i32)
     -> Core.UnsafeHeapArray(Core.MaybeUnformed(T));
@@ -519,7 +520,8 @@ class Core.HeapArray(T: Core.Destroy) {
 
 // Checked generic factory requiring `T: Core.UnformedInit` so
 // `Core.MaybeUnformed(T)` is well-formed (validates `size >= 0` and wraps
-// `Core.MakeUnformedUnsafeHeapArray(T, size)`):
+// `Core.MakeUnformedUnsafeHeapArray(T, size)`, applying hardening when
+// enabled):
 fn Core.MakeUnformedHeapArray(generic T: Core.UnformedInit & Core.Destroy,
                               size: i32)
     -> Core.HeapArray(Core.MaybeUnformed(T));

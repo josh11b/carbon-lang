@@ -59,6 +59,8 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
     -   [20. Three-state initialization tracking, `Core.AssignToUnformedWith`, typed `init`, and `Core.MaybeUnformed` constraints](#20-three-state-initialization-tracking-coreassigntounformedwith-typed-init-and-coremaybeunformed-constraints)
 -   [Terse `=>` returns](#terse--returns)
     -   [21. Terse `=>` return extended-type inference](#21-terse--return-extended-type-inference)
+-   [Initialization hardening](#initialization-hardening)
+    -   [22. Flow-sensitive initialization hardening sites](#22-flow-sensitive-initialization-hardening-sites)
 
 <!-- tocstop -->
 
@@ -2231,3 +2233,119 @@ immutable-borrow tracking (`GetD`), and two-pass flow-sensitive captures
 `var`, copying `val` returns (`IdVal`, `AddrOf`) omit borrow place sets, and
 recursive lifetime and public-visibility checks reject dangling `var`/temporary
 returns and leaked private place sets (`BadCell`, `BadMakeGetter`).
+
+## Initialization hardening
+
+### 22. Flow-sensitive initialization hardening sites
+
+**Affected docs and decisions:**
+[initialization.md](initialization.md#initialization-hardening-sites),
+[flow_sensitivity.md](flow_sensitivity.md#two-pass-checking),
+[decisions/initialization.md](decisions/initialization.md#flow-sensitive-initialization-hardening-sites).
+
+Release-build hardening marks only unformed-initialization sites whose
+`reaching_unformed` set overlaps a hazard sink (`unsafe as`, permissive
+unchecked formed use, permissive C++ output parameter, or escape / non-exempt
+observation including external-place-set wrappers, formed `Core.MaybeUnformed`
+aggregates, user `Core.Destroy`, and caller-reachable exits), while leaving
+ordinary safe code unhardened:
+
+```carbon
+fn OpaqueInit(ref m: Core.MaybeUnformed(i32)) init(^m);
+fn GlobalIntPtr() -> i32*;
+
+class ConstUnformedReader(^A const of Core.MaybeUnformed(i32)) {
+  var p: const ^A Core.MaybeUnformed(i32)*;
+  fn ReadBuggy(self) -> i32 { return (*self.p) unsafe as i32; }
+}
+
+class WrapperWithMaybe {
+  var m: Core.MaybeUnformed(i32);
+}
+
+class CustomDestroyNoop {
+  fn Make(n: i32) -> Self;
+  private var tag: i32;
+  private var payload: i32;
+  final unsafe impl as Core.UnformedNoop {
+    where StructT = {.tag: i32};
+    where Value = {.tag = 0};
+  }
+  impl as Core.Destroy {
+    fn Op(ref self) {
+      if (self.tag != 0) { Core.Print(self.payload); }
+    }
+  }
+}
+
+// Zero hardening required: no site reaches a hazard sink.
+fn NoHardeningSafe(cond: bool) -> i32 {
+  var x: i32;  // No hardening: both branches kill `reaching_unformed(x)` before return.
+  if (cond) { x = 1; } else { x = 2; }
+
+  var y: Core.MaybeUnformed(i32);  // No hardening: local `&y` never escapes; `=` is built-in.
+  let p: ^y Core.MaybeUnformed(i32)* = &y;
+  *p = 5;
+  return x + y;
+}
+
+// Hardening required at local sites reaching Sink 1 (`unsafe as`) and Sink 4 (escapes).
+fn HardeningStrictSinks(cond: bool) -> i32 {
+  var p: i32*;  // Hardened (0xAAAA...): reaches Sink 1 (`unsafe as i32*`).
+  if (cond) { p = GlobalIntPtr(); }
+  let q: i32* = p unsafe as i32*;
+
+  var x: i32;   // Hardened: reaches Sink 4 through `ConstUnformedReader(^x)`.
+  let r: ConstUnformedReader(^x) = {.p = &x};
+  let from_reader: i32 = r.ReadBuggy();
+  x = 0;
+
+  var z: i32;   // Hardened: `OpaqueInit` is Sink 4 before `init(^z)` clears `z`.
+  OpaqueInit(ref z);
+
+  var w: CustomDestroyNoop;  // Hardened: scope exit calls user-defined `Core.Destroy`.
+  if (cond) { w = CustomDestroyNoop.Make(1); }
+
+  return *q + from_reader + z;
+}
+
+fn HardeningFormedAggregateEscape() -> WrapperWithMaybe {
+  var x: i32;  // Hardened: `x` flows into formed `WrapperWithMaybe.m` and escapes (Sink 4).
+  var w: WrapperWithMaybe = {.m = x};
+  return w;
+}
+
+fn HardeningIndirectCopy() -> i32 {
+  var x: i32;  // Hardened: indirect copy `*p` propagates `x`'s site into `y` before `x = 42`.
+  let p: const ^x Core.MaybeUnformed(i32)* = &x;
+  var y: Core.MaybeUnformed(i32) = *p;
+  x = 42;
+  return y unsafe as i32;
+}
+
+fn HardeningCalleeExit(ref x: Core.MaybeUnformed(i32)) move_from(^x) {
+  // Hardened: caller-reachable `ref x` reaches function exit (Sink 4), keeping
+  // callers sound across separate compilation without signature hardening effects.
+  Core.MakeUnformed(ref x);
+}
+
+// In permissive mode:
+fn HardeningPermissive(cond: bool) -> i32 {
+  var p: i32*;  // No hardening: `i32*` has compiler-synthesized `Core.IsUnformed` fail-stop check.
+  if (cond) { p = GlobalIntPtr(); }
+  let a: i32 = *p;
+
+  var x: i32;   // Hardened (Sink 2): `i32` has no `Core.IsUnformed`, so permissive read is unchecked.
+  if (cond) { x = 7; }
+  return a + x;
+}
+```
+
+**Explanation:** Tracking `reaching_unformed` per tracked place in the
+flow-check pass eliminates hardening overhead on safe branches and local
+built-in operations (`NoHardeningSafe`), while hardening every site that reaches
+`unsafe as`, permissive unchecked reads, opaque calls, external-place-set
+wrappers (`ConstUnformedReader`), formed `Core.MaybeUnformed` aggregates
+(`WrapperWithMaybe`), indirect `*p` copies (`HardeningIndirectCopy`), user
+`Core.Destroy` (`CustomDestroyNoop`), or caller-reachable exits
+(`HardeningCalleeExit`).

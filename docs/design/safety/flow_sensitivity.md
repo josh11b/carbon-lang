@@ -57,8 +57,10 @@ The flow-check pass tracks a small set of local properties whose flow-sensitive
 state has no source-level name: 3-state initialization state (_definitely
 initialized_, _definitely unformed_, or _maybe unformed_, plus static-only
 _uninitialized_ for `Core.DefaultOrUnformed` generics, bridging `T` and
-`Core.MaybeUnformed(T)`), omitted place-set arguments on local variables, active
-immutable borrows, `shared` state on local unnamed place sets, and held locks.
+`Core.MaybeUnformed(T)`), reaching unformed-initialization sets (for
+[initialization hardening sites](initialization.md#initialization-hardening-sites)),
+omitted place-set arguments on local variables, active immutable borrows,
+`shared` state on local unnamed place sets, and held locks.
 
 ```carbon
 fn PickTarget(cond: bool, ref a: i32, ref b: i32) {

@@ -745,6 +745,112 @@ checked-generics refinements folded into
     synthesis (with `Core.UnformedInvalid.StructT` fields evaluated before
     hardened-only fields by short-circuiting `and`).
 
+## Flow-sensitive initialization hardening sites
+
+-   **Status:** decided _(2026-12-23: flow-check pass reaching-sets with
+    conservative separate-compilation escapes and no signature effects; open
+    sub-question on runtime explicit `Core.UnformedInit.Op()` calls)_
+-   **Units:**
+    [safety_26](../units/safety_26_initialized_and_unformed_state.md)
+-   **Related:**
+    [PR #7640: Reworking unformed state](https://github.com/carbon-language/carbon-lang/pull/7640),
+    [initialization.md#initialization-hardening-sites](../initialization.md#initialization-hardening-sites),
+    [flow_sensitivity.md#two-pass-checking](../flow_sensitivity.md#two-pass-checking),
+    [README.md#build-modes](../README.md#build-modes)
+
+### Problem
+
+Release-build initialization hardening cannot mutate a possibly formed object at
+an `unsafe as` cast, escape, or permissive unchecked formed-use site; instead,
+hardening must run at the unformed-initialization sites that can reach those
+hazards. PR `#7640` deferred specifying how the compiler determines which
+unformed-initialization sites require hardening (both within a function and
+across call boundaries) to the memory safety design's flow-sensitive analysis.
+
+### Options considered
+
+1.  **Flow-check pass reaching unformed-init sets with conservative escape sinks
+    and no signature effects** (`2026-12-23`, `josh11b`; adopted)
+    -   Track `reaching_unformed(q)` per tracked place (and per member on
+        member-wise composites) in the flow-check pass and mark all sites in
+        `reaching_unformed(q)` hardening-required whenever `q` overlaps an
+        `unsafe as` sink, permissive unchecked formed-use sink, permissive C++
+        output-parameter sink, or escape / non-exempt observation sink.
+    -   **Pluses:** Zero hardening overhead on ordinary safe code (branches,
+        destructive moves, local non-escaping `&y`); sound across separate
+        compilation by way of the inductive invariant that every unformed value
+        crossing a function boundary hardens inside its creating function;
+        preserves `unsafe` encapsulation in function signatures; pairs naturally
+        with inlining/DSE/IPO and `Core.Storage(T)` for guaranteed-unhardened
+        hot buffers.
+    -   **Minuses:** Passing a local unformed buffer to an opaque non-inlined
+        function taking `Core.MaybeUnformed(T)` conservatively hardens at the
+        caller even if the callee happens to be pure safe Carbon (relying on
+        inlining/DSE or `Core.Storage(T)` when overhead matters).
+2.  **Add a cross-function hardening effect (such as `harden(^p)`) to function
+    signatures** (rejected)
+    -   Require callees whose body (or transitive callees) may perform
+        `unsafe as` or permissive unchecked access on a `Core.MaybeUnformed(T)`
+        parameter to declare that effect in their signature.
+    -   **Pluses:** Avoids conservative caller hardening when calling a pure
+        safe out-of-line `Core.MaybeUnformed(T)` function.
+    -   **Minuses:** Breaks `unsafe` encapsulation (switching a function's
+        internal implementation between safe Carbon and `unsafe`/C++ changes its
+        public signature) and collapses back to conservative hardening on
+        polymorphic interfaces (`Core.AssignUnformedWith`, `Core.Destroy`,
+        callbacks).
+
+### Decision and rationale
+
+Adopted option 1 on `2026-12-23` (`josh11b`), placing the reaching-set analysis
+in the flow-check pass
+([initialization.md#initialization-hardening-sites](../initialization.md#initialization-hardening-sites))
+and keeping function signatures free of hardening effects. Also clarified the
+hardening byte-initialization contract (automatic fill never overwrites fields
+initialized by a runtime `Core.UnformedInit.Op` / `Core.UnformedHardenInit.Op`
+such as a Row 4 C++ default constructor, and leaves no untouched non-`StructT`
+or padding bytes uninitialized on value returns).
+
+### Agent analysis
+
+Fresh-context adversarial auditing (`2026-12-23`) identified five refinements
+folded into
+[initialization.md#initialization-hardening-sites](../initialization.md#initialization-hardening-sites):
+
+-   **No blanket exemption for user `Core.Destroy` or custom
+    `Core.IsUnformed`:** A `Core.UnformedNoop` class with `StructT != {}` may
+    define a custom `Core.Destroy` running unconditionally on `_maybe unformed_`
+    (and called by `Core.AssignToUnformedWith` Arm 4), and a custom
+    (non-synthesized) `Core.IsUnformed` runs user `unsafe` code; only
+    transitively compiler-generated/trivial operations with no user `Destroy`,
+    `AssignUnformedWith`, custom `IsUnformed`, or opaque generic witness are
+    exempt from Sink 4 (and Sink 2).
+-   **Transitive escape reachability and dropping the outer non-initialized
+    gate:** Safe strict code can capture `const ^x Core.MaybeUnformed(i32)*`
+    inside an external-place-set wrapper, `VoidBase*`, closure, or formed
+    aggregate containing a `Core.MaybeUnformed` field (`var w: Wrapper = {.m =
+    x};`), or copy through `*p` before overwriting `x`. Firing on any non-empty
+    `reaching_unformed(q)` overlapping the sink (parent-to-child and
+    child-to-parent), propagating indirect `*p` copies, and checking Sink 4 over
+    all reachable values, pointers, external place sets, closures, and
+    `Core.MaybeUnformed` subobjects closes these bypasses.
+-   **Non-singleton `Core.MakeUnformed(ref *p)` and caller-reachable fields:**
+    Non-singleton `Core.MakeUnformed` unions `{S}` into all overlapping tracked
+    places without clearing prior sites (immediately marking Sink 4 if
+    overlapping untracked/escaped storage), and function-exit escape covers all
+    caller-reachable places (including `guarded` fields modified under
+    `where locked(...)`).
+-   **Sink check before definite-init kill and value-return fill contract:**
+    Rule 3 `=` and singleton `init(^p)` evaluate `rhs` and check Sink 4 before
+    clearing `reaching_unformed(p)`, and the byte-initialization contract covers
+    value/copy-returning `Op()` (not only caller-side pre-fill).
+-   **Heap unformed factories and explicit `Core.UnformedInit.Op()`:**
+    `Core.MakeUnformedHeapArray` / `Core.MakeUnformedUnsafeHeapArray` always
+    harden when hardening is enabled; whether runtime explicit
+    `T.impl(Core.UnformedInit.Op)()` calls should also participate in
+    flow-sensitive hardening (beyond compile-time `where Value = ...`
+    initializers) is recorded as an inline open question.
+
 ## Related decisions in other topic files
 
 -   Dynamic initialization of globals before the first thread starts (open;

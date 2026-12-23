@@ -18,6 +18,7 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 -   [Unformed state and runtime enforcement](#unformed-state-and-runtime-enforcement)
 -   [Flow-sensitive tracking and uninitialized declarations](#flow-sensitive-tracking-and-uninitialized-declarations)
     -   [Assignment to unformed and maybe-unformed targets](#assignment-to-unformed-and-maybe-unformed-targets)
+    -   [Initialization hardening sites](#initialization-hardening-sites)
 -   [`Core.MaybeUnformed(T)` and adapter conversions](#coremaybeunformedt-and-adapter-conversions)
 -   [Initialization and move-from effects](#initialization-and-move-from-effects)
 -   [Class fields, globals, and cross-thread boundaries](#class-fields-globals-and-cross-thread-boundaries)
@@ -269,15 +270,21 @@ without a vtable (see
 -   **`Core.UnformedHardenInit` and `Core.UnformedHarden`** (compiler-bridged to
     `Core.UnformedHardenInit` per implementing type, with hardened `StructT` a
     superset of `UnformedInit.StructT`): Customize hardening initialization.
-    Release builds harden unformed storage against exposing uninitialized memory
-    by running `Core.UnformedHardenInit.Op` (when implemented) and filling
-    storage outside `StructT` fields automatically.
+    Hardening guarantees every byte of the resulting unformed object is
+    deterministically initialized without clobbering bytes written by
+    `Core.UnformedInit.Op` or `Core.UnformedHardenInit.Op` -- compiler automatic
+    fill runs before or in-place around `Op` on the result storage, never
+    overwriting initialized fields after a runtime `Op` runs or leaving
+    untouched non-`StructT` or padding bytes uninitialized on value returns.
 
 Safe automatic unformed-state synthesis (requiring no `unsafe impl`) applies to:
 
--   **Eligible composites (`Core.UnformedInit`):** Tuples, structs, arrays, and
-    `final`, non-vtable, custom-destructor-free `Core.Data` classes synthesize
-    unformed state whenever every member implements `Core.UnformedInit`:
+-   **Eligible composites (`Core.UnformedInit` and `Core.UnformedHardenInit`):**
+    Tuples, structs, arrays, and `final`, non-vtable, custom-destructor-free
+    `Core.Data` classes synthesize unformed state whenever every member
+    implements `Core.UnformedInit` (and member-wise `Core.UnformedHardenInit`
+    plus remaining/padding byte fills whenever any member implements
+    `Core.UnformedHardenInit`):
     -   Empty structs, empty tuples, and `array(T, 0)` synthesize
         `Core.UnformedNoop` and `Core.AssignUnformedWith`.
     -   All-no-op members synthesize `Core.UnformedNoop` (when
@@ -561,6 +568,93 @@ the typecheck pass:
 >     local fail-stop `Core.IsUnformed` checks (currently reserved for
 >     permissive mode), or keep runtime checks explicit in strict mode (through
 >     future fail-stop assertions and `if let`)?
+
+### Initialization hardening sites
+
+Because the compiler cannot mutate a possibly formed object at an `unsafe as`
+cast, permissive use, or call site, release builds with hardening enabled apply
+[initialization hardening](#unformed-state-and-runtime-enforcement) at the
+unformed-initialization sites that can reach a hazard sink. The flow-check pass
+determines which sites require hardening without adding cross-function hardening
+effects to function signatures:
+
+-   **Sources:** Language-generated unformed-initialization sites are local
+    `var x: T;` (including `returned var`) selecting `Core.UnformedInit` (for
+    `Core.DefaultOrUnformed` generics, hardening applies only to
+    `Core.UnformedInit` instantiations), local `var y: Core.MaybeUnformed(T);`
+    without an initializer, non-destructive `~x`, and
+    `Core.MakeUnformed(ref m)`. Non-local `var g: Core.MaybeUnformed(T);`
+    declarations and heap unformed factories (`Core.MakeUnformedHeapArray`,
+    `Core.MakeUnformedUnsafeHeapArray`) always escape and always harden when
+    hardening is enabled. Explicit calls to `T.impl(Core.UnformedInit.Op)()` are
+    not rewritten by language hardening (preserving compile-time `where Value =`
+    constants).
+-   **Reaching unformed-init sets:** Alongside 3-state tracking, the flow-check
+    pass tracks `reaching_unformed(q)` per tracked place `q` (and per member on
+    member-wise synthesized composites) -- the set of local unformed-init sites
+    whose unformed value may still occupy `q`:
+    -   A singleton unformed-init site `S` for `p` sets
+        `reaching_unformed(p) = {S}`. A non-singleton
+        `Core.MakeUnformed(ref *p)` unions `{S}` into `reaching_unformed(q)` for
+        every overlapping tracked `q` (never clearing prior sites) and
+        immediately marks `S` hardening-required if `^*p` overlaps untracked,
+        heap, global, or caller-reachable storage.
+    -   At definite initialization (Rule 2/3 `=` or singleton typed `init(^p)`),
+        the compiler evaluates `rhs` and checks Sink 4 on any non-exempt Rule 3
+        witness or `init(^p)` callee strictly **before** clearing
+        `reaching_unformed(p)` to empty. Initializing sibling fields never
+        clears a `Core.MaybeUnformed` subobject's reaching set.
+    -   CFG joins union incoming sets. Overlapping mutable calls, `move_from`,
+        and broad demotion that do not definitely initialize `q` preserve
+        `reaching_unformed(q)`. Direct or indirect (`*p`) local copies of
+        `Core.MaybeUnformed(T)` propagate the union of `reaching_unformed(q)`
+        for all `q` overlapping the source place set into the destination (or
+        mark them hardening-required by way of Sink 4).
+-   **Hazard sinks:** Whenever any tracked place `q` with non-empty
+    `reaching_unformed(q)` overlaps a sink's place or place set (including
+    parent-to-child and child-to-parent overlaps), every site in
+    `reaching_unformed(q)` is marked hardening-required:
+    1.  _Explicit `unsafe as`:_ Any `unsafe as` cast touching `q` or an
+        overlapping pointer or reference (including `x unsafe as T` even on
+        `Core.IsUnformed` types, `y unsafe as T`, `p unsafe as T*`,
+        `x unsafe as Core.MaybeUnformed(T)`, `unsafe as` mutating a read-only
+        `StructT` field, or `unsafe as` to raw storage).
+    2.  _Permissive unchecked formed uses:_ Any direct formed use in permissive
+        Carbon where `T` does not statically satisfy a compiler-synthesized
+        `Core.IsUnformed` (covering types without `Core.IsUnformed`, member-wise
+        composites without whole-object `Core.IsUnformed`, custom
+        non-synthesized `Core.IsUnformed`, and opaque generic
+        `T: Core.IsUnformed`).
+    3.  _Permissive C++ output parameters:_ Any explicit non-`const` C++ `T&` or
+        `T*` (including nullable `Core.Optional(T*)`) argument in permissive
+        Carbon.
+    4.  _Escapes and non-exempt observations:_ Any non-exempt call, return,
+        `Core.ThreadGuard.Unlock()`, function exit on any caller-reachable place
+        (including fields of `ref` or `shared ref` parameters), or store into
+        untracked storage (`Core.Storage`, non-member-wise aggregates, classes,
+        containers, heap, or globals) that can reach `q` through any value,
+        reference, pointer, external place-set argument (explicit or erased),
+        closure capture, or `Core.MaybeUnformed` subobject.
+    -   _Exempt operations (not sinks):_ Rule 2 direct initialization, and
+        transitively compiler-generated or trivial operations with **no**
+        user-defined `Core.Destroy`, **no** user-defined
+        `Core.AssignUnformedWith`, **no** custom (non-synthesized)
+        `Core.IsUnformed`, and **no** opaque generic witness.
+-   **Separate compilation and performance:** Because every unformed value
+    crossing a function boundary hits Sink 4 and hardens at its creation site
+    inside the creating function, hardening stays sound under separate
+    compilation without exposing internal `unsafe` usage in function signatures.
+    Ordinary safe code that initializes locals before use or performs
+    destructive moves hits no sinks and pays zero hardening cost; after inlining
+    or interprocedural analysis, dead-store elimination removes fills that are
+    provably overwritten before any read. Code requiring guaranteed unhardened
+    storage across an opaque call boundary uses `Core.Storage(T)` (or a future
+    explicit `unsafe` opt-out; see [build modes](README.md#build-modes)).
+
+> **Open question:** Should runtime explicit calls to
+> `T.impl(Core.UnformedInit.Op)()` also participate in flow-sensitive hardening
+> (keeping only compile-time `where Value = ...` initializers unhardened), or
+> stay unhardened while providing a separate hardening-aware safe constructor?
 
 ## `Core.MaybeUnformed(T)` and adapter conversions
 
