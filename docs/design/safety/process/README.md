@@ -102,7 +102,10 @@ document. Every subdirectory holds working or historical material.
 | `AGENTS.md` (`Memory safety design work` section) | Working-branch-only pointer to `process/` | Branch-only | **Do not include** in upstream PRs to `trunk` |
 
 No repository file or proposal may link internal-only URLs (such as `jots/` or
-internal corp links).
+internal corp links). Landing-target specification docs
+(`docs/design/safety/*.md`) describe the final state and do not refer to
+proposals outside `## References` (and `## Alternatives considered` links to
+accepted proposal alternatives).
 
 ## Authority hierarchy
 

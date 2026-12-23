@@ -270,12 +270,10 @@ where `const` precedes the type it qualifies rather than following it):
 
 For `ref` and `val` bindings and returns, the place set and its `const` /
 `maybe_const` / `mutable` / `shared` qualifiers are part of the binding's or
-return's [extended type](/docs/design/values.md#extended-types) (`Core.ExtType`,
-per pending
-[PR #5389: Generic across extended types](https://github.com/carbon-language/carbon-lang/pull/5389)),
-rather than its object `type` (`<exttype>.type` strips category and place-set
-qualifiers, while C++ `Core.CppCompat.Const(T)` remains inside `.type` as an
-ordinary type; see
+return's [extended type](/docs/design/values.md#extended-types)
+(`Core.ExtType`), rather than its object `type` (`<exttype>.type` strips
+category and place-set qualifiers, while C++ `Core.CppCompat.Const(T)` remains
+inside `.type` as an ordinary type; see
 [erasure and `impl` selection](erasure.md#overloading-and-impl-selection)).
 `Core.ExtType` stays strictly the type of expressions, bindings, parameters, and
 tuple/struct products; function safety effects (and future alternative return
@@ -927,11 +925,7 @@ extended type of `expr` -- including both its expression category (`val`, `ref`,
 `var`/initializing, and compound tuple/struct forms) and its place set (together
 with `const`, `maybe_const`, `mutable`, and `shared` qualifiers) -- rather than
 forcing an initializing (`var`) return or widening the return place set to
-`^default.any`. Because place sets replace `#5434`'s `bound` annotations and
-belong to `Core.ExtType`, this resolves the form-inference question deferred in
-[proposal #5434](/proposals/p005434-ref-parameters-arguments-returns-and-val-returns.md#-infers-form-not-just-type)
-and pending
-[PR #5389](https://github.com/carbon-language/carbon-lang/pull/5389).
+`^default.any`.
 
 Category, phase, validity, and visibility rules apply uniformly to the inferred
 extended return type (recursively across tuple/struct extended types, pointer
@@ -979,9 +973,9 @@ fn BadVar(var x: i32) => x;
 > **Open questions:** How safety effects (`Core.ExtReturn`, not `Core.ExtType`)
 > interact with terse `=>` functions remains open in
 > [safety effects](safety_effects.md#syntax-and-placement). Whether `-> auto`,
-> `-> ref auto`, `-> val auto`, and `#5389`'s `-> fwd auto` infer precise return
-> place sets from the `return` expression or default to `^default.any` also
-> remains open.
+> `-> ref auto`, `-> val auto`, and `-> fwd auto` infer precise return place
+> sets from the `return` expression or default to `^default.any` also remains
+> open.
 
 ### Special return place sets
 
@@ -1450,11 +1444,7 @@ TODO: Add links to alternatives considered.
 ## References
 
 -   Proposal
-    [#5434: `ref` parameters, arguments, returns and `val` returns](/proposals/p005434-ref-parameters-arguments-returns-and-val-returns.md)
--   Proposal
     [#8118: Memory safety intro](https://github.com/carbon-language/carbon-lang/pull/8118)
--   Pending
-    [PR #5389: Generic across extended types](https://github.com/carbon-language/carbon-lang/pull/5389)
 -   Leads question
     [#8344: Place set declaration and definition syntax in scopes](https://github.com/carbon-language/carbon-lang/issues/8344)
 -   Leads question

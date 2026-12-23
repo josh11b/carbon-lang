@@ -192,10 +192,9 @@ leaking no resources). Every other operation on an unformed object is an error.
 
 Because safe code relies on a type's unformed-state invariants for sound
 destruction, assignment, and field access, Carbon defines six
-`unsafe interface`s in `Core` (implemented with `unsafe impl`, provisionally
-ordered `extend final unsafe impl` matching `#7640`, restricted to the defining
-library of `Self`'s root or `Core`, and initially limited to `final` classes
-without a vtable; see
+`unsafe interface`s in `Core` (implemented with `unsafe impl`, ordered
+`extend final unsafe impl`, restricted to the defining library of `Self`'s root
+or `Core`, and initially limited to `final` classes without a vtable; see
 [`Core.UnformedInit`](library_examples.md#coredefault-coredefaultorunformed-and-coreunformedinit)):
 
 -   `Core.UnformedInit` (`private let StructT: type; fn Op() ->
@@ -289,11 +288,8 @@ Safe automatic unformed-state synthesis (requiring no `unsafe impl`) applies to:
     `Core.UnformedInit` / `Core.IsUnformed`, since adapters declare no `var`
     fields).
 
-Proposal
-[#257: Initialization of memory and variables](https://github.com/carbon-language/carbon-lang/pull/257)
-initially forbade passing an unformed object to a function at all. Carbon now
-permits passing a maybe-unformed or unformed object when the parameter type is
-`Core.MaybeUnformed(T)`, while still rejecting unformed arguments to `T`
+Carbon permits passing a maybe-unformed or unformed object when the parameter
+type is `Core.MaybeUnformed(T)`, while still rejecting unformed arguments to `T`
 parameters. Code can also pass a pointer `p: Core.MaybeUnformed(T)*` to an
 unformed object and let a callee initialize it with `init(^*p)` (see
 [var and pointer parameters](places.md#var-and-pointer-parameters)).
@@ -400,8 +396,8 @@ unformed_) plus static-only _uninitialized_:
 Simple assignment `lhs = rhs;` (with `rhs: U`) keeps `Core.AssignWith(U)` fixed
 at formed `ref self: Self` (`fn Op(ref self: Self, other: U)
 invalidate(^self.owned.any);`) and uses three companion interfaces in `Core`
-(assuming extended-type / move-only `var other` generalization under pending
-[PR #5389](https://github.com/carbon-language/carbon-lang/pull/5389); see
+(using extended-type assignment to support both value and consuming move-only
+`var other` right-hand sides; see
 [`Core.AssignWith` and unformed assignment](library_examples.md#coreimplicitas-and-coreassignwith)):
 
 -   **Safe `Core.AssignUnformedWith(U)`** (`require impls Core.UnformedInit;
@@ -434,7 +430,7 @@ invalidate(^self.owned.any);`) and uses three companion interfaces in `Core`
     Core.MaybeUnformed(Self), other: U) init(^self)
     invalidate(^self.owned.any);`) with four `final match_first` arms in `Core`
     (where `U impls Core.ImplicitAs(.Self)` denotes an initializing conversion
-    supporting move-only `T` with `U == T` under `#5389`):
+    supporting move-only `T` with `U == T`):
     1.  `T: Core.AssignUnformedWith(U)` -> calls `AssignUnformedWith(U).Op`.
     2.  `T: Core.AssignUnformed, U: Core.ImplicitAs(T)` -> converts `other as T`
         and calls `AssignUnformedWith(T).Op`.
@@ -510,14 +506,10 @@ Pass 1:
 >     implementing neither `Core.Default` nor `Core.UnformedInit` when control
 >     flow definitely initializes `x` from a never-initialized state without
 >     joining initialized and uninitialized paths?
-> 2.  Pending
->     [PR #7640](https://github.com/carbon-language/carbon-lang/pull/7640)
->     currently allows formed uses of a _maybe unformed_ `T: Core.IsUnformed`
->     with an implicit local fail-stop `Core.IsUnformed` check (Step 2) rather
->     than rejecting them at compile time as specified above. Whether strict
->     safety mode should adopt Step 2's implicit runtime check or keep
->     compile-time rejection (reserving implicit checks for permissive mode) is
->     an open question for `#7640`.
+> 2.  Should strict safety mode reject formed uses of a _maybe unformed_
+>     `T: Core.IsUnformed` at compile time as specified above (reserving
+>     implicit runtime checks for permissive mode), or allow them with an
+>     implicit local fail-stop `Core.IsUnformed` check?
 
 ## `Core.MaybeUnformed(T)` and adapter conversions
 
@@ -538,10 +530,8 @@ member-wise composites expose read-only `Core.MaybeUnformed` member fields) and
 methods opting into `Core.MaybeUnformed(Self)` on `self`. Any user `impl` whose
 `Self` is or can instantiate to `Core.MaybeUnformed(...)` is rejected for
 `Core.Default` (orphan-safe, since `Core.Default` has no extra type parameter
-and admits no open blanket; `#7640` also rejects it for
-`Core.AssignUnformedWith`, pending reconciliation of its open-blanket
-interaction). `Core.AssignWith`, `Core.ImplicitAs`, and `Core.As` remain open on
-`Core.MaybeUnformed(...)` so open-world blankets such as
+and admits no open blanket). `Core.AssignWith`, `Core.ImplicitAs`, and `Core.As`
+remain open on `Core.MaybeUnformed(...)` so open-world blankets such as
 `impl forall [T: MyInterface] T as Core.AssignWith(LocalTag)` and
 `impl forall [Dest: MyInterface] MySource as Core.As(Dest)` remain valid under
 separate compilation: soundness is preserved because `=` on
@@ -550,12 +540,12 @@ separate compilation: soundness is preserved because `=` on
 `var y: Core.MaybeUnformed(T) = expr;` marks `y` _definitely initialized_ only
 for the built-in `T -> Core.MaybeUnformed(T)` conversion (never a user
 `Core.ImplicitAs`). (Note that routing concrete `Core.MaybeUnformed(T)` `=` away
-from `Core.AssignWith` creates a generic-vs-concrete `=` divergence trade-off
-tracked with pending `#7640`.)
+from `Core.AssignWith` means a checked generic constrained on
+`Core.AssignWith(U)` still dispatches through `Core.AssignWith` rather than
+`Core.AssignToUnformedWith`.)
 
 Directional, mutability-aware conversions govern `T` and `Core.MaybeUnformed(T)`
-(assuming category-preserving extended-type conversions per pending
-[PR #5389](https://github.com/carbon-language/carbon-lang/pull/5389)):
+(using category-preserving extended-type conversions):
 
 -   **`T -> Core.MaybeUnformed(T)`:** Safe (implicit and category-preserving)
     for initializing expressions, `const` references and `const` pointers,
@@ -650,14 +640,11 @@ declare individual methods whose `self` or explicit parameter takes
 >     Core.MaybeUnformed(Self)`) or in the parameter form (`unformed ref self:
 >     Self`), and how should `impl` lookup prioritize `T` versus
 >     `Core.MaybeUnformed(T)` when both have implementations?
-> 2.  Pending
->     [PR #7640](https://github.com/carbon-language/carbon-lang/pull/7640)
->     currently makes `Core.MaybeUnformed(T) -> T` an explicit built-in `as T`
->     even when flow analysis proves a tracked place is definitely initialized;
->     confirm when integrating `#7640` with memory safety whether to make that
->     flow-checked conversion implicit as specified above (matching
->     [flow_sensitivity.md](flow_sensitivity.md#conversion-between-two-types))
->     or keep it explicit `as T`.
+> 2.  Should flow-checked `Core.MaybeUnformed(T) -> T` (when flow analysis
+>     proves a tracked place is definitely initialized) be implicit as specified
+>     above (matching
+>     [flow_sensitivity.md](flow_sensitivity.md#conversion-between-two-types)),
+>     or require explicit `as T`?
 
 ## Initialization and move-from effects
 
@@ -805,5 +792,9 @@ TODO: Add links to additional alternatives considered.
 
 -   Proposal
     [#257: Initialization of memory and variables](https://github.com/carbon-language/carbon-lang/pull/257)
+-   (Pending) proposal
+    [#5389: Generic across extended types](https://github.com/carbon-language/carbon-lang/pull/5389)
+-   (Pending) proposal
+    [#7640: Reworking unformed state](https://github.com/carbon-language/carbon-lang/pull/7640)
 -   Proposal
     [#8118: Memory safety intro](https://github.com/carbon-language/carbon-lang/pull/8118)

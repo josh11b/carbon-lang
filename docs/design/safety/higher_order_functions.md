@@ -44,14 +44,12 @@ parameter among its own effects, and constrains the parameter's type to exclude
 effects its body cannot tolerate.
 
 In the examples below, `call(...)` builds on the callable extended-type facet
-syntax (`Core.CallPrimitive` and `call(...)` / `call[val/ref/var](...)`) from
-pending
-[PR #5389: Generic across extended types](https://github.com/carbon-language/carbon-lang/pull/5389),
-with place sets on `ref`/`val` parameter `Core.ExtType`s and a follow-on
-`Core.ExtReturn` return layer carrying safety effects (`Core.Effect`) alongside
-the return `Core.ExtType`. `Core.ExtReturn`, `Core.Effect`, `effect(...)`,
-`- invalidate(...)`, the lambda capture form `[ref x]`, and by-reference `for`
-iteration over spans remain provisional safety spellings.
+syntax (`Core.CallPrimitive` and `call(...)` / `call[val/ref/var](...)`), with
+place sets on `ref`/`val` parameter `Core.ExtType`s and `Core.ExtReturn`
+carrying safety effects (`Core.Effect`) alongside the return `Core.ExtType`.
+`Core.ExtReturn`, `Core.Effect`, `effect(...)`, `- invalidate(...)`, the lambda
+capture form `[ref x]`, and by-reference `for` iteration over spans remain
+provisional safety spellings.
 
 ## Body checking and mutability conflicts
 
@@ -182,14 +180,12 @@ fn TooBroad() {
 
 What we want is an _effect parameter_: a compile-time parameter of type
 `Core.Effect` that stands for whatever effects the callback has. A function's
-effects are part of its _extended return_ (`Core.ExtReturn`), a follow-on
-generalization of
-[PR #5389](https://github.com/carbon-language/carbon-lang/pull/5389)'s
-`Core.CallPrimitive` return associated constant from `Core.ExtType` to
-`Core.ExtReturn` (with plain `Core.ExtType` embedding implicitly as a
-single-branch, effect-free return so pure `Core.ExtType` generics remain
-effect-free by default). Because the extended return is an associated output of
-`Core.CallPrimitive`, `E` can be deduced from the callback like any other
+effects are part of its _extended return_ (`Core.ExtReturn`), the associated
+return output of `Core.CallPrimitive` (with plain `Core.ExtType` embedding
+implicitly as a single-branch, effect-free return so pure `Core.ExtType`
+generics remain effect-free by default). Because the extended return is an
+associated output of `Core.CallPrimitive`, `E` can be deduced from the callback
+like any other
 associated constant. The higher-order function then lists `effect(E)` among its
 own effects, scaling its effects with the callback's effects for both
 expressivity (accepting callbacks with diverse effects) and precision (emitting
@@ -619,5 +615,7 @@ TODO: Add links to additional alternatives considered.
 
 ## References
 
+-   (Pending) proposal
+    [#5389: Generic across extended types](https://github.com/carbon-language/carbon-lang/pull/5389)
 -   Proposal
     [#8118: Memory safety intro](https://github.com/carbon-language/carbon-lang/pull/8118)

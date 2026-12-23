@@ -428,10 +428,8 @@ fn G() {
 For implicit conversions whose result carries a place set (such as
 `let ref s: i32 = {} as C;`, where `C` converts to a reference), the place of a
 reference is part of its [extended type](/docs/design/values.md#extended-types)
-(`Core.ExtType`, per pending
-[PR #5389: Generic across extended types](https://github.com/carbon-language/carbon-lang/pull/5389))
-rather than its type. `Core.ImplicitAsPrimitive` and `Core.AsPrimitive`
-therefore take `Dest: type` as input and produce
+(`Core.ExtType`) rather than its type. `Core.ImplicitAsPrimitive` and
+`Core.AsPrimitive` therefore take `Dest: type` as input and produce
 `let implicit_from ResultExtType: Core.ExtType where .type = Dest;` (carrying
 the result's category and place set) as an associated output, handling both
 explicit target place sets (`let ^(n, m) ref r: i32 = {} as C;`) and
@@ -539,24 +537,21 @@ cannot remove any place from the set.
 ## Future work
 
 -   We may add opt-in, compiler-checked user-defined variance on class
-    place-set parameters in a separate optional proposal after core pointer
-    variance lands (candidate syntax:
-    [PR #5389](https://github.com/carbon-language/carbon-lang/pull/5389)'s
-    `implicit_from` for by-value covariance on external place-set parameters
-    such as `class Core.Slice(implicit_from ^Elt of T: type)`, with
-    `implicit_into` as the mirror for future contravariance). By-value
-    covariance on an erased place-set parameter is a zero-cost
-    representation-preserving no-op verified against all fields (keeping `ref`,
-    mutable `*`, and element type parameters `T` invariant), allowing safe
-    bodies to return views through omitted `^default.any` returns (such as
-    `SubStr`, `Frob`, `MakeSlice`, and `MakeQueue`) and widen mutable or
-    `maybe_const` slices to `const` without explicit `.Widen()` or `.AsConst()`
-    calls, while supporting `if`/`else` (`CommonTypeWith`) and union deduction
-    just as raw pointers do. Until that optional proposal lands, non-pointer
-    parameterized classes remain invariant, and safe bodies returning views
-    from narrower sources name the return place set explicitly (for example,
-    `-> Core.Slice(^b.Elts i32)`) or call explicit widening helpers such as
-    `Core.Slice.AsConst`.
+    place-set parameters (candidate syntax: `implicit_from` for by-value
+    covariance on external place-set parameters such as
+    `class Core.Slice(implicit_from ^Elt of T: type)`, with `implicit_into` as
+    the mirror for future contravariance). By-value covariance on an erased
+    place-set parameter is a zero-cost representation-preserving no-op verified
+    against all fields (keeping `ref`, mutable `*`, and element type parameters
+    `T` invariant), allowing safe bodies to return views through omitted
+    `^default.any` returns (such as `SubStr`, `Frob`, `MakeSlice`, and
+    `MakeQueue`) and widen mutable or `maybe_const` slices to `const` without
+    explicit `.Widen()` or `.AsConst()` calls, while supporting `if`/`else`
+    (`CommonTypeWith`) and union deduction just as raw pointers do. Non-pointer
+    parameterized classes remain invariant by default, and safe bodies returning
+    views from narrower sources name the return place set explicitly (for
+    example, `-> Core.Slice(^b.Elts i32)`) or call explicit widening helpers
+    such as `Core.Slice.AsConst`.
 -   Once contravariant place-set parameters exist, deduction will extend to
     positions with opposite variance.
 
@@ -566,5 +561,7 @@ TODO: Add links to alternatives considered.
 
 ## References
 
+-   (Pending) proposal
+    [#5389: Generic across extended types](https://github.com/carbon-language/carbon-lang/pull/5389)
 -   Proposal
     [#8118: Memory safety intro](https://github.com/carbon-language/carbon-lang/pull/8118)

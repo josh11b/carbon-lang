@@ -29,20 +29,18 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
 Safety effects are output annotations on a function's return -- forming part of
 a function's _extended return_ (provisional `Core.ExtReturn`, a call-outcome
-layer built as a follow-on to pending
-[PR #5389: Generic across extended types](https://github.com/carbon-language/carbon-lang/pull/5389)
-rather than added to `Core.ExtType` itself) -- that tell callers how to update
-their local flow-sensitive safety state (see
+layer separate from `Core.ExtType`) -- that tell callers how to update their
+local flow-sensitive safety state (see
 [compile-time mechanisms](mechanisms.md)). `Core.ExtType` remains strictly the
 type of expressions, bindings, parameters, and tuple/struct products (carrying
 erased `ref`/`val` place sets and qualifiers, with no effects or control
 alternatives), and embeds implicitly into `Core.ExtReturn` as a single-branch,
-effect-free return. Today a `Core.ExtReturn` pairs a return `Core.ExtType` with
-a `Core.Effect`; separating it from `Core.ExtType` keeps pure `#5389` generic
-code effect-free by default, lets follow-on generalizations of
-`Core.CallPrimitive` carry and deduce callback effects through their associated
-return output without polluting expression/binding extended types, and gives a
-direct upgrade path to multi-alternative returns in [Future work](#future-work).
+effect-free return. `Core.ExtReturn` pairs a return `Core.ExtType` with a
+`Core.Effect`; separating it from `Core.ExtType` keeps pure `Core.ExtType`
+generic code effect-free by default, lets `Core.CallPrimitive` carry and deduce
+callback effects through its associated return output without polluting
+expression/binding extended types, and gives a direct upgrade path to
+multi-alternative returns in [Future work](#future-work).
 Each effect uses its own trailing keyword after the signature, with no separate
 introducer and no delimiters between effects. The compiler checks each function
 body against its declared effects, and uses those effects only to validate code
@@ -236,5 +234,7 @@ TODO: Add links to additional alternatives considered.
 
 ## References
 
+-   (Pending) proposal
+    [#5389: Generic across extended types](https://github.com/carbon-language/carbon-lang/pull/5389)
 -   Proposal
     [#8118: Memory safety intro](https://github.com/carbon-language/carbon-lang/pull/8118)

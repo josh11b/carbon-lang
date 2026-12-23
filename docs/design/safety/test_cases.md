@@ -2165,9 +2165,8 @@ fn Callers(var row: Row) {
 }
 ```
 
-**Explanation:** Inferring both category and place set on `=>` eliminates the
-pre-safety `bound`-annotation blocker from `#5434` and `#5389` while keeping
-narrow return aliasing (`First`), always-`const` preservation (`Sum`),
+**Explanation:** Inferring both category and place set on `=>` keeps narrow
+return aliasing (`First`), always-`const` preservation (`Sum`),
 immutable-borrow tracking (`GetD`), and two-pass flow-sensitive captures
 (`DerefP`, `fn [p] => *p`). Ephemeral references (`MakePair().0`) decay to
 `var`, copying `val` returns (`IdVal`, `AddrOf`) omit borrow place sets, and

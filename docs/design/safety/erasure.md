@@ -62,10 +62,9 @@ overloading or specializing `impl`s or functions on place-set properties (such
 as `shared`), because those properties may be absent during typechecking due to
 flow sensitivity or unavailable when called from C++. Likewise, although
 place-set annotations and qualifiers on `ref`/`val` bindings and expressions are
-part of `Core.ExtType` (per pending
-[PR #5389](https://github.com/carbon-language/carbon-lang/pull/5389)), and
-safety effects on function returns belong to the follow-on `Core.ExtReturn`
-layer ([safety effects](safety_effects.md#overview)), those safety components
+part of `Core.ExtType`, and safety effects on function returns belong to
+`Core.ExtReturn` ([safety effects](safety_effects.md#overview)), those safety
+components
 are erased before lowering and do not participate in Pass-1 `impl` selection,
 coherence, or specialization: Pass-1 `impl` lookup and lowering see only the
 non-safety core (object type, `val`/`ref`/`var` category, and any
@@ -111,5 +110,7 @@ TODO: Add links to alternatives considered.
 
 ## References
 
+-   (Pending) proposal
+    [#5389: Generic across extended types](https://github.com/carbon-language/carbon-lang/pull/5389)
 -   Proposal
     [#8118: Memory safety intro](https://github.com/carbon-language/carbon-lang/pull/8118)
