@@ -317,8 +317,10 @@ documented in greater detail:
 -   _[Higher-order functions](higher_order_functions.md)_ propagate and
     constrain callback safety effects using compile-time effect parameters.
 
-For full reference declarations of Carbon's standard library types and
-interfaces, see [standard library API examples](library_examples.md).
+For safety updates to standard `Core` interfaces, see
+[`Core` interfaces](core_interfaces.md); for full reference declarations of
+standard library types and example containers, see
+[standard library API examples](library_examples.md).
 
 ### Type safety
 

@@ -363,8 +363,8 @@ separate `SharedDeref` interface.
 ### Agent analysis
 
 Agent consistency review (`2026-12-13`) provisionally updated `Core.Deref.Op`
-and `Core.IndexWith.Ref` in
-[library_examples.md](../library_examples.md#core-safety-relevant-interfaces)
+and `Core.IndexWith.Ref` in [core_interfaces.md](../core_interfaces.md)
+(originally in `library_examples.md`)
 from `ref self` to `const ref self` so single-owning containers (`Core.Box`,
 `Core.Buf`, `Core.HeapArray`, `Core.Array`, `Core.Optional`, `Matrix`,
 `RingBuffer`) act as const-preserving. That review flagged

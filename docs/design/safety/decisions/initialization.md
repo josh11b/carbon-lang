@@ -667,7 +667,7 @@ these rules:
     [PR #5389: Generic across extended types](https://github.com/carbon-language/carbon-lang/pull/5389),
     [initialization.md#unformed-state-and-runtime-enforcement](../initialization.md#unformed-state-and-runtime-enforcement),
     [initialization.md#assignment-to-unformed-and-maybe-unformed-targets](../initialization.md#assignment-to-unformed-and-maybe-unformed-targets),
-    [library_examples.md#coredefault-coredefaultorunformed-and-coreunformedinit](../library_examples.md#coredefault-coredefaultorunformed-and-coreunformedinit)
+    [core_interfaces.md#coredefault-coredefaultorunformed-and-coreunformedinit](../core_interfaces.md#coredefault-coredefaultorunformed-and-coreunformedinit)
 
 ### Problem
 
@@ -762,7 +762,8 @@ reviewing `#7640`'s update:
 
 Agent adversarial auditing (`2026-12-19`) identified six soundness and
 checked-generics refinements folded into
-[initialization.md](../initialization.md) and
+[initialization.md](../initialization.md),
+[core_interfaces.md](../core_interfaces.md), and
 [library_examples.md](../library_examples.md):
 
 -   **Typed singleton `init(^param)` and two-type `impl` lookup guard:**
