@@ -171,13 +171,13 @@ class D(^X, ^Y, ^Z) {
 
 > **Open questions:**
 >
-> 1.  How should `const`, `maybe_const`, `mutable`, and `shared` qualifiers on
->     `B(^W)` constrain derived fields and `override` methods (for example,
->     preventing a derived override from mutating through a mutable `^X i32*`
->     field when `^W` is `const` or immutably borrowed, and checking `const`,
->     `shared`, and `unsafe owned` compatibility directly at `extend base:`
->     rather than only in overrides so a derived class holding non-`shared` `^X`
->     cannot extend `Base(shared ^W)` and cross threads)?
+> 1.  How should always-const, const-preserving, mutable, and `shared`
+>     qualifiers on `B(^W)` constrain derived fields and `override` methods (for
+>     example, preventing a derived override from mutating through a mutable
+>     `^X i32*` field when `^W` is always-const or immutably borrowed, and
+>     checking mutability, `shared`, and `unsafe owned` compatibility directly
+>     at `extend base:` rather than only in overrides so a derived class holding
+>     non-`shared` `^X` cannot extend `Base(shared ^W)` and cross threads)?
 > 2.  How should `^b.owned` and `^b.any` on a base class cover
 >     derived classes' owned members and fields (matching private
 >     [owned place sets](ownership.md#declaring-owning-place-sets)), and how

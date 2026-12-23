@@ -372,7 +372,7 @@ invalidation model for unordered hash containers: structural mutations
 (`Reserve`, `Insert`, `Erase`, `Clear`) invalidate all existing handles into
 `^Keys` and `^Vals` (with `.any` when destroying entries), whereas updating an
 existing mapped value through `Core.Map.Lookup` emits no invalidation and keys
-stay always-`const` (`const ^Keys`).
+stay always-const (`const ^Keys`).
 
 ### `Matrix` and `RingBuffer`
 

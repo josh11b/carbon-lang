@@ -132,7 +132,7 @@ value bindings are tracked flow-sensitively.
 
 A _type capability_ or _place capability_ is a compile-time permission attached
 to a type or a place set that restricts which operations are valid on an object
-(for example, `const` versus `mutable`, `shared`, or initialized `T` versus
+(for example, always-const versus mutable, `shared`, or initialized `T` versus
 `Core.MaybeUnformed(T)`). Mutability capabilities are detailed in
 [mutability, const, and value acquisition](mutability.md), initialization
 capabilities in [initialization safety](initialization.md), and thread-sharing

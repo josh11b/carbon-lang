@@ -208,39 +208,39 @@ introduces a fresh parameter bounded by `^default` (`^*p <= ^default` for
 `ref p: i32*`, or `^_1 <= ^default` for `ref s: Core.Slice(i32)`) and equates it
 to `^B`.
 
-A `const` place-set parameter cannot satisfy a `mutable` type parameter
+An always-const place-set parameter cannot satisfy a mutable type-parameter
 constraint. For example, given
 [`RingQueue(^Elt mutable of T: type)`](places.md#explicit-place-set-parameters-and-arguments),
-`fn G[^A const](x: RingQueue(^A u8))` is rejected. A `mutable` place-set
-parameter satisfies `const`, `maybe_const`, or `mutable` constraints (passing
-`^A` to a `const` class parameter such as `Core.Str(^A)` normalizes the argument
-to `const ^A`).
+`fn G[^A const](x: RingQueue(^A u8))` is rejected. A mutable place-set
+parameter satisfies always-const, const-preserving, or mutable constraints
+(passing `^A` to a class parameter declared `const` such as `Core.Str(^A)`
+normalizes the argument to `const ^A`).
 
 An unannotated deduced `[^A]` (explicit or implicitly introduced in a `fn` or
 `impl` header -- never an explicit `[^A const]` and never an enclosing `class`
-or `impl` parameter referenced inside a method) promotes to `mutable` across the
-entire signature and body when it appears directly in a `mutable`-constrained
+or `impl` parameter referenced inside a method) promotes to mutable across the
+entire signature and body when it appears directly in a mutable-constrained
 signature position (for example, `fn G[^A](ref x: RingQueue(^A u8))`, making
 `RingQueue(^A u8)` usable in locals and method calls inside `G`'s body) or when
-its contributing parameters include at least one `mutable` contributor and no
-`maybe_const` contributor (see
+its contributing parameters include at least one mutable contributor and no
+const-preserving contributor (see
 [implicit introduction on first use](places.md#implicit-introduction-on-first-use)).
-Otherwise, a `maybe_const` parameter satisfies only `const` or `maybe_const`
-constraints, and inside a function or `impl` body a `const` or `maybe_const`
-place set never converts to `mutable` (see
+Otherwise, a const-preserving parameter satisfies only always-const or
+const-preserving constraints, and inside a function or `impl` body an
+always-const or const-preserving place set never converts to mutable (see
 [two-type checking and `impl` lookup](mutability.md#two-type-checking-and-impl-lookup)).
 
-Deduction never strips `const` to satisfy a `mutable` parameter (whether
+Deduction never strips constness to satisfy a mutable parameter (whether
 declared `[^A mutable]` or promoted):
 
 -   A `const`-wrapped position (`const ^A`, `Core.Str(^A)`, or
-    `Core.View(^A T)`) cannot deduce a `mutable` `^A`; a signature where
-    `mutable ^A` appears only in such positions (for example,
+    `Core.View(^A T)`) cannot deduce a mutable `^A`; a signature where
+    mutable `^A` appears only in such positions (for example,
     `fn Bad[^A](s: Core.Str(^A)) -> RingQueue(^A char)`) is ill-formed.
--   When `^A` is `mutable`, `const ^A ref x` and `p: const ^A T*` require a
-    `mutable` argument at the call site (`^x <= ^A` and `^*p <= ^A` enforce
-    `mutable <= const`), while keeping `^x` and `^*p` read-only (`maybe_const`)
-    inside the body.
+-   When `^A` is mutable, `const ^A ref x` and `p: const ^A T*` require a
+    mutable argument at the call site (`^x <= ^A` and `^*p <= ^A` enforce
+    mutable <= always-const), while keeping `^x` and `^*p` read-only
+    (const-preserving) inside the body.
 
 Because non-pointer parameterized classes remain invariant, safe bodies
 returning views from narrower sources name explicit return place sets or call
@@ -562,22 +562,22 @@ cannot remove any place from the set.
 
 ## Future work
 
--   We may add opt-in, compiler-checked user-defined variance on class
-    place-set parameters (candidate syntax: `implicit_from` for by-value
-    covariance on external place-set parameters such as
+-   We may add opt-in, compiler-checked user-defined variance on class place-set
+    parameters (candidate syntax: `implicit_from` for by-value covariance on
+    external place-set parameters such as
     `class Core.Slice(implicit_from ^Elt of T: type)`, with `implicit_into` as
     the mirror for future contravariance). By-value covariance on an erased
     place-set parameter is a zero-cost representation-preserving no-op verified
     against all fields (keeping `ref`, mutable `*`, and element type parameters
     `T` invariant), allowing safe bodies to return views through omitted
     `^default.any` returns (such as `SubStr`, `Frob`, `MakeSlice`, and
-    `MakeQueue`) and widen mutable or `maybe_const` slices to `const` without
-    explicit `.Widen()` or `.AsConst()` calls, while supporting `if`/`else`
-    (`CommonTypeWith`) and union deduction just as raw pointers do. Non-pointer
-    parameterized classes remain invariant by default, and safe bodies returning
-    views from narrower sources name the return place set explicitly (for
-    example, `-> Core.Slice(^b.Elts i32)`) or call explicit widening helpers
-    such as `Core.Slice.AsConst`.
+    `MakeQueue`) and widen mutable or const-preserving slices to always-const
+    without explicit `.Widen()` or `.AsConst()` calls, while supporting
+    `if`/`else` (`CommonTypeWith`) and union deduction just as raw pointers do.
+    Non-pointer parameterized classes remain invariant by default, and safe
+    bodies returning views from narrower sources name the return place set
+    explicitly (for example, `-> Core.Slice(^b.Elts i32)`) or call explicit
+    widening helpers such as `Core.Slice.AsConst`.
 -   Once contravariant place-set parameters exist, deduction will extend to
     positions with opposite variance.
 

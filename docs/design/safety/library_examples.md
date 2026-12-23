@@ -112,11 +112,11 @@ cannot forge an out-of-bounds length.
 
 ### `Core.Str`
 
-`Core.Str` is Carbon's always-`const` string view backing the `str` keyword and
+`Core.Str` is Carbon's always-const string view backing the `str` keyword and
 mapping to C++'s `std::string_view` on compatible 64-bit targets (see
 [`std::string_view` and `str`](/docs/design/interoperability/README.md#stdstring_view-and-str)).
 Declaring `^Elt const of char` protects read-only string literals and ensures
-omitted arguments default to `const` (see
+omitted arguments default to always-const (see
 [explicit place-set parameters and arguments](places.md#explicit-place-set-parameters-and-arguments)).
 
 ```carbon
@@ -158,13 +158,13 @@ class Core.Str(^Elt const of char) {
 
 ### `Core.Slice`
 
-`Core.Slice` is a contiguous view parameterized by a `maybe_const` place set
+`Core.Slice` is a contiguous view parameterized by a const-preserving place set
 `^Elt`. Callers get a mutable view with `Core.Slice(T)` and a read-only view
 with `Core.Slice(const T)` or `Core.Slice(const ^A T)`. Because `Core.Slice` is
 a non-owning view, `Ref` and `Core.IndirectIndexWith` take value `self` and
 preserve `^Elt`'s mutability on the returned reference. `AsConst` widens a
-mutable slice to a `const` slice explicitly while non-pointer parameterized
-types remain invariant.
+mutable slice to an always-const slice explicitly while non-pointer
+parameterized types remain invariant.
 
 ```carbon
 class Core.Slice(^Elt of T: type) {
@@ -174,8 +174,8 @@ class Core.Slice(^Elt of T: type) {
   // Bounds-checked element access:
   fn Get[^A of U: Core.Copy](self: Core.Slice(^A U), i: i32) -> U;
   fn Val(self, i: i32) -> ^Elt val T;
-  // Preserves `^Elt` mutability (`const` if `^Elt` is `const`, mutable
-  // otherwise).
+  // Preserves `^Elt` mutability (always-const if `^Elt` is always-const,
+  // mutable otherwise).
   fn Ref(self, i: i32) -> ^Elt ref T;
 
   // Bounds-checked subslice retaining `^Elt`:
@@ -186,7 +186,7 @@ class Core.Slice(^Elt of T: type) {
   }
 
   // Explicit place-set (and mutability) widening while `Core.Slice` remains
-  // invariant (`[[^Elt <= ^B]]` enforces `mutable <= const`):
+  // invariant (`[[^Elt <= ^B]]` enforces mutable <= always-const):
   fn Widen(self, ^B) [[^Elt <= ^B]] -> Core.Slice(^B T) {
     return {.ptr = self.ptr, .size = self.size};
   }
@@ -204,14 +204,14 @@ class Core.Slice(^Elt of T: type) {
 }
 
 // Deducing `^A` from `const ^A T*` preserves caller mutability for both
-// mutable and `const` slices.
+// mutable and always-const slices.
 unsafe fn Core.SliceFromRawParts[^A, T: type](ptr: const ^A T*, size: i32)
     -> Core.Slice(^A T);
 ```
 
 ### `Core.View`
 
-`Core.View` is an always-`const` contiguous view over `T`. Unlike `Core.Slice`,
+`Core.View` is an always-const contiguous view over `T`. Unlike `Core.Slice`,
 its `^Elt const` parameter rejects mutation even when callers omit `const`.
 
 ```carbon
@@ -226,7 +226,7 @@ class Core.View(^Elt const of T: type) {
   // Bounds-checked element access:
   fn Get[^A const of U: Core.Copy](self: Core.View(^A U), i: i32) -> U;
   fn Val(self, i: i32) -> ^Elt val T;
-  // Always `const` because `^Elt` is declared `const`.
+  // Always-const because `^Elt` is declared `const`.
   fn Ref(self, i: i32) -> ^Elt ref T;
   fn SubView(self, start: i32, count: i32) -> Self;
 
@@ -251,7 +251,7 @@ class Core.View(^Elt const of T: type) {
 
 `RingQueue` is a non-owning mutable queue adapter backed by a
 `Core.Slice(^Elt)`. Declaring `^Elt mutable` enforces mutability at
-instantiation time, rejecting `const` storage (see
+instantiation time, rejecting always-const storage (see
 [variance and implicit conversions](alias_tracking.md#variance-and-implicit-conversions)).
 Because `self.storage` holds formed `T` slots, overwriting a slot in `Enqueue`
 destroys the prior occupant and emits `invalidate(^Elt.owned.any)` (without
@@ -709,7 +709,7 @@ class Core.Map(K: Core.Move, V: Core.Move, Hasher: type = DefaultHasher) {
   fn Clear(ref self) invalidate(^(Keys, Vals).any);
 
   // Non-structural lookup: updating an existing mapped value does not
-  // invalidate handles, while keys are always `const`.
+  // invalidate handles, while keys are always-const.
   fn Contains(self, key: K) -> bool;
   fn Lookup(const ref self, key: K) -> Core.Optional(^Vals V*);
   fn LookupKey(const ref self, key: K) -> Core.Optional(const ^Keys K*);
@@ -734,7 +734,7 @@ class Core.Set(K: Core.Move, Hasher: type = DefaultHasher) {
   fn Erase(ref self, key: K) -> bool invalidate(^Keys.any);
   fn Clear(ref self) invalidate(^Keys.any);
 
-  // Keys are always `const` and cannot be mutated in place.
+  // Keys are always-const and cannot be mutated in place.
   fn Contains(self, key: K) -> bool;
   fn Lookup(const ref self, key: K) -> Core.Optional(const ^Keys K*);
 
@@ -924,7 +924,7 @@ overflow checks in the illustrative bodies below.
 ### `Core.Rc`
 
 `Core.Rc` provides single-threaded reference-counted ownership. Unlike an
-external place-set parameter (which defaults to `maybe_const`), an `owned`
+external place-set parameter (which defaults to const-preserving), an `owned`
 place-set parameter `^Q` is mutable unless marked `shared` or `const`. Because
 `^Q` omits `shared`, sending a `Core.Rc` across threads emits `shared(^Q)` and
 invalidates every other `Core.Rc` sharing `^Q` on the origin thread (see
@@ -1368,8 +1368,8 @@ abstract class Core.CppCompat.VoidBase {
 // pointer bitcast with zero erasure collision):
 //   `^A T*` -> `^B Core.CppCompat.VoidBase*`
 // valid when `^A <= ^B`, `shared` matches (both `shared` or both non-`shared`),
-// `const` is never stripped, and any target that is not always-`const`
-// (`maybe_const`, `mutable`, or `shared`) satisfies `T: Core.CppCompat.NonConst`.
+// constness is never stripped, and any target that is not always-const
+// (const-preserving, mutable, or `shared`) satisfies `T: Core.CppCompat.NonConst`.
 ```
 
 ### `Core.CppCompat.Const`
@@ -1386,7 +1386,7 @@ fields). It is an ordinary Carbon `type` with `unsafe adapt` semantics
 composites/adapters, rejecting `Core.MaybeUnformed` directly, and requiring
 every field, base, alternative, and adapted subobject to satisfy `Core.Move` for
 safe `Core.Move` implementations), and forcing reference, pointer, and
-member accesses to `T` to always-`const` place sets.
+member accesses to `T` to always-const place sets.
 
 ```carbon
 // Compiler-synthesized (sealed) structural marker constraint satisfied by every
@@ -1415,8 +1415,8 @@ implement `Op(const ref self) -> ^Elt ref T`, and multiple owners implement
 `Op(self) -> ^Q ref T` (`Core.Rc`) or `Op(self) -> shared ^Q ref T`
 (`Core.Arc`). Generalizing `Core.Deref` onto `Core.ExtType` (parameterizing
 `Self: Core.ExtType` and outputting `ResultExtType: Core.ExtType` carrying place
-sets, `const`/`maybe_const`, and `shared` qualifiers) unifies value `self`
-versus `const ref self` receivers and `shared` returns.
+sets, always-const/const-preserving, and `shared` qualifiers) unifies value
+`self` versus `const ref self` receivers and `shared` returns.
 
 ```carbon
 interface Core.Deref {

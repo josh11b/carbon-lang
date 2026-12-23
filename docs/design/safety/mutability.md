@@ -14,11 +14,11 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 -   [Walkthrough](#walkthrough)
     -   [`const` pointers and references versus immutable borrows](#const-pointers-and-references-versus-immutable-borrows)
     -   [Borrow lifetime across `val` returns and non-value returns](#borrow-lifetime-across-val-returns-and-non-value-returns)
-    -   [Const-preserving versus always-`const` APIs](#const-preserving-versus-always-const-apis)
+    -   [Const-preserving versus always-const APIs](#const-preserving-versus-always-const-apis)
     -   [Copy-depth immutability](#copy-depth-immutability)
 -   [Terminology: `const`, immutability, permissions, and capabilities](#terminology-const-immutability-permissions-and-capabilities)
 -   [Mutability on place sets](#mutability-on-place-sets)
-    -   [Always-`const` returns and class invariants](#always-const-returns-and-class-invariants)
+    -   [Always-const returns and class invariants](#always-const-returns-and-class-invariants)
 -   [Immutable borrows and value acquisition](#immutable-borrows-and-value-acquisition)
     -   [Copy-depth immutability rules](#copy-depth-immutability-rules)
     -   [Value returns and non-value returns](#value-returns-and-non-value-returns)
@@ -44,8 +44,8 @@ references an object instead of copying it, forbids writes to that object
 through any overlapping path until the value's last use (introduced in
 [the safety overview](README.md#protecting-immutable-borrows-from-mutation)).
 
-We implement these rules by placing mutability (`const`, `mutable`, and
-`maybe_const`) on place sets rather than on object types, linking input and
+We implement these rules by placing mutability (mutable, always-const, and
+const-preserving) on place sets rather than on object types, linking input and
 return mutability in const-preserving functions, tracking immutable borrows
 flow-sensitively with copy-depth immutability, using a two-type model for static
 `impl` selection, and providing `Core.CppCompat.Const(T)` for C++ `const` fields
@@ -161,13 +161,13 @@ fn ReturnBorrows() {
 }
 ```
 
-### Const-preserving versus always-`const` APIs
+### Const-preserving versus always-const APIs
 
 Returning an input's place set without `const` preserves the caller's
-mutability: a mutable receiver yields a mutable reference, and a `const`
-receiver yields a `const` reference, from one method body. Adding `const` to the
-return produces an always-`const` reference that callers cannot turn back into
-mutable even on a mutable receiver:
+mutability: a mutable receiver yields a mutable reference, and an always-const
+receiver yields an always-const reference, from one method body. Adding `const`
+to the return produces an always-const reference that callers cannot turn back
+into mutable even on a mutable receiver:
 
 ```carbon
 class Row {
@@ -176,7 +176,7 @@ class Row {
   // Const-preserving: cannot mutate `self`, yet preserves `self`'s mutability.
   fn Cell(const ref self) -> ref i32 { return self.cell_; }
 
-  // Always `const`: protects the `sum_` invariant even on a mutable `Row`.
+  // Always-const: protects the `sum_` invariant even on a mutable `Row`.
   fn CachedSum(const ref self) -> const ref i32 { return self.sum_; }
 
   private var cell_: i32;
@@ -187,8 +187,8 @@ fn AccessRow(const ref cr: Row) {
   var mr: Row = .Make(1);
 
   let ref m_cell: i32 = mr.Cell();             // ✅ mutable -> mutable
-  let const ref c_cell: i32 = cr.Cell();       // ✅ const -> const
-  // ❌ Error: `CachedSum` always returns `const`, even on mutable `mr`.
+  let const ref c_cell: i32 = cr.Cell();       // ✅ always-const -> always-const
+  // ❌ Error: `CachedSum` returns always-const, even on mutable `mr`.
   let ref bad_sum: i32 = mr.CachedSum();
   let const ref ok_sum: i32 = mr.CachedSum();  // ✅
 }
@@ -255,10 +255,11 @@ redundant `let x: T` versus `let x: const T` bindings, simplifies `impl` lookup
 for ordinary type interfaces, connects input and return mutability for
 const-preserving functions, and links an object to its fields when borrowed.
 
-Place sets have three mutability states -- `const`, `mutable`, and `maybe_const`
-(`maybe_const` is not a surface keyword) -- written with prefix `const` syntax
-on arguments (`[const] [^A] T*`, `[const] [^A] ref x: T`) and
-`[const | mutable]` on introduced place-set parameter declarations (specified in
+Place sets have three model-level mutability states -- _mutable_,
+_always-const_, and _const-preserving_ (only `const` and `mutable` appear as
+surface keywords) -- written with prefix `const` syntax on arguments
+(`[const] [^A] T*`, `[const] [^A] ref x: T`) and `[const | mutable]` on
+introduced place-set parameter declarations (specified in
 [place-set parameter declarations](places.md#place-set-parameter-declarations)).
 A local pointer that omits its place set (`var q: const C* = &x;`) tracks its
 target place set flow-sensitively while keeping `const` static.
@@ -272,34 +273,33 @@ and
 [implicit introduction on first use](places.md#implicit-introduction-on-first-use)):
 
 -   On `ref` parameters and top-level pointer parameters of a function
-    (`p: [const] [^A] T*`), if `^A` is declared `const`, `^*p` is always
-    `const` even when `const` is omitted on `p`. Otherwise, omitting `const`
-    makes `^x` / `^*p` `mutable`, while writing `const` makes `^x` / `^*p`
-    `maybe_const`.
+    (`p: [const] [^A] T*`), if `^A` is declared `const`, `^*p` is always-const
+    even when `const` is omitted on `p`. Otherwise, omitting `const` makes `^x`
+    / `^*p` mutable, while writing `const` makes `^x` / `^*p` const-preserving.
 -   An unannotated deduced `[^A]` (explicit or implicitly introduced in a `fn`
-    or `impl` header) promotes to `mutable` across the entire signature and body
-    when it appears directly in a `mutable`-constrained signature position (such
+    or `impl` header) promotes to mutable across the entire signature and body
+    when it appears directly in a mutable-constrained signature position (such
     as `RingQueue(^A u8)`) or when its contributing parameters include at least
-    one `mutable` contributor and no `maybe_const` contributor. Similarly, when
-    `^default` has at least one `mutable` contributor and no `maybe_const`
+    one mutable contributor and no const-preserving contributor. Similarly, when
+    `^default` has at least one mutable contributor and no const-preserving
     contributor (excluding value and `var` parameters' own places and erased
     external sets), unannotated non-`const`, non-`val` uses of `^default.any`
-    select target qualifier `mutable` and drop statically `const` and `shared`
-    constituents.
--   On returns, writing `const` (or targeting a `const` class parameter such as
-    `Core.Str()`) yields an always-`const` place set, while omitting `const`
-    preserves the caller's mutability (or stays `mutable` when `^A` or
-    `^default` selected `mutable`).
+    select target qualifier _mutable_ and drop statically always-const and
+    `shared` constituents.
+-   On returns, writing `const` (or targeting a class parameter declared
+    `const` such as `Core.Str()`) yields an always-const place set, while
+    omitting `const` preserves the caller's mutability (or stays mutable when
+    `^A` or `^default` selected mutable).
 -   On named non-pointer type arguments, writing `const`
-    (`Core.Slice(const ^A T)`) yields always-`const` and passing `^A` without
+    (`Core.Slice(const ^A T)`) yields always-const and passing `^A` without
     `const` (`Core.Slice(^A T)`) preserves `^A`'s mutability. When the place set
     is omitted in a non-return context (parameters and locals), bare
-    `Core.Slice(i32)` defaults to `mutable` unless the parameter is declared
+    `Core.Slice(i32)` defaults to mutable unless the parameter is declared
     `const` (as in `Core.Str(^Elt const of char)`, which also protects read-only
     string literals), while omitted `const` in a non-writable parameter position
     (`s: Core.Slice(const i32)`, `opt: Core.Optional(const i32*)`) introduces a
-    fresh `^_1 maybe_const <= ^default`. In returns, omitted arguments default
-    to `^default.any` or `const ^default.any`.
+    fresh const-preserving `^_1 <= ^default`. In returns, omitted arguments
+    default to `^default.any` or `const ^default.any`.
 
 A class method can express all four combinations of input and return mutability
 with either explicit place sets or abbreviated defaults:
@@ -308,7 +308,7 @@ with either explicit place sets or abbreviated defaults:
 class Wrapper {
   private var x: D;
 
-  // Read-only, always `const` return.
+  // Read-only, always-const return.
   // Abbreviated: `fn AccessConst(const ref self) -> const ref D`
   fn AccessConst[^A](const ^A ref self) -> const ^A.any ref D { return self.x; }
 
@@ -316,7 +316,7 @@ class Wrapper {
   // Abbreviated: `fn AccessPreserving(const ref self) -> ref D`
   fn AccessPreserving[^A](const ^A ref self) -> ^A.any ref D { return self.x; }
 
-  // Mutating, always `const` return.
+  // Mutating, always-const return.
   // Abbreviated: `fn MutateReturnConst(ref self) -> const ref D`
   fn MutateReturnConst[^A mutable](^A ref self) -> const ^A.any ref D {
     self.x.n = 42;
@@ -341,7 +341,7 @@ returning `const&` or `const*` translate to Carbon value parameters, while
 C++ `const` methods and `const&`-returning functions remains open; see
 [C++ interoperability and permissive mode](cpp_interop.md#translating-c-types-and-signatures)).
 
-### Always-`const` returns and class invariants
+### Always-const returns and class invariants
 
 Developers also use `const` to protect class invariants independent of immutable
 borrows. Using a forward-declared member place set (`let ^Sum of i32;` in `Row`
@@ -365,10 +365,11 @@ _immutable borrow_ of the source place that lasts until the last use of the
 value and any value derived from it.
 
 While a place or place set is immutably borrowed, any expression whose place set
-may overlap it loses write permission and must be used through a `const` or
-`maybe_const` place set or another value acquisition. Likewise, passing a value
-parameter immutably borrows its place for the call, rejecting any overlapping
-mutable argument (see [value parameters](places.md#value-parameters)).
+may overlap it loses write permission and must be used through an always-const
+or const-preserving place set or another value acquisition. Likewise, passing a
+value parameter immutably borrows its place for the call, rejecting any
+overlapping mutable argument (see
+[value parameters](places.md#value-parameters)).
 
 ```carbon
 fn UseConst(const ref r: C);
@@ -452,31 +453,31 @@ are excluded from `ref` returns while staying included in `val` returns (see
 ## Two-type checking and `impl` lookup
 
 Mutability uses a variant of Carbon's
-[two-type pattern](flow_sensitivity.md#conversion-between-two-types): `mutable`
-is the restrictive static place set, and `const` and `maybe_const` share the
-uncertain read-only category for both flow sensitivity and `impl` lookup.
+[two-type pattern](flow_sensitivity.md#conversion-between-two-types): mutable is
+the restrictive static place set, and always-const and const-preserving share
+the uncertain read-only category for both flow sensitivity and `impl` lookup.
 
--   A `mutable` place set converts implicitly to `maybe_const` or `const`.
--   Inside a function or `impl` body, a `const` or `maybe_const` place set never
-    converts to `mutable`. When a deduced `[^A]` appears directly in a
-    `mutable`-constrained signature position (such as `RingQueue(^A u8)`) or has
-    only `mutable` contributors, it promotes to `mutable` across the entire
+-   A mutable place set converts implicitly to const-preserving or always-const.
+-   Inside a function or `impl` body, an always-const or const-preserving place
+    set never converts to mutable. When a deduced `[^A]` appears directly in a
+    mutable-constrained signature position (such as `RingQueue(^A u8)`) or has
+    only mutable contributors, it promotes to mutable across the entire
     signature and body (see
     [variance and implicit conversions](alias_tracking.md#variance-and-implicit-conversions)).
 -   Unlike initialization safety -- where flow-sensitive proof allows converting
     `Core.MaybeUnformed(T)` back to `T` -- flow-sensitive state never casts away
-    `const`. It only restricts a statically `mutable` place set while an
-    immutable borrow overlaps it, requiring conversion to `const` or
-    `maybe_const` before use.
+    `const`. It only restricts a statically mutable place set while an immutable
+    borrow overlaps it, requiring conversion to always-const or const-preserving
+    before use.
 
 Because `impl` selection runs in the typecheck pass using static types alone:
 
 -   An `impl` constrained to `[^A mutable]` matches only statically mutable
     queries. If the place is flow-sensitively borrowed, typechecking still
     selects that `impl` and the flow-check pass rejects the call.
--   An `impl` using `maybe_const` (`[^A]`) matches both `const` and `mutable`
-    queries without committing early to mutability, preserving the caller's
-    mutability on any returned `^A`.
+-   An `impl` using const-preserving `[^A]` matches both always-const and
+    mutable queries without committing early to mutability, preserving the
+    caller's mutability on any returned `^A`.
 -   Because Carbon erases place-set parameters before lowering, it initially
     forbids specializing `impl`s or functions on place-set properties (see
     [overloading and `impl` selection](erasure.md#overloading-and-impl-selection)
@@ -486,7 +487,7 @@ Because `impl` selection runs in the typecheck pass using static types alone:
     in a `match_first` block (as in `C3` below; contrast the open prioritization
     question for distinct static types in
     [flow sensitivity](flow_sensitivity.md#impl-lookup-rules)): a borrowed
-    statically mutable pointer still selects the `mutable` `impl` during
+    statically mutable pointer still selects the mutable `impl` during
     typechecking and fails flow checking until the caller writes an explicit
     `const` cast.
 
@@ -517,21 +518,21 @@ match_first {
 fn LookupDemo() {
   var c1: C1 = {};
   let b1: C1 = c1;
-  // ❌ Error (flow-check): static type selects `mutable` impl while borrowed.
+  // ❌ Error (flow-check): static type selects mutable impl while borrowed.
   let p1: auto = G(&c1);
   UseValue(b1);
 
   var c2: C2 = {};
   let b2: C2 = c2;
-  // ✅ `maybe_const` impl accepts both `const` and borrowed `mutable` queries.
+  // ✅ Const-preserving impl accepts both always-const and borrowed mutable queries.
   let p2: auto = G(&c2);
   UseValue(b2);
 
   var c3: C3 = {};
   let b3: C3 = c3;
-  // ❌ Error (flow-check): static type picks first (`mutable`) impl.
+  // ❌ Error (flow-check): static type picks first (mutable) impl.
   let p3_bad: auto = G(&c3);
-  // ✅ Explicit `const` cast selects the second (`maybe_const`) impl.
+  // ✅ Explicit `const` cast selects the second (const-preserving) impl.
   let p3_ok: auto = G(&c3 as const ^c3 C3*);
   UseValue(b3);
 }
@@ -560,12 +561,13 @@ fn CallsConstCallback
 
 > **Open questions:**
 >
-> 1.  Because `p: ^A T*` requires `mutable` while `p: const ^A T*` is
->     `maybe_const` (and cannot pass to `call(_: ^A T*)`), should Carbon support
->     a single higher-order signature that forwards `const` pointers to
->     read-only callbacks and mutable pointers to mutating callbacks?
+> 1.  Because `p: ^A T*` requires mutable while `p: const ^A T*` is
+>     const-preserving (and cannot pass to `call(_: ^A T*)`), should Carbon
+>     support a single higher-order signature that forwards always-const
+>     pointers to read-only callbacks and mutable pointers to mutating
+>     callbacks?
 > 2.  What constraint syntax should allow non-disjoint callbacks whose captured
->     places overlap `^A` only in `const` places?
+>     places overlap `^A` only in always-const places?
 
 ## Templates
 
@@ -575,9 +577,9 @@ state during instantiation.
 
 > **Open questions:**
 >
-> 1.  Should templates always treat declared `const` and `maybe_const`
->     place-set parameters as read-only (while an unannotated `template p: auto`
->     deduces the caller's concrete static pointer type)?
+> 1.  Should templates always treat always-const and const-preserving place-set
+>     parameters as read-only (while an unannotated `template p: auto` deduces
+>     the caller's concrete static pointer type)?
 > 2.  When a caller holds a live immutable borrow across a call to a template
 >     taking a mutable parameter, should the flow-check pass check conflicts
 >     against the instantiated body or reject conservatively from the template's
@@ -629,13 +631,13 @@ generics) with `unsafe adapt` semantics and idempotent nesting
 -   **Conversions out of `Core.CppCompat.Const(T)`:** Converting a
     `Core.CppCompat.Const(T)` place `^X` to a reference or pointer to `T`, or
     accessing a member of `Core.CppCompat.Const(T)`, always produces an
-    **always-`const`** place set (`const ^X`), regardless of `^X`'s input
+    **always-const** place set (`const ^X`), regardless of `^X`'s input
     mutability (value conversion `Core.CppCompat.Const(T) -> T` stays safe for
     copyable `T`). This allows `let ok: const ^s.k i32* = &s.k;`, reading
-    `s.m.a` as `const`, and `let const ref ok = Id(ref s.k);`, while rejecting
-    mutable `^s.k i32*`, `let ref bad = Id(ref s.k);`, and returning
-    `maybe_const` `^A ref i32` from `const ^A ref Core.CppCompat.Const(i32)`.
-    Obtaining a mutable or `maybe_const` reference or pointer to `T` requires
+    `s.m.a` as always-const, and `let const ref ok = Id(ref s.k);`, while
+    rejecting mutable `^s.k i32*`, `let ref bad = Id(ref s.k);`, and returning
+    const-preserving `^A ref i32` from `const ^A ref Core.CppCompat.Const(i32)`.
+    Obtaining a mutable or const-preserving reference or pointer to `T` requires
     `unsafe as`.
 
 -   **C++ interoperability:** `Core.CppCompat.Const(T)*` maps back to C++
@@ -659,9 +661,9 @@ generics) with `unsafe adapt` semantics and idempotent nesting
     synthesized `Core.AssignWith` and gating safe `Core.UnformedInit` and
     `Core.Move` above). The built-in `^A T* -> ^B Core.CppCompat.VoidBase*`
     conversion ([type compatibility](places.md#type-compatibility-and-aas-t))
-    requires `shared` to match, never strips `const`, and requires
-    `T: Core.CppCompat.NonConst` whenever the target is not always-`const`
-    (`maybe_const`, `mutable`, or `shared`), while non-`shared` always-`const`
+    requires `shared` to match, never strips constness, and requires
+    `T: Core.CppCompat.NonConst` whenever the target is not always-const
+    (const-preserving, mutable, or `shared`), while non-`shared` always-const
     `const ^B Core.CppCompat.VoidBase*` accepts all `T: type`.
 
 ## Future work

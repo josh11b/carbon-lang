@@ -217,9 +217,9 @@ Every type in an imported C++ signature maps to a Carbon type:
     types, terminating at primitive types). If any field carries an external
     place-set parameter, the synthesized Carbon class receives a single
     place-set parameter shared by those fields, reducing dependence on private
-    fields: `const` when every such field is always `const`, and `maybe_const`
-    otherwise. When all such fields share one target type, the synthesized
-    parameter has that type.
+    fields: always-const when every such field is always-const, and
+    const-preserving otherwise. When all such fields share one target type, the
+    synthesized parameter has that type.
 -   _Pointers._ Unannotated `T*` and `const T*` map to `Core.Optional(T*)` and
     `Core.Optional(const T*)`, while `T* _Nonnull`, `const T* _Nonnull`, and
     parameters or returns annotated with `__attribute__((nonnull))` or
@@ -366,8 +366,8 @@ defaults while remaining broadly permissive of `const`-correct C++
 implementations.
 
 For `const&` and `const*` returns, the return slot uses target qualifier
-`Q = const`, retaining all non-`shared` parameter constituents as `const`. The
-examples below illustrate the open question from
+_always-const_, retaining all non-`shared` parameter constituents as
+always-const. The examples below illustrate the open question from
 [Const-reference parameters](#const-reference-parameters) in which unannotated
 `const&` parameters map to `const ref` so the return may alias them (omitting
 parameter-aliasing constraints; because `F1` and `F2` take `C* p`, strict Carbon
@@ -385,7 +385,7 @@ auto F2(const C& a, C& b, C* p) -> const C*;
 fn Cpp.F1(const ref a: Cpp.C, ref b: Cpp.C, p: Core.Optional(Cpp.C*))
     -> const ref Cpp.C unknown;
 // Equivalent to (introducing mutable `^P <= ^d` for invariant `Core.Optional`,
-// with `^d` collecting `^a`, `^b`, `^P` and `Q = const` keeping all three):
+// with `^d` collecting `^a`, `^b`, `^P` and always-const keeping all three):
 fn Cpp.F1[^d, ^P mutable](const ^d ref a: Cpp.C, ^d ref b: Cpp.C,
                           p: Core.Optional(^P Cpp.C*)) [[^P <= ^d]]
     -> const ^d.any ref Cpp.C unknown;
@@ -401,9 +401,9 @@ fn Cpp.F2[^d, ^P mutable](const ^d ref a: Cpp.C, ^d ref b: Cpp.C,
 Non-`const` C++ returns (`T&`, `T*`, `std::span<T>`, and synthesized C++ classes
 with non-`const` pointer fields) are not
 [const-preserving](places.md#always-const-and-preserving-const), so their return
-slots always use target qualifier `Q = mutable` on `^default.any`. Qualifier
-narrowing keeps only statically `mutable`, non-`shared` constituents (dropping
-`const` parameters, `Core.Str` / `std::string_view`, `Core.Arc`, and value
+slots always use target qualifier _mutable_ on `^default.any`. Qualifier
+narrowing keeps only statically mutable, non-`shared` constituents (dropping
+always-const parameters, `Core.Str` / `std::string_view`, `Core.Arc`, and value
 parameter places, assuming public C++ APIs do not use `mutable` or
 `const_cast<T>` to return a mutable reference to a `const` parameter, while
 retaining `Core.Rc` owned places and mutable external place sets without
@@ -413,8 +413,9 @@ non-[`shared`](data_race_safety.md#shared-place-sets-and-the-shared-effect)
 across threads:
 
 ```cpp
-// C++: mutable returns narrow `^default.any` at `Q = mutable`, retaining only
-// mutable arguments (`b` and `*p`, excluding `const` parameters `a`, `q`, `s`).
+// C++: mutable returns narrow `^default.any` at target qualifier mutable,
+// retaining only mutable arguments (`b` and `*p`, excluding `const` parameters
+// `a`, `q`, `s`).
 auto F3(const C& a, const C* q, std::string_view s, C& b, C* p) -> C&;
 auto F4(const C& a, const C* q, std::string_view s, C& b, C* p) -> C*;
 ```
