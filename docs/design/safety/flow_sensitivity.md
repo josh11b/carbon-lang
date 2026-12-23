@@ -146,6 +146,8 @@ flow-sensitive state for these two-type properties:
 -   A query with the restrictive type (`T`) can match an `impl` for either the
     restrictive type or the uncertain type (`Core.MaybeUnformed(T)`) only when
     the interface has no covariant `Self` output (explicitly excluding
+    `Core.AssignWithPrimitive` / `Core.AssignWith`, whose `Core.MaybeUnformed`
+    forwarding `impl` routes through `T as Core.AssignToUnformedWith`, and
     interfaces declaring `init(^param)` on `Core.MaybeUnformed(Self)`, so an
     idempotent `Core.MaybeUnformed(T)` `impl` cannot discharge `init` as a no-op
     for `T`).

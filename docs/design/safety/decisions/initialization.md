@@ -215,14 +215,23 @@ Agent soundness auditing (`2026-12-19`) noted three coupled consequences:
     blankets (`impl forall [T: MyInterface] T as Core.AssignWith(LocalTag)`,
     `impl forall [Dest: MyInterface] MySource as Core.As(Dest)`) remain valid:
     zero-`unsafe` minting of `_definitely initialized_` state is blocked instead
-    by routing `=` on `Core.MaybeUnformed(T)` strictly through compiler-sealed
-    `T as Core.AssignToUnformedWith(U)` and marking
+    by routing concrete `=` on `Core.MaybeUnformed(T)` strictly through
+    compiler-sealed `T as Core.AssignToUnformedWith(U)`, forwarding
+    `Core.MaybeUnformed(T) as Core.AssignWithPrimitive(U)` to
+    `T as Core.AssignToUnformedWithPrimitive(U)` inside a `final match_first`
+    block in `Core` (prioritizing `Core.MaybeUnformed(^A T*)` with
+    `[[overwrites(^self, ^A)]]` ahead of the general blanket, without adding
+    `init(^self)`, and excluding `Core.AssignWithPrimitive` / `Core.AssignWith`
+    from restrictive-to-uncertain two-type `impl` lookup to prevent `#5337`
+    `final impl` lookup cycles), and marking
     `var y: Core.MaybeUnformed(T) = expr;` `_definitely initialized_` only for
     the built-in `T -> Core.MaybeUnformed(T)` conversion (never a user
-    `Core.ImplicitAs`, which leaves `y` `_maybe unformed_`). The resulting
-    three-way trade-off between open `Core.AssignWith` blankets, initializing
-    concrete `m = u;`, and generic-vs-concrete `=` equivalence is tracked for
-    reconciliation with `#7640`.
+    `Core.ImplicitAs`, which leaves `y` `_maybe unformed_`). Under `#5337`,
+    that `final match_first` narrows the three-way trade-off between open
+    `Core.AssignWith` blankets, initializing concrete `m = u;`, and
+    generic-vs-concrete `=` equivalence so generic `=` and concrete `m = u;`
+    never both compile and execute different implementations (diverging only
+    when `T` does not satisfy `Core.AssignToUnformedWithPrimitive(U)`).
 
 ## Lock-free synchronization with an unformed object
 
@@ -693,11 +702,15 @@ checked-generics refinements folded into
     `other as T` and re-checks `Core.IsUnformed(self)` before initializing
     `self` (eliding only for initializing expressions or pure bitwise copies,
     not user `Core.Copy.Op` or `Core.ImplicitAs`); Arms 3 and 4 constrain
-    `T: Core.Move & Core.Destroy`; `Core.DefaultOrUnformed` supplies a sealed
-    destruction witness for `ResultT`; `Core.AssignDefaultOrUnformedWith`
-    applies strictly to `_uninitialized_` places (never moved-from places); and
-    `^A T*` gets dedicated `[[overwrites(^self, ^A)]]` arms with `^B <= ^A`
-    across all three assignment interfaces.
+    `T: Core.Move & Core.Destroy`; `Core.DefaultOrUnformed` declares
+    `require impls Core.Destroy; let ResultT: Core.Destroy;` (with
+    `& Core.Destroy` on both `Core.DefaultOrUnformed` and
+    `Core.AssignDefaultOrUnformedWith` arms, eliminating any special-case
+    destruction witness); `Core.AssignDefaultOrUnformedWith` applies strictly to
+    `_uninitialized_` places (never moved-from places); and `^A T*` gets
+    dedicated `[[overwrites(^self, ^A)]]` arms with `^B <= ^A` across all three
+    assignment interfaces plus the first arm of `Core`'s `final match_first`
+    forwarding `Core.MaybeUnformed` block on `Core.AssignWithPrimitive`.
 -   **Member-wise composite `AssignUnformedWith` guards:** Eligible composites
     synthesize member-wise `Core.AssignUnformedWith(Self)` only when no field
     carries a sibling-field-relative place set and every member satisfies

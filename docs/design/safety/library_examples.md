@@ -78,7 +78,7 @@ annotations and several library types remain provisional:
 | Category | Accepted or existing Carbon | Provisional safety or library spellings |
 | :-- | :-- | :-- |
 | Types and aliases | `Core.Str` (`str`), `Core.Optional`, `Core.MaybeUnformed`, `Core.Array` (`array(T, N)`), `Core.Int`, `Core.IntLiteral`, `Core.CppCompat.VoidBase`, `Core.CppCompat.NullptrT` | `Core.StrBuf` (`strbuf`), `Core.Buf` (`buf`), `Core.Box` (`box`), `Core.Map` (`map`), `Core.Set` (`set`), `Core.Slice`, `Core.View`, `Core.RelBuf`, `Core.BufWriter`, `DefaultBoxDeallocate`, `DefaultHasher`, `Core.UnsafeHeapArray`, `Core.HeapArray`, `Matrix`, `RingBuffer`, `RingQueue`, `BumpArenaAllocatorTrivialDestroy`, `BumpArenaAllocator`, `Core.Rc`, `Core.Arc`, `Core.Storage`, `Core.Mutex`, `Core.Atomic`, `Core.AtomicInt`, `OnceCell`, `Core.ThreadLocal`, `Core.CppCompat.Const` |
-| Interfaces and helpers | `Core.Deref`, `Core.IndexWith`, `Core.IndirectIndexWith`, `Core.Copy`, `Core.Default`, `Core.UnformedInit`, `Core.Iterate`, `Core.ImplicitAs`, `Core.AssignWith`, `Core.Call`, `Core.Destroy` (as a prelude constraint; accepted destructor syntax uses `fn destroy`), `Core.TrivialDestroy`, `Core.SelfDestruct` | `Core.ExtType`, `Core.AsPrimitive`, `Core.ImplicitAsPrimitive`, `Core.UnsafeAsPrimitive`, `Core.AssignWithPrimitive`, `Core.IndexWithPrimitive`, `Core.IndexValWith`, `Core.IndexRefWith`, `Core.CallPrimitive`, `Core.DefaultOrUnformed`, `Core.UnformedInvalid`, `Core.UnformedNoop`, `Core.IsUnformed`, `Core.UnformedHardenInit`, `Core.UnformedHarden`, `Core.AssignUnformedWith`, `Core.AssignUnformed`, `Core.AssignToUnformedWith`, `Core.AssignDefaultOrUnformedWith`, `Core.MakeUnformed`, `Core.MakeUnformedHeapArray`, `Core.MakeUnformedUnsafeHeapArray`, `impl as Core.Destroy` (destructor-interface effect syntax), `unsafe Core.SelfDestruct`, `Core.DynamicDestroy`, `Core.Move`, `Core.ExtReturn`, `Core.Effect`, `Core.ThreadGuard`, `BoxDeallocate`, `Core.SliceFromRawParts`, `Allocator.Delete`, `CreateThread`, `Callback(...)`, `Core.CppCompat.NonConst` |
+| Interfaces and helpers | `Core.Deref`, `Core.IndexWith`, `Core.IndirectIndexWith`, `Core.Copy`, `Core.Default`, `Core.UnformedInit`, `Core.Iterate`, `Core.ImplicitAs`, `Core.AssignWith`, `Core.Call`, `Core.Destroy` (as a prelude constraint; accepted destructor syntax uses `fn destroy`), `Core.TrivialDestroy`, `Core.SelfDestruct` | `Core.ExtType`, `Core.AsPrimitive`, `Core.ImplicitAsPrimitive`, `Core.UnsafeAsPrimitive`, `Core.AssignWithPrimitive`, `Core.IndexWithPrimitive`, `Core.IndexValWith`, `Core.IndexRefWith`, `Core.CallPrimitive`, `Core.DefaultOrUnformed`, `Core.UnformedInvalid`, `Core.UnformedNoop`, `Core.IsUnformed`, `Core.UnformedHardenInit`, `Core.UnformedHarden`, `Core.AssignUnformedWith`, `Core.AssignUnformed`, `Core.AssignToUnformedWith`, `Core.AssignToUnformedWithPrimitive`, `Core.AssignDefaultOrUnformedWith`, `Core.MakeUnformed`, `Core.MakeUnformedHeapArray`, `Core.MakeUnformedUnsafeHeapArray`, `impl as Core.Destroy` (destructor-interface effect syntax), `unsafe Core.SelfDestruct`, `Core.DynamicDestroy`, `Core.Move`, `Core.ExtReturn`, `Core.Effect`, `Core.ThreadGuard`, `BoxDeallocate`, `Core.SliceFromRawParts`, `Allocator.Delete`, `CreateThread`, `Callback(...)`, `Core.CppCompat.NonConst` |
 | Syntax and annotations | `ref`, `val`, `var`, `choice`, `adapt`, conditional methods | `fwd`, `exttype(...)`, `exttypeof(...)`, `implicit_into`, `implicit_from`, `call(...)` / `call[val/ref/var](...)`, `unsafe as`, `unsafe adapt`, `unsafe interface`, `unsafe impl`, `private` interface members, place-set `const` / `mutable` / `of`, `^A`, `^unsafe`, `^return`, `alias ^X = ...`, `^A.(as T)`, `disjoint owned`, `may_overlap owned`, `unsafe disjoint owned`, `abstract`, `shared`, `guarded ^Guarded;`, `guarded(...)`, `~`, `unsafe fn`, prefix `unsafe`, `unsafe=`, `init(ref storage) = ...`, trailing `invalidate(...)` / `move(...)` / `mix(...)` / `shared(...)`, `E(^y)`, `effect(E)`, `- invalidate(...)`, `^F f: FT`, `[[overwrites]]`, `[[ignores]]`, `[[disjoint]]`, `where locked(...)` / `where readlocked(...)`, `if let`, leading-dot `.Make(...)` / `.Unset`, class-parameter defaults |
 
 The declarations follow three simplifying conventions:
@@ -1088,10 +1088,12 @@ fn Core.MakeUnformed[T: Core.UnformedInit & Core.Destroy](
 // - Rejects user `impl`s whose `Self` is or can instantiate to
 //   `Core.MaybeUnformed(...)` for `Core.Default` (orphan-safe). Leaves
 //   `Core.AssignWith`, `Core.ImplicitAs`, and `Core.As` open to preserve
-//   separate-compilation blankets; soundness relies on routing `=` through
-//   `Core.AssignToUnformedWith` and starting
-//   `var y: Core.MaybeUnformed(T) = expr;` `_definitely initialized_` only for
-//   built-in `T -> Core.MaybeUnformed(T)` (never user `ImplicitAs`).
+//   separate-compilation blankets; `Core`'s `final match_first` forwarding
+//   block aligns generic and concrete `=` whenever `T` satisfies
+//   `Core.AssignToUnformedWithPrimitive(U)` without giving `AssignWith` an
+//   `init(^self)` effect, and `var y: Core.MaybeUnformed(T) = expr;` starts
+//   `_definitely initialized_` only for built-in `T -> Core.MaybeUnformed(T)`
+//   (never user `ImplicitAs`).
 // - `T -> Core.MaybeUnformed(T)` is safe (implicit, category-preserving) for
 //   initializing expressions, `const` refs/pointers, tracked non-escaping
 //   mutable reference call arguments (for `T: Core.UnformedInit`; no local
@@ -1531,20 +1533,21 @@ unsafe interface Core.UnformedHarden {
 }
 
 // Compiler-sealed interface (no `impl`s outside the `final match_first` block
-// below; also supplies a compiler-sealed destruction witness for `ResultT` when
-// `Self: Core.Destroy`):
+// below; `ResultT: Core.Destroy` directly supplies scope-exit destruction for
+// `_uninitialized_` locals without forming `Core.MaybeUnformed(T)`):
 interface Core.DefaultOrUnformed {
-  let ResultT: type;
+  require impls Core.Destroy;
+  let ResultT: Core.Destroy;
   fn Op() -> ResultT;
 }
 
 final match_first {
-  impl forall [T: Core.Default] T as Core.DefaultOrUnformed {
+  impl forall [T: Core.Default & Core.Destroy] T as Core.DefaultOrUnformed {
     where ResultT = T;
     fn Op() -> T { return T.impl(Core.Default.Op)(); }
   }
 
-  impl forall [T: Core.UnformedInit] T as Core.DefaultOrUnformed {
+  impl forall [T: Core.UnformedInit & Core.Destroy] T as Core.DefaultOrUnformed {
     where ResultT = Core.MaybeUnformed(T);
     fn Op() -> Core.MaybeUnformed(T) { return T.impl(Core.UnformedInit.Op)(); }
   }
@@ -1645,11 +1648,35 @@ interface Core.AssignToUnformedWith(U: type) {
 }
 
 // Compiler-sealed interface strictly for static-only `_uninitialized_` places
-// under `Core.DefaultOrUnformed`:
+// under `Core.DefaultOrUnformed` (`final match_first` arms require
+// `T: Core.Default & Core.Destroy & Core.AssignWith(U)` and
+// `T: Core.AssignToUnformedWith(U) & Core.Destroy`):
 interface Core.AssignDefaultOrUnformedWith(U: type) {
   require impls Core.DefaultOrUnformed & Core.AssignWith(U);
   fn Op(ref self: Self.(Core.DefaultOrUnformed.ResultT), other: U)
       init(^self) invalidate(^self.owned.any);
+}
+
+// `final match_first` forwarding `Core.MaybeUnformed(T)` assignment on
+// `Core.AssignWithPrimitive(U)` (covering both `val U` and move-only `var U`,
+// with invalidated-pointer `[[overwrites]]` prioritized first) without adding
+// `init(^self)` to `Core.AssignWithPrimitive.Op`:
+final match_first {
+  impl forall [^A, ^B <= ^A, T: type]
+      Core.MaybeUnformed(^A T*) as Core.AssignWithPrimitive(exttype(val ^B T*)) {
+    fn Op(ref self: Core.MaybeUnformed(^A T*), other: ^B T*)
+        [[overwrites(^self, ^A)]] {
+      self.((^A T*).impl(Core.AssignToUnformedWith(^B T*).Op))(other);
+    }
+  }
+
+  impl forall [U: Core.ExtType, T: Core.AssignToUnformedWithPrimitive(U)]
+      Core.MaybeUnformed(T) as Core.AssignWithPrimitive(U) {
+    fn Op(ref self: Core.MaybeUnformed(T), fwd other: U)
+        invalidate(^self.owned.any) {
+      self.(T.impl(Core.AssignToUnformedWithPrimitive(U).Op))(fwd other);
+    }
+  }
 }
 
 // Built-in pointer `^A T*` assignment and destruction opt into running after

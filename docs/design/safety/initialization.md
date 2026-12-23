@@ -308,13 +308,14 @@ unformed object and let a callee initialize it with `init(^*p)` (see
 
 ## Flow-sensitive tracking and uninitialized declarations
 
-The compiler-sealed prelude interface `Core.DefaultOrUnformed` (`let ResultT:
-type; fn Op() -> ResultT;`, with a `final match_first` prioritizing
-`T: Core.Default` over `T: Core.UnformedInit` and a compiler-sealed destruction
-witness for `ResultT` when `Self: Core.Destroy`) selects initialization for
-**local** variables declared inside a function body without an initializer
-(`var x: T;`; non-local package globals, `guarded` globals, and `static` class
-`var` declarations do not fall back to `Core.UnformedInit`):
+The compiler-sealed prelude interface `Core.DefaultOrUnformed` (`require impls
+Core.Destroy; let ResultT: Core.Destroy; fn Op() -> ResultT;`, with a
+`final match_first` prioritizing `T: Core.Default & Core.Destroy` over
+`T: Core.UnformedInit & Core.Destroy`) selects initialization for **local**
+variables declared inside a function body without an initializer (`var x: T;`;
+non-local package globals, `guarded` globals, and `static` class `var`
+declarations without an initializer require `T: Core.Default` unless explicitly
+declared with static type `Core.MaybeUnformed(T)`):
 
 -   If `T impls Core.Default` holds statically, Carbon initializes `x` with
     `T.impl(Core.Default.Op)()`, and `x` starts _definitely initialized_.
@@ -322,17 +323,20 @@ witness for `ResultT` when `Self: Core.Destroy`) selects initialization for
     -   For a concrete `T` (known not to implement `Core.Default`), Carbon
         initializes `x` with `T.impl(Core.UnformedInit.Op)()` (plus hardening
         when enabled), and `x` starts _definitely unformed_.
-    -   In a checked generic where `T` is constrained to `Core.UnformedInit`
-        without knowing whether concrete `T` also implements `Core.Default`,
-        Carbon initializes `x` by way of `Core.DefaultOrUnformed` (whose
-        selected arm determines runtime init and destruction per specific), and
-        `x` starts **_maybe unformed_** statically so subsequent joins and
-        assignments stay sound even if concrete `T` ran `Core.Default.Op()`.
+    -   In a checked generic where `T` is constrained to
+        `Core.UnformedInit & Core.Destroy` without knowing whether concrete `T`
+        also implements `Core.Default`, Carbon initializes `x` by way of
+        `Core.DefaultOrUnformed` (whose selected arm determines runtime init and
+        destruction per specific), and `x` starts **_maybe unformed_**
+        statically so subsequent joins and assignments stay sound even if
+        concrete `T` ran `Core.Default.Op()`.
 -   Otherwise, if only `T impls Core.DefaultOrUnformed` holds statically (a
-    checked-generic parameter constrained to `Core.DefaultOrUnformed`), Carbon
-    initializes `x` by way of `Core.DefaultOrUnformed`, and `x` starts in a
-    static-only **_uninitialized_** state that rejects both direct formed reads
-    and `Core.MaybeUnformed(T)` conversions until assigned.
+    checked-generic parameter constrained to `Core.DefaultOrUnformed`, which
+    implies `Core.Destroy`), Carbon initializes `x` by way of
+    `Core.DefaultOrUnformed`, destroys `_uninitialized_` scope exits through
+    `ResultT`'s `Core.Destroy` witness without forming `Core.MaybeUnformed(T)`,
+    and starts `x` in a static-only **_uninitialized_** state that rejects both
+    direct formed reads and `Core.MaybeUnformed(T)` conversions until assigned.
 -   Otherwise, the compiler rejects the declaration.
 
 Tracked places inside a function body -- locals, temporarily unformed `T`
@@ -471,9 +475,20 @@ invalidate(^self.owned.any);`) and uses three companion interfaces in `Core`
     Core.DefaultOrUnformed & Core.AssignWith(U); fn Op(ref self:
     Self.(Core.DefaultOrUnformed.ResultT), other: U) init(^self)
     invalidate(^self.owned.any);`): Two `final match_first` arms
-    (`T: Core.Default & Core.AssignWith(U)` and
-    `T: Core.AssignToUnformedWith(U)`), used strictly for places in the
-    static-only _uninitialized_ state (never moved-from places).
+    (`T: Core.Default & Core.Destroy & Core.AssignWith(U)` and
+    `T: Core.AssignToUnformedWith(U) & Core.Destroy`), used strictly for places
+    in the static-only _uninitialized_ state (never moved-from places).
+-   **`final match_first` forwarding on
+    `Core.AssignWithPrimitive(U: Core.ExtType)`:** `Core` forwards
+    `Core.MaybeUnformed(T) as Core.AssignWithPrimitive(U)` to
+    `T as Core.AssignToUnformedWithPrimitive(U)` (covering both `val U` and
+    move-only `var U`, with a prioritized first arm for
+    `Core.MaybeUnformed(^A T*)` carrying `[[overwrites(^self, ^A)]]`), without
+    giving `Core.AssignWithPrimitive.Op` an `init(^self)` effect. This ensures
+    checked-generic `=` on `Core.MaybeUnformed(T)` matches concrete `m = u;`
+    whenever `T` satisfies `Core.AssignToUnformedWithPrimitive(U)` (taking
+    priority over non-`final` user blankets without subsuming them and rejecting
+    conflicting concrete `impl`s on `Core.MaybeUnformed(T)`).
 
 Unformed-preserving `=` assignment (leaving `lhs` unformed) is not supported;
 every valid `lhs = rhs;` leaves a tracked `lhs` _definitely initialized_.
@@ -553,12 +568,17 @@ storage, and `OnceCell.value`) uses `Core.Storage(T)` instead.
     separate-compilation blankets (such as
     `impl forall [T: MyInterface] T as Core.AssignWith(LocalTag)` and
     `impl forall [Dest: MyInterface] MySource as Core.As(Dest)`) stay valid.
-    Soundness holds because `=` on `Core.MaybeUnformed(T)` routes through
-    compiler-sealed `T as Core.AssignToUnformedWith(U)` (never
-    `Core.AssignWith`, noting that checked generics constrained on
-    `Core.AssignWith(U)` still dispatch through `Core.AssignWith`) and
-    `var y: Core.MaybeUnformed(T) = expr;` starts _definitely initialized_ only
-    on built-in `T -> Core.MaybeUnformed(T)` (never user `Core.ImplicitAs`).
+    Soundness holds because concrete `=` on `Core.MaybeUnformed(T)` routes
+    through compiler-sealed `T as Core.AssignToUnformedWith(U)` (and `Core`'s
+    `final match_first` forwarding block on `Core.AssignWithPrimitive` ensures
+    generic `=` and concrete `m = u;` run the same implementation whenever `T`
+    satisfies `Core.AssignToUnformedWithPrimitive(U)`, without minting
+    _definitely initialized_ state in checked generics; when `T` does not
+    satisfy `Core.AssignToUnformedWithPrimitive(U)`, checked-generic `=` may
+    still dispatch to a non-subsumed `Core.AssignWith` blanket while concrete
+    `m = u;` is rejected) and `var y: Core.MaybeUnformed(T) = expr;` starts
+    _definitely initialized_ only on built-in `T -> Core.MaybeUnformed(T)`
+    (never user `Core.ImplicitAs`).
 
 Directional, mutability-aware conversions govern `T` and `Core.MaybeUnformed(T)`
 using category-preserving extended-type conversions:
@@ -640,7 +660,9 @@ using category-preserving extended-type conversions:
 `impl` lookup follows Carbon's
 [two-type lookup rules](flow_sensitivity.md#impl-lookup-rules): a query on `T`
 matches `impl`s for `T` or `Core.MaybeUnformed(T)` only when the interface has
-no covariant `Self` output (explicitly excluding any interface declaring
+no covariant `Self` output (explicitly excluding `Core.AssignWithPrimitive` /
+`Core.AssignWith` -- so `Core`'s `final match_first` forwarding block cannot
+cycle through `Core.AssignToUnformedWith` -- and any interface declaring
 `init(^param)` on `Core.MaybeUnformed(Self)`, so an idempotent
 `impl Core.MaybeUnformed(T)` cannot discharge `init` as a no-op for a
 restrictive `T` query), whereas a query on `Core.MaybeUnformed(T)` matches only

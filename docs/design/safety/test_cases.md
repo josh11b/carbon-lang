@@ -1916,9 +1916,12 @@ guards
 ([initialization.md](initialization.md#unformed-state-and-runtime-enforcement),
 [initialization.md](initialization.md#flow-sensitive-tracking-and-uninitialized-declarations)):
 `Core.MaybeUnformed(T)` requires `T: Core.UnformedInit` (arbitrary-`T` storage
-uses `Core.Storage(T)`), user `impl`s of `Core.Default`, `Core.AssignWith`,
-`Core.AssignUnformedWith`, `Core.ImplicitAs`, and `Core.As` cannot target or
-instantiate to `Core.MaybeUnformed(...)`, typed `init(^param)` rejects
+uses `Core.Storage(T)`), user `impl`s of `Core.Default` and
+`Core.AssignUnformedWith` cannot target or instantiate to
+`Core.MaybeUnformed(...)` (while `Core.AssignWith`, `Core.ImplicitAs`, and
+`Core.As` remain open, with `Core`'s `final match_first` forwarding block on
+`Core.AssignWithPrimitive` aligning generic and concrete `=` without minting
+_definitely initialized_ state), typed `init(^param)` rejects
 idempotence and two-type covariant-`init` bypasses, `Core.AssignUnformedWith`
 enforces unannotated non-escaping `ref self`, simple assignment selects formed
 versus direct-init versus `Core.AssignToUnformedWith` using `lhs`'s post-`rhs`
@@ -2014,10 +2017,11 @@ fn PostRhsDemotesRule1() {
   b = TakeAndMake(ref b);  // ✅
 }
 
-// Checked-generic `Core.DefaultOrUnformed` starts `_uninitialized_` and
-// rejects both formed reads and `Core.MaybeUnformed(T)` conversions:
+// Checked-generic `Core.DefaultOrUnformed` (which implies `Core.Destroy`)
+// starts `_uninitialized_` and rejects both formed reads and
+// `Core.MaybeUnformed(T)` conversions:
 fn GenericDefaultOrUnformed[
-    T: Core.DefaultOrUnformed & Core.AssignDefaultOrUnformedWith(T) & Core.Destroy](
+    T: Core.DefaultOrUnformed & Core.AssignDefaultOrUnformedWith(T)](
     val_t: T) -> T {
   var x: T;  // Static-only `_uninitialized_`.
   // ❌ Error: cannot read `_uninitialized_` `x` as `T` or convert to
@@ -2025,6 +2029,27 @@ fn GenericDefaultOrUnformed[
   var bad: Core.MaybeUnformed(T) = x;
   x = val_t;  // ✅ Dispatches through `Core.AssignDefaultOrUnformedWith(T)`.
   return x;
+}
+
+// `final match_first` forwarding lets checked-generic `Core.AssignWith` match
+// concrete `Core.MaybeUnformed(T)` assignment (including `[[overwrites]]` on
+// invalidated pointers) without minting `_definitely initialized_` state:
+fn GenericAssign[T: Core.AssignWith(U), U: type](ref x: T, u: U) {
+  x = u;
+}
+fn ForwardMaybeUnformedAssign(ref valid: i32) {
+  var m: Core.MaybeUnformed(i32);
+  GenericAssign(ref m, 7);  // ✅ Matches `final match_first` forwarding `impl`.
+  // ❌ Error: `Core.AssignWith` has no `init`, so `m` stays `_maybe unformed_`.
+  TakesInt(m);
+
+  var mp: Core.MaybeUnformed(i32*);
+  {
+    var local: i32 = 1;
+    mp = &local;
+  }  // Invalidates `^*mp`.
+  // ✅ Prioritized `Core.MaybeUnformed(^A T*)` arm preserves `[[overwrites]]`.
+  GenericAssign(ref mp, &valid);
 }
 
 // `Core.MaybeUnformed(T)` does NOT implement `Core.IsUnformed`:
