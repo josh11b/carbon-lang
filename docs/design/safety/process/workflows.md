@@ -125,7 +125,11 @@ a design rule, library signature, or gap fix:
     counterexamples (checking Carbon syntax and verifying each `❌` case fails
     only for the stated reason). Iterate on the sketch until clean so soundness
     hardening does not trigger repeated full-tree re-edits.
-5.  **Propagate updates across all coupled files and split large stacks:**
+5.  **Tighten prose, propagate across coupled files, and split large stacks:**
+    After soundness hardening settles, do one explicit prose-tightening pass
+    breaking up dense caveat-heavy bullets and moving rationale or PR history
+    into `decisions/` so every landing-target edit satisfies the
+    [Design-doc authoring standard](README.md#design-doc-authoring-standard).
     Follow the
     [Change-propagation contract](README.md#change-propagation-contract) --
     including a post-edit search across all non-frozen safety docs for any
@@ -135,9 +139,20 @@ a design rule, library signature, or gap fix:
     [test_cases.md](../test_cases.md), and `process/`, split the result upfront
     into a layered stack of reviewable commits (`spec -> library -> decisions ->
     tests -> process`, ordered so every intermediate commit keeps valid internal
-    links) rather than one monolithic `@` commit. Re-verify the landed diff in a
-    fresh context for cross-file consistency and closed-world roadmap
-    boundaries, and run `prek` per
+    links) rather than one monolithic `@` commit.
+6.  **Run hygiene checks, fresh-context review, and `prek`:** Run a mechanical
+    hygiene scan on modified `docs/design/safety/*.md` (excluding
+    [test_cases.md](../test_cases.md)) checking that body text outside
+    `## References` and `## Alternatives considered` contains no `proposal`,
+    `PR #`, `pending`, `follow-on`, `/proposals/`, `carbon-lang/pull/`,
+    `docs.google.com`, or `units/`/`decisions/`/`process/` references, and that
+    `## References` lists only accepted proposals, pending external prerequisite
+    proposals (marked `(Pending) proposal`), public external references, and
+    linked leads issues. Re-verify the landed diff in a fresh context for
+    cross-file consistency, closed-world roadmap boundaries, and
+    [Design-doc authoring standard](README.md#design-doc-authoring-standard)
+    compliance (final-state voice, BLUF/Strunk conciseness, no
+    toolchain-internal names, and elided topic examples), and run `prek` per
     [the prek skill](/.agents/skills/prek/SKILL.md) until clean.
 
 ## Workflow 2: Audit cross-document consistency and soundness

@@ -303,6 +303,8 @@ phase's retroactive-risk tier before drafting the proposals it unlocks:
     (`#67`, `#14` `const`, `#17`, `#78`, `#49`, `#29`/`#52`/`#75`, `#64` erased
     external place-set recursion; `#19` resolved) and remaining Layer 1 blockers
     (`#13`, `#28`, `#30`, `#61`, `#69`, `#70`; note `#28` pairs with `#54`),
+    tightening any newly hardened prose against
+    [Design-doc authoring standard](README.md#design-doc-authoring-standard),
     then draft `P1` through `P6` sequentially.
 2.  **Phase 2 -- Layer 2 ownership and core categories (`P7`-`P14`):** Ensure
     external prerequisite

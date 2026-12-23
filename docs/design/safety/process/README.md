@@ -13,6 +13,7 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 -   [Goals and pipeline](#goals-and-pipeline)
 -   [Reading order for new agent sessions](#reading-order-for-new-agent-sessions)
 -   [Directory map](#directory-map)
+-   [Design-doc authoring standard](#design-doc-authoring-standard)
 -   [Authority hierarchy](#authority-hierarchy)
 -   [Change-propagation contract](#change-propagation-contract)
 
@@ -102,10 +103,46 @@ document. Every subdirectory holds working or historical material.
 | `AGENTS.md` (`Memory safety design work` section) | Working-branch-only pointer to `process/` | Branch-only | **Do not include** in upstream PRs to `trunk` |
 
 No repository file or proposal may link internal-only URLs (such as `jots/` or
-internal corp links). Landing-target specification docs
-(`docs/design/safety/*.md`) describe the final state and do not refer to
-proposals outside `## References` (and `## Alternatives considered` links to
-accepted proposal alternatives).
+internal corp links). Every edit to landing-target specification docs must
+follow [Design-doc authoring standard](#design-doc-authoring-standard) below.
+
+## Design-doc authoring standard
+
+Landing-target specification docs (`docs/design/safety/*.md`, excluding
+[test_cases.md](../test_cases.md)) must match `/docs/design/` on `trunk`:
+
+-   **Standalone, timeless final-state prose:** Describe the final language
+    design without linking `units/`, `decisions/`, `process/`, Google Docs, or
+    internal-only URLs, and without referencing proposals, pending PRs, or
+    "pending" / "follow-on" rollout framing in body text. Track proposal
+    dependencies, rollout sequencing, and pending-PR reconciliations strictly in
+    `decisions/` and [proposal_roadmap.md](proposal_roadmap.md).
+-   **Accepted or external-prerequisite proposals only in `## References`:**
+    List accepted Carbon proposals, pending external prerequisite proposals not
+    authored in this series that are expected to merge before these proposals
+    land (marked `(Pending) proposal`), public external references, and open
+    leads issues linked from inline open questions. Do not add unlanded
+    safety-series proposals to `## References` until drafted. Leave
+    `## Alternatives considered` as `TODO` (or links to accepted proposal
+    alternatives) until proposals are drafted.
+-   **BLUF structure and elided-versus-complete examples:** Use bottom-line up
+    first (`Overview -> Detailed rules -> Future work -> Alternatives considered
+    -> References`), adding a minimal `Walkthrough` before detailed rules in
+    safety-category docs (`mutability.md`, `temporal_safety.md`,
+    `initialization.md`, `data_race_safety.md`). Place open questions inline in
+    detail sections and save future work for `## Future work` near the end.
+    Complete standard-library declarations belong in
+    [library_examples.md](../library_examples.md); topic docs elide everything
+    unrelated to the point being made.
+-   **Style precedent, language-level wording, and conciseness:** Verify
+    formatting, tone, and reference conventions against `/docs/design/` on
+    `trunk` and this checklist rather than mirroring recent working-branch
+    diffs. State rules in language terms (never toolchain-internal names such as
+    `DestroyImpl`, `SubobjectDestroy`, `TypePrefix`/`TypePostfix`, `IntLiteral`
+    tokens, or "canonical constant IDs"; use _typecheck pass_ and _flow-check
+    pass_ rather than `Pass 1`/`Pass 2`), and apply Strunk's rules (active
+    voice, positive form, concrete language, omit needless words; break up dense
+    multi-clause parenthetical bullets).
 
 ## Authority hierarchy
 
