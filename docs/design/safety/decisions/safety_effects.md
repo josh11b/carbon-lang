@@ -522,11 +522,13 @@ docs while keeping the underlying mechanism open:
     so a call is permitted only when `^A` is invalidated in `self` (not when
     another argument such as `rhs` is invalidated) and restores only a singleton
     `^self` to valid.
--   Added provisional `invalidate(^self.owned.any)` on `Core.AssignWith.Op` in
+-   Added provisional `invalidate(^self.owned.any)` on
+    `Core.AssignWithPrimitive.Op` in
     [library_examples.md](../library_examples.md#coreimplicitas-and-coreassignwith)
-    (noting that move-only `var other` assignment on `Core.Box` and
-    `Core.Optional` needs extended-type support; conflicts with unformed targets
-    and `move` stay open in `process/soundness_gaps.md` gap 63).
+    (extended-type move-only `var other` assignment and unformed-target dispatch
+    are now settled in [decisions/initialization.md](initialization.md);
+    unordered `invalidate` plus `move` on owning move-assignment stays open in
+    `process/soundness_gaps.md` gap 63).
 
 ## Alternative return paths, error returns, and per-branch effects
 

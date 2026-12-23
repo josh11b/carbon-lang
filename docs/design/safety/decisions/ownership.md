@@ -342,7 +342,9 @@ emit `invalidate(^Q)` or `invalidate(^Q.any)`?
         place set (developers needing isolation pass a custom `abstract` place
         set; type-filtered `^Q.(as T).any` was noted as a narrower option if
         untyped `^A.erased_external` had not included all external place sets or
-        if finer per-type precision were later desired).
+        if finer per-type precision were later desired, though Carbon decided
+        against type-based place-set filtering on `2026-12-21` per
+        [places_and_place_sets.md#qualifier-only-narrowing-on-default-and-any-no-type-based-filtering](places_and_place_sets.md#qualifier-only-narrowing-on-default-and-any-no-type-based-filtering)).
 
 ### Decision and rationale
 

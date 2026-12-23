@@ -127,16 +127,32 @@ noted parenthetically in #6739).
 ### Options considered
 
 1.  **Reject `var x: T;` when `T` implements neither `Core.Default` nor
-    `Core.UnformedInit`** (current #6739 rule)
+    `Core.UnformedInit`** (current `#6739` and pending
+    [PR #7640](https://github.com/carbon-language/carbon-lang/pull/7640)
+    `Core.DefaultOrUnformed` baseline)
     -   **Pluses / Minuses:** Not separately recorded beyond noting current
-        proposals do not allow it (#6739).
+        proposals do not allow it (`#6739`).
 2.  **Allow `var x: T;` when definitely initialized from a never-initialized
     state** (without convergence between initialized and uninitialized paths)
     -   **Pluses / Minuses:** Not separately recorded.
 
 ### Decision and rationale
 
-Open (not yet decided).
+Open (deferred post-`#7640`; `#7640` keeps option 1 as its baseline, and option
+2 remains a forward-compatible relaxation if concrete-type delayed
+initialization motivates it).
+
+### Agent analysis
+
+Agent review (`2026-12-23`) noted the tradeoff under `#7640`'s
+`Core.DefaultOrUnformed` baseline: option 1 preserves checked-generic coherence
+and ensures every local variable has a well-defined object representation before
+assignment without introducing a separate non-`UnformedInit` uninitialized flow
+state, whereas option 2 supports straight-line or single-join delayed
+initialization of non-`Default`, non-`UnformedInit` concrete types (such as a
+handle with a custom destructor and no sentinel niche) at the cost of an extra
+flow state that does not generalize to arbitrary checked generics without a
+separate constraint.
 
 ## Types for which `MaybeUnformed(T)` is valid
 
@@ -630,6 +646,13 @@ these rules:
     custom destructor (including chained adapters), while still allowing
     custom-destructor-free safe adapters and local temporary unforming/restoring
     of individual `Core.UnformedInit` fields inside a safe-adapted composite.
+-   **Explicit `as T` versus implicit conversion for operators and generic
+    deduction (`2026-12-23`):** Because static `impl` lookup and generic
+    deduction remain on `Core.MaybeUnformed(T)` even when a tracked place is
+    flow-proven `_definitely initialized_`, binary operators and generic calls
+    such as `x + (y as i32)` already require explicit `as T`. This is relevant
+    when reconciling option 1 against `#7640`'s uniform explicit `as T` (option
+    2).
 
 ## Unformed-state `unsafe interface`s, `Core.IsUnformed` synthesis, and `Core.AssignUnformedWith`
 

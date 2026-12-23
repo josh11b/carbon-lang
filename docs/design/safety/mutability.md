@@ -652,7 +652,11 @@ generics) with `unsafe adapt` semantics and idempotent nesting
 -   _Type-filtered immutable borrows (`^x.(as T)`)._ Restricting an immutable
     borrow of `T` at `^x` to pointers whose target type can be part of `T`
     (adapters, bases, derived types, and fields) would increase precision when a
-    coarse place set contains unrelated types.
+    coarse place set contains unrelated types. Because adapters, sum types, C++
+    unions, casts, and unsafe code can alias storage across unrelated types,
+    Carbon does not rely on type-based place-set filtering; any future
+    relaxation would need clear boundaries so assumptions violated by unsafe
+    code do not escalate into undefined behavior.
 -   _First-class immutable borrows and deep `const`._ Returning an immutable
     borrow without a value, and modeling deep `const` (immutable outside
     interior-mutable types) for

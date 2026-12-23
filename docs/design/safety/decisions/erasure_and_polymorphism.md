@@ -690,6 +690,19 @@ For generic `Core.Move` invalidation specifically (`safety_53`):
 enabled by effect parameters (interfaces may still use `unknown` or
 `invalidate(^any)`), and leaves the two `Core.Move` constraint approaches open.
 
+On `2026-12-23` (`josh11b`, while reviewing pending
+[PR #7640](https://github.com/carbon-language/carbon-lang/pull/7640)'s pre-flow
+assignment witness lookup), three additional motivating cases for associated
+`Core.Effect` constants on `Core.AssignWith` / `Core.AssignToUnformedWith` (and
+`Core.Destroy`) were noted alongside `Core.Move`:
+
+-   destroying an external owner (such as `Core.Rc(^Q, T)` invalidating
+    `^Q.any`, arena-backed handles, or scope guards whose destruction mutates an
+    external place set beyond `^self.owned.any`),
+-   imported C++ `operator=` (or C++ destructors) carrying `unknown`, and
+-   ownership-transferring `move` or pointer `[[overwrites]]` effects that vary
+    by implementing type.
+
 ## Place-set parameters on base classes and `dyn` interfaces
 
 -   **Status:** decided _(core model in `safety_36`; five follow-up questions
