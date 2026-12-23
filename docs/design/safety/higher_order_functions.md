@@ -43,13 +43,13 @@ deduces the callback's effects into a compile-time parameter, lists that
 parameter among its own effects, and constrains the parameter's type to exclude
 effects its body cannot tolerate.
 
-In the examples below, `call(...)` builds on the callable extended-type facet
-syntax (`Core.CallPrimitive` and `call(...)` / `call[val/ref/var](...)`), with
-place sets on `ref`/`val` parameter `Core.ExtType`s and `Core.ExtReturn`
+In the examples below, `call(`...`)` builds on the callable extended-type facet
+syntax (`Core.CallPrimitive` and `call(`...`)` / `call[val/ref/var](`...`)`),
+with place sets on `ref`/`val` parameter `Core.ExtType`s and `Core.ExtReturn`
 carrying safety effects (`Core.Effect`) alongside the return `Core.ExtType`.
-`Core.ExtReturn`, `Core.Effect`, `effect(...)`, `- invalidate(...)`, the lambda
-capture form `[ref x]`, and by-reference `for` iteration over spans remain
-provisional safety spellings.
+`Core.ExtReturn`, `Core.Effect`, `effect(`...`)`, `- invalidate(`...`)`, the
+lambda capture form `[ref x]`, and by-reference `for` iteration over spans
+remain provisional safety spellings.
 
 ## Body checking and mutability conflicts
 
@@ -349,7 +349,7 @@ fn UseAfterInvalidate() {
 }
 ```
 
-Omitting `[[may_overlap(...)]]` so distinct `^S` and `^COMPARE` remain deeply
+Omitting `[[may_overlap(`...`)]]` so distinct `^S` and `^COMPARE` remain deeply
 disjoint (and excluding `invalidate(^(S, S.Elts.any, COMPARE.any))`, as shown
 in [`Core.Buf.Deduplicate`](library_examples.md#corebuf)) fixes `Deduplicate`
 and rejects `UseAfterInvalidate` at the call site.
@@ -358,12 +358,12 @@ and rejects `UseAfterInvalidate` at the call site.
 > for effect exclusion (such as `^F` in `MapWithEffectsFixed` and `^COMPARE` in
 > `DeduplicateInvalid`), given that
 > [places and place sets](places.md#prefix-const-and--syntax) currently forbids
-> named place sets on value bindings? Referring to `^f.any` inside `[...]` names
-> runtime parameter `f` before it is declared, while moving `E` after `(...)`
-> creates a cycle between `f`, its type `FT`, and `E`; candidate directions are
-> allowing named place sets on value parameters (`^F f: FT`) or keeping an
-> unconstrained `E` in `[...]` and moving the exclusion to a trailing clause
-> after `(...)`.
+> named place sets on value bindings? Referring to `^f.any` inside `[`...`]`
+> names runtime parameter `f` before it is declared, while moving `E` after
+> `(`...`)` creates a cycle between `f`, its type `FT`, and `E`; candidate
+> directions are allowing named place sets on value parameters (`^F f: FT`) or
+> keeping an unconstrained `E` in `[`...`]` and moving the exclusion to a
+> trailing clause after `(`...`)`.
 
 ## Generic effect parameters
 
@@ -465,7 +465,7 @@ compiler treats that transfer conservatively as an invalidation.
 ### Declaration placement and typed place-set parameters
 
 Place-set parameters on a generic effect go in the name declaration before `:`
-(`E(^y): ...`). Declaring `E` as a generic with named inputs lets exclusion
+(`E(^y):` ...). Declaring `E` as a generic with named inputs lets exclusion
 constraints refer to those inputs by name and lets the compiler deduce through
 `E` like any other generic; the syntax also generalizes to generic associated
 types, generic associated constants, and parameterized `alias` declarations, and
@@ -477,13 +477,13 @@ function's return.
 
 > **Open questions:** What final spellings should we use for the effect type
 > (`Core.Effect` versus `effect`), effect application (`effect(E)` versus
-> `with_effect(E)`), and excluded effects (`- invalidate(...)` versus `/` versus
-> `no invalidate(...)`)? Should effect place-set parameters also allow optional
-> types? Untyped place parameters gain their types automatically through effect
-> deduction (like untyped positional lambda parameters), keeping local
-> higher-order signatures concise, while optional typed place-set parameters are
-> likely useful for effect literals and associated effects that access members
-> of those places.
+> `with_effect(E)`), and excluded effects (`- invalidate(`...`)` versus `/`
+> versus `no invalidate(`...`)`)? Should effect place-set parameters also allow
+> optional types? Untyped place parameters gain their types automatically
+> through effect deduction (like untyped positional lambda parameters), keeping
+> local higher-order signatures concise, while optional typed place-set
+> parameters are likely useful for effect literals and associated effects that
+> access members of those places.
 
 ## Effect deduction
 

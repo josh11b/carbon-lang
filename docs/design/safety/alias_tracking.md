@@ -132,7 +132,7 @@ shallow non-overlap.
 
 ### Overlap constraints
 
-Three trailing input constraints (using placeholder `[[...]]` delimiters,
+Three trailing input constraints (using placeholder `[[`...`]]` delimiters,
 separate from trailing [safety effects](safety_effects.md)) override the
 aliasing defaults:
 
@@ -153,8 +153,9 @@ aliasing defaults:
 
 > **Open questions:**
 >
-> 1.  What final syntax should replace the placeholder `[[...]]` delimiters for
->     input overlap constraints (for example, a function-level `where` clause)?
+> 1.  What final syntax should replace the placeholder `[[`...`]]` delimiters
+>     for input overlap constraints (for example, a function-level `where`
+>     clause)?
 > 2.  Should `[[may_overlap(^A, ^B)]]` be _deep_ (`^A.any` may overlap `^B.any`,
 >     with explicit `[[disjoint]]` subtracting -- directly canceling the deep
 >     distinct-parameter default for asymmetric overlaps such as container plus

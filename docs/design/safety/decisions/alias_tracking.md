@@ -199,7 +199,7 @@ sets), and how bare `^` applies to `val` parameters.
     -   **Pluses:** Matches `2025-11-24` ("if you write that something is
         disjoint, default should be deep disjoint") and allows concise deep
         exclusion on parameters (including `^ f: FT` on `val` parameters); keeps
-        explicit `[[disjoint(...)]]` able to express every relationship
+        explicit `[[disjoint(`...`)]]` able to express every relationship
         (including shallow non-overlap) when shorthand parameter markings are
         not expressive enough.
     -   **Minuses:** Expressing deep non-overlap with the explicit annotation
@@ -356,7 +356,7 @@ Recorded in the
 `.ResultForm` terminology for extended types):
 
 1.  **Take the full target extended type (including place set) as an input
-    parameter** (`impl C as PrimitiveImplicitAs(...)` parameterized on the
+    parameter** (`impl C as PrimitiveImplicitAs(`...`)` parameterized on the
     `^(n, m) ref i32` extended type; rejected)
     -   **Pluses:** Not separately recorded.
     -   **Minuses:** Unclear how `let ref s: i32 = {} as C;` finds the `impl`

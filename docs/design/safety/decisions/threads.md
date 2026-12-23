@@ -420,7 +420,7 @@ reference.
 2.  **Modified `ref` expression** -- given `var c: C`, write `shared ref c`
     -   **Pluses / Minuses:** Not separately recorded in `safety_43`.
 3.  **Lambda `shared ref` binding** -- given `var c: C` or `ref c: C`, write
-    `fn [shared ref c]() {...}`
+    `fn [shared ref c]() {`...`}`
     -   **Pluses / Minuses:** Not separately recorded in `safety_43`.
 
 ### Decision and rationale
@@ -509,7 +509,7 @@ binding a local reference to a guarded field/global before acquiring the lock).
 
 ### Options considered
 
-1.  **`guarded(...)` only on `var` bindings** (`safety_43`; confirmed by
+1.  **`guarded(`...`)` only on `var` bindings** (`safety_43`; confirmed by
     `danakj` on `2026-12-10`)
     -   A `guarded var` can be bound to a value or `ref` only through a
         non-`shared` binding or a `shared` binding while the guard object is
@@ -522,7 +522,7 @@ binding a local reference to a guarded field/global before acquiring the lock).
         local to it (class member, local scope, or global scope) and callers
         must obtain the shared local context where both exist (`danakj`,
         `2026-12-10`).
-2.  **`guarded(...)` as a place / place-set modifier (`guarded(mu) ref`
+2.  **`guarded(`...`)` as a place / place-set modifier (`guarded(mu) ref`
     bindings)** (`2026-03-17` doc comment; `2026-05-19` `F4` sketch
     `let guarded(x.mu) ref r1 = x.rw;`; superseded `safety_43` sketch
     `fn F(shared ref mu: Core.Mutex, guarded(mu) shared ref i: i32)`)
@@ -536,7 +536,7 @@ binding a local reference to a guarded field/global before acquiring the lock).
 ### Decision and rationale
 
 Adopted option 1 (`safety_43`, confirmed by `danakj` on `2026-12-10`):
-`guarded(...)` applies only to `var` bindings, not `ref` bindings.
+`guarded(`...`)` applies only to `var` bindings, not `ref` bindings.
 
 ## Reentrant mutex locks
 

@@ -198,7 +198,7 @@ The `shared` place-set modifier is written explicitly on `shared` pointer and
 reference parameters (`shared ref x: T`, `shared ^A T*`) and tracked
 flow-sensitively on unnamed local place sets inside a function body. Code forms
 a `shared` place set with a modified `ref` expression (`shared ref c`) or a
-lambda capture (`fn [shared ref c] ...`).
+lambda capture (`fn [shared ref c]` ...).
 
 A `shared` place set has these properties:
 
@@ -263,7 +263,7 @@ returned by `Core.Arc`'s `Core.Deref`) does not make the underlying place a
     `Core.Destroy` succeeds afterward.
 -   Capturing any unowned pointer or reference -- or a type carrying an unowned
     `shared` place-set parameter, such as `^A` inside `Core.Arc(C(shared ^A))`
-    -- into `CreateThread` emits `shared(^...)` on that place _even when its
+    -- into `CreateThread` emits `shared(^`...`)` on that place _even when its
     place set is already `shared`_. Capturing an unowned reference from
     `Core.Arc`'s `Core.Deref` into `CreateThread` therefore marks `^Q` as a
     `shared` place and makes destroying the owning `Core.Arc` an error.
@@ -409,9 +409,9 @@ representing the locked state (exact type-system mechanics remain open below).
 
 > **Open questions:**
 >
-> 1.  What concrete syntax should lock-held constraints (`locked(...)`,
->     `readlocked(...)`) and lock acquire/release safety effects use, and should
->     `locked(...)` accept the same paths as `guarded(...)`?
+> 1.  What concrete syntax should lock-held constraints (`locked(`...`)`,
+>     `readlocked(`...`)`) and lock acquire/release safety effects use, and
+>     should `locked(`...`)` accept the same paths as `guarded(`...`)`?
 > 2.  How should `Unlock()` reject `shared` references derived from a `guarded`
 >     object during a critical section -- whether kept locally as
 >     `let shared ref s_i: i32 = shared ref s.i;` on `SyncState` or captured

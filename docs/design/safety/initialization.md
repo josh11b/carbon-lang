@@ -210,7 +210,7 @@ without a vtable (see
         non-`MaybeUnformed` participating fields in `StructT` (and in
         `Core.UnformedHarden.StructT`) must have trivial destructors; and
         compatible participating fields must be `private`. (Having
-        `Core.MaybeUnformed(...)` fields in `StructT` or declared on `Self`
+        `Core.MaybeUnformed(`...`)` fields in `StructT` or declared on `Self`
         already disables `Core.IsUnformed` synthesis, requiring an explicit
         `unsafe impl as Core.IsUnformed` whose safety contract requires
         distinguishing every unformed representation from all formed values.)
@@ -227,11 +227,11 @@ without a vtable (see
     -   _Requirements:_ Every non-participating field, non-polymorphic base, and
         `unsafe adapt T;` target must have a trivial destructor. Every
         participating field's declared type on `Self` must be
-        `Core.MaybeUnformed(...)`, implement `Core.UnformedNoop` or direct no-op
-        `Core.UnformedInit` without `Core.IsUnformed` (excluding member-wise
-        composites containing non-trivial `Core.IsUnformed` members), or have a
-        trivial destructor. With `StructT = {}`, `Self` must have a trivial
-        destructor and no custom `destroy`.
+        `Core.MaybeUnformed(`...`)`, implement `Core.UnformedNoop` or direct
+        no-op `Core.UnformedInit` without `Core.IsUnformed` (excluding
+        member-wise composites containing non-trivial `Core.IsUnformed`
+        members), or have a trivial destructor. With `StructT = {}`, `Self` must
+        have a trivial destructor and no custom `destroy`.
     -   _Destruction:_ Runs unconditionally when _maybe unformed_, and may run
         or be skipped when genuinely _definitely unformed_.
 
@@ -255,8 +255,8 @@ without a vtable (see
         bits and bit-exact value equivalence), uses built-in or
         compiler-synthesized `Core.Eq` (no user-defined `Core.Eq` on the field
         or transitively on its members), and has neither a `StructT` type nor a
-        declared field type on `Self` of `Core.MaybeUnformed(...)` or
-        `Core.Storage(...)`.
+        declared field type on `Self` of `Core.MaybeUnformed(`...`)` or
+        `Core.Storage(`...`)`.
     3.  All `Core.UnformedHarden` / `Core.UnformedHardenInit` `impl`s for a type
         declared in an API file (public or `private`) appear in that same file
         after `Core.UnformedInvalid`'s forward declaration and before
@@ -429,7 +429,7 @@ unformed_) plus static-only _uninitialized_:
     `Core.MaybeUnformed(Composite)`, whose member projections are read-only)
     with statically named or constant-indexed members (structs, tuples,
     `Core.Data` classes, and constant-index arrays -- never dynamic indexing
-    `a[i] = ...`), the compiler tracks each member's 3-state flow state
+    `a[i] =` ...), the compiler tracks each member's 3-state flow state
     individually. Initializing a proper subset marks the enclosing composite
     _maybe unformed_ for whole-object operations (blocking whole-object
     direct-init and whole-object `Core.MaybeUnformed(Composite)` conversion)
@@ -454,7 +454,7 @@ invalidate(^self.owned.any);`) and uses three companion interfaces in `Core`
     invalidate(^self.owned.any);`, with `constraint Core.AssignUnformed { extend
     require impls Core.AssignUnformedWith(Self); }`): Uniform assignment valid
     on both unformed and formed targets. Any `impl` whose `Self` type structure
-    is a bare type parameter or `Core.MaybeUnformed(...)` is rejected at its
+    is a bare type parameter or `Core.MaybeUnformed(`...`)` is rejected at its
     declaration (requiring a concrete non-`Core.MaybeUnformed` root type on
     `Self`).
     Non-`final` `match_first` blankets in `Core` supply formed
@@ -662,7 +662,7 @@ effects to function signatures:
 
 > **Open question:** Should runtime explicit calls to
 > `T.impl(Core.UnformedInit.Op)()` also participate in flow-sensitive hardening
-> (keeping only compile-time `where Value = ...` initializers unhardened), or
+> (keeping only compile-time `where Value =` ... initializers unhardened), or
 > stay unhardened while providing a separate hardening-aware safe constructor?
 
 ## `Core.MaybeUnformed(T)` and adapter conversions
@@ -687,11 +687,11 @@ storage, and `OnceCell.value`) uses `Core.Storage(T)` instead.
     member-wise composites, and methods opting into `Core.MaybeUnformed(Self)`
     on `self`.
 -   **User `impl` rules:** Any user `impl` of `Core.Default` whose `Self` type
-    structure is a bare type parameter or `Core.MaybeUnformed(...)` is rejected
-    at its declaration (orphan-safe, since `Core.Default` has no extra type
-    parameter and admits no open blanket).
-    `Core.AssignWith`, `Core.ImplicitAs`, and `Core.As` remain open so
-    separate-compilation blankets (such as
+    structure is a bare type parameter or `Core.MaybeUnformed(`...`)` is
+    rejected at its declaration (orphan-safe, since `Core.Default` has no extra
+    type parameter and admits no open blanket). `Core.AssignWith`,
+    `Core.ImplicitAs`, and `Core.As` remain open so separate-compilation
+    blankets (such as
     `impl forall [T: MyInterface] T as Core.AssignWith(LocalTag)` and
     `impl forall [Dest: MyInterface] MySource as Core.As(Dest)`) stay valid.
     Soundness holds for two reasons. First, concrete `=` on
@@ -883,7 +883,7 @@ thread starts, with no restrictions on global-initializer effects (see
 > temporarily unformed inside a function, unrelated atomic operations on a
 > separate `shared` atomic are allowed because non-`shared` objects cannot
 > become reachable through `shared` globals without `unsafe`. Should the
-> compiler reject other calls `G(...)` only when `G` has a parameter that can
+> compiler reject other calls `G(`...`)` only when `G` has a parameter that can
 > transitively reference `p`, or reject arbitrary calls conservatively?
 
 ## Raw-storage initialization, double-initialization, and moves
@@ -916,7 +916,7 @@ and converting `ref Core.Storage(T)` to `ref T` requires `unsafe as`.
 
 > **Open questions:**
 >
-> 1.  What keyword should replace `init` in `init(ref storage) = ...` so Carbon
+> 1.  What keyword should replace `init` in `init(ref storage) =` ... so Carbon
 >     does not overload "initializing expression" or collide with the `init(^A)`
 >     safety effect?
 > 2.  Should this pattern operator also be supported in function parameters

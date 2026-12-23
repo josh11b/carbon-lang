@@ -257,7 +257,7 @@ reassigning an invalidated pointer, destroying a trivially destructible pointer,
 and replacing a local wrapper that owns a string alongside an invalidated
 pointer into a buffer (where replacing the wrapper destroys the old string
 without reading the invalidated pointer). Provisional method annotations using
-placeholder `[[...]]` syntax express these contracts:
+placeholder `[[`...`]]` syntax express these contracts:
 
 -   `[[overwrites(^self, ^A)]]` guarantees that every control path overwrites
     all pointers in `^self` targeting `^A` without reading them first. The
@@ -303,7 +303,7 @@ virtual, and higher-order boundaries where an interface method declares
 -   Call non-reallocating operations such as `Core.Buf.PushBackWithinCapacity`,
     use fixed-capacity containers such as
     [`RingBuffer`](single_ownership.md#matrix-and-ringbuffer), or exclude
-    `invalidate(...)` effects on callback parameters in
+    `invalidate(`...`)` effects on callback parameters in
     [higher-order functions](higher_order_functions.md#excluded-effects-and-repeated-call-safety).
 
 **Comparison with Rust:** Unlike Rust's borrow checker, which uses lifetime

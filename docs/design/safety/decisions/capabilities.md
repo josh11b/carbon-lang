@@ -571,7 +571,7 @@ mutability questions:
     forwards both `const` `p` to a read-only callback and mutable `p` to a
     mutating callback.
 2.  **Callback mutations through captured references:** Per `safety_53`
-    ("Restricting mutations by callback"), writing `const ^A` in `call(...)`
+    ("Restricting mutations by callback"), writing `const ^A` in `call(`...`)`
     only restricts mutations through the parameter passed to `f`; `f` may still
     mutate `*p` through a captured mutable reference (`^f.erased_external`).
     Holding an immutable borrow of `*p` across `f(p)` therefore requires either
@@ -825,7 +825,7 @@ Agent soundness auditing (`2026-12-18`) established two structural requirements
 for option A:
 
 -   **Structural propagation of `Core.CppCompat.NonConst`:** A shallow rule
-    excluding only `Core.CppCompat.Const(...)` directly is bypassed by safe
+    excluding only `Core.CppCompat.Const(`...`)` directly is bypassed by safe
     `class MyConstAdapter { adapt Core.CppCompat.Const(i32); }` (casting `&s.k`
     to `MyConstAdapter*` and widening to mutable `VoidBase*`), by
     `array(Core.CppCompat.Const(i32), N)` (unlike C++ where `const int[N]` is
@@ -842,7 +842,7 @@ for option A:
     `Core.Move` (custom overrides require `unsafe impl`), and
     `Core.MaybeUnformed(T)` itself requires `T: Core.UnformedInit`. Otherwise,
     generic `OverwriteUnformed`, a checked-generic
-    `impl forall [T: ...] Wrap(T) as Core.Move {}`, a temporary `~` move
+    `impl forall [T:` ...`] Wrap(T) as Core.Move {}`, a temporary `~` move
     (`~o.s`), or default aggregate assignment (`o.s = s`) could overwrite C++
     `const` fields in place without invalidation (violating C++
     `[basic.life]/8`).

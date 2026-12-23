@@ -20,7 +20,7 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
 Loops iterating through recursive data structures (such as `ListNode` with
 `e = e.next`) produce unbounded place sets such as
-`{^*n, ^n->A, ^n->A.A, ...}`.
+{`^*n`, `^n->A`, `^n->A.A`, ...}.
 
 ### Options considered
 
@@ -430,7 +430,7 @@ a loop).
         relationship, leaving room for a more uniform syntax between attaching
         fields and attaching `owned` place sets (tracked in
         [#8344](https://github.com/carbon-language/carbon-lang/issues/8344)).
-3.  **Inline `alias ^fields = ...` before referenced fields, evaluating its
+3.  **Inline `alias ^fields =` ... before referenced fields, evaluating its
     right-hand side at the class's `}` (like a method body)** (`safety_31`)
     -   **Pluses:** Allows `alias ^fields =` to precede referenced fields.
     -   **Minuses:** Types are known only later, preventing `^fields.foo` in
@@ -809,7 +809,7 @@ Six options were considered:
         coexist in scope), making `_.T` confusing; an explicit context keyword
         adds verbosity.
 5.  **No-whitespace dotted path only (`^word(.word)*`, with `->` and numeric
-    segments provisional), requiring outer parentheses `^(...)` for all other
+    segments provisional), requiring outer parentheses `^(`...`)` for all other
     operands** (`2026-12-16`; superseded `2026-12-17` by option 6)
     -   **Pluses:** Resolves both `^A (i32, i32)*` and `^A .T` (including across
         line breaks) while keeping common paths such as `^A.any` and `^A.m`
@@ -827,7 +827,7 @@ Six options were considered:
         and above, excluding postfix pointer type `*` so `^A*` and `^(A, B)*`
         remain pointer types) with **no top-level whitespace** anywhere in
         `place-expr` (no whitespace after `^` or between any two top-level
-        tokens outside grouping delimiters `(...)` and `[...]`; ordinary
+        tokens outside grouping delimiters `(`...`)` and `[`...`]`; ordinary
         whitespace and operator-fixity rules apply inside grouping delimiters).
     -   **Pluses:** Resolves both `^A (i32, i32)*` and `^A .T` (including across
         line breaks) with one unified rule; keeps `^p->any`, `^return.0`,
@@ -862,7 +862,7 @@ discussions refined the grammar and keyword rules in
     rule):** `^` takes a Carbon unary expression (the `unary` circle and above,
     excluding postfix pointer type `*`) with **no top-level whitespace**
     anywhere in `place-expr` (ordinary whitespace and operator-fixity rules
-    apply inside `(...)` and `[...]`). This confirms unparenthesized `->`
+    apply inside `(`...`)` and `[`...`]`). This confirms unparenthesized `->`
     (`^p->any`, `^p->Elts`), numeric tuple projections (`^return.0`), prefix
     dereference (`^*p`, `^*a.b`), type subsets (`^A.(as T)`,
     `^alloc.Elts.(as T)`), interface projections (`^x.(I.Elts)`), multi-member
@@ -1126,7 +1126,7 @@ place-set parameters together.
         operator.
 4.  **Packaged typed place set (`^A [const | mutable] [of T]`)** (`2026-01-29`,
     `safety_33`, adopted)
-    -   Explicit in `(...)`, deduced in `[...]`; default mutability of the
+    -   Explicit in `(`...`)`, deduced in `[`...`]`; default mutability of the
         parameter is const-preserving (no mutation in body); omitted / type-only
         arguments default to mutable unless the parameter is `const`.
     -   Per `safety_33` (clarified `2026-12-15` in
@@ -1193,9 +1193,9 @@ in signatures, `2026-01-29`, `2026-02-05`); explicit spelling for local
 flow-sensitive defaults (`^flowsensitive` or numbered `^~1`, `^~2` where `~`
 means flow-sensitive, `danakj`, `2026-02-05`, so callers can specify a later
 parameter while keeping independent defaults for earlier ones); and named /
-struct-pattern parameter syntax (`{^A ...}` versus `^{A ...}` -- `2025-12-03`
-noted naming lets callers mention only a subset and lets types add place sets as
-they evolve).
+struct-pattern parameter syntax (`{^A` ...`}` versus `^{A` ...`}` --
+`2025-12-03` noted naming lets callers mention only a subset and lets types add
+place sets as they evolve).
 
 -   **Open question (`safety_31`):** Const-generic callback forwarding
     (`CallsCallbackThatCanMutate`) under Model B pointer parameters is tracked
@@ -1458,10 +1458,10 @@ parameters are resolved from constraints, and where overlap constraints live.
     (allowed in returns). This superseded `safety_30`'s earlier rule that
     `^(A, B) ref x:` defined `^x` as an alias for `^(A, B)`; under `safety_33`,
     `^x` is a singleton place contained in the written place set (`^x <= ^A`).
--   **Overlap constraints (`[[may_overlap]]`, `[[disjoint]]`,
-    `[[^A <= ^B]]`):** Placed in `[[...]]` (extending `safety_25`'s output-only
-    effects) because parameter-named and implicit place sets lack declaration
-    sites and trailing annotations reduce signature distraction (see
+-   **Overlap constraints (`[[may_overlap]]`, `[[disjoint]]`, `[[^A <= ^B]]`):**
+    Placed in `[[`...`]]` (extending `safety_25`'s output-only effects) because
+    parameter-named and implicit place sets lack declaration sites and trailing
+    annotations reduce signature distraction (see
     [safety_effects.md#function-effect-annotation-syntax](safety_effects.md#function-effect-annotation-syntax)
     for open syntax alternatives).
 
@@ -2087,8 +2087,8 @@ indirection.
 Adversarial review (`2026-12-23`) verified that under non-pointer class
 invariance, safe bodies returning omitted-argument views (`Core.Str()`,
 `Core.Slice(i32)`, `Core.BufWriter()`) cannot implicitly widen `^_1 <= ^default`
-to `^default.any` and therefore use explicit return place sets or explicit
-zero-`unsafe` `.Widen(...)` helpers (`library_examples.md`), and confirmed that
+to `^default.any` and therefore use explicit return place sets or explicit zero-`unsafe`
+`.Widen(`...`)` helpers (`library_examples.md`), and confirmed that
 `Core.Rc(const i32*)` is a writable indirection (due to shallow copy-depth
 borrowing) rather than a non-writable parameter position.
 
@@ -2293,8 +2293,8 @@ file, `safety_34`).
         (`2026-02-03`, attendees: `josh11b`, `chandlerc`; refined
         `2026-02-04`):** Rejected fixing an implicitly introduced `^A`'s
         properties from its lexically first encounter (which would reject
-        `fn F(const ^A ref x: ..., ^A ref y: ...)` because `^A`'s first use is
-        always-const / const-preserving). Chose instead to determine `^A`
+        `fn F(const ^A ref x:` ...`, ^A ref y:` ...`)` because `^A`'s first use
+        is always-const / const-preserving). Chose instead to determine `^A`
         consistently across all uses in the signature -- supporting the
         `2026-02-03` principle that adding `^A` across parameters and returns
         should not change meaning, and refined on `2026-02-04` so implicitly

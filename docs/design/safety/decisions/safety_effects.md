@@ -182,9 +182,9 @@ declarations.
 
 **Overall form:**
 
-1.  **`[[...]]` attribute syntax** (`safety_40` placeholder; rejected)
+1.  **`[[`...`]]` attribute syntax** (`safety_40` placeholder; rejected)
     -   **Pluses:** Not separately recorded in `safety_41`. (`safety_30` notes
-        that placing `disjoint` in trailing `[[...]]` lets it reference `^p`
+        that placing `disjoint` in trailing `[[`...`]]` lets it reference `^p`
         for `ref p` parameters not yet in scope before `(`.)
     -   **Minuses (`safety_41`):** Easy to confuse with C++ attributes; makes
         effects appear as if modifiers on the return type; makes line
@@ -192,7 +192,7 @@ declarations.
         puts multiple effects on a long single line.
 2.  **Keyword-introduced footer with comma-separated effect list** (`safety_41`
     original proposal; rejected)
-    -   Form: `fn F(ref c: C) -> ref C <keyword> <effect>, <effect> { ... }`
+    -   Form: `fn F(ref c: C) -> ref C <keyword> <effect>, <effect> {` ... `}`
     -   **Pluses (`safety_41`):** Belongs at the end because effects reference
         parameter names and introduce no names; allows formatting to group
         effects on separate lines; reduces clutter on the type signature; speeds
@@ -217,10 +217,11 @@ declarations.
             ~~`with`~~ (rejected on `2026-03-19` because Python's `with`
             suggests a scoping construct for RAII / scoped implicit parameters),
             and ~~`where`~~ (rationale not recorded).
-    -   **Variant (`#7063` comment, 2026-04-15):** Folding `pre(...)` and
-        `post(...)` side-effect-free contract assertions into the same `effects`
-        block (for example, `effects invalidate(^*a), pre(Core.Assert(b > 10)),
-        post(Core.Assert(b < 10));` -- see
+    -   **Variant (`#7063` comment, 2026-04-15):** Folding `pre(`...`)` and
+        `post(`...`)` side-effect-free contract assertions into the same
+        `effects` block (for example,
+        `effects invalidate(^*a), pre(Core.Assert(b > 10)), post(Core.Assert(b < 10));` --
+        see
         [#7063 comment](https://github.com/carbon-language/carbon-lang/issues/7063#issuecomment-4254580005)).
         Not adopted because `pre` is not specific to a return and should appear
         before `post` (`2026-04-15`, `2026-04-20`; `2026-03-19` also noted
@@ -229,8 +230,8 @@ declarations.
         signature (avoiding caller-semantics and ABI impact).
 3.  **Per-effect keywords after the return type with no introducer or
     delimiters** (`2026-04-15`, reviewed `2026-04-20`; adopted)
-    -   Form: `-> <return type> [<effect-keyword>(<args>) ...]` (for example,
-        `fn MyFunction(...) -> ReturnType invalidates(^XYZ) { ... }`).
+    -   Form: `-> <return type> [<effect-keyword>(<args>)` ...`]` (for example,
+        `fn MyFunction(`...`) -> ReturnType invalidates(^XYZ) {` ... `}`).
     -   **Pluses:** Retains the trailing-footer formatting, scanning,
         diff-isolation, and C++-attribute-space benefits of option 2 without
         requiring a separate introducer keyword; placed after `-> <return type>`
@@ -252,14 +253,14 @@ declarations.
         to `pre` versus `post`.
 2.  **Option 2 (open): Separate footer keyword for overlap notes after
     `-> <return>`** (for example, `fn F(ref c: C) -> ref C <keyword>
-    <overlap note> ...`)
+    <overlap note>` ...)
     -   Keyword candidates recorded in `safety_41`: `for`, `when`,
         `need`/`needs` (struck through: ~~`with`~~, ~~`where`~~).
     -   **Pluses (`safety_41`):** Clear difference in meaning from effects.
     -   **Minuses (`safety_41`):** More syntax.
 3.  **Option 3 (open): Place overlap notes after parameters, before
     `-> <return>`** (for example, `fn F(ref c: C) <keyword> <overlap note> ->
-    ref C ...`; see also `where ^A <= ^B` sketch in `safety_40`)
+    ref C` ...; see also `where ^A <= ^B` sketch in `safety_40`)
     -   Keyword candidates recorded in `safety_41`: `where`, `for`, `when`,
         `need`/`needs` (struck through: ~~`with`~~).
     -   **Pluses (`safety_41`, `2026-03-19`):** Overlap notes apply only to
@@ -303,32 +304,31 @@ declarations.
 
 ### Decision and rationale
 
-Adopted option 3 for effects (`-> <return type> [<effect-keyword>(<args>) ...]`,
-with no introducer keyword and no delimiters) and rejected grouping overlap
-notes with effects (`2026-04-15 memory safety syntax`, reviewed on `2026-04-20`,
-pending formal acceptance on `#7063`). `fn` consumes as far as it can (so
-effects on nested `fn`s attach to the inner function), effects appear on every
-declaration (`2026-03-19`), and `pre` stays separate from trailing effects.
-Whether overlap constraints get their own keyword (`danakj` leaned toward
-needing a separate keyword on `2026-04-20`) or live in function-level `where`
-clauses, indentation style, terse `=>` handling, and exact effect keyword
-spellings remain open.
+Adopted option 3 for effects (`-> <return type> [<effect-keyword>(<args>)`
+...`]`, with no introducer keyword and no delimiters) and rejected grouping
+overlap notes with effects (`2026-04-15 memory safety syntax`, reviewed on
+`2026-04-20`, pending formal acceptance on `#7063`). `fn` consumes as far as it
+can (so effects on nested `fn`s attach to the inner function), effects appear on
+every declaration (`2026-03-19`), and `pre` stays separate from trailing
+effects. Whether overlap constraints get their own keyword (`danakj` leaned
+toward needing a separate keyword on `2026-04-20`) or live in function-level
+`where` clauses, indentation style, terse `=>` handling, and exact effect
+keyword spellings remain open.
 
 ### Agent analysis
 
 -   **Parse collision of `where` directly after a type (`toolchain/parse/`):**
     Under Carbon's operator precedence (`toolchain/parse/handle_expr.cpp`,
     `precedence.cpp`, `handle_function.cpp`, `handle_impl.cpp`), writing a
-    safety `where` clause immediately after `-> <Type>` or
-    `impl ... as <FacetType>` parses as Carbon's binary `WhereExpr` operator on
-    the type or facet type. That gives a concrete grammar reason for striking
-    ~~`where`~~ after `-> <return>` above, and applies equally to lock
-    preconditions written after a return type (such as
-    `-> i32 where locked(g_mu)`) and to constraints on `impl ... as <FacetType>`
-    (which has no trailing `)` and therefore requires a dedicated keyword if
-    safety constraints appear there). Restricting `where` strictly to
-    immediately after `)` (Option 3 above) or adopting a dedicated safety
-    keyword avoids the collision.
+    safety `where` clause immediately after `-> <Type>` or `impl` ...
+    `as <FacetType>` parses as Carbon's binary `WhereExpr` operator on the type
+    or facet type. That gives a concrete grammar reason for striking ~~`where`~~
+    after `-> <return>` above, and applies equally to lock preconditions written
+    after a return type (such as `-> i32 where locked(g_mu)`) and to constraints
+    on `impl` ... `as <FacetType>` (which has no trailing `)` and therefore
+    requires a dedicated keyword if safety constraints appear there).
+    Restricting `where` strictly to immediately after `)` (Option 3 above) or
+    adopting a dedicated safety keyword avoids the collision.
 
 ## Ownership transfer effects (`mix` versus `move`)
 
@@ -346,7 +346,7 @@ invalidating all pointers to the transferred owned objects.
 
 ### Options considered
 
-1.  **`invalidate(...)` alone** (`safety_39`)
+1.  **`invalidate(`...`)` alone** (`safety_39`)
     -   **Pluses:** No additional effects; subsumes `mix`.
     -   **Minuses:** Loses precision (invalidates pointers even when the owned
         object remains alive at the same address).
@@ -376,8 +376,8 @@ cover both conditional/partial transfers and precise singleton moves.
 Agent reviews (`2026-12-13`) introduced two tightenings in the design docs not
 separately decided in `safety_39`:
 
--   Changed multi-argument `mix(^A, ..., ^Z)` from `safety_39`'s tentative
-    "could also support" to a declarative shorthand for `mix(^(A, ..., Z))` in
+-   Changed multi-argument `mix(^A,` ...`, ^Z)` from `safety_39`'s tentative
+    "could also support" to a declarative shorthand for `mix(^(A,` ...`, Z))` in
     [single_ownership.md](../single_ownership.md#conditional-transfer-with-mix)
     and [safety_effects.md](../safety_effects.md#catalog-of-safety-effects), and
     stated in the catalog that `mix(^A)` acts on owned places in

@@ -92,7 +92,7 @@ focused, incremental upstream proposals (plus one post-proposal plain PR for
         `implicit_from` interface variance, `AsPrimitive` /
         `ImplicitAsPrimitive`, `AssignWithPrimitive`, `IndexWithPrimitive` /
         `IndexValWith` / `IndexRefWith` / `IndirectIndexWith`, and
-        `CallPrimitive` + `call(...)` facet type syntax) stays scoped to
+        `CallPrimitive` + `call(`...`)` facet type syntax) stays scoped to
         `Core.ExtType` with no changes required to `#5389` itself. It is
         currently assumed to land before `P3` (first normative user of
         safety-annotated return `Core.ExtType` for `Core.Deref` and
@@ -478,20 +478,19 @@ example upgrades (all strictly from descendants of each seeding proposal):
     gate and Gap `#14`'s generic `Core.Deref`/`Core.IndexWithPrimitive` rewiring
     to `P6` if `#5389` takes too long.
 -   **What it supplies to the DAG:**
-    -   First-class `Core.ExtType`, `exttype(...)`, `exttypeof(...)`, `.type`,
-        `fwd` bindings/arguments/returns, and `implicit_into` / `implicit_from`
-        interface variance (`/docs/design/extended_types.md`,
+    -   First-class `Core.ExtType`, `exttype(`...`)`, `exttypeof(`...`)`,
+        `.type`, `fwd` bindings/arguments/returns, and `implicit_into` /
+        `implicit_from` interface variance (`/docs/design/extended_types.md`,
         `/docs/design/generics/variance.md`). Safety proposals extend
         `Core.ExtType` strictly with an erased Pass-2 layer for place sets and
         mutability (always-const, const-preserving, mutable) and `shared`
-        qualifiers on `ref`/`val`
-        bindings and expressions (`P3`, `P17`), keeping those safety components
-        erased and out of Pass-1 `impl` selection (`P5` / `erasure.md`).
-        Function safety effects (`Core.Effect`) live in a separate follow-on
-        call-outcome layer `Core.ExtReturn` (reified in `ExtRet` and wired to
-        `Core.Effect` in `P16`, embedding `Core.ExtType` as a single-branch
-        effect-free return and supporting future alternative/sum returns)
-        rather than inside `Core.ExtType`.
+        qualifiers on `ref`/`val` bindings and expressions (`P3`, `P17`),
+        keeping those safety components erased and out of Pass-1 `impl`
+        selection (`P5` / `erasure.md`). Function safety effects (`Core.Effect`)
+        live in a separate follow-on call-outcome layer `Core.ExtReturn`
+        (reified in `ExtRet` and wired to `Core.Effect` in `P16`, embedding
+        `Core.ExtType` as a single-branch effect-free return and supporting
+        future alternative/sum returns) rather than inside `Core.ExtType`.
     -   `Core.IndexWithPrimitive` / `Core.IndexValWith` / `Core.IndexRefWith` /
         `Core.IndirectIndexWith` (and the same `ResultExtType` pattern for
         `Core.Deref`), enabling const-preserving and `shared`-preserving generic
@@ -509,8 +508,8 @@ example upgrades (all strictly from descendants of each seeding proposal):
         `Core.AssignToUnformedWith` (`P6`, `P12b`, `P13`; `()`-returning
         operators stay on fixed effects or plain associated `Core.Effect` rather
         than `Core.ExtReturn`).
-    -   `Core.CallPrimitive`, `Core.Call`, and `call(...)` /
-        `call[val/ref/var](...)` facet type syntax with `ref`/`var` parameters
+    -   `Core.CallPrimitive`, `Core.Call`, and `call(`...`)` /
+        `call[val/ref/var](`...`)` facet type syntax with `ref`/`var` parameters
         and `ResultExtType: Core.ExtType`, generalized as a general-Carbon
         follow-on in `ExtRet` to `ResultExtReturn: Core.ExtReturn` so `P16` can
         deduce `E: Core.Effect` while pure `Core.ExtType` generics remain
@@ -739,7 +738,7 @@ example upgrades (all strictly from descendants of each seeding proposal):
     `type_erasure.md` (Part 1: `Checked generics`), and update `README.md`.
 -   **Closed-world deferrals and Workflow 4 notes:**
     `places.md#Comparison with Rust lifetime elision` (L967-995) states the
-    `^_1 <= ^default` subset relation without `[[...]]` delimiters until `P4`
+    `^_1 <= ^default` subset relation without `[[`...`]]` delimiters until `P4`
     and notes `Core.Str()`'s fresh `^_1` invariance desugaring (`L974-979`) is
     formalized in `P6`; `places.md:701` uses explicit `impl forall [^A of i32]`
     until `P4` adds implicit introduction, and `Existential return place sets`
@@ -817,7 +816,7 @@ example upgrades (all strictly from descendants of each seeding proposal):
     `Disjoint ^ and overlapping ^any in parameters`,
     `Class-scope member shorthand`, plus bare `^` in
     `Parameter binding categories`, `[[disjoint]]`/`[[may_overlap]]`/`<=` and
-    shorthand in `Type equality` [L216-217, 233-239], `[[...]]` comments in
+    shorthand in `Type equality` [L216-217, 233-239], `[[`...`]]` comments in
     `Comparison with Rust lifetime elision`, implicit introduction at L701, and
     `^Elts`/`[[disjoint]]` in `Associated place-set constants`), and update
     `README.md`.
@@ -988,7 +987,7 @@ example upgrades (all strictly from descendants of each seeding proposal):
         `smoosh` pointer-assignment effects (36L; _decided_)
 -   **Primary soundness gaps (6):**
     -   **#29 [Blocking]** (Clear solution): Const-preserving parameters break
-        covariant `const ref` and `const (...*)*` parameters (also
+        covariant `const ref` and `const (`...`*)*` parameters (also
         touches `P2`, `P3`). **Retroactive risk.**
     -   **#30 [Blocking]** (Clear direction with open choices): Persistent
         aliases to flow-sensitive locals break strong updates.
@@ -1853,10 +1852,10 @@ example upgrades (all strictly from descendants of each seeding proposal):
     constraints/effects, `Globals`, `Structured concurrency`), upgrade
     `Counter`/`ShareArc` walkthroughs and `Unformed state` lock/global bullets
     in `data_race_safety.md`, and update `places.md` (globals link),
-    `safety_effects.md` (lock acquire/release catalog row, `where locked(...)`,
-    `guarded(<path>) var`, `TryAcquireLock` in `Alternative return paths`),
-    `mutability.md` (`Core.Mutex` and `structured-concurrency` link), and
-    `initialization.md` (globals link).
+    `safety_effects.md` (lock acquire/release catalog row,
+    `where locked(`...`)`, `guarded(<path>) var`, `TryAcquireLock` in
+    `Alternative return paths`), `mutability.md` (`Core.Mutex` and
+    `structured-concurrency` link), and `initialization.md` (globals link).
 -   **Closed-world deferrals and Workflow 4 notes:** **Coarse Layer 3 boundary
     (re-evaluate before starting Layer 3).** Expect to split
     `Globals`/`unsafe=`/`Core.ThreadLocal` (~216L spec, 1 new + 2 open) into its
@@ -2329,7 +2328,7 @@ proposal because none of that proposal's own decisions depend on it):
 | #26 | Clear direction with open choices | `P13` | Blocking | `P7`, `P21` | No | Arena-backed `Core.Box` leaves `^b.Elt` unlinked from `^arena.Elts` |
 | #27 | Clear direction with open choices | `P7` | Blocking | `P1`, `P2`, `P12a`, `P17`, `P18`, `P20`, `P21` | Yes | `^unsafe` cross-thread sends and nested lifetimes (sub-item 3 `Core.MaybeUnformed` resolved) |
 | #28 | Clear solution | `P2` | Blocking | `P21` | No | Pointer parameters naming an enclosing const-preserving class parameter |
-| #29 | Clear solution | `P6` | Blocking | `P2`, `P3` | Yes | Const-preserving parameters break covariant `const ref` and `const (...*)*` parameters |
+| #29 | Clear solution | `P6` | Blocking | `P2`, `P3` | Yes | Const-preserving parameters break covariant `const ref` and `const (`...`*)*` parameters |
 | #30 | Clear direction with open choices | `P6` | Blocking | None | No | Persistent aliases to flow-sensitive locals break strong updates |
 | #31 | Clear direction with open choices | `P15` | Blocking | `P1`, `P5` | Yes | Erased place sets make dynamic downcasts (`^A.(as T)`) unsound |
 | #32 | Clear solution | `P13` | Blocking | `P7`, `P21` | No | `move` and `mix` miss nested `disjoint owned` paths |

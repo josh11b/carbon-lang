@@ -68,7 +68,7 @@ local variables omit place sets for
 place-set parameters before lowering (as described in [erasure](erasure.md)).
 
 In syntax templates throughout this document, code-font tokens are literal,
-`[foo]` marks an optional grammar element (distinct from Carbon's `[...]`
+`[foo]` marks an optional grammar element (distinct from Carbon's `[`...`]`
 deduced parameter list), `foo | bar` marks alternatives, and `<desc>` names a
 syntax production.
 
@@ -166,8 +166,8 @@ returns `Self`, type equality preserves input place sets in the return without
 extra constraints.
 
 Any class that holds unowned pointers declares at least one explicit place-set
-parameter in `(...)`, such as `class C(^A)` or `class C(T: type, ^A)`. A
-function can declare deduced place-set parameters in `[...]`. Symbolic generic
+parameter in `(`...`)`, such as `class C(^A)` or `class C(T: type, ^A)`. A
+function can declare deduced place-set parameters in `[`...`]`. Symbolic generic
 types (such as `U` in `fn F[U: Z](x: U)`) do not carry explicit
 place-set parameters; any erased external place sets are still covered by
 [`^x.any`](#erased-external-place-sets-and-xany).
@@ -445,9 +445,9 @@ from parsing as calls and prevents whitespace-preceded leading `.` designators
 (`^A .T*`, naming `.Self.T` in a `where` requirement, including across line
 breaks) from parsing as member access.
 
-Top-level whitespace means whitespace outside grouping delimiters `(...)` and
-`[...]`; nested `^...` inside grouping delimiters starts its own top-level
-scope. Inside `(...)` and `[...]`, Carbon's ordinary whitespace and
+Top-level whitespace means whitespace outside grouping delimiters `(`...`)` and
+`[`...`]`; nested `^`... inside grouping delimiters starts its own top-level
+scope. Inside `(`...`)` and `[`...`]`, Carbon's ordinary whitespace and
 operator-fixity rules apply (`^(each x)`, `^(A . B)`, and `^(const A, B)` allow
 whitespace, while `^(* p)` remains a parse error under Carbon's symbolic
 prefix-operator fixity rule). Other syntactically valid unary expressions (such
@@ -552,10 +552,10 @@ where `(A, B)` is an ordinary tuple of the notional objects `A` and `B`.
 
 ### Introduced place-set parameters
 
-Explicit place-set parameters appear in `(...)` and deduced place-set parameters
-appear in `[...]`. Notice that declarations currently place mutability after the
-name (`^A const`), whereas arguments place `const` before `^` (`const ^A`). Each
-declaration takes one of three forms:
+Explicit place-set parameters appear in `(`...`)` and deduced place-set
+parameters appear in `[`...`]`. Notice that declarations currently place
+mutability after the name (`^A const`), whereas arguments place `const` before
+`^` (`const ^A`). Each declaration takes one of three forms:
 
 -   `^<id> [const | mutable]` declares an untyped place-set parameter.
 -   `^<id> [const | mutable] of <type expr>` declares a place-set parameter with
@@ -657,7 +657,7 @@ and otherwise matches the mutability of the named place set. In a
 non-writable parameter position -- such as by-value `Core.Slice(const i32)`,
 by-value `Core.Optional(const i32*)`, a tuple of read-only pointers, or a
 `const ref` to those (excluding positions behind mutable `ref`, `var`, mutable
-pointers `(...)*`, mutable views such as `Core.Slice(const i32*)`, or
+pointers `(`...`)*`, mutable views such as `Core.Slice(const i32*)`, or
 multiple-ownership handles such as `Core.Rc(const i32*)`) -- an omitted place
 set written with `const` introduces a fresh const-preserving `^_1 <= ^default`
 so callees accept both mutable and always-const arguments and preserve
@@ -1001,8 +1001,8 @@ fn ValReturn(ref x: C, const ref y: C, z: C) -> val C;
 
 ### Terse `=>` returns
 
-In terse `=>` function definitions (both named functions `fn F(...) => expr;`
-and lambdas `fn [...] (...) => expr`), `=>` determines the return's
+In terse `=>` function definitions (both named functions `fn F(`...`) => expr;`
+and lambdas `fn [`...`] (`...`) => expr`), `=>` determines the return's
 [extended type](/docs/design/values.md#extended-types) (`Core.ExtType`) from the
 extended type of `expr` -- including both its expression category (`val`, `ref`,
 `var`/initializing, and compound tuple/struct forms) and its place set (together
@@ -1066,7 +1066,7 @@ Four additional forms handle return relationships beyond `^default.any`:
 
 #### `^any`
 
-In a return, `^any` is the per-constituent union `^(p1, p2, ...).any` over all
+In a return, `^any` is the per-constituent union `^(p1, p2,` ...`).any` over all
 parameter place sets, including parameters given explicit names to control
 aliasing, narrowed by qualifier under the same rules as `^default.any`. That
 lets a signature name parameters separately for overlap control while still

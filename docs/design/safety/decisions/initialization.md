@@ -235,11 +235,11 @@ Agent soundness auditing (`2026-12-19`) noted three coupled consequences:
     `Core.MaybeUnformed(T)` to `Core.Storage(T)` (with raw-storage
     initialization and explicit `T` destruction when `.Set`).
 -   User `impl`s whose `Self` type structure is a bare type parameter or
-    `Core.MaybeUnformed(...)` are forbidden for `Core.Default` (orphan-safe,
+    `Core.MaybeUnformed(`...`)` are forbidden for `Core.Default` (orphan-safe,
     breaking no open blankets) and `Core.AssignUnformedWith` (syntactic
     type-structure rule; see the `2026-12-23` update below). `Core.AssignWith`,
     `Core.ImplicitAs`, and
-    `Core.As` stay open on `Core.MaybeUnformed(...)` so separate-compilation
+    `Core.As` stay open on `Core.MaybeUnformed(`...`)` so separate-compilation
     blankets (`impl forall [T: MyInterface] T as Core.AssignWith(LocalTag)`,
     `impl forall [Dest: MyInterface] MySource as Core.As(Dest)`) remain valid:
     zero-`unsafe` minting of `_definitely initialized_` state is blocked instead
@@ -394,7 +394,7 @@ pass initialized `T` by way of implicit adapter conversion
 (`T -> MaybeUnformed(T)`) and must know the argument may now be unformed
 (`safety_26`, `safety_40`).
 
-**Open sub-question (`safety_26`, `2025-12-08`):** Whether calling `G(...)`
+**Open sub-question (`safety_26`, `2025-12-08`):** Whether calling `G(`...`)`
 while a `T` field is temporarily unformed (as in `PairOfPointers` `Swap`) is an
 error only when `G` has a parameter that can transitively reference the
 containing object, or for any call if global reachability is possible without
@@ -731,31 +731,32 @@ reviewing `#7640`'s update:
     `move` or pointer `[[overwrites]]` effects.
 -   **Syntactic type-structure negative `Self` ban on `Core.AssignUnformedWith`
     (and `Core.Default`):** Reject any `impl` whose `Self` type structure is a
-    bare type parameter or `Core.MaybeUnformed(...)` (requiring a concrete
+    bare type parameter or `Core.MaybeUnformed(`...`)` (requiring a concrete
     non-`Core.MaybeUnformed` root type on `Self`). A semantic reachability check
-    ("can instantiate to `Core.MaybeUnformed(...)` given constraints") was not
+    ("can instantiate to `Core.MaybeUnformed(`...`)` given constraints") was not
     adopted: most tag/literal RHS types should implement `Core.ImplicitAs(T)`
     (already handled by `AssignToUnformedWith` Arms 2-4), in-place builders
     needing arbitrary `T: Core.UnformedInit & MyIface` would still be rejected,
     semantic reachability only unlocks the narrow subset constrained on
-    interfaces `Core.MaybeUnformed(...)` can never implement (`Core.IsUnformed`,
-    `Core.UnformedNoop`, `Core.Default`), and it would require closed-world
-    negative reasoning that makes adding future `Core` `impl`s on
-    `Core.MaybeUnformed(T)` a breaking change. The syntactic rule stays simple
-    and forward-compatible with relaxing blankets later.
+    interfaces `Core.MaybeUnformed(`...`)` can never implement
+    (`Core.IsUnformed`, `Core.UnformedNoop`, `Core.Default`), and it would
+    require closed-world negative reasoning that makes adding future `Core`
+    `impl`s on `Core.MaybeUnformed(T)` a breaking change. The syntactic rule
+    stays simple and forward-compatible with relaxing blankets later.
 -   **Drop the redundant all-`MaybeUnformed` compiler rule on
-    `Core.UnformedInvalid`:** Because `Core.MaybeUnformed(...)` fields in either
-    `StructT` or declared on `Self` already disable `Core.IsUnformed` synthesis
-    (forcing an explicit `unsafe impl as Core.IsUnformed`) and compatible
-    participating fields must be `private`, a rule rejecting all-`MaybeUnformed`
-    declared fields "unless another non-`MaybeUnformed` field or custom
-    `Core.IsUnformed` distinguishes unformed from formed" is tautological.
-    (A stricter non-tautological guardrail rejecting `Core.UnformedInvalid` when
-    every participating field has `Core.MaybeUnformed(...)` as _both_ its
-    declared type on `Self` and its `StructT` type was noted as an alternative
-    if a compile-time check against the `OptionalBox` mistake is desired, at the
-    cost of false positives on classes storing a reserved pointer sentinel
-    inside `Core.MaybeUnformed(Ptr(T))`.)
+    `Core.UnformedInvalid`:** Because `Core.MaybeUnformed(`...`)` fields in
+    either `StructT` or declared on `Self` already disable `Core.IsUnformed`
+    synthesis (forcing an explicit `unsafe impl as Core.IsUnformed`) and
+    compatible participating fields must be `private`, a rule rejecting
+    all-`MaybeUnformed` declared fields "unless another non-`MaybeUnformed`
+    field or custom `Core.IsUnformed` distinguishes unformed from formed" is
+    tautological. (A stricter non-tautological guardrail rejecting
+    `Core.UnformedInvalid` when every participating field has
+    `Core.MaybeUnformed(`...`)` as _both_ its declared type on `Self` and its
+    `StructT` type was noted as an alternative if a compile-time check against
+    the `OptionalBox` mistake is desired, at the cost of false positives on
+    classes storing a reserved pointer sentinel inside
+    `Core.MaybeUnformed(Ptr(T))`.)
 
 ### Agent analysis
 
@@ -808,10 +809,10 @@ checked-generics refinements folded into
 -   **`Core.IsUnformed` API-file synthesis timing and inactive-field guards:**
     All `Core.UnformedHarden` / `Core.UnformedHardenInit` `impl`s for any
     API-file type (public or `private`) must appear in that file before
-    `Core.IsUnformed` synthesis completes, and `Core.MaybeUnformed(...)` or
-    `Core.Storage(...)` fields in either `StructT` or declared on `Self` disable
-    synthesis (with `Core.UnformedInvalid.StructT` fields evaluated before
-    hardened-only fields by short-circuiting `and`).
+    `Core.IsUnformed` synthesis completes, and `Core.MaybeUnformed(`...`)` or
+    `Core.Storage(`...`)` fields in either `StructT` or declared on `Self`
+    disable synthesis (with `Core.UnformedInvalid.StructT` fields evaluated
+    before hardened-only fields by short-circuiting `and`).
 
 ## Flow-sensitive initialization hardening sites
 
@@ -907,7 +908,7 @@ folded into
     places without clearing prior sites (immediately marking Sink 4 if
     overlapping untracked/escaped storage), and function-exit escape covers all
     caller-reachable places (including `guarded` fields modified under
-    `where locked(...)`).
+    `where locked(`...`)`).
 -   **Sink check before definite-init kill and value-return fill contract:**
     Rule 3 `=` and singleton `init(^p)` evaluate `rhs` and check Sink 4 before
     clearing `reaching_unformed(p)`, and the byte-initialization contract covers
@@ -916,7 +917,7 @@ folded into
     `Core.MakeUnformedHeapArray` / `Core.MakeUnformedUnsafeHeapArray` always
     harden when hardening is enabled; whether runtime explicit
     `T.impl(Core.UnformedInit.Op)()` calls should also participate in
-    flow-sensitive hardening (beyond compile-time `where Value = ...`
+    flow-sensitive hardening (beyond compile-time `where Value =` ...
     initializers) is recorded as an inline open question.
 
 ## Related decisions in other topic files

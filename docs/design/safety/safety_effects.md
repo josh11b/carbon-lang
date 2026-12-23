@@ -79,10 +79,10 @@ introduces (such as parameters), ownership-transfer effects mentioning
 [`^return`](places.md#return) need the return type, and effects introduce no
 names that the rest of the declaration could use. Giving each effect its own
 trailing keyword avoids extra wrapper punctuation or an introducer keyword and
-preserves attribute syntax space (`[[...]]`) for C++ attributes. Placing effects
-on trailing lines reduces clutter on the type signature, speeds up scanning for
-both the return type and the effects, and keeps type-signature diffs separate
-from effect diffs.
+preserves attribute syntax space (`[[`...`]]`) for C++ attributes. Placing
+effects on trailing lines reduces clutter on the type signature, speeds up
+scanning for both the return type and the effects, and keeps type-signature
+diffs separate from effect diffs.
 
 > **Open questions:** Should effect keywords use imperative or third-person
 > spellings (for example, `invalidate` versus `invalidates`, and `move_from`
@@ -166,7 +166,7 @@ locals) and excluded-effect constraints such as
 invalidate `^F.any` or active borrows. As a proposed extension, interfaces could
 also declare associated `Core.Effect` constants instead of using broad `unknown`
 effects. All of these spellings (`Core.Effect`, `effect(E)`, and
-`- invalidate(...)`) are provisional; see
+`- invalidate(`...`)`) are provisional; see
 [higher-order functions](higher_order_functions.md) for details.
 
 ## Other safety annotations
@@ -180,12 +180,13 @@ reference parameter-named place sets without cluttering the parameter list.
 
 ### Input constraints and declaration modifiers
 
--   Overlap constraints (placeholder `[[...]]` syntax, written trailing and
+-   Overlap constraints (placeholder `[[`...`]]` syntax, written trailing and
     separate from the effect list): `[[may_overlap(^A, ^B)]]`,
     `[[disjoint(^A, ^B)]]`, and `[[^A <= ^B]]` (specified in
     [alias tracking](alias_tracking.md#overlap-constraints)).
 -   Concurrency preconditions: lock-held requirements on functions (placeholder
-    `where locked(...)` and `where readlocked(...)`; concrete syntax open) in
+    `where locked(`...`)` and `where readlocked(`...`)`; concrete syntax open)
+    in
     [data-race safety](data_race_safety.md#lock-constraints-acquirerelease-effects-deadlocks-and-reentrancy).
 -   Declaration modifiers: `guarded(<path>) var` marks a local, member, or
     global variable as guarded by the named lock object (see
@@ -201,7 +202,7 @@ reference parameter-named place sets without cluttering the parameter list.
 
 > **Open question:** Should input overlap constraints use their own keyword or a
 > function-level `where` clause (for example,
-> `fn F(...) where ^A <= ^B -> ...`), and where should they sit relative to
+> `fn F(`...`) where ^A <= ^B ->` ...), and where should they sit relative to
 > trailing safety effects?
 
 ## Future work

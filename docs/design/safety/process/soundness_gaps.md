@@ -50,7 +50,7 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
     -   [26. Arena-backed `Core.Box` leaves `^b.Elt` unlinked from `^arena.Elts`](#26-arena-backed-corebox-leaves-belt-unlinked-from-arenaelts)
     -   [27. `^unsafe` cross-thread sends, nested lifetimes, and unconditional `Core.MaybeUnformed` `Core.UnformedInit`](#27-unsafe-cross-thread-sends-nested-lifetimes-and-unconditional-coremaybeunformed-coreunformedinit)
     -   [28. Pointer parameters naming an enclosing const-preserving class parameter](#28-pointer-parameters-naming-an-enclosing-const-preserving-class-parameter)
-    -   [29. Const-preserving parameters break covariant `const ref` and `const (...*)*` parameters](#29-const-preserving-parameters-break-covariant-const-ref-and-const--parameters)
+    -   [29. Const-preserving parameters break covariant `const ref` and `const (`...`*)*` parameters](#29-const-preserving-parameters-break-covariant-const-ref-and-const--parameters)
     -   [30. Persistent aliases to flow-sensitive locals break strong updates](#30-persistent-aliases-to-flow-sensitive-locals-break-strong-updates)
     -   [31. Erased place sets make dynamic downcasts (`^A.(as T)`) unsound](#31-erased-place-sets-make-dynamic-downcasts-aas-t-unsound)
     -   [32. `move` and `mix` miss nested `disjoint owned` paths](#32-move-and-mix-miss-nested-disjoint-owned-paths)
@@ -1205,7 +1205,7 @@ two contradictions with Carbon's invalidation rules:
     C
     functions invalidating pointer parameters would require an owning type). In
     `RustFn(&c.i, cb)`, `^c.i` is a field (not an `owned` place), and
-    `RustFn(i: &mut i32, ...)` receives no reference to `c`'s owner (the stack
+    `RustFn(i: &mut i32,` ...`)` receives no reference to `c`'s owner (the stack
     frame, or a `Core.Buf` when calling `RustFn(&slice[0])` through
     `Core.Slice(i32)`). Under current rules, `invalidate(^c.i)` is either
     illegal (blocking `&mut T` from `Core.Slice` and `ref` parameters) or
@@ -1307,8 +1307,8 @@ safe `&mut T` boundaries.
     must reject non-`shared` places reachable from `Core.ThreadLocal` or
     `Core.Rc` whenever Rust can re-enter Carbon (including through `Drop`, trait
     impls, or `extern "C"`, not only explicit callback parameters).
--   **Locked globals:** Reject callbacks carrying `where locked(...)` or
-    `where readlocked(...)` preconditions across Rust FFI (or forbid passing a
+-   **Locked globals:** Reject callbacks carrying `where locked(`...`)` or
+    `where readlocked(`...`)` preconditions across Rust FFI (or forbid passing a
     `guarded(lock)` place into Rust whenever Rust can invoke a callback holding
     `lock`).
 -   **`^unsafe` pointers:** Reject `^unsafe` and any `^unsafe.any` descendant at
@@ -1858,7 +1858,7 @@ or non-`shared`-returning value-`self` methods (such as `Core.Rc.Deref`,
         [2026-12-17 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.6un82re27krq#heading=h.axqy1r59v5cs)
         also noted that specializing `Core.Atomic(T)` on trivially copyable,
         appropriately sized types may use template-side `impl`s
-        (`impl forall [template T: ...] ...`) with template requirements
+        (`impl forall [template T:` ...`]` ...) with template requirements
         propagated up the call stack into checked generic constraints (analogous
         to array-size `>= 0` constraints and C++ concepts). Follow-up open
         questions: (a) how `Make` and `Store` propagate that `shared` effect in
@@ -1917,7 +1917,7 @@ The same gap occurs without inheritance for a parameterless `class Wrapper`
 holding `private var rc: Core.Rc(i32);` in a separate `.impl.carbon` file under
 [erasure.md](../erasure.md#separate-compilation-and-invalidation), breaking both
 cross-thread send checking and single-thread temporal safety (`var p = &*r;
-w = ...; Core.Print(*p);`, where destroying `w` or `erased` drops `r` without
+w =` ...`; Core.Print(*p);`, where destroying `w` or `erased` drops `r` without
 emitting `invalidate(^DefaultRcPlaceSet.any)`) as well as immutable borrows.
 
 **What to resolve:** Propagate non-`shared` `unsafe owned` place-set parameters
@@ -2264,10 +2264,10 @@ callbacks can still mutate per-element owned containers
     abstract ^G)` and a `^G i32*` pointer can drop element 0's `Core.Rc`
     (invalidating `^G.any`, disjoint from `^(S, S.Elts, F.any)`) before
     iteration 2 reads element 1's dangling `^G i32*`.
-2.  **`move`/`mix` effects not excluded:** `- invalidate(...)` does not exclude
-    `move` or `mix`, allowing a callback reaching `self` (for example, through a
-    `Core.ThreadLocal` or locked global) to swap `self` with another buffer and
-    clear it mid-iteration.
+2.  **`move`/`mix` effects not excluded:** `- invalidate(`...`)` does not
+    exclude `move` or `mix`, allowing a callback reaching `self` (for example,
+    through a `Core.ThreadLocal` or locked global) to swap `self` with another
+    buffer and clear it mid-iteration.
 3.  **External places of concrete elements in `Map`:** A stateless lambda over
     `Core.Buf(Pair(^a, ^a.Elts))` (holding `&a` alongside `&a[i]`) clears `a`
     on iteration 1 without invalidating `^F.any`, leaving `elem` dangling on
@@ -2318,7 +2318,7 @@ such as `Core.Optional(T).Elt`:
 
 1.  **Contradiction with `invalidate` in `PopBack`/`PopFront`/`Take`:**
     `Core.Buf.PopBack`, `RingBuffer.PopFront`, and `Core.Optional.Take` declare
-    `invalidate(^Elt[s]) mix(^Elt[s].owned, ^return...)`. Under
+    `invalidate(^Elt[s]) mix(^Elt[s].owned, ^return`...`)`. Under
     [ownership.md](../ownership.md#declaring-owning-place-sets), `^A.owned`
     includes `may_overlap owned` members (such as `Core.Optional.Elt`), which
     overlap `^A` and are invalidated by `invalidate(^A)`. Under
@@ -2474,7 +2474,7 @@ fn UafLocked(b: Core.Buf(i32)) -> i32
 }
 ```
 
-**What to resolve:** Include accessed `Core.ThreadLocal` and `locked(...)`
+**What to resolve:** Include accessed `Core.ThreadLocal` and `locked(`...`)`
 globals in overlap and immutable-borrow checking (or require explicit overlap or
 non-overlap with value parameters).
 
@@ -2493,7 +2493,7 @@ non-overlap with value parameters).
     `ClearViaShared(shared ref h)` while `h.items` is immutably borrowed).
 -   **`Core.ThreadLocal` (clear direction):** Replace
     `Core.ThreadLocal(T).Get()` with a closure-scoped accessor
-    `g.With(fn (ref x: T) { ... })` backed by a per-slot dynamic re-entrancy
+    `g.With(fn (ref x: T) {` ... `})` backed by a per-slot dynamic re-entrancy
     trap (rejecting nested `With` on the same slot) and excluding `shared(^x)`
     from the callback's effect `E(^x)`. Unlike a movable borrow guard (unsound
     because Carbon lacks a `!Send` trait to stop `CreateThread` from moving the
@@ -2651,7 +2651,7 @@ for arena-backed `Core.Rc` in
     3.  `^b.Elt </= ^A` (forbidding implicit covariant widening into `^A`,
         preserving Gap #43's widening/invalidation invariant); and
     4.  Because upward `shared` revokes writes on `^A`, calling
-        `BumpArenaAllocator.Allocate(ref self, ...)` while a child box is
+        `BumpArenaAllocator.Allocate(ref self,` ...`)` while a child box is
         `shared` is blocked unless allocator metadata mutation is separated from
         `^A`.
 -   **Open choice:** Generalizing `Core.Box` with an allocator-supplied
@@ -2729,7 +2729,7 @@ resolved.)
     without `unsafe`, never separate `^unsafe T*` `impl`s alongside `^A T*`
     `impl`s, which would collide after erasure per
     [erasure.md](../erasure.md#overloading-and-impl-selection)), extend
-    `maybe_unsafe` to associated place sets (forbidding `where ^B = ...` whose
+    `maybe_unsafe` to associated place sets (forbidding `where ^B =` ... whose
     RHS contains or derives from `^unsafe` or `maybe_unsafe`, including
     projections and unions, unless `^B` is declared `maybe_unsafe`), and block
     implicit covariant widening of `^unsafe` and `maybe_unsafe` into safely
@@ -2758,7 +2758,7 @@ function pointer parameter `ptr: ^A T*` requires `^*ptr` to be mutable, while
 `ptr: const ^A T*` makes `^*ptr` const-preserving (which cannot initialize a
 mutable `^A T*` field). Inside a class parameterized by a const-preserving place
 set such as `class Core.Slice(^Elt of T: type)`, neither form lets a member
-constructor `FromRawParts(ptr: ..., size: i32) -> Self` match `^Elt`'s
+constructor `FromRawParts(ptr:` ...`, size: i32) -> Self` match `^Elt`'s
 instantiated mutability for both `Core.Slice(^A i32)` and `Core.Slice(const ^A
 i32)` (whereas `Core.AssignWith` on `^A T*` avoids this by writing `other:
 Self`).
@@ -2798,7 +2798,7 @@ separate valid `^B <= ^A` so `other` does not inherit `^A`'s invalidation.
     `mut_ptr = const_ptr`), keeping `other` free of `^A`'s invalidation under
     `[[overwrites(^self, ^A)]]`.
 
-### 29. Const-preserving parameters break covariant `const ref` and `const (...*)*` parameters
+### 29. Const-preserving parameters break covariant `const ref` and `const (`...`*)*` parameters
 
 **Affected docs:**
 [alias_tracking.md](../alias_tracking.md#variance-and-implicit-conversions),
@@ -2837,7 +2837,7 @@ The same bug applies to `p: const (^A i32*)*` when returned without `const`
 (yielding a mutable pointer to a widened inner pointer type) and can also strip
 `const` when `^A` is `const`.
 
-**What to resolve:** Either make `const ref` and `const (...*)*` invariant in
+**What to resolve:** Either make `const ref` and `const (`...`*)*` invariant in
 inner pointer place sets whenever the outer place set is const-preserving
 (allowing covariance only on always-const parameters), or forbid
 const-preserving returns from forwarding a covariantly widened parameter as
@@ -2944,7 +2944,7 @@ strong updates).
         forward flow otherwise.)
 -   **Rejected option -- infer `^S` backward from later statements:**
     Determining `^S` from later uses of `pp` (such as
-    `var pp: auto = &p; ... *pp = &b;`) is rejected for four reasons:
+    `var pp: auto = &p;` ... `*pp = &b;`) is rejected for four reasons:
     1.  It breaks Pass-1 `impl` selection if a later write (`*pp = &const_b`)
         would flip `^S` from mutable to always-const.
     2.  It leaves `var pp: auto = &p;` with an unresolved inner place set during
@@ -3022,9 +3022,9 @@ unless place-set arguments are statically unique or verified.
     (`var pp: ^X (^Y i32*)*; *(dp->pp) = dp->pz;`) and `Core.Rc(^X i32*)`, and
     even single-parameter `D(^X)` extending `B(^(X, items.Elts))` or
     `B(const ^X)` is not invertible. Permit safe dynamic downcasts from
-    `B(^W1, ..., ^Wk)` to `D` only when `D`'s `extend base: B(...)` mapping is
-    exact and invertible -- specifically, parameterless `D`, or
-    `D(^X1, ..., ^Xk)` extending `B(^X1, ..., ^Xk)` with matching qualifiers, no
+    `B(^W1,` ...`, ^Wk)` to `D` only when `D`'s `extend base: B(`...`)` mapping
+    is exact and invertible -- specifically, parameterless `D`, or `D(^X1,`
+    ...`, ^Xk)` extending `B(^X1,` ...`, ^Xk)` with matching qualifiers, no
     merging, widening, or local captures, and invariant `B`. Require `unsafe`
     for downcasts to derived types whose base mapping merges or widens place-set
     parameters.
@@ -3201,7 +3201,7 @@ and propagate `shared` status across `move` and `mix` effects (or reject
 Two lock-tracking gaps allow unlocked writes and double-unlock UB in safe
 Carbon:
 
-1.  **Aliased `shared ref` parameters with `where locked(...)`:** Because
+1.  **Aliased `shared ref` parameters with `where locked(`...`)`:** Because
     `shared ref` parameters may alias, a function
     `fn TwoLocks(shared ref a: SyncState, shared ref b: SyncState) where locked(a.mu), locked(b.mu)`
     can be called as `TwoLocks(shared ref s, shared ref s)` while holding `s.mu`
@@ -3214,7 +3214,7 @@ Carbon:
     `p->mu.Unlock()` after `p` is reassigned (or accessing `s1.i` while only
     `p->mu` is tracked) loses lock-to-guard identity.
 
-**What to resolve:** Require distinct `where locked(...)` guard parameters to
+**What to resolve:** Require distinct `where locked(`...`)` guard parameters to
 be non-aliasing (or reject unlocking one guard when another held lock path may
 alias it), and restrict lock-acquire/release paths to immutable singleton paths.
 
@@ -3222,23 +3222,23 @@ alias it), and restrict lock-acquire/release paths to immutable singleton paths.
 
 -   **Track distinct lock-acquisition entries `(L_id, pinned_path)`:** Rejecting
     non-singleton lock place sets or requiring disjoint place sets across
-    `where locked(...)` parameters would break `Core.Arc(Counter)`
+    `where locked(`...`)` parameters would break `Core.Arc(Counter)`
     (`sc->mu.Lock()`) and `Transfer(a: Core.Arc(Account), b: Core.Arc(Account))`
     because all `Core.Arc`s share `^DefaultArcPlaceSet` (and `Core.Buf` elements
     share `^accounts.Elts`). Instead, require **pinned paths** (immutable
-    prefixes per Gap #25) rather than singleton place sets, record each
-    `Lock()` as a distinct flow entry `(L_id, pinned_path)`, and require
-    distinct `where locked(...)` preconditions at a call site to match distinct
-    held entries `L_i != L_j`. Because `Core.Mutex` is non-reentrant, two live
+    prefixes per Gap #25) rather than singleton place sets, record each `Lock()`
+    as a distinct flow entry `(L_id, pinned_path)`, and require distinct
+    `where locked(`...`)` preconditions at a call site to match distinct held
+    entries `L_i != L_j`. Because `Core.Mutex` is non-reentrant, two live
     acquisitions dynamically guarantee two distinct mutexes even when static
     place sets overlap, while `TwoLocks(shared ref s, shared ref s)` under one
     lock fails. `Unlock()` removes only the matched `L_i` (while its scoped
     `invalidate(^Guarded.any)` in Gap #25 still invalidates overlapping derived
     references).
--   **Open choices:** Extending distinct entry tracking to `where
-    readlocked(...)` (where two `ReadLock()` calls on the same lock legitimately
-    produce two entries needing two `ReadUnlock()`s) and specifying pinned-path
-    equivalence at control-flow joins.
+-   **Open choices:** Extending distinct entry tracking to
+    `where readlocked(`...`)` (where two `ReadLock()` calls on the same lock
+    legitimately produce two entries needing two `ReadUnlock()`s) and specifying
+    pinned-path equivalence at control-flow joins.
 
 ### 36. `move_from` and `~` on locals and fields leave existing pointers and wrappers valid
 
@@ -3444,7 +3444,7 @@ Four gaps affect higher-order effect checking beyond Gap #20:
     When a higher-order function creates a local holding a caller-reachable
     pointer or slice (`var local_ptr: ^caller_buf* = &caller_buf;`) and invokes
     a callback `f(ref local_ptr)` whose effect is `invalidate(^x->Elts.any)`,
-    substituting `^none` for `^x` turns `^x->Elts.any` into `^none->...` = empty
+    substituting `^none` for `^x` turns `^x->Elts.any` into `^none->`... = empty
     rather than preserving `invalidate(^caller_buf.Elts.any)` -> caller UAF.
 3.  **Multi-place substitution `E(^self.Elts)` breaks singleton effects:**
     Substituting multi-place `^self.Elts` for `^y` in `Core.Buf.Transform`
@@ -3480,7 +3480,7 @@ avoid unsound tie-breakers on ambiguous effect deduction.
     signature cannot name body locals, body checking must reject invoking
     `f(ref local)` under `E(^none)` whenever `local` carries any
     caller-reachable external or `unsafe owned` place set, requiring the
-    signature to pass those reachable place sets to `E(...)`.
+    signature to pass those reachable place sets to `E(`...`)`.
 -   **Multi-place `E(^self.Elts)`, pattern unification, and recursive
     callables:** Multi-place substitution degrades or rejects singleton effects
     (`move`, `init`) under Gaps #22 and #37 (and `repeat(E)`). For higher-order
@@ -3701,10 +3701,10 @@ first thread spawns, while imposing no restrictions on the effects of Carbon
 global initializers. Without restricting global initializers (or guarding
 uninitialized globals dynamically):
 
--   A Carbon global initializer can call `CreateThread(...)` directly, spawning
-    a thread that reads a later Carbon global (already typed `shared` and
-    assumed formed) before its initializer runs -> data race and uninitialized
-    read in safe Carbon.
+-   A Carbon global initializer can call `CreateThread(`...`)` directly,
+    spawning a thread that reads a later Carbon global (already typed `shared`
+    and assumed formed) before its initializer runs -> data race and
+    uninitialized read in safe Carbon.
 -   Cross-file or cyclic global initializers can read another global before it
     is initialized without compile-time or runtime initialization-order checks.
 
@@ -3793,7 +3793,7 @@ subobjects).
     enclosing-object prefix or transitive `backed_by` parent of `^A`** (`^o`
     containing subobjects or `may_overlap owned` `^o.Elt`, or `^arena.Elts`
     backing `^b.Elt` per Gap #26 -- **never** a set-theoretic superset such as
-    `^o.owned`, `^o.any`, or `^(o.Elt, ...)`). Thus `o.Reset()`
+    `^o.owned`, `^o.any`, or `^(o.Elt,` ...`)`). Thus `o.Reset()`
     (`invalidate(^o.Elt.any)`) leaves `^o` and `^s` valid and destroying an
     arena box `b2` leaves `^arena.Elts` valid, while still invalidating a
     symbolic `p: i32*` in `^default` that may alias `&o.Ref()`.
@@ -3870,10 +3870,10 @@ extending to linear types).
 
 -   **Option A -- Closure-scoped structured concurrency (revisits 2026-12-04
     decision):** Tie scoped threads to a scope function
-    `Scope[^Env](fn (ref s: ThreadScope(shared ^Env)) { ... })` that joins all
+    `Scope[^Env](fn (ref s: ThreadScope(shared ^Env)) {` ... `})` that joins all
     spawned threads unconditionally before `Scope` returns (while still allowing
     movable `ScopedJoinHandle` objects inside containers within the scope). A
-    naive `Scope(fn (ref s: ThreadScope) { ... })` breaks in three ways, so
+    naive `Scope(fn (ref s: ThreadScope) {` ... `})` breaks in three ways, so
     soundness requires:
     1.  **Outer environment bound `^Env`:** Without an outer place-set bound
         `^Env`, the closure can declare `var inner: i32 = 42;` and spawn a
@@ -4357,7 +4357,7 @@ under `ABSL_EXCLUSIVE_LOCKS_REQUIRED`) and `move_from` on `Core.MaybeUnformed`.
 -   **Handle temporary unlock-relock under `where locked(mu)`:** Because
     imported C++ functions carry `unknown` by default and non-buggy C++
     functions annotated `ABSL_EXCLUSIVE_LOCKS_REQUIRED(mu)` legitimately call
-    `CondVar::Wait(&mu)` / `mu.Await(...)`, either:
+    `CondVar::Wait(&mu)` / `mu.Await(`...`)`, either:
     1.  Have `unknown` on a function with `where locked(mu)` emit scoped
         `invalidate(^mu.Guarded.any)` (extending Gap #24, making temporary
         `Unlock(); Lock();` sound inside `unknown` while still forbidding
@@ -4447,7 +4447,7 @@ deallocation.
 
 [initialization.md](../initialization.md#double-initialization-and-raw-storage-initialization)
 states that double-initializing raw `Core.Storage(T)` is erroneous behavior
-rather than undefined behavior, and allows safe `init(ref s) = ...` yielding a
+rather than undefined behavior, and allows safe `init(ref s) =` ... yielding a
 `ref T` binding with no `invalidate` effect. On a sum type holding pointers or
 owning handles, overwriting active storage while a reference remains live
 produces forged-pointer UB in safe code with no runtime tag check available in
@@ -4592,23 +4592,23 @@ types, and remove the acquisition-time filter from `Unlock()`.
     pre-existing non-`shared` references to `^s.<guarded>.any` (blocking both
     pre- and post-formation interleaving such as
     `let shared ref ss = shared ref s; var p = &s.items.Ref(0); ClearShared(ss); Core.Print(*p);`).
--   **Forbid `shared` effects targeting `^Guarded.any` (with a `readlocked`
-    view carve-out and dropping local `guarded var`):** Reject emitting
-    permanent `shared(...)` effects or forming unguarded `shared` place sets on
-    any path overlapping a `guarded` field or its descendants (`^s.i`,
-    `^s.items.Elts`). Two consequences to reconcile:
+-   **Forbid `shared` effects targeting `^Guarded.any` (with a `readlocked` view
+    carve-out and dropping local `guarded var`):** Reject emitting permanent
+    `shared(`...`)` effects or forming unguarded `shared` place sets on any path
+    overlapping a `guarded` field or its descendants (`^s.i`, `^s.items.Elts`).
+    Two consequences to reconcile:
     1.  Under `var`-only `guarded`, function-local `guarded(mu) var`
         declarations in
         [data_race_safety.md](../data_race_safety.md#corethreadguard-coremutex-and-guarded-variables)
         become unshareable; drop function-local `guarded var` in favor of a
         local struct holding both the mutex and the guarded field.
     2.  Define a reader-writer guard interface (`ReadLock` / `ReadUnlock` /
-        `where readlocked(...)`) that retains `shared` read-only permissions on
-        `readlocked` fields (enabling hierarchical locking and inner atomics
+        `where readlocked(`...`)`) that retains `shared` read-only permissions
+        on `readlocked` fields (enabling hierarchical locking and inner atomics
         under a read lock, paired with Gap #66's `maybe_const_or_shared`
         accessors), explicitly carving out lock-scoped `readlocked` `shared`
         _views_ (unconditionally invalidated on `^Guarded.any` by
-        `ReadUnlock()`) while keeping permanent `shared(...)` _effects_ on
+        `ReadUnlock()`) while keeping permanent `shared(`...`)` _effects_ on
         `^Guarded.any` forbidden.
 -   **Forbid non-`shared` `unsafe owned` and external place sets inside
     `guarded` storage of `shared` objects:** Transitively reject non-`shared`
@@ -4849,12 +4849,12 @@ synthesized) on capturing local classes.
 
 **Possible solution(s) [Clear direction with open choices]:**
 
--   **Keep `let ^Elts` and put `self` in scope in `impl ... where` clauses:**
-    Bare `impl ... where .B = ^A` headers have no
+-   **Keep `let ^Elts` and put `self` in scope in `impl` ... `where` clauses:**
+    Bare `impl` ... `where .B = ^A` headers have no
     `self` receiver in scope for `Core.Buf`'s `^self.Elts` (which caused
     Gap #62(1)'s unsound type-level `^Self.Elts`). Keep
     `let ^Elts [const | mutable] [of T];` (with `^x.(I.Elts)` as the canonical
-    form rather than sugar) and bring `self` into scope in `impl ... where`
+    form rather than sugar) and bring `self` into scope in `impl` ... `where`
     clauses (for example, `where .^Elts = ^self.Elts` or `impl`-body
     `where ^Elts = ^self.Elts;`, matching `Self` already in scope there). For
     associated types depending on an instance place set, an instance-associated
@@ -4934,7 +4934,7 @@ resolved).
     non-trivially-destructible resource wrapper with all bit patterns valid, or
     a multi-field struct with partial moves; note `Core.Box` itself has a null
     unformed sentinel under #8336) cannot inspect `self` at runtime inside one
-    `AssignWith(ref self: Core.MaybeUnformed(Self), ...)` to decide whether to
+    `AssignWith(ref self: Core.MaybeUnformed(Self),` ...`)` to decide whether to
     destroy old `self` (formed) or skip destruction (moved-from -> double-free),
     nor does it replace `[[overwrites(^self, ^A)]]` for invalidated pointers.
 -   **Drive `=` dispatch with 3-state flow tracking (PR #7640):**
@@ -4943,7 +4943,7 @@ resolved).
         `SwapBoxes2`, and `Swap(PairOfBoxes)` with zero runtime checks and
         supporting types with no unformed state.
     2.  `definitely initialized` left-hand side calls
-        `Core.AssignWith.Op(ref self: Self, ...)` (preserving buffer reuse;
+        `Core.AssignWith.Op(ref self: Self,` ...`)` (preserving buffer reuse;
         owning move-assignment declares
         `invalidate(^self.owned.any) move(^other, ^self)`).
     3.  `maybe unformed` left-hand side requires valid teardown --
@@ -5038,16 +5038,15 @@ place sets conditionally through generic container destructors.
 -   **Scope `[[ignores(^x, ^A)]]` and check bodies by entry invalidation:** A
     syntactic blocklist forbidding copies and returns is still bypassed by
     out-parameter moves (`out = ~self.p;`) and `poison` comparisons
-    (`if (self.p == q)`). Instead, check
-    `fn F(..., ref x: T, ...) [[ignores(^x, ^A)]]` by **initializing `x` (and
-    all subobjects carrying `^A`) as already invalidated on `^A` at function
-    entry**. Normal flow checking then rejects every read, dereference, copy,
-    move, return, out-parameter store, swap, and comparison of invalidated
-    pointers while permitting access to non-`^A` fields, `[[overwrites]]`
-    reassignment, and nested `[[ignores]]` calls (with `^A T*`'s trivial
-    `Core.Destroy` as the primitive base case). Under this model,
-    `[[overwrites(^x, ^A)]]` is the exact same entry state plus a valid-on-exit
-    obligation.
+    (`if (self.p == q)`). Instead, check `fn F(`...`, ref x: T,`
+    ...`) [[ignores(^x, ^A)]]` by **initializing `x` (and all subobjects
+    carrying `^A`) as already invalidated on `^A` at function entry**. Normal
+    flow checking then rejects every read, dereference, copy, move, return,
+    out-parameter store, swap, and comparison of invalidated pointers while
+    permitting access to non-`^A` fields, `[[overwrites]]` reassignment, and
+    nested `[[ignores]]` calls (with `^A T*`'s trivial `Core.Destroy` as the
+    primitive base case). Under this model, `[[overwrites(^x, ^A)]]` is the
+    exact same entry state plus a valid-on-exit obligation.
 -   **Add an associated `^Ignored` place set on `Core.Destroy`:** A coarse
     boolean ("ignores all erased external place sets of `T`") breaks
     multi-parameter types such as `class Two(^A, ^B)` whose destructor ignores
@@ -5251,7 +5250,7 @@ single-ownership member/prefix projection closure eliminates the
         always-const; associated `let ^B` qualifier containment), non-return
         scoping of omitted non-pointer mutable defaults, fresh const-preserving
         `^_1 <= ^default` for omitted `const` in non-writable parameter
-        positions, and explicit `.Widen(...)` helpers under non-pointer class
+        positions, and explicit `.Widen(`...`)` helpers under non-pointer class
         invariance.
     -   _Remaining open (Blocker 3B):_ (a) Top-level pointer parameter
         mutability (`p: [const] ^A T*`) versus nested named pointers and
@@ -5300,7 +5299,7 @@ project to C++ (including multi-parameter, virtual, and function-pointer cases).
         and omitted `const` in non-writable parameter positions (Item 2a + 2b
         Option P1), per-constituent qualifier-only `.any` / `^default` narrowing
         with no type-based filtering (Blocker 1 / Gap `#78`), non-pointer class
-        invariance with explicit `.Widen(...)` helpers and deferred post-`P6`
+        invariance with explicit `.Widen(`...`)` helpers and deferred post-`P6`
         opt-in by-value covariance (Blocker 2), and value/`var` own-place
         exclusion from Clause 2 (Blocker 3A), together with fresh-context
         soundness refinements (const-preserving instantiation retention,

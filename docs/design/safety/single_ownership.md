@@ -69,7 +69,7 @@ unless its static place set already covers all of `^A`. Unowned external
 pointers held inside the objects being mixed keep their own place sets and take
 no part in the ownership transfer. Any `invalidate` effect covering a superset
 of `^A` subsumes `mix(^A)` at a loss of precision. A multi-argument form
-`mix(^A, ..., ^Z)` is shorthand for `mix(^(A, ..., Z))`.
+`mix(^A,` ...`, ^Z)` is shorthand for `mix(^(A,` ...`, Z))`.
 
 ```carbon
 fn SwapBoxes(^ ref b1: box(i32), ref b2: box(i32))
@@ -142,7 +142,7 @@ fn F(var b: box(i32), t: bool) -> box(i32)
 To let a pointer survive a transfer out of a destroyed `var` parameter (or to
 keep exact flow-sensitive tracking across a swap), Carbon provides
 `move(^A, ^B)`. It requires `^A` to be mutable and guarantees that for every
-place `a` in `^A` and all of its owned members `x1, ..., xn`, there is a
+place `a` in `^A` and all of its owned members `x1`, ..., `xn`, there is a
 same-typed place `b` in `^B` whose `b.xi` takes ownership of `a.xi`. Because
 `move` requires every place in `^A` to move, it is generally used with singleton
 place sets.
@@ -155,7 +155,7 @@ place sets.
 -   Fixed pointers overlapping `^A.xi` become invalid unless their static place
     set also contains `^B.xi`.
 -   `move(^A, ^B)` adds `^A`'s owned places to `^B` without removing existing
-    contents of `^B` unless paired with another `move(^B, ...)` effect.
+    contents of `^B` unless paired with another `move(^B,` ...`)` effect.
 -   `mix(^(A, B).owned)` subsumes `move(^A, ^B)` at a loss of precision.
 -   Because user-supplied effects apply before implied return effects (see
     [composition and ordering](safety_effects.md#composition-ordering-and-subsumption)),

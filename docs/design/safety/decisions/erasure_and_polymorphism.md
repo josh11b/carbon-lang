@@ -32,7 +32,7 @@ use-after-free when the task outlives the pointed-to object.
     -   **Pluses:** Preserves full-fidelity alias tracking across
         derived-to-base followed by base-to-derived conversions (such as
         virtual calls); `.derived` avoids naming a specific derived field when
-        less precision is wanted (and would be included in `^...any`).
+        less precision is wanted (and would be included in `^`...`any`).
     -   **Minuses:** `safety_11` noted `.(as BadTask).count_ptr` might be too
         specific or verbose for developers. Proposal #8118 noted that under
         Model 2, precision degraded sharply across type erasure because effects
@@ -521,25 +521,25 @@ likely important (for example, to access members of those places).
 How to spell effect parameter declarations (including place-parameterized
 mappings and excluded effects such as not invalidating `^f.any` or
 `^self.Elts`) and effect applications on `call` constraints and function
-signatures (`?EFFECT_DECL_..._RESTRICTED?`, `?WITH_EFFECT?`, and
+signatures (`?EFFECT_DECL_`...`_RESTRICTED?`, `?WITH_EFFECT?`, and
 `?APPLY_EFFECT?` in `safety_53`, "Syntax proposals"). The
 [2026-11-19 discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.uvyw2c4zrz9e#heading=h.lidlepusgssk)
 evaluated the syntax for both generic associated effects on interfaces (such as
-`interface I { let E(^s): ...; fn Op(ref self) -> Self with_effect(E(^self)) }`)
-and higher-order functions (`buf(T).Transform`).
+`interface I { let E(^s):` ...`; fn Op(ref self) -> Self with_effect(E(^self))
+}`) and higher-order functions (`buf(T).Transform`).
 
 Starting points noted in `safety_53`: introduce an effect value type such as
 `Core.Effect`; use the same keyword-introduced syntax for `?WITH_EFFECT?` and
 `?APPLY_EFFECT?` (since `call` constraints aim to mirror function declarations
 as closely as practical); and use subtraction (or another operator such as `/`)
 from `Core.Effect` to specify _excluded_ effects rather than included effects.
-The `2026-11-19` discussion also sketched `no invalidate(...)` for exclusions.
+The `2026-11-19` discussion also sketched `no invalidate(`...`)` for exclusions.
 
 ### Options considered
 
-1.  **Parameters in the name declaration (`E(^y): ...`)** (`safety_53`, "Option:
+1.  **Parameters in the name declaration (`E(^y):` ...)** (`safety_53`, "Option:
     parameters in the name declaration"; `2026-11-19` option 1:
-    `let E(^s): effect no invalidate(^s);` and `E(^y): effect no ...^y...`;
+    `let E(^s): effect no invalidate(^s);` and `E(^y): effect no` ...`^y`...;
     `2026-11-24`)
     -   **Pluses:** Declares `E` as a generic with named inputs to the mapping
         (`safety_53`). Generalizes to generic associated types (and constants)
@@ -553,13 +553,13 @@ The `2026-11-19` discussion also sketched `no invalidate(...)` for exclusions.
 2.  **Positional parameters in the type (`Core.Effect(1)` / `effect(1)`)**
     (`safety_53`, "Option: positional parameters to effects"; `2026-11-19`
     option 2: `let E: effect(1) no invalidate(^$0);` and
-    `E: effect(1) no ... ^g0...`)
+    `E: effect(1) no` ... `^g0`...)
     -   **Pluses:** Avoids writing expressions like `E(^y)` before `:` in a
         pattern declaration; declares only the arity of the effect.
     -   **Minuses:** Parameters are unnamed, so any exclusions on that effect
         must reference them by number (`^$0`, or `^g0` in the `2026-11-19`
         `Transform` sketch).
-3.  **Dedicated keyword effect type with parameter list (`E: effect(^y) ...`)**
+3.  **Dedicated keyword effect type with parameter list (`E: effect(^y)` ...)**
     (`safety_53`, "Option: dedicated effect type starts with keyword and
     includes parameter list"; `2026-11-19` option 3:
     `let E: effect(^s) no invalidate(^s);`)
@@ -583,11 +583,11 @@ The `2026-11-19` discussion also sketched `no invalidate(...)` for exclusions.
         to constructs like `buf(T)`, which rewrite to parameterized classes in
         `Core` (`chandlerc`).
 5.  **`musteval call` lambda signature (`let E: musteval call(J: Core.PlaceSet)
-    -> Core.Effect where ...;`)** (`2026-11-19` option 5)
+    -> Core.Effect where` ...`;`)** (`2026-11-19` option 5)
     -   **Pluses:** Raised by `chandlerc` to test whether `call` syntax (with
         later sugar) fits if `E` is semantically a lambda.
     -   **Minuses:** Rejected because `E` is a generic, not a lambda: the
-        compiler deduces through it (like `class buf(T: ...)`, where `T` is
+        compiler deduces through it (like `class buf(T:` ...`)`, where `T` is
         deducible).
 6.  **Nested name scope in types for `^s` / `^y`** (`2026-11-19` option 6)
     -   **Pluses:** Avoids matching up two place parameters with the same name
@@ -614,7 +614,7 @@ aligns with the "name path" approach to `let`/`var` when redeclaring entities
 from another scope (`2026-11-24`). Options 4 and 5 were rejected during the
 `2026-11-19` discussion (`chandlerc`, `josh11b`).
 
-Other aspects of the syntax -- such as deduced or captured parameters in `[...]`
+Other aspects of the syntax -- such as deduced or captured parameters in `[`...`]`
 on `let`/`var` statements (discussed on `2026-11-24`) -- are out of scope of
 this decision, as are broader declaration forms sketched on `2026-11-19` (`let
 effect E(^s): Core.Effect;` and `let class C(T: type);`).
@@ -623,8 +623,8 @@ Remaining open sub-questions:
 
 -   Exact effect type spelling (`Core.Effect` versus `effect`).
 -   Exact effect-application keyword (`effect(E)` versus `with_effect(E)`).
--   Exact exclusion syntax (`- invalidate(...)` versus `/` versus
-    `no invalidate(...)`).
+-   Exact exclusion syntax (`- invalidate(`...`)` versus `/` versus
+    `no invalidate(`...`)`).
 
 ## Associated effects on interfaces and generic move invalidation
 

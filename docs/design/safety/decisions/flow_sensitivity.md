@@ -209,7 +209,7 @@ in the hybrid model, and how to represent local flow-sensitive state.
     you lose soundness, lose definition checking, flatten generics into
     transitive effects, or rebuild a parallel generic type system. _(Note:
     [safety_33](../units/safety_33_place_set_parameter_declarations.md) later
-    placed input overlap constraints in `[[...]]`.)_
+    placed input overlap constraints in `[[`...`]]`.)_
 -   **Two hybrid encoding patterns** (`safety_25`):
     1.  Two static types with flow-sensitive conversion control
         ([safety_26](../units/safety_26_initialized_and_unformed_state.md),

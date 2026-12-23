@@ -526,7 +526,7 @@ Whether `Core.Rc` should store its reference count in a private heap-allocated
 
 ### Options considered
 
-1.  **Private heap-allocated `Data` wrapper (`var t: T; var refs: ...;`)**
+1.  **Private heap-allocated `Data` wrapper (`var t: T; var refs:` ...`;`)**
     (`safety_52`, "Heap-allocated storage" and "Construction")
     -   **Pluses:** Keeps the choice of non-atomic (`Rc`) versus atomic (`Arc`)
         reference count on the smart pointer type rather than the owned type.
@@ -844,9 +844,9 @@ Recorded in the
 
 1.  **`Core.HeapArray(MaybeUnformed(T))` initialized to unformed on allocation
     and growth** (`safety_39` original `Buf` sketch)
-    -   `safety_39` originally declared `class Buf(T: HasUnformed & Move & ...)`
-        with `private var alloc: HeapArray(MaybeUnformed(T));`, initializing
-        spare capacity with `MaybeUnformed(T).MakeUnformed()`.
+    -   `safety_39` originally declared `class Buf(T: HasUnformed & Move &`
+        ...`)` with `private var alloc: HeapArray(MaybeUnformed(T));`,
+        initializing spare capacity with `MaybeUnformed(T).MakeUnformed()`.
     -   **Pluses:** Would provide hardening for elements between `size` and
         `capacity` directly through `MaybeUnformed(T)` (`2026-10-22`).
     -   **Minuses:** For types without an unformed state, `buf(T)` wants
@@ -971,7 +971,7 @@ Adopted option 4 (`safety_39`, "Resolved question") because it is simpler.
 What value representation should `Core.Box(T)` use, and whether a value
 parameter `b: Core.Box(T)` can yield a pointer or reference into `^b.Elt` (as in
 `fn ReturnSmuggledOk(b: Core.Box(i32)) -> C(^b.Elt);` in `safety_34`,
-`fn F[^A, T: I](..., b: Core.Box(T)) -> ^? ref i32;` in `safety_33b`, and
+`fn F[^A, T: I](`...`, b: Core.Box(T)) -> ^? ref i32;` in `safety_33b`, and
 `ReturnSneakierOkay` / `ReturnSmuggledOk` in `safety_summit_2025_07`).
 
 ### Options considered

@@ -1474,7 +1474,7 @@ generic `RunReset` invalidates `p` without inspecting `Widget`'s specialization.
 A `shared` _place set_ (a read-only thread-safe view) is distinct from a
 _`shared` place_ (a place permanently marked uninvalidatable by a `shared(^A)`
 effect). Capturing an unowned `shared` reference or a type carrying an unowned
-`shared` parameter into `CreateThread` emits `shared(...)` even when the place
+`shared` parameter into `CreateThread` emits `shared(`...`)` even when the place
 set is already `shared`, whereas moving a `Core.Arc` does not emit `shared(^Q)`
 on its `shared owned` parameter `^Q`:
 
@@ -1518,7 +1518,7 @@ fn ArcUnownedSharedParamError() {
 
 **Explanation:** Treating `shared ^Q ref` as a view lets ordinary functions read
 `Core.Arc` values without blocking `Core.Arc.Destroy` (`ArcReadSharedOk`), while
-emitting `shared(...)` on every unowned pointer or unowned `shared` parameter
+emitting `shared(`...`)` on every unowned pointer or unowned `shared` parameter
 crossing `CreateThread` prevents dangling worker-thread reads in both
 `ArcCaptureRefError` and `ArcUnownedSharedParamError`.
 
@@ -1532,7 +1532,7 @@ crossing `CreateThread` prevents dangling worker-thread reads in both
 When moving an owning object across `CreateThread`, applying the owner's
 `Core.Destroy` invalidation effect on the origin thread is required specifically
 to invalidate origin-thread pointers and references whose place sets are
-_already `shared`_ (and would therefore survive a `shared(...)` effect alone):
+_already `shared`_ (and would therefore survive a `shared(`...`)` effect alone):
 
 ```carbon
 fn ConsumeArc(var a: Core.Arc(i32));
@@ -1572,7 +1572,7 @@ also interacts with upward `shared` propagation in
 `^` takes a Carbon unary expression (the `unary` circle and above, excluding
 postfix pointer type `*`) with no top-level whitespace anywhere in `place-expr`
 (ordinary whitespace and operator-fixity rules apply inside grouping delimiters
-`(...)` and `[...]`). Top-level whitespace terminates `^`'s operand, keeping
+`(`...`)` and `[`...`]`). Top-level whitespace terminates `^`'s operand, keeping
 juxtaposed tuple types (`^A (i32, i32)*`) and whitespace-preceded leading-`.`
 designators (`^A .T*`, `^(A, B) .T*`) unambiguous while allowing `->`, numeric
 indices, `*`, `.(as T)`, `.(I.Elts)`, `.(a, b)`, and projections on
@@ -1632,12 +1632,11 @@ fn PackRefs[... each T: type](... ref each x: each T)
 ```
 
 **Explanation:** Disallowing top-level whitespace in `^`'s unary operand (while
-allowing whitespace inside `(...)` and `[...]`, and excluding `TypePostfix` `*`
-so trailing `*` forms the outer pointer type) resolves `^A (i32, i32)*`,
-`^A .T*` (including line-broken fluent style), and `^each x each T*` with one
-rule, while keeping `^p->any`, `^return.0`, `^*ptr`, `^A.(as i32)`,
-`^u.(HasT.Elts)`, `^pair.(a, b)`, and `^(b1, b2).Elt` free of outer
-parentheses.
+allowing whitespace inside `(`...`)` and `[`...`]`, and excluding `TypePostfix`
+`*` so trailing `*` forms the outer pointer type) resolves `^A (i32, i32)*`, `^A
+.T*` (including line-broken fluent style), and `^each x each T*` with one rule,
+while keeping `^p->any`, `^return.0`, `^*ptr`, `^A.(as i32)`, `^u.(HasT.Elts)`,
+`^pair.(a, b)`, and `^(b1, b2).Elt` free of outer parentheses.
 
 ## Adapter compatibility and `VoidBase*` widening
 
@@ -1956,7 +1955,7 @@ guards
 `Core.MaybeUnformed(T)` requires `T: Core.UnformedInit` (arbitrary-`T` storage
 uses `Core.Storage(T)`), user `impl`s of `Core.Default` and
 `Core.AssignUnformedWith` cannot target or instantiate to
-`Core.MaybeUnformed(...)` (while `Core.AssignWith`, `Core.ImplicitAs`, and
+`Core.MaybeUnformed(`...`)` (while `Core.AssignWith`, `Core.ImplicitAs`, and
 `Core.As` remain open, with `Core`'s `final match_first` forwarding block on
 `Core.AssignWithPrimitive` aligning generic and concrete `=` without minting
 _definitely initialized_ state), typed `init(^param)` rejects
@@ -2104,7 +2103,7 @@ fn CheckUnformedExplicit(v: Core.MaybeUnformed(box(i32))) -> bool {
 **Explanation:** Constraining `Core.MaybeUnformed(T)` to `T: Core.UnformedInit`
 closes the non-trivial destruction hole on arbitrary types (`NoUnformedHandle`)
 while moving container backing storage (`OnceCell`, `Core.Buf`) to
-`Core.Storage(T)`. Forbidding user `impl`s on `Core.MaybeUnformed(...)` for
+`Core.Storage(T)`. Forbidding user `impl`s on `Core.MaybeUnformed(`...`)` for
 `Core.Default`, keeping user `Core.ImplicitAs` results `_maybe unformed_` (so
 open-world `AssignWith`/`ImplicitAs`/`As` blankets remain legal), and enforcing
 typed `init` plus the two-type covariant-`init` exclusion close idempotence and
@@ -2387,7 +2386,7 @@ These tests exercise:
     `Core.Rc.owned` retention on value parameters, and associated place-set
     qualifier containment.
 3.  **Omitted `const` in non-writable parameter positions** and explicit
-    `.Widen(...)` helpers under non-pointer class invariance.
+    `.Widen(`...`)` helpers under non-pointer class invariance.
 
 ```carbon
 interface I {
@@ -2558,5 +2557,5 @@ retaining always-const erased external sets at const-preserving instantiation
 (`TestGetIntConst`), enforcing associated place-set qualifier containment
 (`HasConstField`), and retaining `Core.Rc.owned` on value parameters
 (`TestExtractRc`). Omitted `const` in non-writable parameters plus explicit
-`.Widen(...)` keeps `SubSlice` and `Frob` implementable in safe Carbon without
+`.Widen(`...`)` keeps `SubSlice` and `Frob` implementable in safe Carbon without
 class covariance.
