@@ -18,7 +18,7 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 -   [Trajectory 1: Safety Unit Markdown Analysis (`2026-11-07` to `2026-11-16`)](#trajectory-1-safety-unit-markdown-analysis-2026-11-07-to-2026-11-16)
     -   [Phase 1.1: Importing and normalizing safety units](#phase-11-importing-and-normalizing-safety-units)
     -   [Phase 1.2: Drafting `README.md` and proposal `#8118`](#phase-12-drafting-readmemd-and-proposal-8118)
--   [Trajectory 2: Evolving units, living design docs, and process (`2026-12-01` to `2026-12-19`)](#trajectory-2-evolving-units-living-design-docs-and-process-2026-12-01-to-2026-12-19)
+-   [Trajectory 2: Evolving units, living design docs, and process (`2026-12-01` to `2026-12-23`)](#trajectory-2-evolving-units-living-design-docs-and-process-2026-12-01-to-2026-12-23)
     -   [Phase 2.1: Syncing proposals, leads issues, and creating `decisions/`](#phase-21-syncing-proposals-leads-issues-and-creating-decisions)
     -   [Phase 2.2: Reverse-scanning units and tightening agent rules](#phase-22-reverse-scanning-units-and-tightening-agent-rules)
     -   [Phase 2.3: Incorporating open discussions and async Google Doc Q&A](#phase-23-incorporating-open-discussions-and-async-google-doc-qa)
@@ -31,6 +31,9 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
     -   [Phase 2.10: Designing and adversarially refining the proposal dependency DAG](#phase-210-designing-and-adversarially-refining-the-proposal-dependency-dag)
     -   [Phase 2.11: Syntax decisions, `#8336` adoption, and leads questions `#8344` & `#8347`](#phase-211-syntax-decisions-8336-adoption-and-leads-questions-8344--8347)
     -   [Phase 2.12: Prerequisite `#7640` and resolving Gap `#19` (first `P1` blocker)](#phase-212-prerequisite-7640-and-resolving-gap-19-first-p1-blocker)
+    -   [Phase 2.13: PR `#7640` adoption, `#5389` `Core.ExtReturn`, and cross-agent review protocol](#phase-213-pr-7640-adoption-5389-coreextreturn-and-cross-agent-review-protocol)
+    -   [Phase 2.14: Gap `#67` Items 1 and 2, no type filtering, and post-`P6` variance deferral](#phase-214-gap-67-items-1-and-2-no-type-filtering-and-post-p6-variance-deferral)
+    -   [Phase 2.15: Terse `=>` returns, design-doc authoring standard, and PR `#7640` (`eade577b`) sync](#phase-215-terse--returns-design-doc-authoring-standard-and-pr-7640-eade577b-sync)
 
 <!-- tocstop -->
 
@@ -51,7 +54,7 @@ explicit request) using
 | Trajectory | Conversation ID | Dates | Turns | `last_step_index` | Commit range |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | 1. Safety Unit Markdown Analysis | `26b3c8fe-b769-4c65-a595-c083ea978f7e` | `2026-11-07`–`2026-11-16` | 33 | `661` | `zorznrpu..voowvntq` (+ `intro` workspace for `#8118`) |
-| 2. Safety design docs and process | `fbd9b1f3-06a1-435f-b58e-6b1403bd56a2` | `2026-12-01`–`2026-12-19` | 369 | `12235` | `rqsowsnw..uvrksvry` |
+| 2. Safety design docs and process | `fbd9b1f3-06a1-435f-b58e-6b1403bd56a2` | `2026-12-01`–`2026-12-23` | 453 | `14137` | `rqsowsnw..mqyrqoty` |
 
 ## Cross-session lessons learned
 
@@ -102,6 +105,23 @@ explicit request) using
     widening, checked-generic `Core.UnformedInit`/`Core.Move` bypasses, and
     direct `Core.MaybeUnformed(CppConstField)` overwrites) plus closed-world
     roadmap violations.
+-   **Attacking compact rule sketches before multi-file propagation (`T2.378`,
+    `T2.445`):** Applying Workflow 1's pre-propagation rule-sketch attack
+    alongside a fast `flash` post-edit consistency check cut multi-file re-edit
+    churn while catching real bugs upfront (such as a `#5337` lookup cycle on
+    `Core.AssignWith`, `Core.UnformedNoop` custom `Core.Destroy` hardening
+    exemptions, `move_from` safe-adapter bypasses, and missing `*Primitive`
+    declarations).
+-   **Self-contained cross-agent handoff protocol (`T2.391`, `T2.449`):**
+    Expanding external PR feedback (`#7640`) to include a grounded concept
+    primer, "what works well" preservation list, verified diff citations, and
+    concrete counterexamples (rather than terse branch-local shorthand) drove
+    comprehensive, low-round-trip alignment across two `#7640` revisions.
+-   **Codifying the design-doc authoring standard (`T2.432`–`T2.438`):**
+    Auditing earlier edits against the original standalone final-state doc
+    instructions and enforcing a mechanical post-edit scan stripped inline
+    proposal/PR references, toolchain-internal names, and dense parenthetical
+    prose across the landing-target specs.
 
 ### Recurring agent failure modes
 
@@ -160,6 +180,22 @@ explicit request) using
     (including exact `proposal_roadmap.md` line counts) before adversarially
     attacking the rule sketch caused four full-tree re-edit passes and a
     1,071-line single commit that had to be split into six commits for review.
+-   **Abbreviated or ungrounded explanations (`T2.391`, `T2.426`, `T2.440`):**
+    Compressing complex design choices or cross-PR feedback into shorthand
+    referencing prior turns or ungrounded jargon ("defining-library sealing",
+    option codes without context) forced extra clarification turns before the
+    human or external PR agent could decide.
+-   **Drift from standalone final-state prose (`T2.432`–`T2.434`):** Incremental
+    gap-resolution and PR-alignment edits leaked inline proposal/PR references
+    (`#5434`, `#5389`, `#7640`), toolchain-internal terms (`Pass 1`/`Pass 2`),
+    and dense multi-clause parentheticals into landing-target spec docs until a
+    dedicated authoring standard and cleanup pass (`pytpttry..ostnkzwz`) reset
+    the baseline.
+-   **Uncritically accepting external `Alternatives considered` (`T2.392`):**
+    Endorsing `#7640`'s argument for leaving `Core.AssignWith` open on
+    `Core.MaybeUnformed(T)` without testing its own `Tag` example missed both
+    generic-vs-concrete `=` divergence and the parallel open-blanket problem on
+    `Core.AssignUnformedWith`.
 
 ### Room for improvement
 
@@ -190,6 +226,14 @@ explicit request) using
 -   **Verify subagent side-notes with the same bar as blockers:** Inspect the
     target file, anchor, or compiler rule directly before mentioning any
     subagent-reported issue to the human.
+-   **Keep `soundness_gaps.md` and `vision_and_invariants.md` in lockstep when
+    external PRs resolve local gaps:** Adopting `#7640` resolved parts or all of
+    several tracked gaps (`#27(3)`, `#63(1)-(2)`, `#68`, and parts of `#36`,
+    `#37`, `#54`) without updating their status in `soundness_gaps.md` or
+    trimming resolved items from `vision_and_invariants.md`.
+-   **Watch `trajectories.md` size:** This file is approaching ~1,000 lines;
+    split Trajectory 1 (or earlier Trajectory 2 phases) into
+    `process/trajectories/` at the next checkpoint per Workflow 5.
 
 ## Trajectory 1: Safety Unit Markdown Analysis (`2026-11-07` to `2026-11-16`)
 
@@ -253,7 +297,7 @@ an ask-before-guessing rule to `personality.md`. Trajectory 1 ended on
 `2026-11-16` after the original `~/carbon/safety` directory moved to
 `~/carbon/j/safety`, leaving the session's saved working directory broken.
 
-## Trajectory 2: Evolving units, living design docs, and process (`2026-12-01` to `2026-12-19`)
+## Trajectory 2: Evolving units, living design docs, and process (`2026-12-01` to `2026-12-23`)
 
 ### Phase 2.1: Syncing proposals, leads issues, and creating `decisions/`
 
@@ -716,3 +760,166 @@ target states, checked-generic `Core.UnformedInit`/`Core.Move` gating, and
 closed-world roadmap boundaries. Split the 11-file fix into six layered commits
 (`pmnmktml..uvrksvry`) on request and verified that a subagent-reported broken
 anchor at `initialization.md:35` was a false positive.
+
+### Phase 2.13: PR `#7640` adoption, `#5389` `Core.ExtReturn`, and cross-agent review protocol
+
+**Turns:** `T2.370`–`T2.395` (`2026-12-19`) | **Commits:** `rxymsuqx..vpxluwwp`
+
+> **T2.370:** In the future, a checkpoint can be committed without waiting for
+> me.
+
+> **T2.376:** We should assume that we will have the facilities of proposal
+> `#5389` to support category-preserving conversions.
+
+> **T2.381:** I agree there is an issue. Let me explain why I am interested in
+> including effects in extended types and then we can come up with a good
+> solution. Right now extended types support products, so we can have a return
+> returning multiple items and they can have different categories. To handle
+> error conditions, it would also be useful to be able to return a sum of
+> extended types, with different alternatives for success and failure cases,
+> with different payloads. There are other cases as well, such as associative
+> container operations that do something different if the key argument is
+> already present in the container. My expectation is that the effects of a call
+> will also depend on which return alternative is used. This would fall out
+> naturally if effects were part of the extended type. Somewhere in the open
+> discussion notes (not very recent) we decided on a layering of the different
+> kinds of effects on a function, including return effects, safety effects, and
+> others, see
+> [2025-09-11 open discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.0#bookmark=id.78o44njrscot)
+> and
+> [2025-09-10 open discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.0#heading=h.s17tjb1gmgrw).
+> An approach that might work would be to have an "Extended Return" of some sort
+> that could just be an ordinary extended type, but supports alternatives and
+> effects as well. What do you think?
+
+> **T2.391:** Do you still have `[internal paste]` in your context? I think we
+> should expand it to include more context. When communicating with another
+> agent, our aim should be to minimize the number of round trips, not be brief.
+> That agent likely only has context about `#7640`, and can't be assumed to know
+> anything about the safety design. Explanations should include the thinking
+> that leads to the conclusions, rationales, and examples that show the issues.
+> Be particularly careful about using terminology that is not grounded in the
+> context that will be available to them. Example: "Defining-library sealing". I
+> think it would also be worth including a "what works well for the safety story
+> section"
+
+**Summary:** Updated [workflows.md](workflows.md) with pre-propagation
+rule-sketch attacks, heading anchors over brittle line numbers, layered gap
+stacks, direct side-note checks, and direct checkpoint commits (`rxymsuqx`).
+Audited pending PR `#7640` (`f09dc314`) and adopted its compatible unformed
+state machinery (3-state local tracking + static-only `_uninitialized_`, six
+`unsafe interface`s, `Core.AssignUnformedWith` / sealed
+`Core.AssignToUnformedWith` / `Core.AssignDefaultOrUnformedWith`, `Core.Storage`
+`OnceCell`, and modifier order) in five layered commits (`xqpwopyv..sxkxlymo`).
+Added `#5389` extended-type dependencies (`xvozkwur`), then reflected on placing
+safety effects inside `Core.ExtType` and separated function call outcomes into a
+follow-on `Core.ExtReturn` layer (`szottmpm`, keeping `#5389` scoped to
+`Core.ExtType` and adding `ExtRet` ahead of `P16` in `tpmuwloo`). Moved shallow
+versus deep `[[may_overlap]]` out of [soundness_gaps.md](soundness_gaps.md) to
+an open question (`vpxluwwp`). Expanded the `#7640` feedback paste to a full
+self-contained cross-agent handoff, caught generic-vs-concrete `=` divergence on
+`#7640`'s own `Tag` example, and codified cross-agent communication and external
+rationale scrutiny rules by way of `/learn`.
+
+### Phase 2.14: Gap `#67` Items 1 and 2, no type filtering, and post-`P6` variance deferral
+
+**Turns:** `T2.396`–`T2.427` (`2026-12-19`–`2026-12-22`) | **Commits:**
+`lrunnzux..norsqlsn`
+
+> **T2.403:** I think having `^default` be mutable when all parameters are
+> mutable is something we should consider. In general, my expectation is that
+> developers are going to want to mutate parameters in the function body
+> declared with `ref` without `const`.
+
+> **T2.406:** I'm good with 2a and option P1 for 2b. Please bring the jj
+> workspace up to date with all the decisions made so far. In general going
+> forward, when staging edits in an undescribed jj change, jj describe it with a
+> short description (<72 characters, ideally just a few words). Update skills to
+> reflect this, not specific to the safety design workspace.
+
+> **T2.412:** I don't want to filter by matching type. I think there is a[n]
+> question about that where we are currently saying that we are not relying on
+> the type of place sets to do things like infer they are disjoint. I'm
+> concerned that with adapters, sum types, C++ unions, C++ casts, unsafe code
+> and so forth will not be reliable enough -- I want to limit how violations of
+> assumptions about the behavior of unsafe code escalates into undefined
+> behavior. Is the type filtering strictly necessary?
+
+> **T2.417:** I talked with Chandler and he agrees we don't want to filter using
+> types at this time. Let's go with 1C with no type filtering. Please record the
+> rationale I gave and reflect on the safety design and soundness gaps to see if
+> the "the automatic labeling of C++ functions to match the default for Carbon
+> functions as much as possible. The C++ rule needs to be broadly permissive of
+> different implementations that are still `const` correct" principle clears
+> anything else up.
+
+> **T2.424:** Since I think this question will be controversial, and there will
+> also be some decisions about the syntax, I think this belongs in its own
+> separate optional proposal, after P6.
+
+**Summary:** Fixed two local unformed-state nits (`lrunnzux`) and tightened
+workflow/rule instructions (`poryssyr`, plus `jj_review.md` short descriptions
+on staged `@` changes). Worked through Gap `#67` Items 1–2: adopted Option B2
+(`^default` becomes `mutable` when all contributing parameters are `mutable`,
+excluding value parameters per Blocker 3A in `norsqlsn`), Option P1 for omitted
+`maybe_const` class parameters (`^_1 maybe_const <= ^default`), and opened Gap
+`#78` for `.any` const/shared unions (`swnpyvwk`). Settled on no type-based
+place-set filtering and qualifier-only Option 1C for `.any` / `^default`
+narrowing alongside the C++ automatic-labeling principle (`pyktvlzl`), then
+simplified Gaps `#1`, `#2`, `#3`, `#4`, `#40`, `#56`, and `#78` under that rule
+and reaffirmed "shared XOR mutable" for C++ (`xwxqnnyv`). Reaffirmed invariance
+for non-pointer parameterized classes through `P1`–`P6` and deferred opt-in
+by-value class place-set variance (`implicit_from`) to a separate optional
+proposal after `P6` (`rutlurry`).
+
+### Phase 2.15: Terse `=>` returns, design-doc authoring standard, and PR `#7640` (`eade577b`) sync
+
+**Turns:** `T2.428`–`T2.453` (`2026-12-23`) | **Commits:** `wnxsxtkm..mqyrqoty`
+
+> **T2.429:** `#5389` defers answering this question for the same reason. Please
+> add to the safety design that `=>` determines the extended type of the return
+> from the extended type of the expression after the `=>`, including both the
+> category and place set, resolving the issue deferred from both `#5434` and
+> `#5389`.
+
+> **T2.432:** The design docs in `/docs/design/safety/` should describe the
+> final state, and not refer to proposals (except in the references section).
+> And in this case, I don't think `#5434` or `#5389` are relevant since they
+> didn't change anything about `=>`.
+
+> **T2.434:** Can you look back at my original instructions for writing those
+> document[s], reflect, and then suggest process improvements?
+
+> **T2.439:** Before we do that, there is an update on `#7640`, and an analysis
+> of it at `[local review analysis]`
+
+> **T2.444:** For 2.7.5, I'm fine with `#7640` deferring the question of how to
+> determine which are hardened, but that means the safety design needs to answer
+> that question using its flow-sensitive analysis. Do we have a good answer we
+> can include that meets the requirements? For the unsafe modifier order
+> question, I don't have an opinion, and would accept a decision made in another
+> proposal as long as it isn't flawed in some way.
+
+> **T2.451:** I'm fine with recommending 2A, though it would be good to include
+> your analysis about 2B. So let's recommend 1A with that motivation.
+
+**Summary:** Specified terse `=>` return extended-type and place-set inference
+(named functions and lambdas, public-only place sets, ephemeral decay, and
+flow-sensitive captures; `wnxsxtkm`). Codified the standalone final-state
+design-doc authoring standard and Workflow 1 gates (`usyyrtrx`) and ran a
+repository-wide cleanup removing inline proposal/PR references (`pytpttry`),
+marking `#8336` pending and replacing toolchain-internal terms (`ulozxxku`), and
+tightening dense post-Batch-4 prose (`ostnkzwz`). Reviewed PR `#7640`'s major
+update (`eade577b`) and aligned the safety design in six single-topic commits:
+`Core.DefaultOrUnformed` (`ResultT: Destroy`) and `final match_first`
+`Core.AssignWithPrimitive` forwarding (`vlrslvxp`); strict compile-time
+rejection and permissive `_maybe unformed_` rules + `README.md` fail-stop
+principle (`ytlyuzus`); safe-adapter custom-`Destroy` underlying-place guard
+(`xotxmtxy`); flow-sensitive initialization hardening sites using
+`reaching_unformed(q)` with zero signature effects (`rumsnztm`); Choices 1A
+(tracked-only pre-flow unformed-assignment lookup with associated-`Core.Effect`
+motivation), 2A (syntactic type-structure negative `Self` ban), and 3A (dropping
+the tautological all-`MaybeUnformed` `UnformedInvalid` check) (`kkkqzoyp`); and
+fresh-context consistency, test-case, readability, and roadmap fixes
+(`mqyrqoty`). Published the complete self-contained follow-up review for `#7640`
+(`eade577b`) to `[internal paste]`.
