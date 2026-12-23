@@ -1975,8 +1975,8 @@ class NoUnformedHandle {
 // `Core.Storage(NoUnformedHandle)` for arbitrary-`T` backing storage).
 fn BadMaybeUnformed(ref m: Core.MaybeUnformed(NoUnformedHandle));
 
-// ❌ Error: user `impl`s whose `Self` is (or can instantiate to)
-// `Core.MaybeUnformed(...)` are rejected for `Core.Default` (orphan-safe;
+// ❌ Error: user `impl`s of `Core.Default` whose `Self` type structure is a
+// bare type parameter or `Core.MaybeUnformed(...)` are rejected (orphan-safe;
 // breaks no open blankets).
 impl Core.MaybeUnformed(box(i32)) as Core.Default {
   fn Op() -> Core.MaybeUnformed(box(i32)) {

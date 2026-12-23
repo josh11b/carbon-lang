@@ -208,10 +208,12 @@ without a vtable (see
     representation.
     -   _Requirements:_ `StructT` must be non-empty with non-zero size; constant
         non-`MaybeUnformed` participating fields in `StructT` (and in
-        `Core.UnformedHarden.StructT`) must have trivial destructors; compatible
-        participating fields must be `private`; all-`MaybeUnformed`
-        participating fields are rejected unless distinguished by another field
-        or custom `Core.IsUnformed`.
+        `Core.UnformedHarden.StructT`) must have trivial destructors; and
+        compatible participating fields must be `private`. (Having
+        `Core.MaybeUnformed(...)` fields in `StructT` or declared on `Self`
+        already disables `Core.IsUnformed` synthesis, requiring an explicit
+        `unsafe impl as Core.IsUnformed` whose safety contract requires
+        distinguishing every unformed representation from all formed values.)
     -   _Destruction:_ For a _maybe unformed_ or static `Core.MaybeUnformed(T)`
         object, generated destruction guards both the custom `destroy` body and
         subobject destruction (non-participating fields and non-polymorphic
@@ -448,8 +450,10 @@ invalidate(^self.owned.any);`) and uses three companion interfaces in `Core`
     fn Op(ref self: Core.MaybeUnformed(Self), other: U) init(^self)
     invalidate(^self.owned.any);`, with `constraint Core.AssignUnformed { extend
     require impls Core.AssignUnformedWith(Self); }`): Uniform assignment valid
-    on both unformed and formed targets. Any `impl` whose `Self` is or can
-    instantiate to `Core.MaybeUnformed(...)` is rejected at its declaration.
+    on both unformed and formed targets. Any `impl` whose `Self` type structure
+    is a bare type parameter or `Core.MaybeUnformed(...)` is rejected at its
+    declaration (requiring a concrete non-`Core.MaybeUnformed` root type on
+    `Self`).
     Non-`final` `match_first` blankets in `Core` supply formed
     `T as Core.AssignWith(U)` from `Core.AssignUnformedWith(U)` and
     `(T: Core.AssignUnformed, U: Core.ImplicitAs(T))`. To keep those blankets
@@ -524,12 +528,14 @@ Simple assignment resolves witnesses in two passes without reading flow state in
 the typecheck pass:
 
 1.  **Typecheck pass:** For any `lhs: T` (tracked or untracked), resolves
-    `T as Core.AssignWith(U)` (fixing types and `rhs` conversions) and
-    speculatively records `T as Core.AssignToUnformedWith(U)` (if
-    `T: Core.UnformedInit`) and `T as Core.AssignDefaultOrUnformedWith(U)` (if
-    `T: Core.DefaultOrUnformed`) without failing the typecheck pass if absent.
-    For static `Core.MaybeUnformed(T)`, resolves
-    `T as Core.AssignToUnformedWith(U)` directly (never
+    `T as Core.AssignWith(U)` (fixing types and `rhs` conversions). For a
+    **tracked** `lhs: T`, also optionally records
+    `T as Core.AssignToUnformedWith(U)` (if `T: Core.UnformedInit`) and
+    `T as Core.AssignDefaultOrUnformedWith(U)` (if
+    `T: Core.DefaultOrUnformed`) without failing the typecheck pass if absent
+    (skipping this lookup on untracked targets such as `*p = rhs;` or container
+    elements, which are always formed). For static `Core.MaybeUnformed(T)`,
+    resolves `T as Core.AssignToUnformedWith(U)` directly (never
     `Core.MaybeUnformed(T)`).
 2.  **Flow-check pass:** Evaluates `lhs`'s place and evaluates `rhs` strictly
     before dispatching `=`, then selects using `lhs`'s **post-`rhs`** flow
@@ -677,9 +683,10 @@ storage, and `OnceCell.value`) uses `Core.Storage(T)` instead.
     through `shared ref`), read-only `Core.MaybeUnformed` member fields on
     member-wise composites, and methods opting into `Core.MaybeUnformed(Self)`
     on `self`.
--   **User `impl` rules:** Any user `impl` whose `Self` is or can instantiate to
-    `Core.MaybeUnformed(...)` is rejected for `Core.Default` (orphan-safe, since
-    `Core.Default` has no extra type parameter and admits no open blanket).
+-   **User `impl` rules:** Any user `impl` of `Core.Default` whose `Self` type
+    structure is a bare type parameter or `Core.MaybeUnformed(...)` is rejected
+    at its declaration (orphan-safe, since `Core.Default` has no extra type
+    parameter and admits no open blanket).
     `Core.AssignWith`, `Core.ImplicitAs`, and `Core.As` remain open so
     separate-compilation blankets (such as
     `impl forall [T: MyInterface] T as Core.AssignWith(LocalTag)` and

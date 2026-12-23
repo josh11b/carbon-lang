@@ -218,10 +218,11 @@ Agent soundness auditing (`2026-12-19`) noted three coupled consequences:
 -   `OnceCell(T: Core.Copy & Core.Destroy)` switches `private var value` from
     `Core.MaybeUnformed(T)` to `Core.Storage(T)` (with raw-storage
     initialization and explicit `T` destruction when `.Set`).
--   User `impl`s whose `Self` is or can instantiate to `Core.MaybeUnformed(...)`
-    are forbidden for `Core.Default` (orphan-safe, breaking no open blankets;
-    `#7640` also forbids `Core.AssignUnformedWith`, pending reconciliation of
-    its open-blanket interaction). `Core.AssignWith`, `Core.ImplicitAs`, and
+-   User `impl`s whose `Self` type structure is a bare type parameter or
+    `Core.MaybeUnformed(...)` are forbidden for `Core.Default` (orphan-safe,
+    breaking no open blankets) and `Core.AssignUnformedWith` (syntactic
+    type-structure rule; see the `2026-12-23` update below). `Core.AssignWith`,
+    `Core.ImplicitAs`, and
     `Core.As` stay open on `Core.MaybeUnformed(...)` so separate-compilation
     blankets (`impl forall [T: MyInterface] T as Core.AssignWith(LocalTag)`,
     `impl forall [Dest: MyInterface] MySource as Core.As(Dest)`) remain valid:
@@ -690,6 +691,49 @@ design docs (`extend final unsafe impl`, `extend unsafe base`; note that
 `toolchain/check/keyword_modifier_set.h` fixes `Extend -> Decl` but does not yet
 include `unsafe`, so `unsafe`'s final slot remains open for `#7640`).
 
+On `2026-12-23` (`josh11b`), three further refinements were settled while
+reviewing `#7640`'s update:
+
+-   **Optional pre-flow unformed-assignment lookup narrowed to tracked
+    `lhs: T`:** Keep optional witness lookup for
+    `Core.AssignToUnformedWith(U)` and `Core.AssignDefaultOrUnformedWith(U)` in
+    the typecheck pass (without error when absent), narrowed to **tracked**
+    `lhs: T` (skipping untracked targets such as `*p = rhs;` or container
+    elements). Moving witness lookup into the flow-check pass would force
+    interleaving `impl` lookup with the flow-check pass's CFG fixed-point loop
+    once `Core.AssignWith` / `Core.AssignToUnformedWith` carry an associated
+    `Core.Effect` -- motivated by assignment destroying external owners (such as
+    `Core.Rc(^Q, T)` invalidating `^Q.any`, arena handles, or scope guards),
+    imported C++ `operator=` carrying `unknown`, and ownership-transferring
+    `move` or pointer `[[overwrites]]` effects.
+-   **Syntactic type-structure negative `Self` ban on `Core.AssignUnformedWith`
+    (and `Core.Default`):** Reject any `impl` whose `Self` type structure is a
+    bare type parameter or `Core.MaybeUnformed(...)` (requiring a concrete
+    non-`Core.MaybeUnformed` root type on `Self`). A semantic reachability check
+    ("can instantiate to `Core.MaybeUnformed(...)` given constraints") was not
+    adopted: most tag/literal RHS types should implement `Core.ImplicitAs(T)`
+    (already handled by `AssignToUnformedWith` Arms 2-4), in-place builders
+    needing arbitrary `T: Core.UnformedInit & MyIface` would still be rejected,
+    semantic reachability only unlocks the narrow subset constrained on
+    interfaces `Core.MaybeUnformed(...)` can never implement (`Core.IsUnformed`,
+    `Core.UnformedNoop`, `Core.Default`), and it would require closed-world
+    negative reasoning that makes adding future `Core` `impl`s on
+    `Core.MaybeUnformed(T)` a breaking change. The syntactic rule stays simple
+    and forward-compatible with relaxing blankets later.
+-   **Drop the redundant all-`MaybeUnformed` compiler rule on
+    `Core.UnformedInvalid`:** Because `Core.MaybeUnformed(...)` fields in either
+    `StructT` or declared on `Self` already disable `Core.IsUnformed` synthesis
+    (forcing an explicit `unsafe impl as Core.IsUnformed`) and compatible
+    participating fields must be `private`, a rule rejecting all-`MaybeUnformed`
+    declared fields "unless another non-`MaybeUnformed` field or custom
+    `Core.IsUnformed` distinguishes unformed from formed" is tautological.
+    (A stricter non-tautological guardrail rejecting `Core.UnformedInvalid` when
+    every participating field has `Core.MaybeUnformed(...)` as _both_ its
+    declared type on `Self` and its `StructT` type was noted as an alternative
+    if a compile-time check against the `OptionalBox` mistake is desired, at the
+    cost of false positives on classes storing a reserved pointer sentinel
+    inside `Core.MaybeUnformed(Ptr(T))`.)
+
 ### Agent analysis
 
 Agent adversarial auditing (`2026-12-19`) identified six soundness and
@@ -712,12 +756,13 @@ checked-generics refinements folded into
     elements under separate compilation, while forbidding temporary unforming
     without `move_from(^self)` blocks aliased-`other` unformed reads.
 -   **Two-pass, post-`rhs` 3-state `=` dispatch and return-slot non-aliasing:**
-    Pass 1 speculatively records `AssignToUnformedWith` and
-    `AssignDefaultOrUnformedWith` without reading flow state; Pass 2 selects
-    Rules 1/2/3 from `lhs`'s **post-`rhs`** flow state (demoting `_definitely
-    unformed_` `lhs` to Rule 3 whenever a user conversion or `Core.Copy.Op` can
-    mutate `^lhs`), and Rule 2 elides a temporary into `&lhs` only when `rhs`
-    cannot read or write `^lhs` (not even `const`).
+    The typecheck pass optionally records `AssignToUnformedWith` and
+    `AssignDefaultOrUnformedWith` for tracked `lhs: T` without reading flow
+    state; the flow-check pass selects Rules 1/2/3 from `lhs`'s **post-`rhs`**
+    flow state (demoting `_definitely unformed_` `lhs` to Rule 3 whenever a user
+    conversion or `Core.Copy.Op` can mutate `^lhs`), and Rule 2 elides a
+    temporary into `&lhs` only when `rhs` cannot read or write `^lhs` (not even
+    `const`).
 -   **`Core.AssignToUnformedWith` Arm 3 TOCTOU re-check, Arm 4 `Core.Move` +
     `Core.Destroy`, and `[[overwrites]]` on pointers:** Arm 3 materializes
     `other as T` and re-checks `Core.IsUnformed(self)` before initializing

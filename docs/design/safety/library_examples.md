@@ -1087,8 +1087,8 @@ fn Core.MakeUnformed[T: Core.UnformedInit & Core.Destroy](
 //   `T`'s `invalidate` effects and `[[ignores]]` contracts using `T`'s
 //   unformed-safe destruction rule). Does NOT implement `Core.IsUnformed`
 //   (callers invoke `value.(T.impl(Core.IsUnformed.Op))()`).
-// - Rejects user `impl`s whose `Self` is or can instantiate to
-//   `Core.MaybeUnformed(...)` for `Core.Default` (orphan-safe). Leaves
+// - Rejects user `impl`s of `Core.Default` whose `Self` type structure is a
+//   bare type parameter or `Core.MaybeUnformed(...)` (orphan-safe). Leaves
 //   `Core.AssignWith`, `Core.ImplicitAs`, and `Core.As` open to preserve
 //   separate-compilation blankets; `Core`'s `final match_first` forwarding
 //   block aligns generic and concrete `=` whenever `T` satisfies
@@ -1629,8 +1629,10 @@ constraint Core.AssignWith(U: type) {
 }
 
 // Safe uniform assignment valid on both unformed and formed targets. `impl`s
-// whose `Self` is or can instantiate to `Core.MaybeUnformed(...)` are rejected;
-// `ref self` must remain unannotated and function-scoped non-escaping (see
+// whose `Self` type structure is a bare type parameter or
+// `Core.MaybeUnformed(...)` are rejected (requiring a concrete
+// non-`Core.MaybeUnformed` root type on `Self`); `ref self` must remain
+// unannotated and function-scoped non-escaping (see
 // `initialization.md#assignment-to-unformed-and-maybe-unformed-targets`).
 interface Core.AssignUnformedWith(U: type) {
   require impls Core.UnformedInit;
