@@ -1096,8 +1096,10 @@ fn Core.MakeUnformed[T: Core.UnformedInit & Core.Destroy](
 //   (never user `ImplicitAs`).
 // - `T -> Core.MaybeUnformed(T)` is safe (implicit, category-preserving) for
 //   initializing expressions, `const` refs/pointers, tracked non-escaping
-//   mutable reference call arguments (for `T: Core.UnformedInit`; no local
-//   `let ref` bindings or escaping returns/parameters), and bit-preserving or
+//   mutable reference call arguments (whose underlying tracked place's own
+//   declared type implements `Core.UnformedInit` -- blocking custom-`Destroy`
+//   safe-adapter projections and `let ref` aliases -- with no local `let ref`
+//   bindings or escaping returns/parameters), and bit-preserving or
 //   copyable values; mutable `T* -> Core.MaybeUnformed(T)*` and untracked or
 //   escaping mutable refs require `unsafe as`.
 // - `Core.MaybeUnformed(T) -> T` is a built-in (non-`ImplicitAs`/`As`)

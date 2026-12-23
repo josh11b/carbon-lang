@@ -423,9 +423,10 @@ unformed_) plus static-only _uninitialized_:
     direct-init and whole-object `Core.MaybeUnformed(Composite)` conversion)
     while member tracking continues; once all members are _definitely
     initialized_, the composite becomes _definitely initialized_. Leaving a
-    temporarily unformed `T` field unformed at scope exit is rejected on any
-    enclosing object that is not a member-wise synthesized composite (such as a
-    class with a custom `destroy`).
+    temporarily unformed `T` field unformed at scope exit or across calls is
+    rejected whenever the actual enclosing root place's declared type is not a
+    member-wise synthesized composite (such as a class with a custom `destroy`,
+    or a custom-`destroy` safe adapter wrapping a composite).
 
 ### Assignment to unformed and maybe-unformed targets
 
@@ -608,9 +609,22 @@ using category-preserving extended-type conversions:
     for initializing expressions, `const` references and `const` pointers,
     copyable or bit-preserving value expressions, and **tracked, non-escaping
     mutable reference call arguments** (locals and temporarily unformed fields
-    whose type has an unformed state -- containing no transitive
-    `Core.CppCompat.Const` subobjects -- never untracked mutable references such
-    as `*p` or container elements such as `items.Ref(0)`).
+    whose underlying tracked place's own declared type implements
+    `Core.UnformedInit` -- containing no transitive `Core.CppCompat.Const`
+    subobjects -- never untracked mutable references such as `*p` or container
+    elements such as `items.Ref(0)`).
+    -   Every operation that can transition a tracked place `p` to unformed or
+        _maybe unformed_ -- safe mutable `ref T -> ref Core.MaybeUnformed(T)`,
+        non-destructive `~`, and any call whose `move_from(^A)` overlaps `^p`,
+        resolved through `let ref` aliases and safe-adapter casts (`b as T`) --
+        requires `p`'s own declared type to implement `Core.UnformedInit`. In
+        particular, a safe adapter declaring a custom `Core.Destroy` (including
+        chained safe adapters inheriting its lack of `Core.UnformedInit`) cannot
+        be unformed through `b as T` without `unsafe as`, whereas a
+        custom-destructor-free safe adapter inherits `T`'s `Core.UnformedInit`
+        and remains eligible, and an individual `Core.UnformedInit` field of a
+        safe-adapted composite may still be temporarily unformed and restored
+        within the function body.
     -   Safe mutable `ref T -> ref Core.MaybeUnformed(T)` applies strictly to
         direct function-call arguments (forbidding local `let ref` bindings) and
         is rejected whenever the callee's return type or any other parameter's
@@ -818,14 +832,18 @@ For a direct singleton move `~x`:
     destruction unconditionally at scope exit) whenever every subsequent path
     either leaves `x` genuinely _definitely unformed_ until scope exit or
     directly re-initializes `x` by way of Rule 2 direct in-place initialization
-    (with no live `Core.MaybeUnformed(T)*` pointer or reference observing `x`).
+    (with no live `Core.MaybeUnformed(T)*` pointer or reference observing `x`);
+    on a safe-adapter projection `~(b as T)`, destructive move additionally
+    requires `b`'s underlying type to permit the move without bypassing a custom
+    `Core.Destroy`.
 -   Whenever `x` can be observed as `Core.MaybeUnformed(T)` or enter
     _maybe unformed_ (across a control-flow join, `Core.MaybeUnformed(T)`
     conversion/call/live pointer, broad demotion, `Core.MakeUnformed`,
     `move_from`, or partial member re-initialization followed by whole-object
-    assignment or unformed-safe destruction), `T: Core.UnformedInit` is required
-    and `~x` must write `T.impl(Core.UnformedInit.Op)()` (plus hardening when
-    enabled) into `x` before any such observation or transition.
+    assignment or unformed-safe destruction), the underlying tracked place's own
+    declared type must implement `Core.UnformedInit` and `~x` must write
+    `T.impl(Core.UnformedInit.Op)()` (plus hardening when enabled) into `x`
+    before any such observation or transition.
 
 A non-destructive move across a call is tracked by flow sensitivity and the
 `move_from` effect.

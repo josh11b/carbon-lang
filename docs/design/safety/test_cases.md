@@ -1799,6 +1799,40 @@ fn BadStripMaybeConst[^A](const ^A ref x: Core.CppCompat.Const(i32))
   return x;
 }
 
+class GuardedBox {
+  adapt box(i32);  // Safe adapter with custom `Destroy` -> no `Core.UnformedInit`.
+  impl as Core.Destroy { fn Op(ref self) { Core.Print(*(self as box(i32))); } }
+}
+
+class PlainBox {
+  adapt box(i32);  // No custom `Destroy` -> inherits `box(i32)`'s `Core.UnformedInit`.
+}
+
+fn UnformMaybeBox(ref m: Core.MaybeUnformed(box(i32)))
+    move_from(^m) invalidate(^m.owned.any) {
+  Core.MakeUnformed(ref m);
+}
+fn MoveFromBox(ref b: box(i32)) move_from(^b) invalidate(^b.owned.any) {
+  var _ = ~b;
+}
+
+fn SafeAdapterUnformedGuard() {
+  var gb: GuardedBox = box(i32).Make(1) as GuardedBox;
+  // ❌ Error: underlying tracked place `gb` (`GuardedBox`) lacks `Core.UnformedInit`.
+  UnformMaybeBox(ref (gb as box(i32)));
+  // ❌ Error: `let ref` alias resolves to `^gb` (`GuardedBox`), still rejected.
+  let ref r: box(i32) = gb as box(i32);
+  UnformMaybeBox(ref r);
+  // ❌ Error: `move_from(^b)` overlaps `^gb`, whose declared type lacks `Core.UnformedInit`.
+  MoveFromBox(ref (gb as box(i32)));
+
+  var pb: PlainBox = box(i32).Make(2) as PlainBox;
+  // ✅ Allowed: `PlainBox` has no custom `Destroy` and inherits `Core.UnformedInit`.
+  UnformMaybeBox(ref (pb as box(i32)));
+  var pb2: PlainBox = box(i32).Make(3) as PlainBox;
+  MoveFromBox(ref (pb2 as box(i32)));
+}
+
 fn OverwriteUnformed[U: Core.UnformedInit & Core.Copy & Core.Destroy](
     ref m: Core.MaybeUnformed(U), ^ new_val: U)
     init(^m) invalidate(^m.owned.any) {

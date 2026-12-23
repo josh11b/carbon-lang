@@ -619,6 +619,16 @@ these rules:
     `Core.MaybeUnformed(T)` from implementing `Core.ImplicitAs(T)` prevents
     checked generics (`fn G[U: Core.ImplicitAs(T)](u: U) -> T`) from bypassing
     flow checking.
+-   **Safe-adapter custom-`Destroy` underlying-place guard (`2026-12-23`):**
+    Safe adapters declaring a custom `Core.Destroy` do not inherit `T`'s
+    `Core.UnformedInit`, yet `b as T` is a safe reference conversion to `ref T`.
+    Requiring the underlying tracked place's own declared type (resolved through
+    `let ref` aliases and safe-adapter casts) to implement `Core.UnformedInit`
+    across safe mutable `ref T -> ref Core.MaybeUnformed(T)`, non-destructive
+    `~`, and overlapping `move_from(^A)` calls blocks unforming `b` behind its
+    custom destructor (including chained adapters), while still allowing
+    custom-destructor-free safe adapters and local temporary unforming/restoring
+    of individual `Core.UnformedInit` fields inside a safe-adapted composite.
 
 ## Unformed-state `unsafe interface`s, `Core.IsUnformed` synthesis, and `Core.AssignUnformedWith`
 
