@@ -57,10 +57,11 @@ a design rule, library signature, or gap fix:
     holding a `disjoint owned` container, a payload destructor mutating an
     external owner (`ClearOnDrop(^items)`), custom `abstract ^Q`, and
     self-destruction cycles.
-4.  **Mutability and `maybe_const`:** Test mixed `const` and mutable arguments
-    deducing one `^A`, invariant parameter positions (`Core.Slice(^A T)`),
-    pointer parameters naming an enclosing `maybe_const` class parameter, and
-    active immutable borrows (`let v: T = x;`) across mutations or callbacks.
+4.  **Mutability and const-preservation:** Test mixed read-only and mutable
+    arguments deducing one `^A`, invariant parameter positions
+    (`Core.Slice(^A T)`), pointer parameters naming an enclosing
+    const-preserving class parameter, and active immutable borrows
+    (`let v: T = x;`) across mutations or callbacks.
 5.  **Checked generics and erasure:** Instantiate generic `T` with a type
     carrying erased external place sets, unknown value representation (copy
     versus reference), unknown destructor effects, `final impl`,
@@ -68,7 +69,7 @@ a design rule, library signature, or gap fix:
     against any "is or can instantiate to" ban, and generic-vs-concrete
     substitution equivalence.
 6.  **Higher-order functions and effect parameters:** Test `Core.Effect`,
-    place-parameterized `E(^y)`, excluded effects (`- invalidate(...)`),
+    place-parameterized `E(^y)`, excluded effects (`- invalidate(`...`)`),
     `E(^none)`, `^return` parameterization, and associated effects.
 7.  **Inheritance and dynamic polymorphism:** Test `base class` place-set
     parameters, `dyn` interfaces, `^A.(as T)` downcast erasure, virtual effect
@@ -377,10 +378,14 @@ for the human to edit and file.
     helper types, invented wrapper namespaces solely to dodge a collision (use
     the natural name and note the collision as a tradeoff), internal-only URLs,
     or local `process/` / `decisions/` / `units/` paths. Use full
-    `https://github.com/carbon-language/carbon-lang/blob/trunk/...` URLs rather
-    than repository-relative `/docs/...` links, which break on GitHub Issues.
-    State each tradeoff in one plain, concrete sentence rather than compressed
-    shorthand.
+    `https://github.com/carbon-language/carbon-lang/blob/trunk/`... URLs rather
+    than repository-relative `/docs/`... links, which break on GitHub Issues.
+    Use plain prose (or _italics_ when visual distinction helps) for model
+    states such as mutable, always-const, and const-preserving, reserving
+    backticks strictly for literal text appearing in source code and keeping
+    prose ellipses (...) outside backticks in inline text unless `...` is
+    literal source syntax such as Carbon's `...` variadic operator. State each
+    tradeoff in one plain, concrete sentence rather than compressed shorthand.
 4.  **Adversarially review -- then verify "blockers" against the compiler:** Run
     a fresh-context adversarial review checking parser/keyword hazards,
     soundness, missing alternatives, scope, neutrality, and Carbon

@@ -140,9 +140,15 @@ Landing-target specification docs (`docs/design/safety/*.md`, excluding
     diffs. State rules in language terms (never toolchain-internal names such as
     `DestroyImpl`, `SubobjectDestroy`, `TypePrefix`/`TypePostfix`, `IntLiteral`
     tokens, or "canonical constant IDs"; use _typecheck pass_ and _flow-check
-    pass_ rather than `Pass 1`/`Pass 2`), and apply Strunk's rules (active
-    voice, positive form, concrete language, omit needless words; break up dense
-    multi-clause parenthetical bullets).
+    pass_ rather than `Pass 1`/`Pass 2`), use mutable, always-const, and
+    const-preserving (without backticks -- using _italics_ if visual distinction
+    is needed -- and never `maybe_const`) for the three model-level place-set
+    mutability states while reserving backticks strictly for literal text
+    appearing in source code (such as the `const` or `mutable` keywords) and
+    keeping prose ellipses (...) outside backticks in inline text unless `...`
+    is literal source syntax such as Carbon's `...` variadic operator, and
+    apply Strunk's rules (active voice, positive form, concrete language, omit
+    needless words; break up dense multi-clause parenthetical bullets).
 
 ## Authority hierarchy
 
@@ -182,4 +188,4 @@ links):
 | Leads question filed (`#NNNN`) | Inspect the filed issue with read-only `gh`, then link it across all active files tracking that open question: affected specification docs (inline open-question callout and `## References`), matching `decisions/` packets (`**Related:**` and open-question text), and [vision_and_invariants.md](vision_and_invariants.md#settled-semantics-versus-provisional-spellings-and-open-areas) when listed there; run a post-edit search across all non-frozen safety docs for the open question's wording so no active file is missed. |
 | Proposal drafted or accepted | Update owned `decisions/` packet `**Status:**` to `proposed (#NNNN)` or `accepted (#NNNN)`, and populate the landed design docs' `## Alternatives considered` and `## References` sections. |
 | Milestone completed, session ending, or explicit request | Checkpoint-update [trajectories.md](trajectories.md) from its `last_step_index` cursor per [Workflow 5](workflows.md#workflow-5-update-the-trajectory-log) (do not update on every routine design commit). |
-| Any Markdown edit | Run `prek` per [the prek skill](/.agents/skills/prek/SKILL.md) until clean (`./scripts/jj_prek.sh` when `.jj/` exists, `prek run --files ...` in Git checkouts; re-run after auto-wraps). |
+| Any Markdown edit | Run `prek` per [the prek skill](/.agents/skills/prek/SKILL.md) until clean (`./scripts/jj_prek.sh` when `.jj/` exists, `prek run --files` ... in Git checkouts; re-run after auto-wraps). |

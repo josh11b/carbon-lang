@@ -71,6 +71,14 @@ under `.agents/skills`.
 -   **Make each point stand alone.** A reader has none of the discussion that
     produced it. State the rule, and enough of the reason to apply it, without
     assuming knowledge of the change that motivated it.
+-   **Use backticks only for literal code text.** Wrap text in backticks
+    (`` ` ``...`` ` ``) only when referring specifically to literal text
+    appearing in source code, commands, identifiers, or paths. Keep prose
+    ellipses (...) outside backticks in inline text unless `...` is literal
+    source syntax such as Carbon's `...` variadic operator (for example, write
+    `Foo(`...`)` rather than `Foo(...)`). Do not backtick abstract model
+    concepts or semantic states that are not source-code tokens; use _italics_
+    if they need visual distinction.
 
 ## Naming
 
