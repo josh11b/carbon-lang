@@ -161,7 +161,8 @@ a design rule, library signature, or gap fix:
 1.  **Shard by orthogonal invariant, not only by file:** Assign separate passes
     for:
     -   Syntax and grammar versus `toolchain/lex/` and `toolchain/parse/`.
-    -   [library_examples.md](../library_examples.md) declarations versus topic
+    -   [core_interfaces.md](../core_interfaces.md) and
+        [library_examples.md](../library_examples.md) declarations versus topic
         docs.
     -   `decisions/` human decisions versus landing-target specification docs.
     -   One safety category (ownership, mutability, initialization, threads,
@@ -209,14 +210,18 @@ constraints:
     genuinely multi-part docs (`places.md`, `mutability.md`,
     `alias_tracking.md`, `flow_sensitivity.md`, `data_race_safety.md`) along
     natural conceptual seams, build thin cross-cutting catalogs (`README.md`,
-    `mechanisms.md`, `safety_effects.md`) incrementally, land
-    [library_examples.md](../library_examples.md) whole after the language
-    specifications, and land [test_cases.md](../test_cases.md) last as a **plain
-    non-proposal PR** (stripping all `process/`, `decisions/`, and `units/`
-    links first).
-3.  **Complete coverage:** Map every landing-target design-doc section and every
-    relevant packet in `decisions/` to an owning proposal so no rationale or
-    alternative is dropped. Keep late-layer boundaries (such as data-race safety
+    `mechanisms.md`, `safety_effects.md`) incrementally, keep safety updates to
+    standard `Core` interfaces ([core_interfaces.md](../core_interfaces.md)) in
+    their own dedicated proposal separate from the zero-decision class catalog
+    ([library_examples.md](../library_examples.md), which lands whole after the
+    language specifications), and land [test_cases.md](../test_cases.md) last as
+    a **plain non-proposal PR** (stripping all `process/`, `decisions/`, and
+    `units/` links first).
+3.  **Complete coverage:** Map every landing-target design-doc section, every
+    existing `/docs/design/` doc outside `docs/design/safety/` whose rules or
+    `Core` interfaces change, and every relevant packet in `decisions/` to an
+    owning proposal so no rationale, alternative, or `trunk` doc sync is
+    dropped. Keep late-layer boundaries (such as data-race safety
     and interop while their major open design clusters remain unresolved)
     appropriately coarse so early-layer proposals stay concrete without
     over-specifying unsettled downstream splits. Prefer heading anchors or
@@ -273,12 +278,19 @@ Keep the living-design versus proposal split clean:
 Before handing a proposal draft to a human, run **four adversarial gates in a
 fresh reviewer context** and record each gate's required output:
 
-1.  **Closed-world dependency gate** _(required output: concept/effect/link
-    inventory)_: List every safety concept, keyword, type, constraint, effect,
-    and relative file link appearing in the proposal and its living design-doc
-    diffs. Fail if any is absent from `trunk` + declared prerequisites + this
-    proposal. Future-work notes may name deferred topics conceptually but must
-    not introduce unlanded syntax or links into normative rules or examples.
+1.  **Closed-world dependency and doc-sync gate** _(required output:
+    concept/effect/link inventory + non-safety `/docs/design/` checklist)_:
+    List every safety concept, keyword, type, constraint, effect, and relative
+    file link appearing in the proposal and its living design-doc diffs. Fail
+    if any is absent from `trunk` + declared prerequisites + this proposal.
+    Future-work notes may name deferred topics conceptually but must not
+    introduce unlanded syntax or links into normative rules or examples. Verify
+    also that the proposal updates every existing `/docs/design/` document
+    outside `docs/design/safety/` whose rules, syntax, or `Core` interfaces it
+    directly amends (per
+    [proposal_roadmap.md](proposal_roadmap.md#non-safety-docsdesign-updates)),
+    while keeping `core/prelude/` and `toolchain/` as separate implementation
+    work.
 2.  **Provenance and grounding gate** _(required output: `decisions/`-to-
     subsection coverage map + URL audit)_: Verify every owned `decisions/`
     packet maps to dedicated subsections under `Alternatives considered`. Fail

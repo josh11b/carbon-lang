@@ -49,6 +49,10 @@ This effort has two goals:
         [library_examples.md](../library_examples.md), while
         [test_cases.md](../test_cases.md) lands last as a plain PR rather than a
         formal evolution proposal).
+    -   Updates existing `/docs/design/` documents outside `docs/design/safety/`
+        whose rules, syntax, or `Core` interfaces the proposal directly amends
+        (keeping `core/prelude/` and `toolchain/` as separate implementation
+        work).
     -   May leave open questions documented when none of the proposal's own
         decisions depend on the answer.
 
@@ -60,11 +64,14 @@ Work proceeds in three stages:
     [soundness_gaps.md](soundness_gaps.md) in sync.
 2.  **Design the proposal dependency DAG**
     ([proposal_roadmap.md](proposal_roadmap.md)): slice landing-target design
-    docs, `decisions/` packets, and open gaps into coherent single-topic
-    proposals. Cross-cutting docs such as `safety_effects.md`'s effect catalog
-    grow incrementally as safety categories land,
-    [library_examples.md](../library_examples.md) lands whole after the language
-    specifications to avoid rewriting placeholder stubs, and
+    docs, `decisions/` packets, non-safety `/docs/design/` updates, and open
+    gaps into coherent single-topic proposals. Cross-cutting docs such as
+    `safety_effects.md`'s effect catalog grow incrementally as safety categories
+    land, safety updates to standard `Core` interfaces
+    ([core_interfaces.md](../core_interfaces.md)) land in their own dedicated
+    proposal separate from the zero-decision class catalog
+    ([library_examples.md](../library_examples.md), which lands whole after the
+    language specifications to avoid rewriting placeholder stubs), and
     [test_cases.md](../test_cases.md) lands last as a plain PR (not a formal
     evolution proposal) to guide implementation.
 3.  **Draft and adversarially verify each proposal** using
@@ -94,7 +101,7 @@ document. Every subdirectory holds working or historical material.
 
 | Path | Role | Mutable? | May landed docs or proposals link here? |
 | :--- | :--- | :--- | :--- |
-| `docs/design/safety/*.md` except `test_cases.md` (21 files) | Landing-target specification docs (`README.md`, `terminology.md`, mechanisms, categories, interop, `library_examples.md`) | Yes | Yes, when already on `trunk` or introduced by the proposal or its prerequisites (plus `/docs/design/`, `/docs/project/`, accepted proposals, and public specs) |
+| `docs/design/safety/*.md` except `test_cases.md` (22 files) | Landing-target specification docs (`README.md`, `terminology.md`, mechanisms, categories, interop, `core_interfaces.md`, `library_examples.md`) | Yes | Yes, when already on `trunk` or introduced by the proposal or its prerequisites (plus `/docs/design/`, `/docs/project/`, accepted proposals, and public specs) |
 | `docs/design/safety/test_cases.md` | Landing-target regression and implementation test suite (lands last as a plain non-proposal PR; currently holds temporary links into `process/`, `decisions/`, and `units/` that must be stripped before landing) | Yes | **No** from earlier specification docs or earlier proposals |
 | `docs/design/safety/process/` | Working process docs, invariants, playbooks, `soundness_gaps.md`, [trajectories.md](trajectories.md), [proposal_roadmap.md](proposal_roadmap.md) | Yes | **No** |
 | `docs/design/safety/decisions/` | Decision and provenance ledger staging proposal `Alternatives considered` sections (see [decisions/README.md](../decisions/README.md)) | Yes | **No** |
@@ -131,9 +138,10 @@ Landing-target specification docs (`docs/design/safety/*.md`, excluding
     safety-category docs (`mutability.md`, `temporal_safety.md`,
     `initialization.md`, `data_race_safety.md`). Place open questions inline in
     detail sections and save future work for `## Future work` near the end.
-    Complete standard-library declarations belong in
-    [library_examples.md](../library_examples.md); topic docs elide everything
-    unrelated to the point being made.
+    Complete standard `Core` interface declarations belong in
+    [core_interfaces.md](../core_interfaces.md) and complete standard-library
+    class declarations belong in [library_examples.md](../library_examples.md);
+    topic docs elide everything unrelated to the point being made.
 -   **Style precedent, language-level wording, and conciseness:** Verify
     formatting, tone, and reference conventions against `/docs/design/` on
     `trunk` and this checklist rather than mirroring recent working-branch
@@ -181,7 +189,7 @@ links):
 
 | Trigger | Required updates |
 | :--- | :--- |
-| Doc-drift fix matching an existing human decision | 1. Affected specification docs and [library_examples.md](../library_examples.md).<br>2. Minimal valid and invalid cases in [test_cases.md](../test_cases.md).<br>3. Matching entry in [soundness_gaps.md](soundness_gaps.md).<br>4. Note in `decisions/` `### Agent analysis` if the drift exposed new analysis. |
+| Doc-drift fix matching an existing human decision | 1. Affected specification docs, [core_interfaces.md](../core_interfaces.md), and [library_examples.md](../library_examples.md).<br>2. Minimal valid and invalid cases in [test_cases.md](../test_cases.md).<br>3. Matching entry in [soundness_gaps.md](soundness_gaps.md).<br>4. Note in `decisions/` `### Agent analysis` if the drift exposed new analysis. |
 | Semantic rule change in a specification doc _(requires human approval first)_ | All items above, plus promoting the human-weighed options and rationale into `decisions/` with date and source and dropping redundant text from `### Agent analysis`. |
 | Syntax or keyword change _(requires human approval first)_ | All items above, plus updating [library_examples.md](../library_examples.md#provisional-spellings-and-conventions) and active `process/` docs ([vision_and_invariants.md](vision_and_invariants.md), [workflows.md](workflows.md), [proposal_roadmap.md](proposal_roadmap.md)), verifying against `toolchain/lex/token_kind.def` and relevant `toolchain/parse/` handlers (`precedence.cpp`, `handle_expr.cpp`, `handle_binding_pattern.cpp`, `handle_function.cpp`), and running a post-edit search across all non-frozen safety docs (`docs/design/safety/*.md`, `decisions/*.md`, `process/*.md` excluding `trajectories.md`) to account for every remaining match. |
 | Unreviewed soundness gap or conflict found | Add to [soundness_gaps.md](soundness_gaps.md) with a concrete counterexample and candidate options. Do **not** alter specification-doc semantics; update `decisions/` only when design docs change or when opening a standalone `open (agent analysis)` packet. |
