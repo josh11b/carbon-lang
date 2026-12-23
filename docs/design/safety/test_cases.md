@@ -25,7 +25,7 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
     -   [4. Loop back-edge invalidation of a loop-local pointer target](#4-loop-back-edge-invalidation-of-a-loop-local-pointer-target)
     -   [5. Per-parameter tuple return precision preserving default aliasing](#5-per-parameter-tuple-return-precision-preserving-default-aliasing)
     -   [6. Multi-parameter class union returns, union collapse, and shedding local place sets](#6-multi-parameter-class-union-returns-union-collapse-and-shedding-local-place-sets)
-    -   [7. Mixed `const` and mutable `ref` parameters sharing one deduced `maybe_const` parameter](#7-mixed-const-and-mutable-ref-parameters-sharing-one-deduced-maybe_const-parameter)
+    -   [7. Mixed `const` and mutable `ref` parameters sharing one deduced const-preserving parameter](#7-mixed-const-and-mutable-ref-parameters-sharing-one-deduced-const-preserving-parameter)
     -   [8. Two-pass deduction precedence and sequential widening](#8-two-pass-deduction-precedence-and-sequential-widening)
     -   [9. Acyclicity across forward-declared and flow-sensitive place sets](#9-acyclicity-across-forward-declared-and-flow-sensitive-place-sets)
         -   [Case 9a: Direct flow-sensitive self-cycle through shared outer and inner `^A`](#case-9a-direct-flow-sensitive-self-cycle-through-shared-outer-and-inner-a)
@@ -545,13 +545,13 @@ overlap (`[[may_overlap(^C, ^S)]]`) so `GoodWork` can store a scope owned by
 (`BadWork`), whereas `FromWork` sheds `^S` through `^any` so
 `PendingWork(^context)` escapes cleanly (`CarefulWork`).
 
-### 7. Mixed `const` and mutable `ref` parameters sharing one deduced `maybe_const` parameter
+### 7. Mixed `const` and mutable `ref` parameters sharing one deduced const-preserving parameter
 
 **Affected docs and units:**
 [places.md](places.md#always-const-and-preserving-const),
 [units/safety_33_place_set_parameter_declarations.md](units/safety_33_place_set_parameter_declarations.md).
 
-When an explicit deduced `maybe_const` place-set parameter `^A` is shared by
+When an explicit deduced const-preserving place-set parameter `^A` is shared by
 both a `const ^A ref` parameter and a mutable `^A ref` parameter, mutability is
 checked per binding (`^x <= ^A`, `^y <= ^A`) rather than requiring the deduced
 union `^A` itself to be mutable:
@@ -559,15 +559,15 @@ union `^A` itself to be mutable:
 ```carbon
 fn ExplicitDeduced[^A](const ^A ref x: i32, ^A ref y: i32) -> ^A ref i32 {
   y += 1;  // ✅ `^y` is mutable.
-  // ❌ Error: `^x` is `const`.
+  // ❌ Error: `^x` is const-preserving.
   // x += 1;
   return y;
 }
 
 fn Caller[^B const, ^C mutable](const ^B ref z: i32, ^C ref w: i32) {
-  // ✅ Valid: deduced `^A = ^(B, C)` has `const` mutability, while `^y = ^w`
+  // ✅ Valid: deduced `^A = ^(B, C)` has always-const mutability, while `^y = ^w`
   // satisfies mutable `^A ref y`. Const-preserving return `^A ref i32` is
-  // `const` because `^A` is `const`.
+  // always-const because `^A` is always-const.
   let const ref r1: i32 = ExplicitDeduced(ref z, ref w);
   Core.Print(r1);
 
@@ -575,16 +575,16 @@ fn Caller[^B const, ^C mutable](const ^B ref z: i32, ^C ref w: i32) {
   let ref r2: i32 = ExplicitDeduced(ref w, ref w);
   r2 += 1;
 
-  // ❌ Error: `^y = ^z` is `const`, violating mutable `^A ref y`.
+  // ❌ Error: `^y = ^z` is always-const, violating mutable `^A ref y`.
   ExplicitDeduced(ref w, ref z);
 }
 ```
 
-**Explanation:** Unioning `^B` (`const`) and `^C` (`mutable`) produces a `const`
-union `^A = ^(B, C)`, yet `y` binds specifically to `^w <= ^C` (mutable).
-Checking mutability per binding lets `ExplicitDeduced(ref z, ref w)` succeed
-just like `^default` while const-preserving `-> ^A ref i32` still prevents
-mutating `r1` when `^A` includes a `const` constituent.
+**Explanation:** Unioning `^B` (always-const) and `^C` (mutable) produces an
+always-const union `^A = ^(B, C)`, yet `y` binds specifically to `^w <= ^C`
+(mutable). Checking mutability per binding lets `ExplicitDeduced(ref z, ref w)`
+succeed just like `^default` while const-preserving `-> ^A ref i32` still
+prevents mutating `r1` when `^A` includes an always-const constituent.
 
 ### 8. Two-pass deduction precedence and sequential widening
 
@@ -1664,7 +1664,7 @@ place set with `invalidate`), and invalidate overlapping pointers, references,
 non-copying values, and external-place-set wrappers (leaving valid only built-in
 `Core.MaybeUnformed(T)*` pointers and `Core.MaybeUnformed(T)` references), and
 built-in widening to `Core.CppCompat.VoidBase*` requires `shared` to match while
-gating targets that are not always-`const` (`maybe_const`, `mutable`, or
+gating targets that are not always-const (const-preserving, mutable, or
 `shared`) on structural `Core.CppCompat.NonConst`:
 
 ```carbon
@@ -1796,10 +1796,10 @@ fn MaybeUnformedConversions(ref items: buf(box(i32)), ref w: BoxField) {
   *pub = box(i32).Make(7);
 }
 
-fn BadStripMaybeConst[^A](const ^A ref x: Core.CppCompat.Const(i32))
+fn BadStripConstPreserving[^A](const ^A ref x: Core.CppCompat.Const(i32))
     -> ^A ref i32 {
-  // ❌ Error: `Core.CppCompat.Const(i32) -> i32` forces always-`const`
-  // (`const ^A ref i32`), which cannot return `maybe_const` `^A ref i32`.
+  // ❌ Error: `Core.CppCompat.Const(i32) -> i32` forces always-const
+  // (`const ^A ref i32`), which cannot return const-preserving `^A ref i32`.
   return x;
 }
 
@@ -1846,12 +1846,12 @@ fn OverwriteUnformed[U: Core.UnformedInit & Core.Copy & Core.Destroy](
 fn CppConstAndVoidBase[shared ^S](
     ^ ref s: CppConstField, ^ ref o: OuterConstField,
     val_k: Core.CppCompat.Const(i32), p_shared: shared ^S i32*) {
-  // ✅ Allowed: reading `Core.CppCompat.Const(i32)` forces always-`const`.
+  // ✅ Allowed: reading `Core.CppCompat.Const(i32)` forces always-const.
   let ok_const: const ^s.k i32* = &s.k;
   let const ref ok_id: i32 = ConstPreservingId(ref s.k);
   // ❌ Error: mutable conversion `Core.CppCompat.Const(i32) -> i32` needs `unsafe as`.
   let bad_mut: ^s.k i32* = &s.k;
-  // ❌ Error: `ConstPreservingId(ref s.k)` yields always-`const`, not mutable `ref`.
+  // ❌ Error: `ConstPreservingId(ref s.k)` yields always-const, not mutable `ref`.
   let ref bad_id: i32 = ConstPreservingId(ref s.k);
   // ❌ Error: `Core.CppCompat.Const` (and aggregates containing it) lack
   // `Core.UnformedInit`, `Core.Move`, and synthesized `Core.AssignWith`,
@@ -1888,7 +1888,7 @@ fn CppConstAndVoidBase[shared ^S](
 }
 
 // ✅ Allowed: unconstrained `T: type` converts freely to `const ^A VoidBase*`
-// from both `const ^A T*` (`maybe_const`) and mutable `^A T*`.
+// from both `const ^A T*` (const-preserving) and mutable `^A T*`.
 fn GenericConstVoid[T: type, ^A](p: const ^A T*)
     -> const ^A Core.CppCompat.VoidBase* {
   return p;
@@ -1899,8 +1899,8 @@ fn GenericMutToConstVoid[T: type, ^A mutable](p: ^A T*)
 }
 
 // ❌ Error: unconstrained `T: type` cannot widen to any `VoidBase*` target that
-// is not always-`const` (`maybe_const`, `mutable`, or `shared`).
-fn BadGenericMaybeConstVoid[T: type, ^A](p: const ^A T*)
+// is not always-const (const-preserving, mutable, or `shared`).
+fn BadGenericConstPreservingVoid[T: type, ^A](p: const ^A T*)
     -> ^A Core.CppCompat.VoidBase* {
   return p;
 }
@@ -1913,10 +1913,10 @@ fn BadGenericSharedVoid[T: type, shared ^S](p: shared ^S T*)
   return p;
 }
 
-// ✅ Allowed: `T: Core.CppCompat.NonConst` permits `maybe_const`, `mutable`,
+// ✅ Allowed: `T: Core.CppCompat.NonConst` permits const-preserving, mutable,
 // and `shared` `VoidBase*` widening while rejecting `Core.CppCompat.Const(...)`
 // at call sites.
-fn OkGenericMaybeConstVoid[T: Core.CppCompat.NonConst, ^A](p: const ^A T*)
+fn OkGenericConstPreservingVoid[T: Core.CppCompat.NonConst, ^A](p: const ^A T*)
     -> ^A Core.CppCompat.VoidBase* {
   return p;
 }
@@ -1941,9 +1941,9 @@ Core.MaybeUnformed(box(i32))`), and C++ `const` stripping through `s.k`, `o.s`,
 `MyConstAdapter`, concrete or checked-generic `Core.UnformedInit` / `Core.Move`
 `impl`s, temporary `~` moves, or `OverwriteUnformed`. Built-in
 qualifier-preserving `VoidBase*` widening gated on structural
-`Core.CppCompat.NonConst` for targets that are not always-`const`
-(`maybe_const`, `mutable`, and `shared`) avoids erasure collisions, preserves
-`shared`, keeps unconstrained `[T: type]` usable for always-`const` `VoidBase*`,
+`Core.CppCompat.NonConst` for targets that are not always-const
+(const-preserving, mutable, and `shared`) avoids erasure collisions, preserves
+`shared`, keeps unconstrained `[T: type]` usable for always-const `VoidBase*`,
 and blocks checked-generic const-stripping through
 `Wrapper(Core.CppCompat.Const(i32)).Ptr()`.
 
@@ -2210,7 +2210,7 @@ fn Callers(var row: Row) {
   *px = 5;
   UseValue(px);
 
-  // ❌ Error: `Sum` preserves always-`const` from `CachedSum`.
+  // ❌ Error: `Sum` preserves always-const from `CachedSum`.
   let ref bad_sum: i32 = Sum(ref row);
   let const ref ok_sum: i32 = Sum(ref row);  // ✅
 
@@ -2233,7 +2233,7 @@ fn Callers(var row: Row) {
 ```
 
 **Explanation:** Inferring both category and place set on `=>` keeps narrow
-return aliasing (`First`), always-`const` preservation (`Sum`),
+return aliasing (`First`), always-const preservation (`Sum`),
 immutable-borrow tracking (`GetD`), and two-pass flow-sensitive captures
 (`DerefP`, `fn [p] => *p`). Ephemeral references (`MakePair().0`) decay to
 `var`, copying `val` returns (`IdVal`, `AddrOf`) omit borrow place sets, and
@@ -2371,7 +2371,7 @@ wrappers (`ConstUnformedReader`), formed `Core.MaybeUnformed` aggregates
 [alias_tracking.md](alias_tracking.md#variance-and-implicit-conversions),
 [cpp_interop.md](cpp_interop.md#returns),
 [library_examples.md](library_examples.md#coreslice),
-[process/soundness_gaps.md](process/soundness_gaps.md#67-place-set-mutability-maybe_const-c-reverse-interop-and-parameter-any-contradictions),
+[process/soundness_gaps.md](process/soundness_gaps.md#67-place-set-mutability-const-preserving-c-reverse-interop-and-parameter-any-contradictions),
 [process/soundness_gaps.md](process/soundness_gaps.md#78-any-unions-const-and-shared-owned-or-external-place-sets-into-mutable-places).
 
 These tests exercise:
@@ -2380,11 +2380,12 @@ These tests exercise:
     body, rejecting explicit `[^A const]` and forbidding `const`-wrapped
     deduction (`Core.Str(^A)`, `Core.Slice(const ^A T)`, `const ^A ref x`).
 2.  **Per-constituent `^default` and `.any` qualifier-only narrowing** (no
-    type-based filtering), including `Q = mutable`, `Q = maybe_const`
-    instantiation retaining `const` erased external sets, `Q = const` for
-    explicit `const` and `val` returns, `Core.CppCompat.Const(T)` staying
-    always-`const`, `Core.Rc.owned` retention on value parameters, and
-    associated place-set qualifier containment.
+    type-based filtering), including target qualifier _mutable_, target
+    qualifier _const-preserving_ instantiation retaining always-const erased
+    external sets, target qualifier _always-const_ for explicit `const` and
+    `val` returns, `Core.CppCompat.Const(T)` staying always-const,
+    `Core.Rc.owned` retention on value parameters, and associated place-set
+    qualifier containment.
 3.  **Omitted `const` in non-writable parameter positions** and explicit
     `.Widen(...)` helpers under non-pointer class invariance.
 
@@ -2422,21 +2423,21 @@ impl WrapRc as IMut {
   fn Get(self) -> ^self.B i32* { return &*self.r; }
 }
 
-// 1. Clause 1 promotion: `^A` is `mutable` across signature AND body.
+// 1. Clause 1 promotion: `^A` is mutable across signature AND body.
 fn UseQueue[^A](ref x: RingQueue(^A u8)) {
   var copy_ref: Core.Slice(^A u8) = ...;
   var mut_q: RingQueue(^A u8) = RingQueue(^A u8).Make(copy_ref);
   mut_q.Enqueue(1);
 }
 
-// ❌ Error: explicit `[^A const]` never promotes to `mutable`.
+// ❌ Error: explicit `[^A const]` never promotes to mutable.
 // fn BadConstQueue[^A const](ref x: RingQueue(^A u8));
 
-// ❌ Error: `const`-wrapped positions cannot deduce promoted `mutable ^A`.
+// ❌ Error: `const`-wrapped positions cannot deduce promoted mutable `^A`.
 // fn Forge1[^A](s: Core.Str(^A)) -> MutMarker(^A) { return MutMarker(^A).Empty(); }
 // fn Forge2[^A](s: Core.Slice(const ^A char)) -> MutMarker(^A) { return MutMarker(^A).Empty(); }
 
-// Clause 1 promotes `^A` to `mutable`; `const ^A ref x` requires a `mutable`
+// Clause 1 promotes `^A` to mutable; `const ^A ref x` requires a mutable
 // argument at the call site while staying read-only in the body.
 fn MutMarkerFromRef[^A](const ^A ref x: char) -> MutMarker(^A) {
   return MutMarker(^A).Empty();
@@ -2444,21 +2445,21 @@ fn MutMarkerFromRef[^A](const ^A ref x: char) -> MutMarker(^A) {
 
 fn TestForge3[^E const](const ^E ref c: char) {
   var m: char = 'a';
-  let ok: auto = MutMarkerFromRef(ref m);  // ✅ `^m` is `mutable`.
-  // ❌ Error: `const ^E` cannot satisfy `^x <= ^A` for promoted `mutable ^A`.
+  let ok: auto = MutMarkerFromRef(ref m);  // ✅ `^m` is mutable.
+  // ❌ Error: `const ^E` cannot satisfy `^x <= ^A` for promoted mutable `^A`.
   let bad: auto = MutMarkerFromRef(ref c);
 }
 
-// 2. Clause 2 contributor rules: `Core.Slice(^A i32)` is `maybe_const`, keeping
-// `^A` `maybe_const` even alongside mutable `^A ref x`.
+// 2. Clause 2 contributor rules: `Core.Slice(^A i32)` is const-preserving,
+// keeping `^A` const-preserving even alongside mutable `^A ref x`.
 fn SliceAndRef[^A](s: Core.Slice(^A i32), ^A ref x: i32) -> ^A ref i32 {
   x += 1;
   return x;
 }
 
 // 3. Per-constituent `^default` and `.any` qualifier-only narrowing:
-// `^default` selects `Q = mutable`, dropping `Core.Str`'s `const` external set
-// and `Core.Arc`'s `shared` owned storage.
+// `^default` selects target qualifier mutable, dropping `Core.Str`'s
+// always-const external set and `Core.Arc`'s `shared` owned storage.
 fn Identity[T: type](ref x: T) -> ref T { return x; }
 
 fn TestIdentity() {
@@ -2469,24 +2470,25 @@ fn TestIdentity() {
   let ref ra: Core.Arc(i32) = Identity(ref a);  // ✅ Mutable `ref`.
 }
 
-// Per-constituent `^default`: `ref y` selects `Q = mutable` for unannotated
-// `ref` slots without breaking `val` or explicit `const` slots.
+// Per-constituent `^default`: `ref y` selects target qualifier mutable for
+// unannotated `ref` slots without breaking `val` or explicit `const` slots.
 fn ReturnValMixed(x: Holder, ref y: Holder) -> val D { return x.d; }
 fn MutAndReturnBoth(ref x: i32, s: Core.Str()) -> (ref i32, const ref char) {
-  return (x, s[0]);  // ✅ Slot 0 uses `Q = mutable`; slot 1 uses `Q = const`.
+  return (x, s[0]);  // ✅ Slot 0 uses mutable; slot 1 uses always-const.
 }
 
-// ❌ Error: `Q = maybe_const` drops always-`const` `Core.Str()`, leaving an
-// empty return place set (must write `-> const ref char`).
+// ❌ Error: const-preserving narrowing drops always-const `Core.Str()`, leaving
+// an empty return place set (must write `-> const ref char`).
 // fn BadStrRef(s: Core.Str()) -> ref char { return s[0]; }
 
-// Value parameter `x: T` does not block `^default` from selecting `Q = mutable`.
+// Value parameter `x: T` does not block `^default` from selecting mutable.
 fn GenericUse[T: type](x: T, ref y: i32) -> ref i32 { return y; }
 
-// Explicit `^x.any` on mutable `ref x` uses `Q = mutable` (rejecting
-// `maybe_const` `x.Get()`), while `const ref x` uses `Q = maybe_const` and
-// retains all non-`shared` erased external sets (including `const`).
-// ❌ Error: `^x.any` has `Q = mutable`; `^x.(I.B)` is `maybe_const`.
+// Explicit `^x.any` on mutable `ref x` uses target qualifier mutable (rejecting
+// const-preserving `x.Get()`), while `const ref x` uses target qualifier
+// const-preserving and retains all non-`shared` erased external sets (including
+// always-const).
+// ❌ Error: `^x.any` has target qualifier mutable; `^x.(I.B)` is const-preserving.
 // fn BadGetIntMut[T: I](ref x: T) -> ^x.any i32* { return x.Get(); }
 
 impl Core.Slice(^A i32) as I {
@@ -2499,15 +2501,15 @@ fn GetIntConst[T: I](const ref x: T) -> ^x.any i32* { return x.Get(); }
 fn TestGetIntConst[^E const](s_in: Core.Slice(^E i32)) {
   var s: Core.Slice(^E i32) = s_in;
   let p: auto = GetIntConst(ref s);
-  // ❌ Error: `Q = maybe_const` instantiation retains `const ^E`, so `p` is `const`.
+  // ❌ Error: const-preserving instantiation retains `const ^E`, so `p` is always-const.
   *p = 999;
 }
 
 // Associated place-set qualifier containment: `Core.CppCompat.Const(i32)` stays
-// always-`const` in `.any` and cannot bind a `maybe_const` `let ^B`.
+// always-const in `.any` and cannot bind a const-preserving `let ^B`.
 class HasConstField { var k: Core.CppCompat.Const(i32); }
-// ❌ Error: `const ^self.k` is always-`const` and not visible in `Self`'s
-// public signature, so it cannot bind `maybe_const` `I.B`.
+// ❌ Error: `const ^self.k` is always-const and not visible in `Self`'s
+// public signature, so it cannot bind const-preserving `I.B`.
 // impl HasConstField as I {
 //   where ^B = const ^self.k;
 //   fn Get(const ref self) -> ^self.B i32* { return &self.k; }
@@ -2539,10 +2541,10 @@ fn Frob(cond: bool, s: Core.Str(), t: Core.Str()) -> Core.Str() {
 }
 
 fn TestSubSlice[^E const](ms: Core.Slice(i32), cs: Core.Slice(^E i32)) {
-  let m_out: auto = SubSlice(ms);  // ✅ Preserves `mutable`.
+  let m_out: auto = SubSlice(ms);  // ✅ Preserves mutable.
   m_out[0] = 7;
-  let c_out: auto = SubSlice(cs);  // ✅ Preserves `const`.
-  // ❌ Error: `c_out` is `const`.
+  let c_out: auto = SubSlice(cs);  // ✅ Preserves always-const.
+  // ❌ Error: `c_out` is always-const.
   c_out[0] = 7;
 }
 ```
@@ -2552,7 +2554,7 @@ body (`UseQueue`) while banning `const`-stripping deduction (`Forge1`, `Forge2`,
 `TestForge3`). Per-constituent qualifier-only narrowing on `^default` and `.any`
 prevents `Core.Str` and `Core.Arc` from poisoning `Identity` and keeps mixed
 `val`/`const` returns (`ReturnValMixed`, `MutAndReturnBoth`) working, while
-retaining `const` erased external sets at `Q = maybe_const` instantiation
+retaining always-const erased external sets at const-preserving instantiation
 (`TestGetIntConst`), enforcing associated place-set qualifier containment
 (`HasConstField`), and retaining `Core.Rc.owned` on value parameters
 (`TestExtractRc`). Omitted `const` in non-writable parameters plus explicit

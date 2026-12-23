@@ -272,10 +272,10 @@ borrow tracking.
 
 ### Options considered
 
-1.  **Two-type approach (`maybe_const`/`const` treated together as `const` for
-    flow sensitivity, plus `mutable`)** (`safety_31`, `2026-01-06 to -07`,
-    adopted)
-    -   `mutable` places are restricted flow-sensitively during live immutable
+1.  **Two-type approach (const-preserving and always-const treated together as
+    read-only for flow sensitivity, plus mutable)** (`safety_31`,
+    `2026-01-06 to -07`, adopted)
+    -   Mutable places are restricted flow-sensitively during live immutable
         borrows.
     -   **Pluses:** Flow-sensitive information never casts away `const`, only
         restricts statically mutable places during immutable borrows so they
@@ -326,14 +326,14 @@ overloads or allowing callers to bypass class invariants.
 
 ### Options considered
 
-1.  **`maybe_const` place sets for const-preserving generics, plus `const ^A`
-    for always-`const` returns** (`safety_31`)
-    -   Always-`const` returns protect class invariants (such as
+1.  **Const-preserving place sets for const-preserving generics, plus `const ^A`
+    for always-const returns** (`safety_31`)
+    -   Always-const returns protect class invariants (such as
         `Matrix8x8.ColumnSum`) so callers cannot cast away `const`.
-    -   In `impl` lookup, `const` and `maybe_const` are treated identically;
-        `maybe_const` delays commitment until pass 2; `mutable` versus
-        `maybe_const` `impl`s share type structure and therefore require
-        `match_first`.
+    -   In `impl` lookup, always-const and const-preserving are treated
+        identically; const-preserving delays commitment until pass 2; mutable
+        versus const-preserving `impl`s share type structure and therefore
+        require `match_first`.
     -   **Pluses:** Avoids `const` overloading (whose friction follows from
         `safety_29` ignoring flow-sensitive state in `impl` lookup), avoids
         code duplication, and preserves fine-grained `const` without `2^n`
@@ -367,7 +367,7 @@ and `Core.IndexWith.Ref` in
 [library_examples.md](../library_examples.md#core-safety-relevant-interfaces)
 from `ref self` to `const ref self` so single-owning containers (`Core.Box`,
 `Core.Buf`, `Core.HeapArray`, `Core.Array`, `Core.Optional`, `Matrix`,
-`RingBuffer`) act as const-preserving under `maybe_const`. That review flagged
+`RingBuffer`) act as const-preserving. That review flagged
 reconciling value `self` receivers (`Core.Rc`, `Core.Arc`, built-in pointers)
 with `const ref self` as open, and `process/soundness_gaps.md` gap 14 tracks
 remaining mismatches for `const` and `shared` returns.
@@ -566,7 +566,7 @@ mutability questions:
     bypassing `const` through a callback). `safety_31` adopted `const ^A` for
     case 1 (`CallsConstCallback`) and `^A mutable` for case 2 (`CallsCallback`),
     but under Model B pointer parameters (`safety_33`, where `p: ^A T*` requires
-    `mutable` and `p: const ^A T*` is `maybe_const`), case 3
+    mutable and `p: const ^A T*` is const-preserving), case 3
     (`CallsCallbackThatCanMutate`) currently has no single signature that
     forwards both `const` `p` to a read-only callback and mutable `p` to a
     mutating callback.
@@ -593,10 +593,10 @@ For const-generic forwarding (`2026-01-12`):
     -   **Minuses:** `zygoloid` noted concern about template/existential
         interaction.
 3.  **Distinguish `call(const ^A T*)` (case 1) from `call(^A T*)` with
-    `maybe_const` `^A` (case 3)** (`2026-01-12`, `zygoloid`; reflected in
+    const-preserving `^A` (case 3)** (`2026-01-12`, `zygoloid`; reflected in
     `safety_31`)
     -   **Pluses:** Reuses the same `const ^A` versus `^A` distinction used for
-        always-`const` versus const-preserving returns (`safety_33b`).
+        always-const versus const-preserving returns (`safety_33b`).
     -   **Minuses:** Not separately recorded on `2026-01-12` (Model B
         pointer-parameter conflict noted below).
 
@@ -625,7 +625,7 @@ captures.
 
 Agent cross-unit analysis (`2026-12-12`, updating `safety_31` and
 [mutability.md](../mutability.md#callbacks)) identified that under Model B
-pointer parameters (`safety_33`), `p: ^A T*` requires `mutable` while
+pointer parameters (`safety_33`), `p: ^A T*` requires mutable while
 `p: const ^A T*` cannot be passed to `call(^A T*)`, leaving option 3
 (`CallsCallbackThatCanMutate`, case 3) without a single signature, and unified
 this question with `safety_53`'s callback-capture overlap open question.
@@ -640,24 +640,24 @@ this question with `safety_53`'s callback-capture overlap open question.
 
 ### Problem
 
-How Carbon templates interact with `const` / `maybe_const` place-set parameters
-and with caller flow-sensitive immutable borrows. Per `safety_29`, pass-1 type
-checking and template instantiation run before pass-2 flow-sensitive checking,
-so templates see static types rather than flow-sensitive borrow state at
-instantiation time.
+How Carbon templates interact with always-const / const-preserving place-set
+parameters and with caller flow-sensitive immutable borrows. Per `safety_29`,
+pass-1 type checking and template instantiation run before pass-2 flow-sensitive
+checking, so templates see static types rather than flow-sensitive borrow state
+at instantiation time.
 
 ### Options considered
 
 Recorded in `safety_31` and on
 [2026-01-12](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.vk6mryk88drq):
 
-1.  **Observing mutability on declared `const` / `maybe_const` template
+1.  **Observing mutability on declared always-const / const-preserving template
     parameters**
     -   On `2026-01-12`, `josh11b` and `danakj` opposed letting templates
         observe that a declared `const` parameter is actually mutable in the
         caller (because `const` protects API invariants, not only active value
-        bindings); `maybe_const` is likewise read-only in the callee (used for
-        const-preserving returns). By contrast, an unannotated
+        bindings); const-preserving parameters are likewise read-only in the
+        callee (used for const-preserving returns). By contrast, an unannotated
         `template p: auto` deduces the caller's concrete static pointer type.
 2.  **Checking caller live immutable borrows across template calls with mutable
     parameters**
@@ -675,10 +675,10 @@ Recorded in `safety_31` and on
 ### Decision and rationale
 
 Pass-1 template instantiation sees static types rather than flow-sensitive
-borrow state (`safety_29`). Confirming that declared `const` and `maybe_const`
-parameters remain read-only inside templates, and choosing between
-instantiation-dependent pass-2 borrow checking and conservative signature-based
-checking for mutable template parameters, remain open.
+borrow state (`safety_29`). Confirming that declared always-const and
+const-preserving parameters remain read-only inside templates, and choosing
+between instantiation-dependent pass-2 borrow checking and conservative
+signature-based checking for mutable template parameters, remain open.
 
 ### Agent analysis
 
@@ -687,8 +687,8 @@ Agent cross-unit analysis (`2026-12-12`, updating `safety_31` and
 order (pass-1 type checking and template instantiation before pass-2
 flow-sensitive checking) already establishes that templates observe static types
 rather than flow-sensitive borrow state at instantiation time, narrowing the
-remaining open questions to `const` / `maybe_const` template parameters and
-mutable-parameter borrow checking.
+remaining open questions to always-const / const-preserving template parameters
+and mutable-parameter borrow checking.
 
 ## Open const and borrow refinements
 
@@ -808,15 +808,15 @@ Carbon's "types are values of type `type`" invariant):
     `unsafe impl`), allows safe construction from `T` and `const`
     `T -> Core.CppCompat.Const(T)` conversion, maps back to C++ `const T*`, and
     forces reference/pointer conversions to `T` and member accesses to
-    always-`const` place sets (`const ^X`).
+    always-const place sets (`const ^X`).
 -   The compiler synthesizes a sealed structural constraint
     `Core.CppCompat.NonConst` (provisional name) satisfied by a type `T` iff `T`
     is not `Core.CppCompat.Const(U)` and not an adapter, `Core.MaybeUnformed`,
     `Core.Storage`, or `array` of a non-`NonConst` type. Built-in
     `^A T* -> ^B Core.CppCompat.VoidBase*` widening requires `shared` to match,
     never strips `const`, and requires `T: Core.CppCompat.NonConst` whenever the
-    target is not always-`const` (`maybe_const`, `mutable`, or `shared`), while
-    non-`shared` always-`const` `const ^B Core.CppCompat.VoidBase*` accepts all
+    target is not always-const (const-preserving, mutable, or `shared`), while
+    non-`shared` always-const `const ^B Core.CppCompat.VoidBase*` accepts all
     `T: type`.
 
 ### Agent analysis

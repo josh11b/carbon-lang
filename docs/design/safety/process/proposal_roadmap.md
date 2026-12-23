@@ -423,8 +423,8 @@ example upgrades (all strictly from descendants of each seeding proposal):
 | :--- | :--- | :--- |
 | [README.md](../README.md) | `P0` (`trunk`) | `P1` editorial cleanups; `P1`, `P3`, `P4`, `P5`, `P7`, `P11`, `P12a`, `P13`, `P14`, `P15`, `P16`, `P17`, `P19`, `P20`, `P21`, and plain PR `TC` (optional) each add their own document link. |
 | [terminology.md](../terminology.md) | `P0` (`trunk`) | `P1` missing-period editorial cleanup. |
-| [places.md](../places.md) | `P1` (split) | `P2` (`Place-set parameter declarations`, `maybe_const`, `maybe_const` `VoidBase*` widening, `^default`); `P3` (`Place sets in returns`, `Comparison with Rust lifetime elision`, `Associated place-set constants`, `Future work`, `val` returns [L261-263], `Core.ExtType`/`#5389` note [L270-278], `.any` equality, `#future-work` links); `P4` (`Place-set shortcuts`, bare `^`, `[[disjoint]]`/`[[may_overlap]]`/`<=`, shorthand in `Type equality`, implicit intro at L701); `P5` (`Terse => returns` + copying `val`-return clarification, `flow_sensitivity.md`/`erasure.md` links at L66-67, L278); `P6` (covariant union deduction at L203-210, `^A <= ^B` `VoidBase*` widening, invariant-position deduction note at L661-664, `PickRef` pointer-union illustration in `Terse => returns`); `P7` (`owned`, `^unsafe`, `Core.Box`/`^x.owned.any`); `P8` (`Forward-declared` whole including `Forward-declaring owning place sets`, `Acyclicity`, L1019, and `#class-members-and-declaration-ordering` link / declared public member place-set note in `Terse => returns` and `Future work`); `P9` (`Infinite regular place sets` with `ListNode`/`Core.Box`); `P10` (`Value returns`/`Value parameters` borrow links); `P11` (`safety_effects.md` links including conceptual extended-return note at L279-282 and `Terse => returns` open question, `RingQueue` `invalidate`); `P12a` (`~a`, `init`, `Core.MaybeUnformed` adapter); `P12b` (`Core.Storage` adapter in `^A.(as T)`); `P13` (`^return`, `Core.Buf` at L843, `Core.Buf`/`move`/`mix` acyclicity at L1118-1129, `~` and ownership-transfer notes in infinite sets); `P14` (`abstract`, `Core.Rc`); `P15` (downcasts, `dyn`); `P16` (reified `Core.ExtReturn` cross-references at L279-282 and `Terse => returns` open question); `P17` (`shared`, `shared` `VoidBase*` widening, `shared` qualifier mention in `Terse => returns`); `P18` (globals); `P19` (`Core.CppCompat.Const(T)` / `Core.CppCompat.NonConst` adapter and `VoidBase*` rules, C++ returns); `P21` (`library_examples.md` link). |
-| [mutability.md](../mutability.md) | `P1` (split) | `P2` (`maybe_const`, parameter-decl link, and `^default` bullets, L258-282); `P3` (`Walkthrough` intro, `Const-preserving versus always-const APIs`, `Wrapper` `^A.any`, `Always-const returns`); `P8` (`let ^Sum` forward-declaration syntax/link, L326-328); `P10` (immutable borrows, `val` returns, copy-depth, `Two-type checking and impl lookup`, `Templates`, `Future work`); `P11` (`mechanisms.md` link, L247); `P12a` (`Core.MaybeUnformed` two-type contrast, L441-442); `P13` (`Core.Buf` copy-depth, `let ^M;` forward-declared link in `Future work` at L576-578); `P14` (`Core.Rc` copy-depth); `P16` (`Callbacks`); `P17` (`Core.Atomic`/`Core.Arc`/`shared`); `P18` (`Core.Mutex`, `structured-concurrency` link); `P19` (`Core.CppCompat.Const(T)`, C++ `const&`); `P20` (Rust `&T` future work). |
+| [places.md](../places.md) | `P1` (split) | `P2` (`Place-set parameter declarations`, const-preserving, const-preserving `VoidBase*` widening, `^default`); `P3` (`Place sets in returns`, `Comparison with Rust lifetime elision`, `Associated place-set constants`, `Future work`, `val` returns [L261-263], `Core.ExtType`/`#5389` note [L270-278], `.any` equality, `#future-work` links); `P4` (`Place-set shortcuts`, bare `^`, `[[disjoint]]`/`[[may_overlap]]`/`<=`, shorthand in `Type equality`, implicit intro at L701); `P5` (`Terse => returns` + copying `val`-return clarification, `flow_sensitivity.md`/`erasure.md` links at L66-67, L278); `P6` (covariant union deduction at L203-210, `^A <= ^B` `VoidBase*` widening, invariant-position deduction note at L661-664, `PickRef` pointer-union illustration in `Terse => returns`); `P7` (`owned`, `^unsafe`, `Core.Box`/`^x.owned.any`); `P8` (`Forward-declared` whole including `Forward-declaring owning place sets`, `Acyclicity`, L1019, and `#class-members-and-declaration-ordering` link / declared public member place-set note in `Terse => returns` and `Future work`); `P9` (`Infinite regular place sets` with `ListNode`/`Core.Box`); `P10` (`Value returns`/`Value parameters` borrow links); `P11` (`safety_effects.md` links including conceptual extended-return note at L279-282 and `Terse => returns` open question, `RingQueue` `invalidate`); `P12a` (`~a`, `init`, `Core.MaybeUnformed` adapter); `P12b` (`Core.Storage` adapter in `^A.(as T)`); `P13` (`^return`, `Core.Buf` at L843, `Core.Buf`/`move`/`mix` acyclicity at L1118-1129, `~` and ownership-transfer notes in infinite sets); `P14` (`abstract`, `Core.Rc`); `P15` (downcasts, `dyn`); `P16` (reified `Core.ExtReturn` cross-references at L279-282 and `Terse => returns` open question); `P17` (`shared`, `shared` `VoidBase*` widening, `shared` qualifier mention in `Terse => returns`); `P18` (globals); `P19` (`Core.CppCompat.Const(T)` / `Core.CppCompat.NonConst` adapter and `VoidBase*` rules, C++ returns); `P21` (`library_examples.md` link). |
+| [mutability.md](../mutability.md) | `P1` (split) | `P2` (const-preserving, parameter-decl link, and `^default` bullets, L258-282); `P3` (`Walkthrough` intro, `Const-preserving versus always-const APIs`, `Wrapper` `^A.any`, `Always-const returns`); `P8` (`let ^Sum` forward-declaration syntax/link, L326-328); `P10` (immutable borrows, `val` returns, copy-depth, `Two-type checking and impl lookup`, `Templates`, `Future work`); `P11` (`mechanisms.md` link, L247); `P12a` (`Core.MaybeUnformed` two-type contrast, L441-442); `P13` (`Core.Buf` copy-depth, `let ^M;` forward-declared link in `Future work` at L576-578); `P14` (`Core.Rc` copy-depth); `P16` (`Callbacks`); `P17` (`Core.Atomic`/`Core.Arc`/`shared`); `P18` (`Core.Mutex`, `structured-concurrency` link); `P19` (`Core.CppCompat.Const(T)`, C++ `const&`); `P20` (Rust `&T` future work). |
 | [type_erasure.md](../type_erasure.md) | `P3` (split) | `P5` (`erasure.md` and `flow_sensitivity.md` links at L30, 49, 70); `P7`/`P13` (`Core.Box`/`Core.Buf` caller examples); `P11` (`mechanisms.md` link at L67); `P15` (`Inheritance and dynamic polymorphism`). |
 | [alias_tracking.md](../alias_tracking.md) | `P4` (split) | `P5` (two-pass sentence in `Overview`, L42-44); `P6` (`Variance`, `Two-pass place-set deduction`, `impl selection and Core.ImplicitAs`, `Assignment rules`, `Future work`); `P7` (`owned` overlap); `P8` (`Acyclicity` bullet); `P9` (`Infinite regular place sets` link); `P10` (`Two-type checking` link); `P11` (`safety_effects.md` link, `[[overwrites]]`, `temporal_safety.md` link); `P13` (`move`/`mix` flow-sensitive acyclicity rewrites at L335, 343); `P14` (`Core.Rc` acyclicity); `P19` (C++ heuristic/permissive links); `P20` (Tree Borrows link). |
 | [flow_sensitivity.md](../flow_sensitivity.md) | `P5` (split) | `P6` (`alias_tracking.md#two-pass-place-set-deduction` link, L87); `P10` (`Conversion between two types` and `impl lookup rules` grounded in `const`/mutable); `P11` (`safety_effects.md` and `mechanisms.md` links, L48, 73); `P12a` (`Methods with weaker parameter types` `Process`/`MyProcess`, `Core.MaybeUnformed` examples, and `initialization.md#initialization-hardening-sites` link); `P12b` (`AssignWith` two-type exclusion). |
@@ -483,7 +483,8 @@ example upgrades (all strictly from descendants of each seeding proposal):
         interface variance (`/docs/design/extended_types.md`,
         `/docs/design/generics/variance.md`). Safety proposals extend
         `Core.ExtType` strictly with an erased Pass-2 layer for place sets and
-        `const`/`maybe_const`/`mutable`/`shared` qualifiers on `ref`/`val`
+        mutability (always-const, const-preserving, mutable) and `shared`
+        qualifiers on `ref`/`val`
         bindings and expressions (`P3`, `P17`), keeping those safety components
         erased and out of Pass-1 `impl` selection (`P5` / `erasure.md`).
         Function safety effects (`Core.Effect`) live in a separate follow-on
@@ -573,7 +574,7 @@ example upgrades (all strictly from descendants of each seeding proposal):
     `^A T* -> ^A Core.CppCompat.VoidBase*` a built-in qualifier-preserving
     pointer conversion (citing `core/prelude/types/cpp/void.carbon`'s existing
     `TODO` on `trunk` to avoid committing unconstrained generic `T: type` to
-    mutable `VoidBase*` widening), so `P2` adding `maybe_const`, `P6`
+    mutable `VoidBase*` widening), so `P2` adding const-preserving, `P6`
     generalizing to covariant `^A <= ^B`, `P12a`/`P12b` adding
     `Core.MaybeUnformed` and `Core.Storage` `unsafe adapt` rules, `P17` adding
     `shared` preservation, and
@@ -581,7 +582,7 @@ example upgrades (all strictly from descendants of each seeding proposal):
     `Core.CppCompat.NonConst` are purely additive. `places.md` EBNF grammar
     (L439-462), `Place-set expressions` (L301-338), `Prefix const and ^ syntax`
     (L245-300), and `Type equality` (L203-239) scope to `P1` tokens here and
-    grow incrementally as `P2` (`maybe_const`, `^default`, parameter decls),
+    grow incrementally as `P2` (const-preserving, `^default`, parameter decls),
     `P3` (`val` returns [L261-263], `Core.ExtType`/`#5389` note [L270-278],
     `.any`, erased external place sets, `^eternal`, `#future-work` links [L97,
     229]), `P4` (bare `^`, `[[disjoint]]`/`[[may_overlap]]`/`<=`, class-member
@@ -595,7 +596,7 @@ example upgrades (all strictly from descendants of each seeding proposal):
     `Core.ExtReturn` reference at L279-282), and `P17` (`shared`) land. `P1`
     itself remains independent of `#5389` (citing only trunk `values.md`
     extended types if needed).
-    `mutability.md` defers `maybe_const`, parameter-decl link, and `^default`
+    `mutability.md` defers const-preserving, parameter-decl link, and `^default`
     bullets (L258-282) to `P2`, `Const-preserving` and `Wrapper` `^A.any`
     (L283-317) to `P3`, immutable borrows/`Two-type checking`/`Templates` to
     `P10`, `mechanisms.md` link (L247) to `P11`, `Callbacks` to `P16`, and C++
@@ -657,14 +658,14 @@ example upgrades (all strictly from descendants of each seeding proposal):
     (`Place-set parameter declarations` whole:
     `Introduced place-set parameters`,
     `Explicit place-set parameters and arguments`,
-    `Parameter binding categories`), and update `mutability.md` (`maybe_const`,
-    parameter-decl link, and `^default` bullets at L258-282) and `places.md`
-    (`maybe_const`, `maybe_const` `VoidBase*` widening, and `^default` rows in
-    earlier tables/EBNF).
+    `Parameter binding categories`), and update `mutability.md`
+    (const-preserving, parameter-decl link, and `^default` bullets at L258-282)
+    and `places.md` (const-preserving, const-preserving `VoidBase*` widening,
+    and `^default` rows in earlier tables/EBNF).
 -   **Closed-world deferrals and Workflow 4 notes:**
-    `places.md#Type compatibility and ^A.(as T)` adds `maybe_const` `VoidBase*`
-    widening while holding back unconstrained checked-generic `T: type`
-    `maybe_const` `VoidBase*` widening until `P19` adds
+    `places.md#Type compatibility and ^A.(as T)` adds const-preserving
+    `VoidBase*` widening while holding back unconstrained checked-generic
+    `T: type` const-preserving `VoidBase*` widening until `P19` adds
     `Core.CppCompat.NonConst` (paralleling `P1`'s deferral for mutable
     `VoidBase*`). `places.md#Explicit place-set parameters and arguments` uses
     non-invalidating view sketches (`Core.Str`/`Core.Slice`/`Core.View`; full
@@ -686,18 +687,18 @@ example upgrades (all strictly from descendants of each seeding proposal):
         Packaging type with place-set parameters and pointer parameter
         mutability (149L; _decided_; has `Agent analysis`)
     -   [places_and_place_sets.md](../decisions/places_and_place_sets.md):
-        Always-`const` `str` versus `maybe_const` `slice` (55L; _decided_)
+        Always-const `str` versus const-preserving `slice` (55L; _decided_)
     -   [places_and_place_sets.md](../decisions/places_and_place_sets.md):
-        Promoting deduced `maybe_const` parameters and omitted `const` class
+        Promoting deduced const-preserving parameters and omitted `const` class
         arguments (112L; _decided_; has `Agent analysis`)
 -   **Primary soundness gaps (3):**
     -   **#28 [Blocking]** (Clear solution): Pointer parameters naming an
-        enclosing `maybe_const` class parameter (also touches `P21`).
+        enclosing const-preserving class parameter (also touches `P21`).
     -   **#61 [Blocking]** (Clear direction with open choices): `var` parameter
         callee non-overlap lacks call-site ownership checks and contradicts
         multi-`Core.Rc` `var` parameters (also touches `P4`, `P14`, `P20`).
     -   **#67 [Blocking]** (Clear direction with open choices): Place-set
-        mutability, `maybe_const` C++ reverse interop, and parameter `^any`
+        mutability, const-preserving C++ reverse interop, and parameter `^any`
         contradictions (also touches `P3`, `P4`, `P5`, `P6`, `P10`, `P19`).
         **Retroactive risk.**
 -   **Secondary gap touches (owned elsewhere):** #1, #3, #19, #27, #29, #37,
@@ -715,11 +716,11 @@ example upgrades (all strictly from descendants of each seeding proposal):
     (+417-545 alternatives from 641L raw decided/`#8118` + 0L raw open).
 -   **Living design-doc sections owned:**
     -   [mutability.md](../mutability.md) (47L): Walkthrough (2L);
-        Const-preserving versus always-`const` APIs (33L); Always-`const`
+        Const-preserving versus always-const APIs (33L); Always-const
         returns and class invariants (12L)
     -   [places.md](../places.md) (368L): Place sets in returns (2L);
         Erased external place sets and `^x.any` (103L); `^default.any` and
-        return exclusions (54L); Always `const` and preserving `const` (41L);
+        return exclusions (54L); Always-const and preserving const (41L);
         Value returns (18L); Special return place sets (47L); Comparison with
         Rust lifetime elision (33L); Associated place-set constants (54L);
         Future work (16L)
@@ -986,8 +987,8 @@ example upgrades (all strictly from descendants of each seeding proposal):
     -   [safety_effects.md](../decisions/safety_effects.md): Dropping `<-` and
         `smoosh` pointer-assignment effects (36L; _decided_)
 -   **Primary soundness gaps (6):**
-    -   **#29 [Blocking]** (Clear solution): Const-preserving `maybe_const`
-        breaks covariant `const ref` and `const (...*)*` parameters (also
+    -   **#29 [Blocking]** (Clear solution): Const-preserving parameters break
+        covariant `const ref` and `const (...*)*` parameters (also
         touches `P2`, `P3`). **Retroactive risk.**
     -   **#30 [Blocking]** (Clear direction with open choices): Persistent
         aliases to flow-sensitive locals break strong updates.
@@ -1176,8 +1177,8 @@ example upgrades (all strictly from descendants of each seeding proposal):
     defers the `let ^M;` mention and `forward-declared member place sets` link
     (L576-578) to `P13` (first common descendant of parallel branches `P8` and
     `P10`). `flow_sensitivity.md#Conversion between two types` and
-    `impl lookup rules` use `const` versus `mutable` as their concrete two-type
-    examples here, adding `Core.MaybeUnformed(T)` examples and
+    `impl lookup rules` use always-const versus mutable as their concrete
+    two-type examples here, adding `Core.MaybeUnformed(T)` examples and
     `Methods with weaker parameter types` in `P12a` (alongside
     `mutability.md#Two-type checking`'s `Core.MaybeUnformed` contrast at
     L441-442). `Copy-depth immutability` covers unowned pointers and `Core.Box`
@@ -2182,14 +2183,14 @@ never present unreviewed agent analysis as human rationale:
 | [places_and_place_sets.md](../decisions/places_and_place_sets.md) | Restricting `^A.mutable` to safety-effect expressions | 51 | superseded | Yes | `P11` | superseded (historical context) |
 | [places_and_place_sets.md](../decisions/places_and_place_sets.md) | Single `^default` eliminating `^mutable_default` | 84 | decided | No | `P2` | decided |
 | [places_and_place_sets.md](../decisions/places_and_place_sets.md) | Packaging type with place-set parameters and pointer parameter mutability | 149 | decided | Yes | `P2` | decided |
-| [places_and_place_sets.md](../decisions/places_and_place_sets.md) | Always-`const` `str` versus `maybe_const` `slice` | 55 | decided | No | `P2` | decided |
+| [places_and_place_sets.md](../decisions/places_and_place_sets.md) | Always-const `str` versus const-preserving `slice` | 55 | decided | No | `P2` | decided |
 | [places_and_place_sets.md](../decisions/places_and_place_sets.md) | Untyped place sets as `VoidBase` in pointer types | 47 | decided | No | `P1` | decided |
 | [places_and_place_sets.md](../decisions/places_and_place_sets.md) | Separating place-set type compatibility from pointer and reference conversions | 80 | decided | Yes | `P1` | decided |
 | [places_and_place_sets.md](../decisions/places_and_place_sets.md) | Pointer variance and forbidding multi-deduced unions in parameters | 98 | decided | Yes | `P6` | decided |
 | [places_and_place_sets.md](../decisions/places_and_place_sets.md) | Default return place set (`^default.any`) versus narrow and mode-specific defaults | 208 | decided | No | `P3` | decided |
 | [places_and_place_sets.md](../decisions/places_and_place_sets.md) | `erased_external`, recursive `.any`, and return mutability rules | 97 | decided | Yes | `P3` | decided |
 | [places_and_place_sets.md](../decisions/places_and_place_sets.md) | Qualifier-only narrowing on `^default` and `.any` (no type-based filtering) | 152 | decided | Yes | `P3` | decided |
-| [places_and_place_sets.md](../decisions/places_and_place_sets.md) | Promoting deduced `maybe_const` parameters and omitted `const` class arguments | 112 | decided | Yes | `P2` | decided |
+| [places_and_place_sets.md](../decisions/places_and_place_sets.md) | Promoting deduced const-preserving parameters and omitted `const` class arguments | 112 | decided | Yes | `P2` | decided |
 | [places_and_place_sets.md](../decisions/places_and_place_sets.md) | Existential return place sets for disjoint subsets | 51 | decided | No | `P3` | decided |
 | [places_and_place_sets.md](../decisions/places_and_place_sets.md) | Terse `=>` return extended-type inference | 117 | decided | Yes | `P5` | decided |
 | [places_and_place_sets.md](../decisions/places_and_place_sets.md) | Place-set shortcuts (implicit introduction, disjoint caret, any, member shorthand) | 144 | decided | Yes | `P4` | decided |
@@ -2244,12 +2245,12 @@ Resolve the remaining gaps before finalizing Layer 1 proposals:
 | Gap(s) | Primary proposal(s) | Affected earlier / peer proposals | Why it poses retroactive risk |
 | :--- | :--- | :--- | :--- |
 | #19 (Resolved) | P1 | P2, P5, P6, P10, P12a, P14, P16, P17, P19, P21 | Resolved (`2026-12-18`): separated place-set compatibility from `unsafe adapt` conversions, unified `VoidBase*` widening with `Core.CppCompat.NonConst`, and kept flow-checked implicit `Core.MaybeUnformed(T) -> T` (noting `#7640` delta). |
-| #67 | P2 | P3, P4, P5, P6, P10, P19 | Multi-part contradictions across place-set mutability (`maybe_const` in `mutable` signature positions, `P3` always-`const` returns, `P10` two-type `impl` lookup), parameter `^any`, and `maybe_const` C++ reverse interop. Settle core parts across `P2`/`P4`/`P6`. |
+| #67 | P2 | P3, P4, P5, P6, P10, P19 | Multi-part contradictions across place-set mutability (const-preserving in mutable signature positions, `P3` always-const returns, `P10` two-type `impl` lookup), parameter `^any`, and const-preserving C++ reverse interop. Settle core parts across `P2`/`P4`/`P6`. |
 | #14 | P3 | P17, P21 | Generic `Core.Deref` and `Core.IndexWith` strip `const` and `shared`. The `const` half blocks `P3`; the `shared` half (awaiting `danakj` feedback on Unit 56) reaches back into `P3`/`P21` when `P17` lands. |
 | #17 | P3 | P7, P11, P14, P16, P21 | Concrete `^x.any` excludes explicit external place sets during destruction and generic returns; also commuting erased external place sets with concrete `const`/`shared`. Settle in `P3` before `P7`/`P11` (`Core.Destroy` and `invalidate`), `P14` (`Core.Rc`), and `P16` (`Core.Effect`; note: if `#17(2)` chooses Option B associated `DestroyEffect: Core.Effect`, add it incrementally in `P16` rather than inverting `P7`/`P11`). |
 | #78 | P3 | P1, P2, P7, P14, P17, P21 | `.any` unions `const` and `shared` owned/external/erased-external place sets into mutable places (`Identity`, `IdArc`, untyped `^default.any`, `^A.any`), colliding with `P1`'s single-qualifier union rule and `P17`'s `shared` exclusivity. Settle in `P3` alongside `#17` and `#67`. |
 | #49 | P20 | P3 | Rust `&'static T` interior-mutable returns contradict `^eternal` meaning immutable-forever. Late-stage Rust gap reaching back into `P3`; clarify never-deallocated versus immutable in `P3`. |
-| #29, #52, #75 | P6 | P2, P3, P5, P10 | `#29` restricts `P2`/`P3` `maybe_const` covariance and const-preserving returns; `#52` (flow-sensitive omitted inner place sets in `C()*`) and `#75` (`SwapWith` covariant widening back-propagation touching `P10` `impl` lookup) retroactively constrain `P5`'s two-pass flow-sensitivity rules. |
+| #29, #52, #75 | P6 | P2, P3, P5, P10 | `#29` restricts `P2`/`P3` const-preserving covariance and const-preserving returns; `#52` (flow-sensitive omitted inner place sets in `C()*`) and `#75` (`SwapWith` covariant widening back-propagation touching `P10` `impl` lookup) retroactively constrain `P5`'s two-pass flow-sensitivity rules. |
 | #64 | P11 | P3, P6, P7, P21 | `[[ignores(^A)]]` permits laundering invalidated pointers, and its candidate solution extends erased external place sets recursively across fields and `owned` descendants (`P3`) while adding an associated `let ^Ignored <= ^self.any` (or erased-external bound) to `Core.Destroy` (`P7`/`P21`). |
 
 ### Tier 2: Settle before drafting Layer 2 (`P7`-`P14`)
@@ -2264,7 +2265,7 @@ finalizing Layer 2 proposals:
 | #27 | P7 | P1, P2, P12a, P17, P18, P20, P21 | `^unsafe` cross-thread sends, nested lifetimes, and safe dereference require an explicit `unsafe` / `maybe_unsafe` boundary across Layers 2-4. Define the `^unsafe` contract in `P7`. |
 | #43, #23 | P7, P10 | P4, P11, P13, P21 | Cluster 1 ownership and borrow propagation: `#43` (downward-only `invalidate` / non-widening `may_overlap owned` in `P7`/`P11`) and `#23` (semantic upward propagation of immutable borrows on `disjoint owned` storage affecting `P4`/`P10`; `#34` extends this family to `shared` in Tier 3). |
 | #53 | P8 | P4, P13, P15, P17 | Non-singleton projection on `^self`-dependent fields (`P4` class-member shorthand) causes cross-instance pointer contamination. Moving `P8` after `P7` keeps `#53` off the critical path of `P10`-`P12b`; resolve before `P8`, self-referential owners (`P13`), inheritance (`P15`), and `BoxAndPtr` (`P17`). |
-| #54 | P10 | P2, P12a, P12b | Two-type `impl` lookup matches restrictive queries against uncertain `impl`s in covariant and invariant `Self` positions and groups always-`const` with `maybe_const` (mandatorily paired with `P2`'s `#28`). Resolve before `P10` (`const`/`mutable` `impl`s) and `P12a`/`P12b` (`Core.MaybeUnformed` `impl`s). |
+| #54 | P10 | P2, P12a, P12b | Two-type `impl` lookup matches restrictive queries against uncertain `impl`s in covariant and invariant `Self` positions and groups always-const with const-preserving (mandatorily paired with `P2`'s `#28`). Resolve before `P10` (`const`/`mutable` `impl`s) and `P12a`/`P12b` (`Core.MaybeUnformed` `impl`s). |
 | #40, #56 | P11 | P12a, P14, P15, P16, P17, P18 | `unknown` effect soundness (`#40` for shallow-`const` pointers and `Core.Rc`; `#56` for `shared`, `move_from` on `T`, and lock state changes). Define `unknown`'s contract in `P11`. |
 | #50 | P20 | P11 | LLVM `poison` semantics for freed pointers contradicts safe Rust raw-pointer equality and Gap `#13`. Late-stage Rust gap reaching back into `P11` (`Runtime semantics of invalidated pointers`); keep poison/comparison scoped as revisitable in `P11`. |
 | #63 | P12b | P6, P11, P13, P21 | Unordered `invalidate` plus `move` and missing `move` on owning move-assignments retroactively affect `P11`'s unordered effect-composition rule and `Core.AssignWith` (`P6`/`P11`/`P21`; sub-item 1 and 2-state tracking resolved). |
@@ -2327,8 +2328,8 @@ proposal because none of that proposal's own decisions depend on it):
 | #25 | Clear direction with open choices | `P18` | Blocking | `P21` | No | `Core.Mutex.Unlock` and `locked(path)` prefix mutation |
 | #26 | Clear direction with open choices | `P13` | Blocking | `P7`, `P21` | No | Arena-backed `Core.Box` leaves `^b.Elt` unlinked from `^arena.Elts` |
 | #27 | Clear direction with open choices | `P7` | Blocking | `P1`, `P2`, `P12a`, `P17`, `P18`, `P20`, `P21` | Yes | `^unsafe` cross-thread sends and nested lifetimes (sub-item 3 `Core.MaybeUnformed` resolved) |
-| #28 | Clear solution | `P2` | Blocking | `P21` | No | Pointer parameters naming an enclosing `maybe_const` class parameter |
-| #29 | Clear solution | `P6` | Blocking | `P2`, `P3` | Yes | Const-preserving `maybe_const` breaks covariant `const ref` and `const (...*)*` parameters |
+| #28 | Clear solution | `P2` | Blocking | `P21` | No | Pointer parameters naming an enclosing const-preserving class parameter |
+| #29 | Clear solution | `P6` | Blocking | `P2`, `P3` | Yes | Const-preserving parameters break covariant `const ref` and `const (...*)*` parameters |
 | #30 | Clear direction with open choices | `P6` | Blocking | None | No | Persistent aliases to flow-sensitive locals break strong updates |
 | #31 | Clear direction with open choices | `P15` | Blocking | `P1`, `P5` | Yes | Erased place sets make dynamic downcasts (`^A.(as T)`) unsound |
 | #32 | Clear solution | `P13` | Blocking | `P7`, `P21` | No | `move` and `mix` miss nested `disjoint owned` paths |
@@ -2366,7 +2367,7 @@ proposal because none of that proposal's own decisions depend on it):
 | #64 | Clear direction with open choices | `P11` | Blocking | `P3`, `P6`, `P7`, `P21` | Yes | `[[ignores(^A)]]` permits laundering invalidated pointers and lacks conditional container-destructor propagation |
 | #65 | Clear direction with open choices | `P14` | Blocking | `P8`, `P11`, `P17` | Yes | `private abstract ^DefaultRcPlaceSet` and `^DefaultArcPlaceSet` cross-function effect propagation |
 | #66 | Clear direction with open choices | `P17` | Blocking | `P13`, `P18`, `P21` | Yes | Concrete owning containers in `library_examples.md` lack `shared ref self` accessors |
-| #67 | Clear direction with open choices | `P2` | Blocking | `P3`, `P4`, `P5`, `P6`, `P10`, `P19` | Yes | Place-set mutability, `maybe_const` C++ reverse interop, and parameter `^any` contradictions |
+| #67 | Clear direction with open choices | `P2` | Blocking | `P3`, `P4`, `P5`, `P6`, `P10`, `P19` | Yes | Place-set mutability, const-preserving C++ reverse interop, and parameter `^any` contradictions |
 | #68 | Resolved | `P12a` | Resolved | `P18` | No | Uninitialized non-local `var` declarations fall back to `Core.UnformedInit` (resolved in design docs `2026-12-23`; toolchain follow-up tracked) |
 | #69 | Clear solution | `P6` | Blocking | None | No | Two-pass deduction omits subset constraints (`<=`) |
 | #70 | Clear solution | `P6` | Blocking | `P9` | No | Pre-call re-deduction can fail to terminate on projected invariant references |

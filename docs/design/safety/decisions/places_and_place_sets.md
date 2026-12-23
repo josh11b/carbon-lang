@@ -632,7 +632,7 @@ questions remain open in
 
 1.  Cross-instance overlap and whether interfaces or generic bounds can specify
     `disjoint` or `owned` guarantees on associated place sets.
-2.  Modifier placement (`safety_33`) and `maybe_const` interaction with
+2.  Modifier placement (`safety_33`) and const-preserving interaction with
     `const ref self` versus `ref self` for views versus owners.
 3.  Whether an `impl` may bind an associated place set to `^eternal`.
 4.  Exact surface syntax for receiver projection, `impl` binding, generic
@@ -969,15 +969,15 @@ expressions or also in pointer, reference, and other type expressions (such as
         pointer, reference, and other type expressions (such as
         `^A.mutable i32*`).
     -   **Pluses:** Consistent with a place-set union in a type carrying a
-        single combined mutability qualifier (`const` if either constituent is
-        `const`; `maybe_const` for `mutable` union `maybe_const`).
+        single combined mutability qualifier (always-const if either constituent
+        is always-const; const-preserving for mutable union const-preserving).
     -   **Minuses:** Not separately recorded.
 2.  **Allow `^A.mutable` in pointer and reference types** (`2026-12-14`, not
     adopted)
     -   **Pluses:** Not separately recorded.
     -   **Minuses:** Would require defining per-constituent semantics when `^A`
-        is `const` or `maybe_const`, conflicting with types carrying a single
-        combined mutability qualifier on place-set unions.
+        is always-const or const-preserving, conflicting with types carrying a
+        single combined mutability qualifier on place-set unions.
 
 ### Decision and rationale
 
@@ -1025,7 +1025,7 @@ place set (for example, calling `fn F(const ref x: i32, ref y: i32)` with one
 
 ### Options considered
 
-1.  **Separate `maybe_const` `^default` containing `^mutable_default`**
+1.  **Separate const-preserving `^default` containing `^mutable_default`**
     (`safety_31`, renamed from `^default` following the
     [2026-01-20 discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.t0arjrn0n81z);
     `^const_default` in `safety_32`)
@@ -1042,7 +1042,7 @@ place set (for example, calling `fn F(const ref x: i32, ref y: i32)` with one
     -   **Pluses:** Allows `const` and mutable parameters to overlap.
     -   **Minuses:** Complicated defaults; adding an explicit `^A` changed
         meaning when mixing `const` and mutable parameters (`2026-02-04`).
-2.  **Make `^default` `const` instead of `maybe_const`**
+2.  **Make `^default` always-const instead of const-preserving**
     (`safety_31`, earlier rejected alternative)
     -   **Pluses:** Avoids a separate `const ^default`.
     -   **Minuses:** Less const-preserving by default and works less well with
@@ -1050,13 +1050,13 @@ place set (for example, calling `fn F(const ref x: i32, ref y: i32)` with one
 3.  **Make `const ^A` a superset of `^A`** (`safety_33`, `2026-02-04`)
     -   **Pluses:** Handles mixed `const`/mutable explicit `^A`.
     -   **Minuses:** Considered "too surprising and complicated" (`safety_33`).
-4.  **Single `^default` deduced as `maybe_const` with per-binding subset
+4.  **Single `^default` deduced as const-preserving with per-binding subset
     constraints (`^x <= ^default` / `^x <= ^A`)** (`safety_33`, `2026-02-04`)
     -   `ref x` without `const` makes `^x` mutable; `const ref x` makes `^x`
-        `maybe_const` (or `const` if `^A` itself is declared `const`).
-    -   `val` parameters enter `^default` (`const`, disjoint from mutable, may
-        overlap non-mutable); `var` parameters enter `^default` (disjoint from
-        all other parameter place sets).
+        const-preserving (or always-const if `^A` itself is declared `const`).
+    -   `val` parameters enter `^default` (always-const, disjoint from mutable,
+        may overlap non-mutable); `var` parameters enter `^default` (disjoint
+        from all other parameter place sets).
     -   **Pluses:** Eliminates `^mutable_default` and `maybe_const` syntax;
         adding `^A` across parameters and returns preserves meaning
         (`2026-02-04`); the extra indirection (`^x ref x` with `^x <= ^default`
@@ -1104,8 +1104,8 @@ place-set parameters together.
 1.  Whether a type parameter can be packaged with its place-set parameter
     (`^A [const | mutable] [of T]`).
 2.  Whether an unannotated `[^A]` (or implicitly introduced `^A`) on a
-    **function pointer parameter** (`p: ^A i32*`) inherits `^A`'s `maybe_const`
-    mutability or mirrors `ref` parameters (`^A ref x`).
+    **function pointer parameter** (`p: ^A i32*`) inherits `^A`'s
+    const-preserving mutability or mirrors `ref` parameters (`^A ref x`).
 
 ### Options considered
 
@@ -1127,15 +1127,15 @@ place-set parameters together.
 4.  **Packaged typed place set (`^A [const | mutable] [of T]`)** (`2026-01-29`,
     `safety_33`, adopted)
     -   Explicit in `(...)`, deduced in `[...]`; default mutability of the
-        parameter is `maybe_const` (no mutation in body); omitted / type-only
-        arguments default to `mutable` unless the parameter is `const`.
+        parameter is const-preserving (no mutation in body); omitted / type-only
+        arguments default to mutable unless the parameter is `const`.
     -   Per `safety_33` (clarified `2026-12-15` in
         [alias_tracking.md](../alias_tracking.md#variance-and-implicit-conversions)),
-        a `maybe_const` parameter may satisfy a `mutable` place-set constraint
+        a const-preserving parameter may satisfy a mutable place-set constraint
         inside a function signature's parameter type (for example,
         `fn G[^A](x: RingQueue(^A u8))`), constraining the caller's argument to
-        carry a `mutable` place set; inside a function or `impl` body, `const`
-        and `maybe_const` never convert to `mutable` (see
+        carry a mutable place set; inside a function or `impl` body,
+        always-const and const-preserving never convert to mutable (see
         [capabilities.md#two-type-versus-three-type-approach-for-const-and-mutable](capabilities.md#two-type-versus-three-type-approach-for-const-and-mutable)).
     -   **Pluses (`2026-01-29`, `safety_33`):** Commonly specified together;
         avoids positional ambiguity when omitting parts (letting callers omit
@@ -1150,8 +1150,8 @@ place-set parameters together.
 **Unannotated `[^A]` on function pointer parameters (`safety_33` versus
 `safety_34`):**
 
-1.  **Model A -- Inherit `^A`'s `maybe_const` (`safety_33` original wording,
-    earlier `safety_34` `fn F[^A](p: ^A i32*)` examples):**
+1.  **Model A -- Inherit `^A`'s const-preserving mutability (`safety_33`
+    original wording, earlier `safety_34` `fn F[^A](p: ^A i32*)` examples):**
     `fn F[^A](p: ^A i32*) -> ^A i32*` is const-preserving and forbids mutating
     `*p` in the body.
     -   **Pluses:** Matches `class Slice(^A of T) { var p: ^A T*; }`.
@@ -1164,9 +1164,9 @@ place-set parameters together.
     implicit-introduction rule and `BufWriter` /
     `fn F(p: const ^A i32*, q: ^A i32*)` examples; `safety_33` `^*p`
     unification note):** `p: ^A i32*` makes `^*p` mutable (`<= ^A`);
-    `p: const ^A i32*` makes `^*p` `maybe_const` (`<= ^A`), so
+    `p: const ^A i32*` makes `^*p` const-preserving (`<= ^A`), so
     `fn F(p: const ^A i32*) -> ^A i32*` is const-preserving. Non-pointer class
-    parameters (such as `class Slice(^A of T)`) retain `maybe_const` `^A`.
+    parameters (such as `class Slice(^A of T)`) retain const-preserving `^A`.
     -   **Pluses:** Uniform with `ref` parameters and `p: i32*` /
         `p: const i32*`; preserves the adding-`^A` principle; supports implicit
         `^A` for mutable pointers (for example, `BufWriter`) and mixed
@@ -1216,25 +1216,26 @@ docs:
     because binding an invariant parameter directly to `^default` breaks when
     multiple arguments contribute to `^default`, while returns still default to
     `const ^default.any`).
--   **Pointer parameters naming an enclosing `maybe_const` parameter:** While
+-   **Pointer parameters naming an enclosing const-preserving parameter:** While
     drafting [library_examples.md](../library_examples.md#coreslice), agent
-    review surfaced that under Model B inside a `maybe_const`-parameterized
+    review surfaced that under Model B inside a const-preserving parameterized
     class (`Core.Slice(^Elt of T: type)`) or `impl forall [^A]`, `ptr: ^Elt T*`
-    requires `mutable` while `ptr: const ^Elt T*` makes `^*ptr` `maybe_const`,
+    requires mutable while `ptr: const ^Elt T*` makes `^*ptr` const-preserving,
     preventing a single member constructor from matching `^Elt`'s instantiated
     mutability. That review added `Core.SliceFromRawParts` in
     `library_examples.md` and recorded the open question in
     [places.md](../places.md#explicit-place-set-parameters-and-arguments).
--   **Signature-only `maybe_const`-to-`mutable` scope:** Agent conflict auditing
-    (`2026-12-15`) caught that `alias_tracking.md` omitted `safety_33`'s
-    signature-parameter-type scope (`fn G[^A](x: RingQueue(^A u8))`) and thereby
-    contradicted `mutability.md`'s body-level ban on converting `maybe_const` to
-    `mutable`; subsequent analysis (`2026-12-19`) showed keeping `^A`
-    `maybe_const` in the body broke local `RingQueue(^A u8)` variables and
-    method calls, resolved by adopting full-signature-and-body promotion in
-    [Promoting deduced `maybe_const` parameters and omitted `const` class arguments](#promoting-deduced-maybe_const-parameters-and-omitted-const-class-arguments).
+-   **Signature-only const-preserving-to-mutable scope:** Agent conflict
+    auditing (`2026-12-15`) caught that `alias_tracking.md` omitted
+    `safety_33`'s signature-parameter-type scope
+    (`fn G[^A](x: RingQueue(^A u8))`) and thereby contradicted `mutability.md`'s
+    body-level ban on converting const-preserving to mutable; subsequent
+    analysis (`2026-12-19`) showed keeping `^A` const-preserving in the body
+    broke local `RingQueue(^A u8)` variables and method calls, resolved by
+    adopting full-signature-and-body promotion in
+    [Promoting deduced const-preserving parameters and omitted `const` class arguments](#promoting-deduced-const-preserving-parameters-and-omitted-const-class-arguments).
 
-## Always-`const` `str` versus `maybe_const` `slice`
+## Always-const `str` versus const-preserving `slice`
 
 -   **Status:** decided _(strong inclination on 2026-01-29; reflected in
     `safety_33` and `safety_34`)_
@@ -1250,7 +1251,7 @@ docs:
 
 Whether `str` (`Core.Str`) and `slice` (`Core.Slice`) should share the same
 mutability policy on their place-set parameter, or whether `str` should be
-always-`const` while `slice` is `maybe_const` (defaulting to mutable when
+always-const while `slice` is const-preserving (defaulting to mutable when
 unannotated).
 
 ### Options considered
@@ -1261,16 +1262,16 @@ Recorded on
 `danakj`) and
 [2026-02-04](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.rqzlfn8r9nep#heading=h.gly3hpj8zb4o):
 
-1.  **Treat `str` and `slice` uniformly (both `maybe_const` or both defaulting
-    to `const`)** (not adopted)
+1.  **Treat `str` and `slice` uniformly (both const-preserving or both
+    defaulting to always-const)** (not adopted)
     -   **Pluses:** One uniform default across both view types (`2026-02-02 a`
         noted context sensitivity when defaults differ).
-    -   **Minuses:** Defaulting `slice` to `const` adds friction when migrating
-        from C++ (where mutable slices are common because Carbon uses values for
-        immutable cases, `2026-01-29`); defaulting `str` to mutable conflicts
-        with string literals and typical string usage (`2026-01-29`).
-2.  **Make `str` always-`const` (`^A const of char`) while `slice` is
-    `maybe_const` (`^A of T`, defaulting to mutable when unannotated)**
+    -   **Minuses:** Defaulting `slice` to always-const adds friction when
+        migrating from C++ (where mutable slices are common because Carbon uses
+        values for immutable cases, `2026-01-29`); defaulting `str` to mutable
+        conflicts with string literals and typical string usage (`2026-01-29`).
+2.  **Make `str` always-const (`^A const of char`) while `slice` is
+    const-preserving (`^A of T`, defaulting to mutable when unannotated)**
     (adopted; `2026-01-29` also noted having no default for `slice` as
     reasonable)
     -   **Pluses:** Strings are `const` far more often than other types --
@@ -1285,7 +1286,7 @@ Recorded on
 ### Decision and rationale
 
 Adopted option 2 (`2026-01-29`, `2026-02-04`, `safety_33`, `safety_34`): `str`
-is always-`const` while `slice` is `maybe_const` (defaulting to mutable when
+is always-const while `slice` is const-preserving (defaulting to mutable when
 unannotated), matching C++ experience with `std::string_view` versus mutable
 `span` and Carbon's use of values for immutable cases.
 
@@ -1394,8 +1395,8 @@ value, reference, or pointer conversion. Widening
 `^A T* -> ^B Core.CppCompat.VoidBase*` (`^A <= ^B`) is a built-in
 qualifier-preserving pointer conversion requiring `shared` to match, never
 stripping `const`, and requiring `T` to be non-`Const` (not unconstrained
-generic `T: type`) whenever the target is not always-`const` (`maybe_const`,
-`mutable`, or `shared`), while non-`shared` always-`const`
+generic `T: type`) whenever the target is not always-const (const-preserving,
+mutable, or `shared`), while non-`shared` always-const
 `const ^B Core.CppCompat.VoidBase*` accepts all `T: type`.
 See the coupled decisions for `Core.MaybeUnformed(T)` in
 [initialization.md](initialization.md#directional-coremaybeunformedt-conversions-and-pr-7640-alignment)
@@ -1407,10 +1408,10 @@ and `Core.CppCompat.Const(T)` / `Core.CppCompat.NonConst` in
 Agent soundness auditing (`2026-12-18`) verified that expressing `VoidBase*`
 widening as one user-level `impl forall [^A, T: type] ^A T* as
 Core.ImplicitAs(Core.CppCompat.VoidBase*)` fails under Carbon's own rules: `^A`
-(`maybe_const`) is mutually exclusive with `shared` place sets, a single `impl`
-cannot branch its output type on a constraint, and `Core.Optional(U) ->
-Core.Optional(T)` (`core/prelude/types/optional.carbon`) checks
-`U: Core.ImplicitAs(T)` on full target pointer types (where place sets live on
+(const-preserving) is mutually exclusive with `shared` place sets, a single
+`impl` cannot branch its output type on a constraint, and `Core.Optional(U) ->
+Core.Optional(T)` (`core/prelude/types/optional.carbon`) checks `U:
+Core.ImplicitAs(T)` on full target pointer types (where place sets live on
 `type`, not extended reference types). Modeling `VoidBase*` widening as a
 built-in pointer conversion paralleling `Derived* -> Base*` with
 compiler-synthesized `Core.ImplicitAs` witnesses resolves all three issues while
@@ -1778,9 +1779,9 @@ returns, and how returns determine `const` versus const-preserving mutability.
         must write an explicit place set such as `^(any, x)` or placeholder
         `^unsafe_any` (requiring distinguishing "value places" from "reference
         places").
--   **Always-`const` versus const-preserving returns (and no `mutable` modifier
+-   **Always-const versus const-preserving returns (and no `mutable` modifier
     on returns):** `const` on the return or a `const`-declared place set yields
-    always-`const`; otherwise mutability matches the caller's place sets
+    always-const; otherwise mutability matches the caller's place sets
     (const-preserving).
     -   **No `mutable` modifier on returns (`2026-02-04`, attendees: `josh11b`,
         `zygoloid`, `chandlerc`):** Rejected adding a `mutable` modifier on
@@ -1842,12 +1843,12 @@ Under [places.md](../places.md#single-namespace-and-unions), place-set unions
 carry a single combined mutability (`const ^(A, B) == ^(const A, B)`), and
 `shared` place sets are mutually exclusive with non-`shared` place sets. When
 `^default` or `.any` collects reachable places of mixed qualifiers — such as a
-`mutable` container alongside a `Core.Str` (`const` external place set), a
+mutable container alongside a `Core.Str` (always-const external place set), a
 `Core.Arc` (`shared` owned storage), a `const` parameter, or a generic `T` —
-single-qualifier `.any` poisons mutable returns to `const`, errors on `shared`,
-and fails on `mutable`-constrained return types such as `RingQueue` or C++
-non-`const` returns (`T&`, `T*`, `std::span<T>`, synthesized C++ classes). At
-the same time, using a place set's type (`of T`) to filter incompatible-type
+single-qualifier `.any` poisons mutable returns to always-const, errors on
+`shared`, and fails on mutable-constrained return types such as `RingQueue` or
+C++ non-`const` returns (`T&`, `T*`, `std::span<T>`, synthesized C++ classes).
+At the same time, using a place set's type (`of T`) to filter incompatible-type
 places out of `.any` or infer non-overlap raises soundness concerns across
 adapters, sum types, C++ unions, C++ casts, and `unsafe` code.
 
@@ -1860,23 +1861,23 @@ adapters, sum types, C++ unions, C++ casts, and `unsafe` code.
         `(mutability, shared)` qualifiers (single-owned places and fields
         inherit from their owner; external place sets and `Core.Rc.owned` keep
         their own; `Core.Arc.owned` stays `shared`).
-    -   In a target slot expecting qualifier `Q`, `^P.any` keeps only the
+    -   In a target slot expecting a given qualifier, `^P.any` keeps only the
         constituents whose static qualifier inside the function is convertible
-        to `Q` (`mutable <= maybe_const <= const`, with `shared` separate) —
-        with **no filtering by type**:
-        -   `Q = mutable` (Carbon `mutable`-constrained parameters such as
-            `RingQueue`/`Cpp.X`, all C++ non-`const` returns, and Carbon
+        to that qualifier (mutable <= const-preserving <= always-const, with
+        `shared` separate) — with **no filtering by type**:
+        -   Target qualifier _mutable_ (Carbon mutable-constrained parameters
+            such as `RingQueue`/`Cpp.X`, all C++ non-`const` returns, and Carbon
             omitted `-> ref`/`T*`/`Core.Slice(T)` returns when `^default` has a
-            `mutable` contributor and no `maybe_const` contributor): keeps only
-            statically `mutable`, non-`shared` constituents (and only `mutable`
+            mutable contributor and no const-preserving contributor): keeps only
+            statically mutable, non-`shared` constituents (and only mutable
             erased external place sets of symbolic `T` at instantiation).
-        -   `Q = maybe_const` (Carbon const-preserving returns when `^default`
-            has a `maybe_const` contributor): keeps statically `mutable` and
-            `maybe_const`, non-`shared` constituents (excluding statically
-            always-`const` and `shared`, while retaining polymorphic erased
-            external place sets of symbolic `T`).
-        -   `Q = const` (Carbon and C++ `const` returns): keeps all
-            non-`shared` constituents as `const`.
+        -   Target qualifier _const-preserving_ (Carbon const-preserving returns
+            when `^default` has a const-preserving contributor): keeps
+            statically mutable and const-preserving, non-`shared` constituents
+            (excluding statically always-const and `shared`, while retaining
+            polymorphic erased external place sets of symbolic `T`).
+        -   Target qualifier _always-const_ (Carbon and C++ `const` returns):
+            keeps all non-`shared` constituents as always-const.
         -   Invalidation effects (`invalidate(^P.any)`) cover all reachable
             mutable and `shared` owners without conflict.
     -   **Pluses:** Keeps automatic place-set assignment for unannotated C++
@@ -1903,7 +1904,7 @@ adapters, sum types, C++ unions, C++ casts, and `unsafe` code.
         unreliable across adapters, sum types, C++ unions, C++ casts, and
         `unsafe` code, increasing how violations of assumptions about unsafe
         code escalate into undefined behavior (`josh11b`, `chandlerc`).
-3.  **Keep single-qualifier `.any` and either reject `^P.any` in `mutable`
+3.  **Keep single-qualifier `.any` and either reject `^P.any` in mutable
     positions or gate it on a structural absence-of-`const`/`shared` check**
     (rejected `2026-12-21`, `josh11b`)
     -   **Pluses:** Keeps `.any` single-qualifier.
@@ -1941,19 +1942,19 @@ Subsequent adversarial review (`2026-12-23`) identified five soundness
 refinements reflected in [places.md](../places.md) and
 [alias_tracking.md](../alias_tracking.md):
 
--   **`Q = maybe_const` instantiation:** Excluding always-`const` constituents
-    applies only to constituents statically known always-`const` in the generic
+-   **Const-preserving instantiation:** Excluding always-const constituents
+    applies only to constituents statically known always-const in the generic
     signature; at instantiation of symbolic `T`, all non-`shared` erased
-    external place sets and `Core.Rc` owned place sets (including `const` ones)
-    must be retained so const-preserving generics (`GetInt`) cannot strip
+    external place sets and `Core.Rc` owned place sets (including always-const
+    ones) must be retained so const-preserving generics (`GetInt`) cannot strip
     `const`.
 -   **`Core.CppCompat.Const(T)` subobjects and associated place sets:**
-    `Core.CppCompat.Const(T)` subobjects stay always-`const` inside `.any`
-    rather than inheriting their enclosing owner's mutability, and `impl`
-    bindings of a `maybe_const` associated place set `let ^B` must preserve
-    qualifier containment within `^self.any` (rejecting binding `maybe_const`
-    `let ^B` to always-`const` subobjects not visible as `const` in `Self`'s
-    public signature, such as `Core.CppCompat.Const(T)` fields, `const ^Sum`
+    `Core.CppCompat.Const(T)` subobjects stay always-const inside `.any` rather
+    than inheriting their enclosing owner's mutability, and `impl` bindings of
+    a const-preserving associated place set `let ^B` must preserve qualifier
+    containment within `^self.any` (rejecting binding const-preserving `let ^B`
+    to always-const subobjects not visible as `const` in `Self`'s public
+    signature, such as `Core.CppCompat.Const(T)` fields, `const ^Sum`
     invariants, or private `^eternal` fields).
 -   **`Core.Rc.owned` retention on value and `var` parameters:** Non-`val`
     returns exclude value/`var` places, fields, and non-transferred
@@ -1962,20 +1963,21 @@ refinements reflected in [places.md](../places.md) and
     returning `*r` from a value parameter `r: Core.Rc(T)` (or generic `x: T`
     instantiated with a wrapper holding `Core.Rc`) stays tracked for
     invalidation.
--   **No `const`-stripping during deduction of promoted `mutable` `^A`:**
-    Passing `^A` to a `const` class parameter (`Core.Str(^A)`) normalizes the
-    argument to `const ^A`, `const`-wrapped positions (`Core.Str(^A)`,
-    `Core.Slice(const ^A T)`) cannot deduce `mutable ^A`, and `const ^A ref x` /
-    `p: const ^A T*` with `mutable ^A` enforce `mutable <= const` at the call
-    site while staying read-only in the body.
+-   **No `const`-stripping during deduction of promoted mutable `^A`:** Passing
+    `^A` to a `const` class parameter (`Core.Str(^A)`) normalizes the argument
+    to `const ^A`, `const`-wrapped positions (`Core.Str(^A)`,
+    `Core.Slice(const ^A T)`) cannot deduce promoted mutable `^A`, and
+    `const ^A ref x` / `p: const ^A T*` with promoted mutable `^A` enforce
+    mutable <= always-const at the call site while staying read-only in the
+    body.
 -   **Per-constituent `^default` versus single-qualifier `[^A]`:** Keeping
-    `^default` per-constituent (selecting `Q = mutable` only for unannotated
-    non-`const`, non-`val` uses of `^default.any`, and dropping any special
-    "only `const` -> `const`" branch) preserves mixed `val` returns, `const`
-    returns, tuple returns, and `Core.Rc` value parameters without a
+    `^default` per-constituent (selecting target qualifier _mutable_ only for
+    unannotated non-`const`, non-`val` uses of `^default.any`, and dropping any
+    special "only `const` -> `const`" branch) preserves mixed `val` returns,
+    `const` returns, tuple returns, and `Core.Rc` value parameters without a
     refactoring cliff.
 
-## Promoting deduced `maybe_const` parameters and omitted `const` class arguments
+## Promoting deduced const-preserving parameters and omitted `const` class arguments
 
 -   **Status:** decided _(`2026-12-19` to `2026-12-22`; top-level pointer
     parameter mutability versus nested named pointers and omitted `const` behind
@@ -1992,35 +1994,36 @@ refinements reflected in [places.md](../places.md) and
 
 ### Problem
 
-1.  Allowing a deduced `maybe_const` `[^A]` to satisfy a `mutable`-constrained
+1.  Allowing a deduced const-preserving `[^A]` to satisfy a mutable-constrained
     class parameter in a function signature
-    (`fn G[^A](ref x: RingQueue(^A u8))`) while keeping `^A` `maybe_const` in
+    (`fn G[^A](ref x: RingQueue(^A u8))`) while keeping `^A` const-preserving in
     the body prevented the body from naming `RingQueue(^A u8)` in locals or
-    calling `mutable` methods on it.
+    calling mutable methods on it.
 2.  Stating unconditionally that omitted non-pointer type arguments default to
-    `mutable` contradicted `-> ^default.any` for returns and prevented
-    `s: Core.Slice(const i32)` from accepting both mutable and `const` slices
-    with const-preserving returns while `Core.Slice` remains invariant.
+    mutable contradicted `-> ^default.any` for returns and prevented
+    `s: Core.Slice(const i32)` from accepting both mutable and always-const
+    slices with const-preserving returns while `Core.Slice` remains invariant.
 
 ### Options considered
 
-**Promoting deduced `maybe_const` parameters (`2026-12-19` to `2026-12-22`):**
+**Promoting deduced const-preserving parameters (`2026-12-19` to
+`2026-12-22`):**
 
-1.  **Unified B2 -- Promote `[^A]` (and select `Q = mutable` for `^default`) on
-    either a direct `mutable`-constrained signature position or all-`mutable`
-    contributing parameters** (`josh11b`, adopted):
+1.  **Unified B2 -- Promote `[^A]` (and select target qualifier _mutable_ for
+    `^default`) on either a direct mutable-constrained signature position or
+    all-mutable contributing parameters** (`josh11b`, adopted):
     -   An unannotated deduced `[^A]` (explicit `[^A]` or implicitly introduced
         in a `fn` or `impl` header -- never explicit `[^A const]` and never an
-        enclosing `class`/`impl` parameter) promotes to `mutable` across the
+        enclosing `class`/`impl` parameter) promotes to mutable across the
         entire signature and body when either: (1) `^A` appears directly in a
-        `mutable`-constrained signature position (such as `RingQueue(^A u8)`),
-        or (2) its contributing parameters include at least one `mutable`
-        contributor and zero `maybe_const` contributors.
-    -   For per-constituent `^default`, having at least one `mutable`
-        contributor and zero `maybe_const` contributors selects `Q = mutable`
-        for unannotated non-`const`, non-`val` uses of `^default.any`.
+        mutable-constrained signature position (such as `RingQueue(^A u8)`), or
+        (2) its contributing parameters include at least one mutable contributor
+        and zero const-preserving contributors.
+    -   For per-constituent `^default`, having at least one mutable contributor
+        and zero const-preserving contributors selects target qualifier
+        _mutable_ for unannotated non-`const`, non-`val` uses of `^default.any`.
     -   A value parameter's own place `^x` (and a `var` parameter's own place)
-        does not count as a `maybe_const` or `mutable` contributor blocking
+        does not count as a const-preserving or mutable contributor blocking
         `^default` promotion (`2026-12-22`, `josh11b`), since `^x` is already
         excluded from non-`val` returns; explicit external place sets in `x`'s
         type (such as `Core.Slice(const i32)` or `Core.Slice(i32)`) still
@@ -2031,40 +2034,40 @@ refinements reflected in [places.md](../places.md) and
         consensus; resolves `fn G[^A](ref x: RingQueue(^A u8))` cleanly across
         signature and body without extra `[^A mutable]` boilerplate.
     -   **Minuses:** Slightly broader rule than B1 (promotion depends on
-        whether any `maybe_const` contributor is present).
-2.  **Option B1 -- Promote `[^A]` only on a direct `mutable`-constrained
+        whether any const-preserving contributor is present).
+2.  **Option B1 -- Promote `[^A]` only on a direct mutable-constrained
     signature position** (`2026-12-19`, not adopted; retained as a valid
     alternative if later motivated):
-    -   Keeps `^default` and `[^A]` `maybe_const` unless directly constrained
-        `mutable` by a type parameter such as `RingQueue(^A u8)`.
+    -   Keeps `^default` and `[^A]` const-preserving unless directly constrained
+        mutable by a type parameter such as `RingQueue(^A u8)`.
     -   **Pluses:** Single-clause statement.
     -   **Minuses:** Leaves declarations with only mutable `ref` parameters
-        keeping `^default` `maybe_const` rather than `mutable`.
+        keeping `^default` const-preserving rather than mutable.
 3.  **Option C -- Require explicit `[^A mutable]` everywhere** (`2026-12-19`,
     rejected by `josh11b`):
     -   **Minuses:** Works against concise place-set annotations in function
         signatures.
 
-**Omitted arguments on `maybe_const` class parameters (`2026-12-20`):**
+**Omitted arguments on const-preserving class parameters (`2026-12-20`):**
 
-1.  **Non-return `mutable` default (2a) plus fresh `^_1 maybe_const <= ^default`
-    for omitted `const` in non-writable parameter positions (2b Option P1)**
-    (`josh11b`, adopted):
-    -   Scope the omitted non-pointer `mutable` default to non-return contexts
+1.  **Non-return mutable default (2a) plus fresh const-preserving
+    `^_1 <= ^default` for omitted `const` in non-writable parameter positions
+    (2b Option P1)** (`josh11b`, adopted):
+    -   Scope the omitted non-pointer mutable default to non-return contexts
         with a default place set (parameters and locals); returns default to
         `^default.any` / `const ^default.any`.
     -   In non-writable parameter positions (such as by-value
         `Core.Slice(const i32)` or `Core.Optional(const i32*)`), omitted `const`
-        introduces a fresh `^_1 maybe_const <= ^default`.
+        introduces a fresh const-preserving `^_1 <= ^default`.
     -   **Pluses:** Lets `fn SubSlice(s: Core.Slice(const i32)) ->
         Core.Slice(i32)` and `fn Sum(s: Core.Slice(const i32)) -> i32` accept
-        both mutable and `const` slices and preserve mutability on returns even
-        while `Core.Slice` remains invariant.
+        both mutable and always-const slices and preserve mutability on returns
+        even while `Core.Slice` remains invariant.
     -   **Minuses:** Leaves omitted `const` behind writable indirection
         (`ref a: const i32*`, `ref s: Core.Slice(const i32)`, `pp: (const
         i32*)*`, `s: Core.Slice(const i32*)`, `r: Core.Rc(const i32*)`) to be
-        settled separately (always-`const` matching C++ qualification
-        conversions versus `maybe_const`).
+        settled separately (always-const matching C++ qualification conversions
+        versus const-preserving).
 
 ### Decision and rationale
 
@@ -2072,11 +2075,12 @@ Adopted Unified B2 (retaining B1 as a documented alternative) and Option P1 with
 non-return scoping (`2026-12-19` to `2026-12-22`, `josh11b`). Declarations that
 omit `const` in their parameter list produce mutable places in returns and
 bodies as developers expect, value parameters do not block `^default` from
-selecting `mutable` since they are already excluded from non-`val` returns, and
-omitted `const` on non-writable view parameters accepts both mutable and `const`
-inputs while preserving mutability. Two related questions remain open: top-level
-pointer parameter mutability (`p: [const] ^A T*`) versus nested named pointers
-(candidate leads issue), and omitted `const` behind writable indirection.
+selecting mutable since they are already excluded from non-`val` returns, and
+omitted `const` on non-writable view parameters accepts both mutable and
+always-const inputs while preserving mutability. Two related questions remain
+open: top-level pointer parameter mutability (`p: [const] ^A T*`) versus nested
+named pointers (candidate leads issue), and omitted `const` behind writable
+indirection.
 
 ### Agent analysis
 
@@ -2290,12 +2294,12 @@ file, `safety_34`).
         `2026-02-04`):** Rejected fixing an implicitly introduced `^A`'s
         properties from its lexically first encounter (which would reject
         `fn F(const ^A ref x: ..., ^A ref y: ...)` because `^A`'s first use is
-        `const` / `maybe_const`). Chose instead to determine `^A` consistently
-        across all uses in the signature -- supporting the `2026-02-03`
-        principle that adding `^A` across parameters and returns should not
-        change meaning, and refined on `2026-02-04` so implicitly introduced
-        `^A` is always equivalent to `[^A]` with per-binding `^x <= ^A`
-        mutability constraints.
+        always-const / const-preserving). Chose instead to determine `^A`
+        consistently across all uses in the signature -- supporting the
+        `2026-02-03` principle that adding `^A` across parameters and returns
+        should not change meaning, and refined on `2026-02-04` so implicitly
+        introduced `^A` is always equivalent to `[^A]` with per-binding
+        `^x <= ^A` mutability constraints.
     -   **Type inference and member access (`2026-01-20`, attendees:
         `chandlerc`, `josh11b`, `zygoloid`):** An implicitly introduced `^X`
         acquires the type of its first binding (`^X ref a: C`), becomes untyped
@@ -2393,8 +2397,8 @@ Agent conflict auditing (`2026-12-15`) led to two updates in
     parameter-`^any` edge cases -- value borrows, desugaring, and
     `Pair(^C, ^any)` -- stay open in `process/soundness_gaps.md`).
 -   **Implicit `^A` mutability:** The audit caught that `places.md`'s rule
-    ("acts as `mutable` if never used with `const` in any parameter", carried
-    over from `safety_34`) forced `^A` to `mutable` on
+    ("acts as mutable if never used with `const` in any parameter", carried
+    over from `safety_34`) forced `^A` to mutable on
     `fn ReadSlice(s: Core.Slice(^A i32)) -> ^A ref i32` and left mixed-parameter
     void functions unclassified. Human review approved rewriting `places.md`
     strictly around `[^A]` and each use's mutability requirement, matching the

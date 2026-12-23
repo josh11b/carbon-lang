@@ -302,8 +302,9 @@ non-`const` owners per `2026-03-24` part 1's `UniquePtr` example):
     -   On `2026-12-21` (`josh11b`, `chandlerc`), Carbon replaced separate
         `const`-parameter exclusion on mutable `T&` and `T*` returns with the
         uniform qualifier-only `^default.any` narrowing rule shared with Carbon
-        (`Q = mutable` for C++ non-`const` returns including `T&`, `T*`,
-        `std::span<T>`, and synthesized classes, and `Q = const` for C++ `const`
+        (target qualifier _mutable_ for C++ non-`const` returns including `T&`,
+        `T*`, `std::span<T>`, and synthesized classes, and target qualifier
+        _always-const_ for C++ `const`
         returns, with no type-based filtering; see
         [places_and_place_sets.md#qualifier-only-narrowing-on-default-and-any-no-type-based-filtering](places_and_place_sets.md#qualifier-only-narrowing-on-default-and-any-no-type-based-filtering)).
         This keeps automatic place-set assignment for unannotated C++ functions

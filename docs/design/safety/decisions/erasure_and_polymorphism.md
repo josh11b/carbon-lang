@@ -755,7 +755,8 @@ and `dyn` place-set parameters, `unknown`/bounded virtual method effects, and
 `extend unsafe base` for unparameterized/C++ bases. Five follow-up questions
 remain open in [safety_36](../units/safety_36_inheritance.md#open-questions):
 
-1.  How `const`, `maybe_const`, `mutable`, and `shared` on `B(^W)` constrain
+1.  How always-const, const-preserving, mutable, and `shared` qualifiers on
+    `B(^W)` constrain
     derived fields and `override` methods.
 2.  How `^b.any`, `^b.owned`, `^b.fields`, and virtual `Destroy` cover derived
     classes' owned members and fields.

@@ -49,8 +49,8 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
     -   [25. `Core.Mutex.Unlock` and `locked(path)` prefix mutation](#25-coremutexunlock-and-lockedpath-prefix-mutation)
     -   [26. Arena-backed `Core.Box` leaves `^b.Elt` unlinked from `^arena.Elts`](#26-arena-backed-corebox-leaves-belt-unlinked-from-arenaelts)
     -   [27. `^unsafe` cross-thread sends, nested lifetimes, and unconditional `Core.MaybeUnformed` `Core.UnformedInit`](#27-unsafe-cross-thread-sends-nested-lifetimes-and-unconditional-coremaybeunformed-coreunformedinit)
-    -   [28. Pointer parameters naming an enclosing `maybe_const` class parameter](#28-pointer-parameters-naming-an-enclosing-maybe_const-class-parameter)
-    -   [29. Const-preserving `maybe_const` breaks covariant `const ref` and `const (...*)*` parameters](#29-const-preserving-maybe_const-breaks-covariant-const-ref-and-const--parameters)
+    -   [28. Pointer parameters naming an enclosing const-preserving class parameter](#28-pointer-parameters-naming-an-enclosing-const-preserving-class-parameter)
+    -   [29. Const-preserving parameters break covariant `const ref` and `const (...*)*` parameters](#29-const-preserving-parameters-break-covariant-const-ref-and-const--parameters)
     -   [30. Persistent aliases to flow-sensitive locals break strong updates](#30-persistent-aliases-to-flow-sensitive-locals-break-strong-updates)
     -   [31. Erased place sets make dynamic downcasts (`^A.(as T)`) unsound](#31-erased-place-sets-make-dynamic-downcasts-aas-t-unsound)
     -   [32. `move` and `mix` miss nested `disjoint owned` paths](#32-move-and-mix-miss-nested-disjoint-owned-paths)
@@ -81,7 +81,7 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
     -   [64. `[[ignores(^A)]]` permits laundering invalidated pointers and lacks conditional container-destructor propagation](#64-ignoresa-permits-laundering-invalidated-pointers-and-lacks-conditional-container-destructor-propagation)
     -   [65. `private abstract ^DefaultRcPlaceSet` and `^DefaultArcPlaceSet` cross-function effect propagation](#65-private-abstract-defaultrcplaceset-and-defaultarcplaceset-cross-function-effect-propagation)
     -   [66. Concrete owning containers in `library_examples.md` lack `shared ref self` accessors](#66-concrete-owning-containers-in-library_examplesmd-lack-shared-ref-self-accessors)
-    -   [67. Place-set mutability, `maybe_const` C++ reverse interop, and parameter `^any` contradictions](#67-place-set-mutability-maybe_const-c-reverse-interop-and-parameter-any-contradictions)
+    -   [67. Place-set mutability, const-preserving C++ reverse interop, and parameter `^any` contradictions](#67-place-set-mutability-const-preserving-c-reverse-interop-and-parameter-any-contradictions)
     -   [68. Uninitialized non-local `var` declarations fall back to `Core.UnformedInit`](#68-uninitialized-non-local-var-declarations-fall-back-to-coreunformedinit)
 -   [Unspecified compiler rules and open-question refinements](#unspecified-compiler-rules-and-open-question-refinements)
     -   [69. Two-pass deduction omits subset constraints (`<=`)](#69-two-pass-deduction-omits-subset-constraints-)
@@ -169,10 +169,10 @@ Seven cross-cutting changes resolve clusters of gaps together:
 6.  **Opaque `^unsafe T*`, directional adapter/variance/mutability rules, and
     restricted inner flow-sensitive place sets:** Requiring `unsafe` to
     dereference `^unsafe T*` directly (with `maybe_unsafe` opt-in rather than
-    ordinary `^A` instantiation) and tightening adapter, `maybe_const`, two-type
-    `impl` lookup, parameter `^any`, and flow-local aliasing
-    rules resolve Gaps #27, #28, #29, #30, #52, #54, and #67 (with Gap #19
-    resolved, and closing Gap #11(3)).
+    ordinary `^A` instantiation) and tightening adapter, const-preserving,
+    two-type `impl` lookup, parameter `^any`, and flow-local aliasing rules
+    resolve Gaps #27, #28, #29, #30, #52, #54, and #67 (with Gap #19 resolved,
+    and closing Gap #11(3)).
 7.  **Declaration-visible `Core.TrivialRelocate`, destructive versus
     non-destructive moves, and FFI fail-stop boundaries:** Separating bitwise
     relocation from non-destructive C++ `T&&` moves and enforcing fail-stop
@@ -196,11 +196,11 @@ place-set parameter `^A` breaks down in four ways:
 1.  **Mixed `T*` and `const T*` fields allow `const`-stripping:** In
     `class Cpp.D(^A of i32)` (with mutable `int* p`, `int* _Nonnull s`, and
     `const int* r`), `^A` has no mutability modifier and defaults to
-    `maybe_const` ([places.md](../places.md#introduced-place-set-parameters)).
-    Instantiating `Cpp.D(const ^y)` -- or unioning `&mut_x` with `&const_y`,
-    which produces a `const` union
-    ([places.md](../places.md#single-namespace-and-unions)) -- types `d.p` as
-    `Core.Optional(const ^A i32*)` or allows constructing
+    const-preserving
+    ([places.md](../places.md#introduced-place-set-parameters)). Instantiating
+    `Cpp.D(const ^y)` -- or unioning `&mut_x` with `&const_y`, which produces a
+    `const` union ([places.md](../places.md#single-namespace-and-unions)) --
+    types `d.p` as `Core.Optional(const ^A i32*)` or allows constructing
     `{.p = .Some(&const_y), .s = &const_y}` into C++'s mutable `int*` fields.
     Declaring `^A mutable` instead rejects storing `const int*` in `d.r`
     ([alias_tracking.md](../alias_tracking.md#variance-and-implicit-conversions)).
@@ -212,7 +212,7 @@ place-set parameter `^A` breaks down in four ways:
     mutability (otherwise an `unknown` function taking
     `const ref items: Core.Buf(i32)` would invalidate a mutable caller's
     `^items.Elts`). Previously, `Cpp.X(^A of Cpp.std.vector(i32))` declared `^A`
-    `maybe_const`, so a C++ factory
+    const-preserving, so a C++ factory
     `X Make(std::vector<int>& v, [[clang::lifetimebound]] const Cfg& c)`
     poisoned `^A` to `const` under single-qualifier `^default.any`. Once `Cpp.X`
     declares its mutable parameter `^M mutable` (per item 1 above), the
@@ -254,9 +254,9 @@ place-set parameter `^A` breaks down in four ways:
         ([alias_tracking.md](../alias_tracking.md#variance-and-implicit-conversions)),
         blocking covariant widening of nullable C++ pointers.
 
-**What to resolve:** Decide whether synthesized classes need separate `const`
-and `mutable` place-set parameters (or per-mutability rules), specify how
-`unknown` reaches explicit class place-set parameters, define rules for
+**What to resolve:** Decide whether synthesized classes need separate
+always-const and mutable place-set parameters (or per-mutability rules), specify
+how `unknown` reaches explicit class place-set parameters, define rules for
 recursive/nested C++ types and base classes, decide whether `Core.Optional(T*)`
 is covariant, and specify how `_Nonnull` fields and `mutable` members are
 checked or marked `unsafe`.
@@ -273,7 +273,7 @@ checked or marked `unsafe`.
     classes fall back to `unsafe`.
 -   **`unknown` reachability:** Make `unknown` traverse explicit mutable class
     place-set parameters (`^M`) even through `const ref self` (unified with
-    Gap #40 and Gap #78's `Q = mutable` reachability set; factory `Cpp.X(^M)`
+    Gap #40 and Gap #78's mutable reachability set; factory `Cpp.X(^M)`
     returns already exclude `const` inputs under Gap #78).
 -   **C++ base classes and shallow `Core.Optional` covariance:** Recurse
     synthesis into C++ base classes, and require `unsafe` on derived-to-base
@@ -412,16 +412,17 @@ resolution, and clarify aliasing/copying semantics for copying-value-rep
 -   **Open core tradeoff (confined to `const` C++ returns):** Under the
     `2026-12-21` qualifier-only `^default.any` narrowing rule (Gap #78),
     **mutable C++ returns** (`T&`, `T*`, `std::span<T>`, `Cpp.X(^M mutable)`,
-    such as non-`const` `V& unordered_map::at(const Key&)`) use `Q = mutable`
-    and already exclude `const` parameters (retaining only mutable external
-    place sets or shallow-`const` owners inside them), so temporary arguments
-    like `map.at(MakeKey())` do not invalidate mutable returns even if `const&`
-    maps to `const ref`. Conversely, under the `2026-12-21` C++ automatic
-    labeling principle, all **`const` C++ return forms** (`const&`, `const*`,
-    `std::string_view`, `std::span<const T>`, `Cpp.ConstView(^C const)`) must
-    share one uniform rule rather than special-casing `const&`/`const*`. Mapping
-    unannotated `const&` to `const ref` for all `const`-returning functions
-    still breaks temporary arguments on `const` lookups (such as
+    such as non-`const` `V& unordered_map::at(const Key&)`) use target qualifier
+    _mutable_ and already exclude `const` parameters (retaining only mutable
+    external place sets or shallow-`const` owners inside them), so temporary
+    arguments like `map.at(MakeKey())` do not invalidate mutable returns even if
+    `const&` maps to `const ref`. Conversely, under the `2026-12-21` C++
+    automatic labeling principle, all **`const` C++ return forms** (`const&`,
+    `const*`, `std::string_view`, `std::span<const T>`,
+    `Cpp.ConstView(^C const)`) must share one uniform rule rather than
+    special-casing `const&`/`const*`. Mapping unannotated `const&` to
+    `const ref` for all `const`-returning functions still breaks temporary
+    arguments on `const` lookups (such as
     `const V& unordered_map::at(MakeKey()) const` or `Find(v, 42) -> const T*`)
     and misses out-parameter view producers
     (`void MakeView(const std::string& s, std::string_view& out)`). Candidate
@@ -515,13 +516,14 @@ safe-versus-`unsafe` heuristic and strict-mode soundness claim.
 
 -   **Targeted heuristic fixes:**
     -   Replace `cpp_interop.md#returns`'s separate `^(b, *p).any` rule with
-        Gap #78's uniform qualifier-only `^default.any` narrowing
-        (`Q = mutable` for C++ non-`const` returns, `Q = const` for C++ `const`
-        returns), automatically retaining explicit mutable external place sets
-        even behind `const` parameters (`std::span<int>::operator[]() const`,
-        `const std::vector<int*>&`, `ref b: Cpp.D(^A)`). For shallow-`const`
-        C++ smart pointers (`const std::unique_ptr<T>&`,
-        `const std::shared_ptr<T>&`), choose between:
+        Gap #78's uniform qualifier-only `^default.any` narrowing (target
+        qualifier _mutable_ for C++ non-`const` returns, target qualifier
+        _always-const_ for C++ `const` returns), automatically retaining
+        explicit mutable external place sets even behind `const` parameters
+        (`std::span<int>::operator[]() const`, `const std::vector<int*>&`,
+        `ref b: Cpp.D(^A)`). For shallow-`const` C++ smart pointers
+        (`const std::unique_ptr<T>&`, `const std::shared_ptr<T>&`), choose
+        between:
         1.  **Model `Cpp.std.unique_ptr` as shallow-`const` (preferred under
             the `2026-12-21` C++ automatic-labeling principle, unified with
             Gaps #40, #46(2), and #78):** Keep `Core.Box` deep-`const`, while
@@ -1017,9 +1019,9 @@ define the ownership and concurrency mapping for `std::shared_ptr<T>` and
     from `self` and value acquisition borrows `Cpp.std.unique_ptr` shallowly,
     while keeping `Core.Box` deep-`const`, keeping `shared` deep on
     `Cpp.std.unique_ptr`, and letting `Core.CppCompat.Const(U)` force `const`
-    for `std::unique_ptr<const U>`). Combined with Gap #78's `Q = mutable`
+    for `std::unique_ptr<const U>`). Combined with Gap #78's mutable
     reachability set and Gap #40's unified `unknown` traversal (which treats
-    reachable `mutable` places as potentially mutated and invalidates their
+    reachable mutable places as potentially mutated and invalidates their
     owned storage), `MutateC`, `ClearNested`, and Gap #4(1)'s
     `ExtractOrFallback` are all checked soundly without `unsafe` markers. Keep
     the transitive `unsafe` fallback for C++ `mutable` fields (unless modeled)
@@ -1791,27 +1793,26 @@ or non-`shared`-returning value-`self` methods (such as `Core.Rc.Deref`,
 -   **Enforce deep `shared` at formation time with compiler-synthesized
     `Core.DeepShared`:** Because checked generics can form `shared` views or
     perform `shared -> value` on an opaque type parameter `T` inside their body
-    (such as
-    `fn CloneFromArc[T: Core.Copy](a: Core.Arc(T)) -> T { return *a; }` or a
-    body-only `fn Park[T: Core.Destroy](var x: T)` forming `Core.Arc(T)` and
-    spawning a thread internally), check deep `shared` whenever forming a
+    (such as `fn CloneFromArc[T: Core.Copy](a: Core.Arc(T)) -> T { return *a; }`
+    or a body-only `fn Park[T: Core.Destroy](var x: T)` forming `Core.Arc(T)`
+    and spawning a thread internally), check deep `shared` whenever forming a
     `shared` place or container (`shared ref T`, `Core.Arc(T)`, `OnceCell(T)`,
     `guarded` fields inside `shared` types, globals). Reject any `T` carrying
     non-`shared` `unsafe owned` place sets (`Core.Rc`'s `^Q`, coupled with
-    Gap #16) or any non-`shared` external place-set parameter (both `mutable`
-    and `const`, because non-`shared` `const` allows unlocked reads of `guarded`
-    fields and shallow traversal to mutable pointers or `Core.Rc`), **except
-    `const ^eternal` and external place sets convertible to `shared ^eternal`**
-    per Gap #49 (so `Core.Arc(Core.Str(^eternal))` and global
-    `Core.Str(^eternal)` remain valid). In separately compiled checked generics,
-    enforce this by way of a compiler-synthesized shareability constraint (such
-    as `Core.DeepShared`) with conditional propagation on wrapper structs (so
-    `SyncBox(T)` satisfies `Core.DeepShared` iff `T: Core.DeepShared`, keeping
-    `SyncBox(Core.Rc)` usable single-threaded). Refine
-    [data_race_safety.md](../data_race_safety.md#overview)'s trait-free claim to
-    specify what place-level `shared` still avoids on concrete types (no manual
-    `Send`/`Sync` boilerplate, and one concrete type transitioning between
-    mutable single-threaded use and `shared`).
+    Gap #16) or any non-`shared` external place-set parameter (both mutable and
+    always-const, because non-`shared` always-const allows unlocked reads of
+    `guarded` fields and shallow traversal to mutable pointers or `Core.Rc`),
+    **except `const ^eternal` and external place sets convertible to
+    `shared ^eternal`** per Gap #49 (so `Core.Arc(Core.Str(^eternal))` and
+    global `Core.Str(^eternal)` remain valid). In separately compiled checked
+    generics, enforce this by way of a compiler-synthesized shareability
+    constraint (such as `Core.DeepShared`) with conditional propagation on
+    wrapper structs (so `SyncBox(T)` satisfies `Core.DeepShared` iff
+    `T: Core.DeepShared`, keeping `SyncBox(Core.Rc)` usable single-threaded).
+    Refine [data_race_safety.md](../data_race_safety.md#overview)'s trait-free
+    claim to specify what place-level `shared` still avoids on concrete types
+    (no manual `Send`/`Sync` boilerplate, and one concrete type transitioning
+    between mutable single-threaded use and `shared`).
 -   **Forbid value-`self` methods from minting non-`shared` references or
     views:** Because a value place set erases whether the caller started from a
     `shared` place, a value-`self` method must never return a non-`shared`
@@ -2039,10 +2040,10 @@ destruction effects through generic containers.
     non-generic code, substitute a concrete argument's explicit external place
     sets (preserving `const` and `shared`) wherever a generic signature reaches
     `x`'s erased external place sets (such as through `^x.any`), treat erased
-    external place sets as **`maybe_const`** (not `const`, which under
+    external place sets as **const-preserving** (not always-const, which under
     [places.md](../places.md#single-namespace-and-unions)'s union rule would
     turn every generic `^x.any` and `^default.any` return such as
-    `Identity(ref x)` and `First(ref items)` always-`const`) inside checked
+    `Identity(ref x)` and `First(ref items)` always-const) inside checked
     generic bodies, and forbid binding non-`shared` associated place sets to
     `shared` place sets. (For the coupled concrete and generic `const`/`shared`
     qualifier-poisoning issue when `.any` unions `const` or `shared` owned and
@@ -2152,7 +2153,7 @@ and
     built-in qualifier-preserving pointer conversion (with compiler-synthesized
     `Core.ImplicitAs` witnesses for `Core.Optional` and generic queries, zero
     erasure collision, matching `shared`, and gating targets that are not
-    always-`const` -- `maybe_const`, `mutable`, and `shared` -- on structural
+    always-const -- const-preserving, mutable, and `shared` -- on structural
     `Core.CppCompat.NonConst`).
 -   `Core.CppCompat.Const(T)` stays an ordinary `type` with `unsafe adapt`
     semantics (idempotent, implementing `Core.Copy`/`Core.Destroy`, omitting
@@ -2161,7 +2162,7 @@ and
     field/base/alternative/adapted subobject to satisfy `Core.UnformedInit` /
     `Core.Move` for any safe concrete or checked-generic composite/adapter
     `impl` with custom overrides requiring `unsafe impl`, and forcing
-    reference/pointer conversions and member access to always-`const`
+    reference/pointer conversions and member access to always-const
     `const ^X`); structural compiler-synthesized `Core.CppCompat.NonConst`
     propagates through adapters, `Core.MaybeUnformed`, `Core.Storage`, and
     `array`.
@@ -2221,7 +2222,7 @@ or `const`/`shared` stripping.
 -   **Directional, mutability-aware adapter rules:**
     1.  **`Core.CppCompat.Const(T)` to `T` and `Core.CppCompat.VoidBase*`:**
         Permit reading a `Core.CppCompat.Const(T)` place as `T` only through an
-        **always-`const`** place set (never `mutable` and never `maybe_const`,
+        **always-const** place set (never mutable and never const-preserving,
         preventing const-stripping through `Id(ref s.k)`); require `unsafe` for
         mutable conversions. Replace the two colliding
         `Core.CppCompat.VoidBase*` `Core.ImplicitAs` implementations with a
@@ -2233,7 +2234,7 @@ or `const`/`shared` stripping.
         by way of a compiler-checked non-`CppCompat.Const` constraint on mutable
         `VoidBase*` conversion or by forbidding `Core.CppCompat.Const(T)` from
         binding to mutable `ref T` / `^A mutable T*` (related to Gap #66).
-    2.  **`T` to `Core.MaybeUnformed(T)`:** Permit read-only/always-`const`
+    2.  **`T` to `Core.MaybeUnformed(T)`:** Permit read-only/always-const
         conversions freely; permit mutable `T` to `Core.MaybeUnformed(T)`
         pointer or reference formation only on trackable singleton places
         allowed by Gap #18, and require every unformed-writing operation
@@ -2745,7 +2746,7 @@ resolved.)
     opaque `^unsafe T*`, and inward `^A T* -> ^unsafe T*` conversion rules.
     Related to Gaps #50 and #68.
 
-### 28. Pointer parameters naming an enclosing `maybe_const` class parameter
+### 28. Pointer parameters naming an enclosing const-preserving class parameter
 
 **Affected docs:**
 [places.md](../places.md#explicit-place-set-parameters-and-arguments),
@@ -2753,9 +2754,9 @@ resolved.)
 [library_examples.md](../library_examples.md#coreslice).
 
 Under [places.md](../places.md#explicit-place-set-parameters-and-arguments), a
-function pointer parameter `ptr: ^A T*` requires `^*ptr` to be `mutable`,
-while `ptr: const ^A T*` makes `^*ptr` `maybe_const` (which cannot initialize
-a mutable `^A T*` field). Inside a class parameterized by a `maybe_const` place
+function pointer parameter `ptr: ^A T*` requires `^*ptr` to be mutable, while
+`ptr: const ^A T*` makes `^*ptr` const-preserving (which cannot initialize a
+mutable `^A T*` field). Inside a class parameterized by a const-preserving place
 set such as `class Core.Slice(^Elt of T: type)`, neither form lets a member
 constructor `FromRawParts(ptr: ..., size: i32) -> Self` match `^Elt`'s
 instantiated mutability for both `Core.Slice(^A i32)` and `Core.Slice(const ^A
@@ -2772,32 +2773,32 @@ not be invalidated unless assignment introduces a separate `^B <= ^A` with
 matching mutability.
 
 **What to resolve:** Decide whether pointer parameters naming an already-bound
-`maybe_const` class parameter match that parameter's exact instantiated
+const-preserving class parameter match that parameter's exact instantiated
 mutability (or require deduced free factory functions such as
 `Core.SliceFromRawParts`), and parameterize pointer `Core.AssignWith` by a
 separate valid `^B <= ^A` so `other` does not inherit `^A`'s invalidation.
 
 **Possible solution(s) [Clear solution]:**
 
--   **Inherit enclosing `maybe_const` mutability on pointer and `ref` member
+-   **Inherit enclosing const-preserving mutability on pointer and `ref` member
     parameters:** Specify that both pointer parameters (`ptr: ^A T*`) and
     reference member parameters (`^A ref x: T`, such as
     `Core.Slice.FromRef(^Elt ref x: T) -> Self`) whose `^A` names an
-    already-bound `maybe_const` parameter of an enclosing `class` or
+    already-bound const-preserving parameter of an enclosing `class` or
     `impl forall [^A]` inherit `^A`'s exact instantiated mutability (making
     `Core.Slice.FromRawParts` and `Core.Slice.FromRef` work for both mutable
-    and `const` slices), while `ptr: const ^A T*` / `const ^A ref x: T` on an
-    enclosing `maybe_const ^A` remain always-`const`, and function-introduced
-    `[^A]` parameters keep per-binding mutability
-    ([test_cases.md](../test_cases.md#7-mixed-const-and-mutable-ref-parameters-sharing-one-deduced-maybe_const-parameter)).
+    and always-const slices), while `ptr: const ^A T*` / `const ^A ref x: T` on
+    an enclosing const-preserving `^A` remain always-const, and
+    function-introduced `[^A]` parameters keep per-binding mutability
+    ([test_cases.md](../test_cases.md#7-mixed-const-and-mutable-ref-parameters-sharing-one-deduced-const-preserving-parameter)).
 -   **Separate valid source parameter on `Core.AssignWith`:** Declare
     `impl forall [^A, ^B <= ^A, T: type] ^A T* as Core.AssignWith(^B T*)`
-    requiring compatible mutability (`^B <= ^A`, allowing `mutable <= const` so
-    `const_ptr = mut_ptr` compiles while rejecting `mut_ptr = const_ptr`),
-    keeping `other` free of `^A`'s invalidation under
+    requiring compatible mutability (`^B <= ^A`, allowing mutable <=
+    always-const so `const_ptr = mut_ptr` compiles while rejecting
+    `mut_ptr = const_ptr`), keeping `other` free of `^A`'s invalidation under
     `[[overwrites(^self, ^A)]]`.
 
-### 29. Const-preserving `maybe_const` breaks covariant `const ref` and `const (...*)*` parameters
+### 29. Const-preserving parameters break covariant `const ref` and `const (...*)*` parameters
 
 **Affected docs:**
 [alias_tracking.md](../alias_tracking.md#variance-and-implicit-conversions),
@@ -2808,8 +2809,8 @@ separate valid `^B <= ^A` so `other` does not inherit `^A`'s invalidation.
 treats `const ref p: ^A i32*` (`F2`) and `p: const (^A i32*)*` (`F3`) as
 covariant in `^A`, assuming `const` prevents writing through `p`. Under
 [mutability.md](../mutability.md#mutability-on-place-sets), however, `const ref`
-and `const ^B T*` parameters are `maybe_const` (const-preserving) rather than
-always-`const`. Returning `p` without `const` preserves the caller's mutability
+and `const ^B T*` parameters are const-preserving rather than
+always-const. Returning `p` without `const` preserves the caller's mutability
 on the widened type, letting the caller store an out-of-scope pointer into a
 narrower variable:
 
@@ -2837,17 +2838,18 @@ The same bug applies to `p: const (^A i32*)*` when returned without `const`
 `const` when `^A` is `const`.
 
 **What to resolve:** Either make `const ref` and `const (...*)*` invariant in
-inner pointer place sets whenever the outer place set is `maybe_const` (allowing
-covariance only on always-`const` parameters), or forbid const-preserving
-returns from forwarding a covariantly widened parameter as mutable.
+inner pointer place sets whenever the outer place set is const-preserving
+(allowing covariance only on always-const parameters), or forbid
+const-preserving returns from forwarding a covariantly widened parameter as
+mutable.
 
 **Possible solution(s) [Clear solution]:**
 
--   **Restrict inner-pointer covariance to always-`const` outer layers:** Allow
+-   **Restrict inner-pointer covariance to always-const outer layers:** Allow
     covariance in an inner pointer place set `^A` if and only if **every**
     enclosing pointer or `ref` layer is either a value position or an
-    **always-`const`** place set (`[^M const]`, never `maybe_const` `const ref`
-    or `const ^M`, never `mutable`, and keeping `shared` invariant). This keeps
+    **always-const** place set (`[^M const]`, never const-preserving `const ref`
+    or `const ^M`, never mutable, and keeping `shared` invariant). This keeps
     covariance working on true read-only parameters while closing
     const-preserving widening leaks at any nesting depth.
 
@@ -2944,7 +2946,7 @@ strong updates).
     Determining `^S` from later uses of `pp` (such as
     `var pp: auto = &p; ... *pp = &b;`) is rejected for four reasons:
     1.  It breaks Pass-1 `impl` selection if a later write (`*pp = &const_b`)
-        would flip `^S` from `mutable` to `const`.
+        would flip `^S` from mutable to always-const.
     2.  It leaves `var pp: auto = &p;` with an unresolved inner place set during
         Pass 1, conflicting with Gap #52's outer-only omission rule.
     3.  It causes non-local diagnostics: a later `*pp = &b` retroactively widens
@@ -3557,9 +3559,9 @@ guarantee for shallow-`const` and multiple-ownership wrappers.
 
 **Possible solution(s) [Clear direction with open choices]:**
 
--   **Unify `unknown` traversal with Gap #78's `Q = mutable` reachability
-    set:** Define `unknown` to traverse the exact same statically `mutable`,
-    non-`shared` reachability set used by Gap #78 for `mutable` return slots
+-   **Unify `unknown` traversal with Gap #78's mutable reachability
+    set:** Define `unknown` to traverse the exact same statically mutable,
+    non-`shared` reachability set used by Gap #78 for mutable return slots
     (including mutable external place sets, `Core.Rc` `unsafe owned` place
     sets, and shallow-`const` `Cpp.std.unique_ptr` owned place sets even when
     reached behind `const ref` or value parameters, stopping at `shared`
@@ -4014,7 +4016,7 @@ F(p);` example.
     C()`, `Core.Optional(i32*)`, `Core.Box(i32*)`, `Core.Buf(i32*)`) -- and
     reject omitted place sets behind any pointer (`*`), `ref` binding,
     non-owning view (`Core.Slice`, `Core.View`), or multi-owner (`Core.Rc`,
-    `Core.Arc`). (Strictly always-`const` outer pointer layers per Gap #29 could
+    `Core.Arc`). (Strictly always-const outer pointer layers per Gap #29 could
     optionally be exempted.) This is simpler to specify and keeps every
     indirection boundary statically explicit, at the cost of replacing
     [flow_sensitivity.md](../flow_sensitivity.md#auto-deduction)'s
@@ -4026,7 +4028,7 @@ F(p);` example.
     around `^_i` is uniquely owning (`var`, struct, tuple, array,
     `Core.Optional`, `Core.Box`, `Core.Buf`) with no active conflicting aliases
     (Gap #30), or (2) `^_i` sits in a strictly covariant position (top-level
-    pointer place set, or inner pointer place set strictly behind always-`const`
+    pointer place set, or inner pointer place set strictly behind always-const
     pointer layers per Gap #29). In all other positions (`*`, `ref`, views,
     `Core.Rc`, `Core.Arc`), keep `^_i` **non-widening** (exact-match in Pass 2;
     replaced only on strong overwrite of the outer handle), preserving
@@ -4142,9 +4144,9 @@ distinct instances' `^self` place sets, while keeping containers such as
 
 [flow_sensitivity.md](../flow_sensitivity.md#impl-lookup-rules) allows a query
 for a restrictive type (`T` or mutable `^A T*`) to fall back to an `impl`
-written for the uncertain type (`Core.MaybeUnformed(T)` or `const`/`maybe_const`
-`^A T*`), without checking variance of `Self` or separating always-`const` from
-`maybe_const`:
+written for the uncertain type (`Core.MaybeUnformed(T)` or
+always-const/const-preserving `^A T*`), without checking variance of `Self` or
+separating always-const from const-preserving:
 
 1.  **Covariant and invariant `Self` mints unformed values as formed:**
 
@@ -4163,9 +4165,9 @@ written for the uncertain type (`Core.MaybeUnformed(T)` or `const`/`maybe_const`
     requires no `move_from` and stores an unformed `Handle` into a formed
     `Core.Box(Handle)`).
 
-2.  **Always-`const` grouped with `maybe_const` strips `const`:**
+2.  **Always-const grouped with const-preserving strips `const`:**
     [mutability.md](../mutability.md#two-type-checking-and-impl-lookup) groups
-    `const` and `maybe_const` into one uncertain read-only category:
+    always-const and const-preserving into one uncertain read-only category:
 
     ```carbon
     interface Select(^P) { fn Pick(self, other: const ^P i32*) -> ^P i32*; }
@@ -4173,7 +4175,7 @@ written for the uncertain type (`Core.MaybeUnformed(T)` or `const`/`maybe_const`
       fn Pick(self, other: const ^A i32*) -> ^A i32* { return other; }
     }
     // Restrictive mutable query `^r.any i32* as Select(^r.any)` matches
-    // the `[^A const]` `impl`, stripping always-`const` from `Row.CachedSum()`.
+    // the `[^A const]` `impl`, stripping always-const from `Row.CachedSum()`.
     let p: ^r.any i32* = &r.Cell();
     *p.(Select(^r.any).Pick)(&r.CachedSum()) = 999;
     ```
@@ -4187,11 +4189,11 @@ exclusions for covariant `init(^param)` and `Core.AssignWithPrimitive` /
 [initialization.md](../initialization.md#coremaybeunformedt-and-adapter-conversions).
 Remaining open: general non-`init` covariant/invariant `Self` (`Producer`,
 `Boxed`) and `#6068` interface opt-in versus contravariant fallback (Part 1),
-plus separating always-`const` from `maybe_const` paired with Gap #28 (Part 2).
+plus separating always-const from const-preserving paired with Gap #28 (Part 2).
 
 **What to resolve:** Restrict restrictive-to-uncertain `impl` fallback for
 `Core.MaybeUnformed(T)` to sound positions (or require explicit interface
-opt-in), and separate always-`const` from `maybe_const` in `impl` lookup.
+opt-in), and separate always-const from const-preserving in `impl` lookup.
 
 **Possible solution(s) [Clear direction with open choices]:**
 
@@ -4203,15 +4205,15 @@ opt-in), and separate always-`const` from `maybe_const` in `impl` lookup.
     parameters `fn(Self)`, and invariant `ref self` unless `move_from`
     preserves initialization) -- or replace automatic fallback with explicit
     interface-opt-in fallback per open issue #6068.
--   **Separate always-`const` from `maybe_const` and pair with Gap #28:** Treat
-    always-`const` (`[^A const]`) as distinct from parametric `maybe_const`
+-   **Separate always-const from const-preserving and pair with Gap #28:** Treat
+    always-const (`[^A const]`) as distinct from parametric const-preserving
     (`[^A]`) in `impl` lookup (revising
     [decisions/capabilities.md](../decisions/capabilities.md)) so mutable
-    queries never match always-`const` `impl`s. **Mandatory pairing with Gap #28:**
+    queries never match always-const `impl`s. **Mandatory pairing with Gap #28:**
     without Gap #28, rewriting `Select` as
-    `impl forall [^A] ^A i32* as Select(^A)` still strips always-`const` from
+    `impl forall [^A] ^A i32* as Select(^A)` still strips always-const from
     `Row.CachedSum()`, because `other: const ^A i32*` would still be
-    `maybe_const` instead of always-`const`.
+    const-preserving instead of always-const.
 -   **Keep flow-checked `Core.MaybeUnformed(T) -> T` strictly built-in (never
     `Core.ImplicitAs` or `Core.As` witnesses):** Exposing flow-checked
     `Core.MaybeUnformed(T) -> T` as a `Core.ImplicitAs(T)` implementation lets a
@@ -4612,7 +4614,7 @@ types, and remove the acquisition-time filter from `Unlock()`.
     `guarded` storage of `shared` objects:** Transitively reject non-`shared`
     `unsafe owned` (`Core.Rc` with default or custom `abstract ^Group`, inside
     fields, single owners, or Gap #16 wrappers) and non-`shared` external place
-    sets (both `mutable` and `const`) inside `guarded` fields of `shared`
+    sets (both mutable and always-const) inside `guarded` fields of `shared`
     objects and globals (paired with Gaps #15 and #16).
 -   **Drop the "obtained since lock acquisition" filter on `Unlock()`:** Have
     `Unlock()` unconditionally invalidate all pointers overlapping
@@ -5209,7 +5211,7 @@ two-pass `impl` selection, or erasure.
     `^shared_default`, and `Core.Slice` `shared` preservation (Gap #15(3)).
     Related to Gaps #14, #15, #24, and #25.
 
-### 67. Place-set mutability, `maybe_const` C++ reverse interop, and parameter `^any` contradictions
+### 67. Place-set mutability, const-preserving C++ reverse interop, and parameter `^any` contradictions
 
 **Affected docs:**
 [places.md](../places.md#explicit-place-set-parameters-and-arguments),
@@ -5237,29 +5239,29 @@ single-ownership member/prefix projection closure eliminates the
         [alias_tracking.md](../alias_tracking.md#variance-and-implicit-conversions),
         [cpp_interop.md](../cpp_interop.md#returns),
         [library_examples.md](../library_examples.md#coreslice),
-        [decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#promoting-deduced-maybe_const-parameters-and-omitted-const-class-arguments),
+        [decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#promoting-deduced-const-preserving-parameters-and-omitted-const-class-arguments),
         and
         [test_cases.md](../test_cases.md#23-unified-b2-promotion-omitted-const-in-non-writable-parameters-and-qualifier-only-any-narrowing)
         now specify full-signature-and-body promotion of deduced `[^A]` to
-        `mutable` on direct `mutable`-constrained positions or all-`mutable`
+        mutable on direct mutable-constrained positions or all-mutable
         contributors (with `const`-wrapped deduction forbidden), per-constituent
         qualifier-only narrowing on `^default` / `.any` / return `^any` (no
         type-based filtering; value/`var` own places do not block promotion;
         `Core.Rc.owned` retained on value/`var` params; `Core.CppCompat.Const`
-        always-`const`; associated `let ^B` qualifier containment), non-return
-        scoping of omitted non-pointer `mutable` defaults, fresh
-        `^_1 maybe_const <= ^default` for omitted `const` in non-writable
-        parameter positions, and explicit `.Widen(...)` helpers under
-        non-pointer class invariance.
+        always-const; associated `let ^B` qualifier containment), non-return
+        scoping of omitted non-pointer mutable defaults, fresh const-preserving
+        `^_1 <= ^default` for omitted `const` in non-writable parameter
+        positions, and explicit `.Widen(...)` helpers under non-pointer class
+        invariance.
     -   _Remaining open (Blocker 3B):_ (a) Top-level pointer parameter
         mutability (`p: [const] ^A T*`) versus nested named pointers and
-        enclosing `maybe_const` parameters (leads-issue draft prepared; also
+        enclosing const-preserving parameters (leads-issue draft prepared; also
         covers Gap `#28` and const-generic callback forwarding in
         [decisions/capabilities.md](../decisions/capabilities.md#callback-mutability-and-const-overlap-constraints));
         (b) omitted `const` behind writable indirection (`ref a: const i32*`,
         `ref s: Core.Slice(const i32)`, `pp: (const i32*)*`,
-        `s: Core.Slice(const i32*)`, `r: Core.Rc(const i32*)`) -- always-`const`
-        matching C++ qualification conversions versus `maybe_const`.
+        `s: Core.Slice(const i32*)`, `r: Core.Rc(const i32*)`) -- always-const
+        matching C++ qualification conversions versus const-preserving.
 
 2.  **Parameter `^any` underspecification (value borrows, desugaring, and
     invariant deduction):** Allowing parameter `^any` to overlap `^`-marked
@@ -5270,14 +5272,14 @@ single-ownership member/prefix projection closure eliminates the
     callee. However, it still lacks a rule keeping mutable `p: ^any Big*`
     disjoint from immutably borrowed value parameters
     (`fn BreakValBorrow(v: Big, p: ^any Big*)`), and leaves desugaring,
-    `maybe_const` versus `mutable` in `Work(^C, ^any)`, `shared` rejection, and
+    const-preserving versus mutable in `Work(^C, ^any)`, `shared` rejection, and
     return `^default` membership unspecified.
 
-3.  **`maybe_const` C++ reverse interop:**
+3.  **Const-preserving C++ reverse interop:**
     [erasure.md](../erasure.md#overloading-and-impl-selection) claims "`const`
     has only two states" and
     [cpp_interop.md](../cpp_interop.md#calling-carbon-from-c) assumes one C++
-    signature per erased Carbon function, overlooking 3-state `maybe_const`
+    signature per erased Carbon function, overlooking 3-state const-preserving
     accessors (`Core.Box.Ref`, `Row.Cell(const ref self) -> ref i32`). Exposing
     only `const -> const int&` blocks mutable C++ callers; exposing
     `const -> int&` strips `const`; exposing only `() -> int&` blocks `const`
@@ -5286,8 +5288,8 @@ single-ownership member/prefix projection closure eliminates the
 
 **What to resolve:** Fix the remaining place-set mutability contradiction,
 formalize parameter `^any` desugaring (including value-borrow non-overlap and
-return `^default` membership), and specify how `maybe_const` Carbon APIs project
-to C++ (including multi-parameter, virtual, and function-pointer cases).
+return `^default` membership), and specify how const-preserving Carbon APIs
+project to C++ (including multi-parameter, virtual, and function-pointer cases).
 
 **Possible solution(s) [Clear direction with open choices]:**
 
@@ -5301,8 +5303,8 @@ to C++ (including multi-parameter, virtual, and function-pointer cases).
         invariance with explicit `.Widen(...)` helpers and deferred post-`P6`
         opt-in by-value covariance (Blocker 2), and value/`var` own-place
         exclusion from Clause 2 (Blocker 3A), together with fresh-context
-        soundness refinements (`Q = maybe_const` instantiation retention,
-        `Core.CppCompat.Const` always-`const`, associated `let ^B` qualifier
+        soundness refinements (const-preserving instantiation retention,
+        `Core.CppCompat.Const` always-const, associated `let ^B` qualifier
         containment, `Core.Rc.owned` retention on value/`var` params, and
         `const`-wrapped deduction ban).
     -   _Remaining open in Item 1:_ Blocker 3B -- (a) top-level pointer
@@ -5314,28 +5316,28 @@ to C++ (including multi-parameter, virtual, and function-pointer cases).
 -   **Desugar parameter `^any` to a fresh overlapping parameter (clear solution
     modulo return `^default` and class preconditions):** Desugar each parameter
     `^any` to a fresh non-`shared` deduced parameter `^_i` (with mutability from
-    its context: `mutable` on `^any ref`, `^any T*`, and `mutable` class
-    parameters such as `RingQueue(^any u8)`; `maybe_const` on `const ^any ref`,
-    `const ^any T*`, and `maybe_const` class parameters; `const` on `const`
-    class parameters) with symmetric deep `[[may_overlap(^_i, ^P)]]` against
-    every other parameter (including `^`-marked parameters, so the callee never
-    assumes `^` is disjoint from `^any`), while keeping a `mutable` `^_i`
-    disjoint from immutably borrowed value parameters. Decide explicitly whether
-    `^_i` enters `^default` for default returns, and whether writing `^any`
-    inside a class with disjoint parameters such as `Pair(^C, ^any)` is
+    its context: mutable on `^any ref`, `^any T*`, and mutable class
+    parameters such as `RingQueue(^any u8)`; const-preserving on `const ^any
+    ref`, `const ^any T*`, and const-preserving class parameters; always-const
+    on `const` class parameters) with symmetric deep `[[may_overlap(^_i, ^P)]]`
+    against every other parameter (including `^`-marked parameters, so the
+    callee never assumes `^` is disjoint from `^any`), while keeping a mutable
+    `^_i` disjoint from immutably borrowed value parameters. Decide explicitly
+    whether `^_i` enters `^default` for default returns, and whether writing
+    `^any` inside a class with disjoint parameters such as `Pair(^C, ^any)` is
     ill-formed or intersects `^_i`'s generated `[[may_overlap]]` constraints
     with the enclosing class's preconditions.
--   **Project `maybe_const` to C++ overloads/thunks (open choices):**
+-   **Project const-preserving APIs to C++ overloads/thunks (open choices):**
     Synthesizing `const` and non-`const` C++ forwarding overloads to the single
-    erased Carbon symbol handles single-`maybe_const` non-virtual functions
-    (even `Pick(const ref a, const ref b) -> ref i32` needs only two overloads
-    because mixed calls convert to `const`). Open choices remain for: `k`
-    independent `maybe_const` parameters (`2^k` overloads versus C++ templates /
-    deducing `this`), virtual `maybe_const` methods (non-virtual forwarding
-    overloads delegating to one virtual thunk, since virtual methods cannot be
-    templates), overload ambiguity on `&Pick` function pointers, and updating
-    [erasure.md](../erasure.md#overloading-and-impl-selection)'s two-state
-    claim. Related to Gaps #1(1), #2, #14, #17, #28, #29, and #78.
+    erased Carbon symbol handles single-parameter const-preserving non-virtual
+    functions (even `Pick(const ref a, const ref b) -> ref i32` needs only two
+    overloads because mixed calls convert to `const`). Open choices remain for:
+    `k` independent const-preserving parameters (`2^k` overloads versus C++
+    templates / deducing `this`), virtual const-preserving methods (non-virtual
+    forwarding overloads delegating to one virtual thunk, since virtual methods
+    cannot be templates), overload ambiguity on `&Pick` function pointers, and
+    updating [erasure.md](../erasure.md#overloading-and-impl-selection)'s
+    two-state claim. Related to Gaps #1(1), #2, #14, #17, #28, #29, and #78.
 
 ### 68. Uninitialized non-local `var` declarations fall back to `Core.UnformedInit`
 
@@ -5643,8 +5645,8 @@ carry a single combined mutability (`const ^(A, B) == ^(const A, B)`), and under
 as the recursive union of `^x`, `^x.fields.any`, `^x.owned.any`, and `^x`'s
 erased external place sets (and all external place sets for untyped place sets
 such as `^default`), forming `^x.any`, `^default.any`, or `^A.any` on a
-`mutable` place set collides with inner `const` or `shared` constituents across
-both generic and concrete code:
+mutable place set collides with inner always-const or `shared` constituents
+across both generic and concrete code:
 
 ```carbon
 // 1. Generic default return (`-> ^default.any ref T`):
@@ -5669,15 +5671,16 @@ fn ConcreteStr[^C const](ref s: Core.Str(^C), ref arr: array(u8, 16))
 fn MakeQueue[T: type, ^A mutable](^A ref arr: array(T, 16))
     -> RingQueue(^A.any T);
 // Instantiating `T = Core.Str(const ^c)` puts `const ^c` into `^A.any`.
-// Conversely, treating `^x.any` as `mutable` on `fn GetInt[T: I](ref x: T)
+// Conversely, treating `^x.any` as mutable on `fn GetInt[T: I](ref x: T)
 // -> ^x.any i32*` (from `places.md`) strips `const` from `Core.Slice(const ^c i32)`.
 ```
 
 **What to resolve:** Define how `.any` (and place-set unions) handles mixed
-`mutable`, `const`, and `shared` constituents across `^x.any`, `^default.any`,
-and `^A.any` so mutable default returns (`Identity`, `IdArc`, `ConcreteStr`)
-stay usable without stripping `const` or `shared` in generic getters (`GetInt`)
-or smuggling `const`/`shared` into `mutable`-constrained types (`RingQueue`).
+mutable, always-const, and `shared` constituents across `^x.any`,
+`^default.any`, and `^A.any` so mutable default returns (`Identity`, `IdArc`,
+`ConcreteStr`) stay usable without stripping `const` or `shared` in generic
+getters (`GetInt`) or smuggling `const`/`shared` into mutable-constrained types
+(`RingQueue`).
 
 **Possible solution(s) [Clear direction with open choices]:**
 
@@ -5693,11 +5696,12 @@ or smuggling `const`/`shared` into `mutable`-constrained types (`RingQueue`).
     Explicit user-written unions `^(A, B)` stay single-qualifier, while
     wildcard reachability sets (`^default`, `.any`, and return `^any`) track
     per-constituent `(mutability, shared)` qualifiers narrowed solely by static
-    convertibility (`mutable <= maybe_const <= const`, `shared` separate) with
-    no type-based filtering -- resolving `Identity`, `IdArc`, `ConcreteStr`,
-    `MakeQueue`, `GetInt` (retaining `const` erased external sets at
-    `Q = maybe_const` instantiation and enforcing associated `let ^B` qualifier
-    containment), `Core.CppCompat.Const(T)` subobjects, `Core.Rc.owned` on
-    value/`var` parameters, and `const`-correct C++ non-`const` returns.
-    **Remaining open:** `Q = shared` target narrowing (coupled to Gaps `#14` and
+    convertibility (mutable <= const-preserving <= always-const, `shared`
+    separate) with no type-based filtering -- resolving `Identity`, `IdArc`,
+    `ConcreteStr`, `MakeQueue`, `GetInt` (retaining always-const erased external
+    sets at const-preserving instantiation and enforcing associated `let ^B`
+    qualifier containment), `Core.CppCompat.Const(T)` subobjects,
+    `Core.Rc.owned` on value/`var` parameters, and `const`-correct C++
+    non-`const` returns.
+    **Remaining open:** `shared` target narrowing (coupled to Gaps `#14` and
     `#66`). Related to Gaps `#14`, `#17`, and `#67`.
