@@ -11,9 +11,10 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 -   **Status:** decided _(2026-12-19: adopted three states plus static-only
     `uninitialized` from
     [PR #7640](https://github.com/carbon-language/carbon-lang/pull/7640);
-    whether strict mode adopts `#7640` Step 2's implicit runtime
-    `Core.IsUnformed` check for `_maybe unformed_` formed uses remains an open
-    question for `#7640`)_
+    2026-12-23: `#7640` aligned strict mode on compile-time rejection for all
+    types and broadened permissive mode for `_maybe unformed_` direct formed
+    uses, accepted for our safety design alongside the `README.md` fail-stop
+    relaxation principle)_
 -   **Units:**
     [safety_26](../units/safety_26_initialized_and_unformed_state.md),
     [safety_25](../units/safety_25_hybrid_flow-sensitive_and_fixed-by-types_permissions.md)
@@ -61,10 +62,20 @@ primary flow states (`_definitely initialized_`, `_definitely unformed_`, and
 constrained only to `Core.DefaultOrUnformed`. Local `var x: T;` declarations
 without an initializer select between `Core.Default` and `Core.UnformedInit` by
 way of compiler-sealed `Core.DefaultOrUnformed` (restricted strictly to local
-variables inside function bodies). Whether strict safety mode should adopt
-`#7640` Step 2's implicit runtime fail-stop `Core.IsUnformed` check on
-`_maybe unformed_` formed uses or keep compile-time rejection remains an open
-question for the `#7640` author.
+variables inside function bodies). On `2026-12-23`, updated PR `#7640` dropped
+implicit runtime `Core.IsUnformed` checks from strict Carbon (aligning with
+compile-time rejection for all types, with future explicit fail-stop assertions
+and `if let` left for later), and broadened permissive Carbon to permit direct
+formed uses of `_maybe unformed_` places of static type `T` for all types
+(guarded by an implicit local fail-stop `Core.IsUnformed` check when statically
+available without changing flow state, and unchecked with initialization
+hardening otherwise). That permissive-mode rule and the accompanying `README.md`
+fail-stop relaxation principle were accepted on `2026-12-23` (`josh11b`), while
+keeping explicit non-`const` C++ `T&`/`T*` out-parameter calls excluding
+implicit `ref self` (`this`), keeping temporarily unformed `T` fields from
+escaping across calls/return/`Unlock()`, and requiring `unsafe return` or an
+unsafe signature when returning an unchecked `_maybe unformed_` value from a
+permissive function.
 
 ### Agent analysis
 

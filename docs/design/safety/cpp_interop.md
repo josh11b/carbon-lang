@@ -465,8 +465,19 @@ strict mode rejects, including:
 
 -   using conservatively invalidated pointers,
 -   calling C++ functions without satisfying their heuristic parameter-aliasing
-    restrictions, and
--   calling Carbon functions with unsafe signatures.
+    restrictions,
+-   calling Carbon functions with unsafe signatures,
+-   direct formed uses of _maybe unformed_ places of static type `T` (guarded by
+    an implicit local fail-stop `Core.IsUnformed` check when
+    `T impls Core.IsUnformed` holds statically without changing flow state, and
+    unchecked with initialization hardening otherwise; _definitely unformed_ and
+    _uninitialized_ places and static `Core.MaybeUnformed(T)` places remain
+    checked), and
+-   passing a _definitely unformed_ or _maybe unformed_ place directly to an
+    explicit non-`const` C++ `T&` or `T*` (including nullable
+    `Core.Optional(T*)`) parameter (never implicit `ref self` / `this`),
+    skipping `Core.IsUnformed` and leaving the place _maybe unformed_ (see
+    [flow-sensitive tracking](initialization.md#flow-sensitive-tracking-and-uninitialized-declarations)).
 
 Invalidation checking differs between modes by _overlap_ versus _inclusion_:
 
@@ -518,7 +529,10 @@ is checked. Permissive mode supports three categories of functions:
 2.  _Safe signature with `unsafe return`:_ `unsafe return` asserts that the
     function's signature is accurate even when the checker cannot prove it (for
     example, wrapping an unannotated C++ function, returning a pointer from
-    `^Cpp.any`, or returning a conditionally invalidated pointer):
+    `^Cpp.any`, returning a conditionally invalidated pointer, or returning an
+    unchecked _maybe unformed_ value whose type does not statically satisfy
+    `Core.IsUnformed`, including member-wise composites without whole-object
+    `Core.IsUnformed` and `Core.UnformedInit`-only generics):
 
     ```carbon
     // In permissive mode: exposes a safe signature to strict Carbon callers
@@ -530,8 +544,9 @@ is checked. Permissive mode supports three categories of functions:
     ```
 
 3.  _Safe signature with compiler-validated return:_ the compiler verifies that
-    the return satisfies the signature, while permissive mode still accepts
-    other relaxed operations inside the body.
+    the return satisfies the signature (rejecting unchecked _maybe unformed_
+    returns while allowing fail-stop `Core.IsUnformed`-checked ones), while
+    permissive mode still accepts other relaxed operations inside the body.
 
 > **Open questions:**
 >

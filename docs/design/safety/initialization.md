@@ -357,11 +357,31 @@ unformed_) plus static-only _uninitialized_:
         unformed_ otherwise.
     -   Parameters of static type `Core.MaybeUnformed(T)` start _maybe
         unformed_.
--   **Strict-mode formed reads:** Directly using a _definitely unformed_,
-    _maybe unformed_, or _uninitialized_ place as a formed `T` is a compile-time
-    error in strict safety mode (bypassable only with explicit `unsafe as T`, or
-    checked dynamically with future `if let` syntax for `Core.IsUnformed`
-    types).
+-   **Formed reads in strict and permissive modes:**
+    -   _Strict mode:_ Directly using a _definitely unformed_, _maybe unformed_,
+        or _uninitialized_ place of static type `T` as a formed `T` is a
+        compile-time error for all types (bypassable only with explicit
+        `unsafe as T`, or checked dynamically with future explicit fail-stop
+        assertions or `if let` syntax for `Core.IsUnformed` types).
+    -   _Permissive mode:_ Directly using a _definitely unformed_ or
+        _uninitialized_ place remains a compile-time error, except when a
+        _definitely unformed_ place is passed directly to an explicit
+        non-`const` C++ `T&` or `T*` parameter (including nullable
+        `Core.Optional(T*)`, never implicit `ref self` / `this`), which skips
+        `Core.IsUnformed` and transitions the place to _maybe unformed_. Direct
+        formed uses of a _maybe unformed_ place of **static type `T`** (never
+        static `Core.MaybeUnformed(T)`, which still requires `unsafe as T`
+        unless _definitely initialized_) within the current function are
+        permitted without `unsafe as T` for all types: guarded by an implicit
+        local fail-stop `Core.IsUnformed` check when `T impls Core.IsUnformed`
+        holds statically (without changing flow state, and skipped when passed
+        to an explicit non-`const` C++ `T&` or `T*` parameter), and unchecked
+        with initialization hardening otherwise. Temporarily unformed `T` fields
+        (whether _definitely unformed_ or _maybe unformed_) still cannot escape
+        to callers, return, or across `Core.ThreadGuard.Unlock()`, and returning
+        an unchecked _maybe unformed_ value from a permissive function requires
+        `unsafe return` or an unsafe signature (see
+        [safe signatures and `unsafe return`](cpp_interop.md#safe-signatures-and-unsafe-return)).
 -   **Transitions:**
     -   Simple assignment `=` transitions a tracked target place to _definitely
         initialized_ (see
@@ -535,10 +555,11 @@ the typecheck pass:
 >     implementing neither `Core.Default` nor `Core.UnformedInit` when control
 >     flow definitely initializes `x` from a never-initialized state without
 >     joining initialized and uninitialized paths?
-> 2.  Should strict safety mode reject formed uses of a _maybe unformed_
->     `T: Core.IsUnformed` at compile time as specified above (reserving
->     implicit runtime checks for permissive mode), or allow them with an
->     implicit local fail-stop `Core.IsUnformed` check?
+> 2.  Should strict safety mode eventually relax compile-time rejection of
+>     _maybe unformed_ formed uses for `T: Core.IsUnformed` to allow implicit
+>     local fail-stop `Core.IsUnformed` checks (currently reserved for
+>     permissive mode), or keep runtime checks explicit in strict mode (through
+>     future fail-stop assertions and `if let`)?
 
 ## `Core.MaybeUnformed(T)` and adapter conversions
 
