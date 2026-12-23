@@ -111,7 +111,7 @@ safety model.
 
 Each gap below carries one of four readiness ratings:
 
--   **Clear solution** (22 gaps): A concrete fix follows directly from Carbon's
+-   **Clear solution** (21 gaps): A concrete fix follows directly from Carbon's
     existing safety model and decided principles, with no major unresolved
     tradeoffs.
 -   **Clear direction with open choices** (47 gaps): A sound Carbon-aligned
@@ -120,15 +120,15 @@ Each gap below carries one of four readiness ratings:
 -   **Needs deeper design** (8 gaps): Resolving the gap touches a fundamental
     policy tension, revisits an earlier decision, or needs new mechanism design
     beyond refining existing rules.
--   **Resolved** (1 gap): Resolved in the design docs, `decisions/`, and
+-   **Resolved** (2 gaps): Resolved in the design docs, `decisions/`, and
     [test_cases.md](../test_cases.md).
 
 | Readiness | Gaps |
 | --- | --- |
-| Clear solution | #13, #18, #21, #22, #23, #28, #29, #32, #33, #34, #36, #37, #43, #48, #60, #68, #69, #70, #72, #73, #75, #76 |
+| Clear solution | #13, #18, #21, #22, #23, #28, #29, #32, #33, #34, #36, #37, #43, #48, #60, #69, #70, #72, #73, #75, #76 |
 | Clear direction with open choices | #1, #2, #5, #6, #8, #10, #11, #12, #14, #15, #16, #17, #20, #24, #25, #26, #27, #30, #31, #35, #38, #39, #40, #41, #44, #45, #46, #47, #49, #52, #54, #55, #56, #57, #58, #59, #61, #62, #63, #64, #65, #66, #67, #71, #74, #77, #78 |
 | Needs deeper design | #3, #4, #7, #9, #42, #50, #51, #53 |
-| Resolved | #19 |
+| Resolved | #19, #68 |
 
 Seven cross-cutting changes resolve clusters of gaps together:
 
@@ -139,9 +139,9 @@ Seven cross-cutting changes resolve clusters of gaps together:
 2.  **Ownership-transfer, initialization, and destruction refinements:**
     Separating `^A.disjoint_owned`, prefix-rewriting `move`/`mix`, deep `mix`
     subsumption, singleton checks, 3-state `=` and `init` dispatch, banning
-    `Core.UnformedInit` on non-local `var`s, and an effect refinement partial
-    order resolve Gaps #18, #21, #22, #32, #33, #36, #37, #60, and #68 (and
-    unblock Gaps #5, #39, #57, #58, #62, and #63).
+    `Core.UnformedInit` on non-local `var`s (Gap #68 resolved in design docs),
+    and an effect refinement partial order resolve Gaps #18, #21, #22, #32, #33,
+    #36, #37, and #60 (and unblock Gaps #5, #39, #57, #58, #62, and #63).
 3.  **Closure-scoped `Core.ThreadLocal.With`, `shared` view exclusivity, and
     lock rules:** Replacing `Core.ThreadLocal.Get()`, pinning held lock
     prefixes, enforcing whole-lifetime `shared` exclusivity over all `shared`
@@ -621,18 +621,28 @@ Six rule gaps remain in permissive mode:
     C++ call returns a pointer into a destroyed local), while future global
     tracking reuses `^Cpp.any` for C++ globals subject to
     `invalidate(^Cpp.any)`.
-6.  **Unspecified unformed-read policy:** Neither
-    [cpp_interop.md](../cpp_interop.md#permissive-mode) nor
-    [initialization.md](../initialization.md#flow-sensitive-tracking-and-uninitialized-declarations)
-    states whether permissive mode rejects conditionally initialized
-    `MaybeUnformed` reads (`if (cond) { x = 1; } if (cond) { Use(x); }`) or only
-    definitely `Unformed` reads (indistinguishable under 2-state tracking).
+6.  **Unspecified unformed-read policy (resolved):** Resolved on `2026-12-23`
+    (aligning with PR `#7640` in
+    [initialization.md](../initialization.md#flow-sensitive-tracking-and-uninitialized-declarations),
+    [cpp_interop.md](../cpp_interop.md#permissive-mode), and
+    [decisions/cpp_interop_and_permissive_mode.md](../decisions/cpp_interop_and_permissive_mode.md#definite-destruction-effect-destroy-versus-invalidate-in-permissive-mode)):
+    `_definitely unformed_` and `_uninitialized_` direct formed uses remain
+    compile-time errors (except `_definitely unformed_` passed to an explicit
+    non-`const` C++ `T&`/`T*` parameter, never implicit `ref self`/`this`),
+    while `_maybe unformed_` direct formed uses of static type `T` are permitted
+    without `unsafe as T` (guarded by an implicit local fail-stop
+    `Core.IsUnformed` check when statically available without changing flow
+    state, and unchecked with flow-sensitive initialization hardening
+    otherwise), and Category 3 compiler-validated returns reject unchecked
+    `_maybe unformed_` values (requiring `unsafe return` or an unsafe
+    signature).
 
-**What to resolve:** Specify strict return validation for Category 3 functions,
-define how permissive wrappers discharge `unknown` effects, define cumulative
-destroyed-set tracking and subobject/`owned` behavior for `destroy`, clarify
-`destroy`'s interface polarity, separate or unify the two meanings of
-`^Cpp.any`, and specify permissive mode's unformed-read policy.
+**What to resolve:** Specify strict return validation for Category 3 functions
+(remaining pointer/invalidation rules), define how permissive wrappers discharge
+`unknown` effects, define cumulative destroyed-set tracking and
+subobject/`owned` behavior for `destroy`, clarify `destroy`'s interface
+polarity, and separate or unify the two meanings of `^Cpp.any` (sub-item 6
+resolved).
 
 **Possible solution(s) [Clear direction with open choices]:**
 
@@ -675,18 +685,13 @@ destroyed-set tracking and subobject/`owned` behavior for `destroy`, clarify
     permissive mode preserves strict `^unsafe` in `auto`-deduced static types
     while relaxing dereference checks, avoiding strict-versus-permissive type
     divergence.
--   **3-state unformed-read policy (coupled with Gap #63):** Adopt 3-state
-    tracking (`Formed`, `Unformed`, `MaybeUnformed`). Because Carbon's prelude
-    implements `Core.UnformedInit` for `T*`, `Core.Str`, `Core.Box`,
-    `Core.Optional(T)`, `Core.Array`, `bool`, and `Char` (and post-`move_from`
-    variables are never initialized by `Core.UnformedInit`, while non-zero
-    poison hardening breaks `bool` and `Core.Optional`'s null niche /
-    `has_value: bool`), `Core.UnformedInit` alone is too broad for hardened
-    permissive reads. If permissive mode relaxes `MaybeUnformed` reads while
-    diagnosing definite `Unformed` reads, scope that relaxation strictly to
-    all-bit-patterns-valid scalar/value types, or require safe-sentinel and
-    move-from hardening while still diagnosing pointers, boxes, strings,
-    optionals, `bool`, and `Char`. Related to Gaps #52 and #63.
+-   **3-state unformed-read policy (resolved `2026-12-23`):** Resolved by
+    adopting 3-state tracking + static-only `_uninitialized_`, permissive-mode
+    fail-stop `Core.IsUnformed` / flow-sensitive initialization hardening on
+    `_maybe unformed_` direct formed uses of static type `T`, explicit
+    non-`const` C++ `T&`/`T*` out-parameter handling, and Category 3 rejection
+    of unchecked `_maybe unformed_` returns (see sub-item 6 above). Related to
+    Gaps #52 and #63.
 
 ### 6. Exploratory observer-list migration patterns
 
@@ -3257,6 +3262,17 @@ Core.Print(**p);            // Reads moved-from `Core.Box` as formed -> UAF/UB.
 The same gap arises when a local wrapper `BoxRef(^p.a)` holds `&p.a` across the
 temporarily unformed window in `Swap(ref p: PairOfBoxes)`.
 
+**Progress (`2026-12-19` / `2026-12-23`):** Core invalidation of overlapping
+unowned pointers, references, non-copying values, and external-place-set
+wrappers on `~`, `move_from(^A)`, and `Core.MakeUnformed` (plus blocking
+whole-object `Core.MaybeUnformed` conversion during mixed-state composite
+initialization) is now specified in
+[initialization.md](../initialization.md#coremaybeunformedt-and-adapter-conversions)
+and tested in [test_cases.md](../test_cases.md). Remaining open: non-owner
+place-invalidation mechanics (shared with Gap #10) and preserving remapped
+`disjoint owned` descendants when paired with `move(^A, ^B)` / `mix` (coupled
+with Gap #21).
+
 **What to resolve:** Specify that `~` and `move_from(^A)` emit `invalidate(^A)`
 (invalidating `T*` pointers, references, and external-place-set wrappers
 targeting `^A`, while leaving `Core.MaybeUnformed(T)*` pointers valid if
@@ -3306,6 +3322,15 @@ fn ReadUninit() -> i32 {
   return b;  // Reads uninitialized `b` without error.
 }
 ```
+
+**Progress (`2026-12-19`):** Caller-side singleton checking (`^param` must
+substitute to singleton `^y` with `X == T`; multi-place substitutions do not
+mark places `_definitely initialized_`) is now specified in
+[initialization.md](../initialization.md#initialization-and-move-from-effects).
+Remaining open: callee-side verification of `init(^*p)` (rejecting `init(^A)` on
+non-singleton `^A` and requiring initialization strictly through the entry value
+of `p`) and syncing [places.md](../places.md#ref-parameters) /
+[places.md](../places.md#var-and-pointer-parameters).
 
 **What to resolve:** Require `init(^A)` to transition a local variable to
 definitely initialized only when the caller's substituted argument place set
@@ -4152,6 +4177,17 @@ written for the uncertain type (`Core.MaybeUnformed(T)` or `const`/`maybe_const`
     let p: ^r.any i32* = &r.Cell();
     *p.(Select(^r.any).Pick)(&r.CachedSum()) = 999;
     ```
+
+**Progress (`2026-12-19` / `2026-12-23`):** Part 1's `Core.MaybeUnformed`
+exclusions for covariant `init(^param)` and `Core.AssignWithPrimitive` /
+`Core.AssignWith` (preventing `#5337` lookup cycles) plus keeping flow-checked
+`Core.MaybeUnformed(T) -> T` strictly built-in (never `Core.ImplicitAs` /
+`Core.As`) are now specified in
+[flow_sensitivity.md](../flow_sensitivity.md#impl-lookup-rules) and
+[initialization.md](../initialization.md#coremaybeunformedt-and-adapter-conversions).
+Remaining open: general non-`init` covariant/invariant `Self` (`Producer`,
+`Boxed`) and `#6068` interface opt-in versus contravariant fallback (Part 1),
+plus separating always-`const` from `maybe_const` paired with Gap #28 (Part 2).
 
 **What to resolve:** Restrict restrictive-to-uncertain `impl` fallback for
 `Core.MaybeUnformed(T)` to sound positions (or require explicit interface
@@ -5315,6 +5351,14 @@ to C++ (including multi-parameter, virtual, and function-pointer cases).
 
 ### 68. Uninitialized non-local `var` declarations fall back to `Core.UnformedInit`
 
+**Status:** Resolved in design docs (`2026-12-23`; toolchain follow-up in
+`toolchain/check/handle_let_and_var.cpp` tracked separately) -- recorded in
+[initialization.md](../initialization.md#flow-sensitive-tracking-and-uninitialized-declarations),
+[data_race_safety.md](../data_race_safety.md#globals),
+[decisions/initialization.md](../decisions/initialization.md#two-versus-three-local-initialization-flow-states),
+and pending
+[PR #7640](https://github.com/carbon-language/carbon-lang/pull/7640).
+
 **Affected docs and toolchain:**
 [initialization.md](../initialization.md#flow-sensitive-tracking-and-uninitialized-declarations),
 [initialization.md](../initialization.md#class-fields-globals-and-cross-thread-boundaries),
@@ -5322,13 +5366,13 @@ to C++ (including multi-parameter, virtual, and function-pointer cases).
 `toolchain/check/handle_let_and_var.cpp`.
 
 [initialization.md](../initialization.md#flow-sensitive-tracking-and-uninitialized-declarations)
-states the no-initializer `var x: T;` fallback to `Core.UnformedInit` only for
-local variables, and
+originally stated the no-initializer `var x: T;` fallback to `Core.UnformedInit`
+only for local variables, and
 [initialization.md](../initialization.md#class-fields-globals-and-cross-thread-boundaries)
-restricts observable unformed state to `Core.MaybeUnformed(T)` only for class
-fields. Meanwhile, Carbon's default-initialization rules (and
+restricted observable unformed state to `Core.MaybeUnformed(T)` only for class
+fields, while Carbon's default-initialization rules (and
 `toolchain/check/handle_let_and_var.cpp`'s `!in_non_static_field_decl` check)
-apply `Core.DefaultOrUnformed` -- falling back to `Core.UnformedInit` -- to
+applied `Core.DefaultOrUnformed` -- falling back to `Core.UnformedInit` -- to
 **package-scope globals, `guarded` globals, and `static` class variables**:
 
 ```carbon
@@ -5338,29 +5382,21 @@ fn Read() -> i32 {
 }
 ```
 
-The same unformed-read gap affects `guarded(mu) var g: i32;` and `static var`
+The same unformed-read gap affected `guarded(mu) var g: i32;` and `static var`
 members on classes.
 
-**What to resolve:** Forbid uninitialized non-local `var` declarations from
-falling back to `Core.UnformedInit`.
-
-**Possible solution(s) [Clear solution]:**
-
--   **Disable `Core.UnformedInit` fallback outside function bodies:**
-    [initialization.md](../initialization.md#flow-sensitive-tracking-and-uninitialized-declarations)
-    now explicitly scopes `Core.DefaultOrUnformed`'s fallback to
-    `Core.UnformedInit` to local `var` declarations inside function bodies;
-    update [data_race_safety.md](../data_race_safety.md#globals) and
-    `toolchain/check/handle_let_and_var.cpp` to reject package-scope globals,
-    `guarded` globals, and `static` class `var` declarations without an explicit
-    initializer unless `T` implements `Core.Default` or the variable is typed
-    `Core.MaybeUnformed(T)` with `T: Core.UnformedInit` (preserving resolved Gap
-    #27(3)). Note that an unguarded `var g: Core.MaybeUnformed(T);` or raw
-    `Core.Storage(T)` global becomes permanently `shared` and un-assignable in
-    safe code (and Gap #58 recommends `unsafe` `init(ref storage)`), so safe
-    post-declaration initialization applies only to `guarded` globals or
-    synchronized wrappers such as `OnceCell` that encapsulate `Core.Storage`
-    with `unsafe`. Related to Gaps #27(3), #42, and #58.
+**Resolution (`2026-12-23`):** Both
+[initialization.md](../initialization.md#flow-sensitive-tracking-and-uninitialized-declarations)
+and [data_race_safety.md](../data_race_safety.md#globals) (aligned with updated
+PR `#7640`) now explicitly restrict `Core.DefaultOrUnformed`'s fallback to
+`Core.UnformedInit` strictly to local `var` declarations inside function bodies.
+Package-scope globals, `guarded` globals, and `static` class `var` declarations
+without an explicit initializer require `T: Core.Default` unless explicitly
+declared as `Core.MaybeUnformed(T)` (for `T: Core.UnformedInit`) or
+`Core.Storage(T)`, and safe post-declaration initialization applies only to
+`guarded` globals or synchronized wrappers such as `OnceCell`. Remaining work is
+implementation-only (`toolchain/check/handle_let_and_var.cpp`). Related to
+Gaps #27(3), #42, and #58.
 
 ## Unspecified compiler rules and open-question refinements
 

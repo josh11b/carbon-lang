@@ -632,6 +632,16 @@ fn SwapWhileUsingAtomic(^ ref a: i32, ref b: i32,
 
 ## Globals
 
+Non-local `var` declarations -- package-scope globals, `guarded` globals, and
+`static` class variables -- without an explicit initializer require
+`T: Core.Default` (never falling back to `Core.UnformedInit`), unless explicitly
+declared as `Core.MaybeUnformed(T)` (for `T: Core.UnformedInit`) or
+`Core.Storage(T)` (see
+[flow-sensitive tracking and uninitialized declarations](initialization.md#flow-sensitive-tracking-and-uninitialized-declarations)).
+Because an unguarded global becomes `shared` once initialized, safe
+post-declaration initialization applies only to `guarded` globals or
+synchronized wrappers such as [`OnceCell(T)`](library_examples.md#oncecell).
+
 Once initialized, global variables automatically have `shared` place sets. Safe
 code therefore cannot write to an unguarded global `var` once initialized:
 mutable global state must be `guarded` by a mutex (following the same rules as
