@@ -212,13 +212,39 @@ A `const` place-set parameter cannot satisfy a `mutable` type parameter
 constraint. For example, given
 [`RingQueue(^Elt mutable of T: type)`](places.md#explicit-place-set-parameters-and-arguments),
 `fn G[^A const](x: RingQueue(^A u8))` is rejected. A `mutable` place-set
-parameter satisfies `const`, `maybe_const`, or `mutable` constraints. A
-`maybe_const` parameter satisfies `const` or `maybe_const` constraints, and may
-also satisfy a `mutable` place-set constraint inside a function signature's
-parameter type (for example, `fn G[^A](x: RingQueue(^A u8))`), constraining the
-caller's argument to carry a `mutable` place set. Inside a function or `impl`
-body, a `const` or `maybe_const` place set never converts to `mutable` (see
+parameter satisfies `const`, `maybe_const`, or `mutable` constraints (passing
+`^A` to a `const` class parameter such as `Core.Str(^A)` normalizes the argument
+to `const ^A`).
+
+An unannotated deduced `[^A]` (explicit or implicitly introduced in a `fn` or
+`impl` header -- never an explicit `[^A const]` and never an enclosing `class`
+or `impl` parameter referenced inside a method) promotes to `mutable` across the
+entire signature and body when it appears directly in a `mutable`-constrained
+signature position (for example, `fn G[^A](ref x: RingQueue(^A u8))`, making
+`RingQueue(^A u8)` usable in locals and method calls inside `G`'s body) or when
+its contributing parameters include at least one `mutable` contributor and no
+`maybe_const` contributor (see
+[implicit introduction on first use](places.md#implicit-introduction-on-first-use)).
+Otherwise, a `maybe_const` parameter satisfies only `const` or `maybe_const`
+constraints, and inside a function or `impl` body a `const` or `maybe_const`
+place set never converts to `mutable` (see
 [two-type checking and `impl` lookup](mutability.md#two-type-checking-and-impl-lookup)).
+
+Deduction never strips `const` to satisfy a `mutable` parameter (whether
+declared `[^A mutable]` or promoted):
+
+-   A `const`-wrapped position (`const ^A`, `Core.Str(^A)`, or
+    `Core.View(^A T)`) cannot deduce a `mutable` `^A`; a signature where
+    `mutable ^A` appears only in such positions (for example,
+    `fn Bad[^A](s: Core.Str(^A)) -> RingQueue(^A char)`) is ill-formed.
+-   When `^A` is `mutable`, `const ^A ref x` and `p: const ^A T*` require a
+    `mutable` argument at the call site (`^x <= ^A` and `^*p <= ^A` enforce
+    `mutable <= const`), while keeping `^x` and `^*p` read-only (`maybe_const`)
+    inside the body.
+
+Because non-pointer parameterized classes remain invariant, safe bodies
+returning views from narrower sources name explicit return place sets or call
+explicit widening helpers such as `Core.Slice.AsConst` and `Core.Slice.Widen`.
 
 ## Two-pass place-set deduction
 

@@ -132,6 +132,11 @@ class Core.Str(^Elt const of char) {
   fn Get(self, i: i64) -> char;
   fn SubStr(self, start: i64, count: i64) -> Self;
 
+  // Explicit place-set widening while `Core.Str` remains invariant:
+  fn Widen(self, ^B const) [[^Elt <= ^B]] -> Core.Str(^B) {
+    return {.ptr = self.ptr, .size = self.size};
+  }
+
   impl as Core.Copy {
     fn Op(self) -> Self { return {.ptr = self.ptr, .size = self.size}; }
   }
@@ -180,6 +185,12 @@ class Core.Slice(^Elt of T: type) {
     return {.ptr = self.ptr, .size = self.size};
   }
 
+  // Explicit place-set (and mutability) widening while `Core.Slice` remains
+  // invariant (`[[^Elt <= ^B]]` enforces `mutable <= const`):
+  fn Widen(self, ^B) [[^Elt <= ^B]] -> Core.Slice(^B T) {
+    return {.ptr = self.ptr, .size = self.size};
+  }
+
   impl as Core.Copy {
     fn Op(self) -> Self { return {.ptr = self.ptr, .size = self.size}; }
   }
@@ -218,6 +229,10 @@ class Core.View(^Elt const of T: type) {
   // Always `const` because `^Elt` is declared `const`.
   fn Ref(self, i: i32) -> ^Elt ref T;
   fn SubView(self, start: i32, count: i32) -> Self;
+
+  fn Widen(self, ^B const) [[^Elt <= ^B]] -> Core.View(^B T) {
+    return {.ptr = self.ptr, .size = self.size};
+  }
 
   impl as Core.Copy {
     fn Op(self) -> Self { return {.ptr = self.ptr, .size = self.size}; }
@@ -286,6 +301,10 @@ class Core.BufWriter(^Elt mutable of u8) {
   // Returns a read-only view over the bytes written so far.
   fn Written(self) -> Core.Slice(const ^Elt u8) {
     return self.storage.SubSlice(0, self.written).AsConst();
+  }
+
+  fn Widen(self, ^B mutable) [[^Elt <= ^B]] -> Core.BufWriter(^B) {
+    return {.storage = self.storage.Widen(^B), .written = self.written};
   }
 
   private var storage: Core.Slice(^Elt u8);

@@ -634,34 +634,48 @@ when every later parameter is optional and the argument need not supply a type:
 -   `^<id1> [const | mutable] of <id2>: <constraint>` is required because it
     deduces `<id2>`.
 
-When an explicit argument is omitted or gives only a type, its mutability
-defaults to `mutable` unless the parameter is marked `const`:
+In non-return contexts with a default place set (function parameters and local
+variables), an omitted explicit argument or type-only argument without `const`
+defaults to `mutable` unless the parameter is marked `const`. In return
+positions, an omitted argument instead defaults to `^default.any` (or
+`const ^default.any` when written with `const` or when the parameter is marked
+`const`), narrowed by qualifier as described in
+[erased external place sets and `^x.any`](#erased-external-place-sets-and-xany).
 
-| Declaration  | Mutability of default argument |
-| :----------- | :----------------------------- |
-| `^A const`   | `const`                        |
-| `^A`         | `mutable`                      |
-| `^A mutable` | `mutable`                      |
+| Declaration  | Mutability of default argument (non-return) |
+| :----------- | :------------------------------------------ |
+| `^A const`   | `const`                                     |
+| `^A`         | `mutable`                                   |
+| `^A mutable` | `mutable`                                   |
 
-For non-pointer explicit type arguments (such as `Core.Slice(const ^A i32)`), an
-argument written with `const` is always `const`, and otherwise matches the
-mutability of the named place set. In pointer parameters of a function
-(`p: [const] [^A] T*`), mutability instead mirrors `ref` parameters through
-`^*p <= ^A`: `p: ^A T*` requires `^*p` to be `mutable`, while
-`p: const ^A T*` makes `^*p` `maybe_const` so returning `-> ^A T*` preserves
-the caller's mutability. Matching `ref` parameters keeps `p: i32*` and
-`p: const i32*` consistent with `ref` bindings, preserves a signature's meaning
-when adding `^A`, and lets implicit introduction handle mutable and mixed
-`const`/mutable pointer parameters uniformly.
+For named non-pointer explicit type arguments (such as
+`Core.Slice(const ^A i32)`), an argument written with `const` is always
+`const`, and otherwise matches the mutability of the named place set. In a
+non-writable parameter position -- such as by-value `Core.Slice(const i32)`,
+by-value `Core.Optional(const i32*)`, a tuple of read-only pointers, or a
+`const ref` to those (excluding positions behind mutable `ref`, `var`, mutable
+pointers `(...)*`, mutable views such as `Core.Slice(const i32*)`, or
+multiple-ownership handles such as `Core.Rc(const i32*)`) -- an omitted place
+set written with `const` introduces a fresh `^_1 maybe_const <= ^default` so
+callees accept both mutable and `const` arguments and preserve mutability on
+returns. In top-level pointer parameters of a function (`p: [const] [^A] T*`),
+mutability instead mirrors `ref` parameters through `^*p <= ^A`: `p: ^A T*`
+requires `^*p` to be `mutable`, while `p: const ^A T*` makes `^*p`
+`maybe_const` so returning `-> ^A T*` preserves the caller's mutability.
+Matching `ref` parameters keeps `p: i32*` and `p: const i32*` consistent with
+`ref` bindings, preserves a signature's meaning when adding `^A`, and lets
+implicit introduction handle mutable and mixed `const`/mutable pointer
+parameters uniformly.
 
 ```carbon
 // `T` deduced as `i32`; `^Elt` is `const ^A.(as i32)`.
 Core.Slice(const ^A i32)
 
-// Uses contextual default place set; `T` is `i32`; `^Elt` is mutable.
+// In a parameter or local, uses contextual default; `T` is `i32`; `^Elt` is mutable.
 Core.Slice(i32)
 
-// Uses contextual default place set; `T` is `i32`; `^Elt` is `const`.
+// In a by-value parameter, introduces fresh `^_1 maybe_const <= ^default`;
+// in a return or local, `^Elt` is `const`.
 Core.Slice(const i32)
 
 // ❌ Error: cannot deduce `T`.
@@ -672,14 +686,27 @@ Core.Slice()
 Core.Str()
 ```
 
-> **Open question:** Inside a class parameterized by a `maybe_const` place set
-> (such as `Core.Slice(^Elt of T: type)`) or an `impl forall [^A]` block, a
-> pointer parameter `ptr: ^Elt T*` requires `^*ptr` to be `mutable` while
-> `ptr: const ^Elt T*` makes `^*ptr` `maybe_const`, preventing a single member
-> constructor or method from matching `^Elt`'s instantiated mutability. Should
-> pointer parameters naming an enclosing `maybe_const` parameter match that
-> parameter's exact mutability, or should construction use a deduced factory
-> function such as `Core.SliceFromRawParts`?
+> **Open questions:**
+>
+> 1.  Top-level pointer parameters (`p: [const] ^A T*`) currently mirror `ref`
+>     parameters rather than following the type-expression rule used for
+>     `Core.Slice(^A T)`, `Core.Optional(^A T*)`, nested pointers
+>     (`ref a: ^A T*`), class fields, and returns. That split blocks member
+>     constructors inside `maybe_const`-parameterized classes (such as
+>     `Core.Slice(^Elt of T: type)`'s `FromRawParts`), polymorphic container
+>     functions such as `fn Push[^X](ref buf: Core.Buf(^X i32*), p: ^X i32*)`,
+>     and const-generic callback forwarding. Should top-level pointer parameters
+>     revert to the uniform type-expression rule (`^A` keeps `^A`'s mutability,
+>     `const ^A` is always `const`), or keep `ref`-mirroring (and if so, how
+>     should enclosing `maybe_const` parameters and nested named pointers be
+>     handled)?
+> 2.  When an omitted `const` place set appears behind a writable indirection in
+>     a parameter (such as `ref a: const i32*`, `ref s: Core.Slice(const i32)`,
+>     `pp: (const i32*)*`, `s: Core.Slice(const i32*)`, or
+>     `r: Core.Rc(const i32*)`), should it be always `const` (`^_1 const <=
+>     ^default`, matching C++ qualification conversions so `const`-correct C++
+>     functions can overwrite the handle with a `const` pointer) or
+>     `maybe_const`?
 
 ### Parameter binding categories
 
@@ -739,7 +766,9 @@ fn F(x: C, ref y: C, const ref z: C);
 `var` parameters also take no named place set. `^x` names a fresh local
 allocation disjoint from all other parameter place sets and destroyed before
 return; `^x` belongs to `^default` for parameters, while returns exclude `^x`
-itself and keep `x`'s erased external place sets and any transferred owned
+itself, its fields, and any non-transferred single-owned places in `^x.owned`,
+keeping `x`'s external place sets, erased external place sets,
+multiple-ownership (`Core.Rc`) owned place sets, and any transferred owned
 places.
 
 For a pointer parameter (`p: T*` or `ref p: T*`), `^*p` names the place set
@@ -782,6 +811,54 @@ untyped place set `^A` -- as the _erased external place sets_ of that place set
 -   `^x.owned.any`, and
 -   `^e.any` for every erased external place set `^e` of `x`.
 
+Unlike explicit user-written unions `^(A, B)` -- which carry one combined
+qualifier -- wildcard reachability sets (`^default`, `.any`, and return `^any`)
+track per-constituent `(mutability, shared)` qualifiers:
+
+-   Single-owned places and ordinary fields inherit mutability from their
+    enclosing owner.
+-   [`Core.CppCompat.Const(T)`](mutability.md#corecppcompatconstt) subobjects
+    stay always `const`.
+-   External place sets and [`Core.Rc`](multiple_ownership.md#corerc) owned
+    place sets keep their own mutability (`Core.Rc.owned` stays `mutable`).
+-   [`Core.Arc`](data_race_safety.md#corearc) owned place sets stay `shared`.
+
+When a wildcard place set (`^P.any`, `^default.any`, or return `^any`) appears
+in a target slot expecting qualifier `Q`, Carbon narrows it solely by static
+convertibility (`mutable <= maybe_const <= const`, with `shared` separate) and
+never filters constituents by type:
+
+-   **`Q = mutable`** (`mutable`-constrained slots such as `RingQueue` or
+    `Core.BufWriter`, non-`const` C++ returns, unannotated `^P.any` where `^P`
+    is statically `mutable`, or unannotated non-`const`, non-`val` uses of
+    `^default.any` / `^any` when contributing parameters include at least one
+    `mutable` contributor and no `maybe_const` contributor): keeps only
+    statically `mutable`, non-`shared` constituents. For symbolic `T`,
+    instantiation retains only `mutable`, non-`shared` erased external place
+    sets and `Core.Rc` owned place sets.
+-   **`Q = maybe_const`** (unannotated `^P.any` where `^P` is `maybe_const`, or
+    unannotated non-`const`, non-`val` uses of `^default.any` / `^any` that did
+    not select `Q = mutable`): keeps statically `mutable` and `maybe_const`,
+    non-`shared` constituents, excluding constituents statically known always
+    `const` or `shared` in the signature. For symbolic `T`, instantiation
+    retains all non-`shared` erased external place sets and `Core.Rc` owned
+    place sets (including `const` ones) so const-preserving generics cannot
+    strip `const`.
+-   **`Q = const`** (explicit `const` returns, `const`-declared place sets,
+    `const`-parameterized class slots such as `Core.Str()`, and `val` returns):
+    keeps all non-`shared` constituents as `const`.
+-   **Invalidation effects (`invalidate(^P.any)`):** cover all reachable
+    `mutable` and `shared` owners without qualifier conflict.
+
+If qualifier narrowing leaves a return place set empty (for example,
+`fn Bad(s: Core.Str()) -> RingQueue(char)` or `fn Bad(s: Core.Str()) -> ref
+char`), the signature is ill-formed. Avoiding type-based filtering prevents
+adapters, sum types, C++ unions, C++ casts, and `unsafe` code from silently
+escalating broken type assumptions into undefined behavior.
+
+> **Open question:** How `Q = shared` target slots narrow `.any` remains open
+> alongside `shared ref` accessors on owning containers.
+
 Explicitly named external place sets of concrete typed places stay out of
 `^x.any` because they already have names, while erased external place sets are
 included so checked generic code can return pointers obtained from interface
@@ -793,7 +870,7 @@ owners mutated by a payload's destructor (for inheritance in `^x.any`, see
 // Analogous to Rust's `fn f<'a, T>(x: T) -> &'a i32 where T: 'a`.
 fn GetInt[T: I](const ref x: T) -> ^x.any i32* {
   // `x.Get()` returns `^x.(I.B) i32*`, which converts to `^x.any i32*`
-  // because `^self.B <= ^self.any` (including `x`'s erased external sets).
+  // (`Q = maybe_const`, retaining `x`'s non-`shared` erased external sets).
   return x.Get();
 }
 
@@ -806,15 +883,15 @@ impl Core.Slice(^A i32) as I {
 
 ### `^default.any` and return exclusions
 
-In strict and permissive Carbon, unannotated return place sets default to
-`^default.any`. (In [C++ interoperability](cpp_interop.md#returns), a non-const
-C++ reference or pointer return excludes `const` parameters from its place set,
-because C++ is not const-preserving.) `^default` collects unnamed
-parameter place sets; giving a parameter an explicit name removes it from
-`^default` so syntactic additions narrow overlap step by step and every use of a
-named place set stays explicit. Naming `^default` explicitly (or relying on an
-unannotated return) is an error when no parameter contributes to `^default` (for
-example, `fn ReturnDangling() -> i32*;`).
+In strict Carbon, permissive Carbon, and
+[C++ interoperability](cpp_interop.md#returns), unannotated return place sets
+default to `^default.any`, narrowed by qualifier as above (non-`const` C++
+returns always select `Q = mutable`). `^default` collects unnamed parameter
+place sets; giving a parameter an explicit name removes it from `^default` so
+syntactic additions narrow overlap step by step and every use of a named place
+set stays explicit. Naming `^default` explicitly (or relying on an unannotated
+return) is an error when no eligible parameter place contributes to the narrowed
+return (for example, `fn ReturnDangling() -> i32*;`).
 
 Using `^default.any` uniformly as the return default has several benefits:
 
@@ -832,19 +909,27 @@ Using `^default.any` uniformly as the return default has several benefits:
     permissive functions forward results from strict annotated callees.
 
 For `ref` returns and place-set arguments in returned types, `^default.any`
-excludes the places of value parameters (which lack addresses) and `var`
-parameters (whose storage ends before return), while retaining their external
-and erased external place sets:
+excludes the places, fields, and non-transferred single-owned places of value
+parameters (which lack addresses) and `var` parameters (whose storage ends
+before return), while retaining their external place sets, erased external place
+sets, and multiple-ownership (`Core.Rc`) owned place sets:
 
 ```carbon
 fn F[T: type, ^A](^A ref x: C, const ^A ref y: C,
                   ref z: C, const ref w: C, v: T)
   -> (^A ref C, const ^A ref C, ref i32, const ref i32);
-// Deduced: `^A = ^(x, y)`, `^default = ^(z, w, v)`.
+// Deduced: `^A = ^(x, y)`, `^default` contains `^z`, `^w`, `^v`.
 // `^A ref C`       -> `^(x, y)`
 // `const ^A ref C` -> `const ^(x, y)`
-// `ref i32`        -> `^(z, w).any` plus `v`'s erased external place sets
-// `const ref i32`  -> `const ^(z, w).any` plus `v`'s erased external sets
+// `ref i32`        -> `^(z, w).any` + `v`'s non-`shared` erased external and
+//                     `Core.Rc.owned` sets (`Q = maybe_const`)
+// `const ref i32`  -> `const ^(z, w).any` + `v`'s non-`shared` erased external
+//                     and `Core.Rc.owned` sets (`Q = const`)
+
+// `^default` selects `Q = mutable` (no `maybe_const` contributor), so
+// `Core.Str`'s `const` external set and `Core.Arc`'s `shared` owned storage
+// drop out cleanly without poisoning `-> ref T`:
+fn Identity[T: type](ref x: T) -> ref T { return x; }
 ```
 
 > **Open question:** Do pointer returns, parameterized return types, or variant
@@ -976,16 +1061,17 @@ Four additional forms handle return relationships beyond `^default.any`:
 
 #### `^any`
 
-In a return, `^any` is the union `^(p1, p2, ...).any` over all parameter place
-sets, including parameters given explicit names to control aliasing. That lets a
-signature name parameters separately for overlap control while still allowing
-the return to reference any of them. `-> ^any ref` follows the same exclusion
-rule as `^default.any`: it excludes value parameter places `^x` and `var`
-parameter places while keeping `x`'s erased external place sets, so callers
-passing a
-value disjoint from `ref` parameters can rely on a `ref` return not referencing
-that value without annotating value parameters (unsafe code returning a
-reference to a value parameter must write something explicit such as
+In a return, `^any` is the per-constituent union `^(p1, p2, ...).any` over all
+parameter place sets, including parameters given explicit names to control
+aliasing, narrowed by qualifier under the same rules as `^default.any`. That
+lets a signature name parameters separately for overlap control while still
+allowing the return to reference any of them. `-> ^any ref` follows the same
+exclusion rule as `^default.any`: it excludes the places, fields, and
+non-transferred single-owned places of value and `var` parameters while keeping
+their external, erased external, and `Core.Rc` owned place sets, so callers
+passing a value disjoint from `ref` parameters can rely on a `ref` return not
+referencing that value without annotating value parameters (unsafe code
+returning a reference to a value parameter must write something explicit such as
 `^(any, x)`).
 
 #### `^eternal`
@@ -1036,33 +1122,54 @@ fn F[^A](^A ref x: i32, ^A ref y: i32) -> ^A ref i32;
 fn F[^A mutable of i32](^A ref x: i32, ^A ref y: i32) -> ^A ref i32;
 ```
 
-Its effective mutability and type follow from all uses in the signature:
+Its effective mutability and type follow from all uses in the signature (the
+same mutability promotion rules apply to explicitly declared deduced `[^A]` and,
+for default target-qualifier selection, to `^default`):
 
--   Because `^A` is equivalent to `[^A]` (`maybe_const`), its effective
-    mutability follows from each use's mutability requirement, not from whether
-    `const` appears syntactically. A `ref` or pointer parameter adds `^x <= ^A`
-    or `^*p <= ^A` (`mutable` when unannotated, `maybe_const` with `const`). A
-    non-pointer type argument checks `^A` (or `const ^A`) against the target
-    parameter's declared mutability: `Core.Slice(^A i32)` keeps `^A`
-    `maybe_const` and const-preserving, while `RingQueue(^A u8)` constrains the
-    caller to pass a `mutable` place set. In a mixed signature such as
-    `fn G(const ^A ref x: i32, ^A ref y: i32)`, `^y` requires a `mutable`
-    argument, `^x` stays `maybe_const`, and an unannotated `^A` return remains
-    const-preserving. When every parameter accepts `const` and no return uses
-    `^A` without `const`, `^A` acts as `const`.
--   It is typed if every use gives the same type, and untyped if uses give
-    different types (such as `^X ref a: C, ^X ref b: D`). Simple member access
-    (`^X.y`) requires `^X` to appear earlier and have one consistent type across
-    the signature:
+-   **Promoting deduced `[^A]` to `mutable`:** An unannotated deduced `[^A]`
+    (explicitly declared `[^A]` or implicitly introduced in a `fn` or `impl`
+    header -- never an explicit `[^A const]` and never an enclosing `class` or
+    `impl` parameter referenced inside a method) promotes to `mutable` across
+    the entire signature and body when either:
+    1.  `^A` appears directly in a `mutable`-constrained position of the
+        signature or `impl` header (such as `RingQueue(^A u8)`,
+        `Core.BufWriter(^A)`, inside compound types such as
+        `Core.Optional(RingQueue(^A u8))` or tuple returns, or inside deduced
+        constraints such as `[FT: call(q: RingQueue(^A u8))]` -- not inside
+        unions `^(A, B)` or projections `^A.f`); or
+    2.  its contributing parameters include at least one `mutable` contributor
+        and zero `maybe_const` contributors.
+-   **Contributors:** `^A ref x: T` and top-level `p: ^A T*` (or omitted
+    `ref x: T`, `p: T*`, `Core.Slice(T)`, `Core.Optional(T*)`) contribute
+    `mutable`; `const ^A ref x: T`, top-level `p: const ^A T*`,
+    `Core.Slice(^A T)`, and omitted `const` in non-writable parameter positions
+    (`const ref x: T`, `p: const T*`, `Core.Slice(const T)`) contribute
+    `maybe_const`; `const`-parameterized class arguments (`Core.Str()`,
+    `Core.Str(^A)`) and `const ^A` type arguments contribute `const` (and do not
+    block promotion). A `Core.Rc` parameter contributes its `mutable ^Q`. A
+    value or `var` parameter's own place `^x` (and a symbolic value parameter's
+    erased external place sets) counts as neither a `mutable` nor a
+    `maybe_const` contributor, while explicit external place sets written in
+    `x`'s type still contribute according to their own mutability.
+-   **Per-constituent `^default`:** Unlike single-qualifier `[^A]`, `^default`
+    remains per-constituent: having at least one `mutable` contributor and zero
+    `maybe_const` contributors selects `Q = mutable` for unannotated
+    non-`const`, non-`val` uses of `^default.any`, while explicit `const` uses,
+    `const` class parameters (`Core.Str()`), and `val` returns still use
+    `Q = const` and retain `const` and value constituents.
+-   **Type and member access:** An implicitly introduced `^A` is typed if every
+    use gives the same type, and untyped if uses give different types (such as
+    `^X ref a: C, ^X ref b: D`). Simple member access (`^X.y`) requires `^X` to
+    appear earlier and have one consistent type across the signature:
     -   ✅ `^X ref a: C, ^X.y ref e: E` (when `C` has field `y: E`).
     -   ❌ `^X ref a: C, ^X.y ref e: E, ^X ref b: D` (`^X` cannot be both
         untyped and used for member access).
 
 In `impl` declarations, implicit introduction avoids `forall` when only place
-sets vary (for example, `impl Ptr(^A i32) as View` instead of
-`impl forall [^A of i32] ...`). Explicit declarations are still required for
-explicit type parameters (such as `class C(^A of i32)`) and for member
-declarations.
+sets vary (for example, `impl Ptr(^A i32) as View` or
+`impl RingQueue(^A u8) as Queue`, where Clause 1 promotes `^A` to `mutable`).
+Explicit declarations are still required for explicit type parameters (such as
+`class C(^A of i32)`) and for member declarations.
 
 > **Open questions:** Should implicitly introduced place-set names be restricted
 > to start with an uppercase letter or `_` to catch misspellings? Should a name
@@ -1142,19 +1249,23 @@ fn Print(s: Core.Str());
 fn SubStr(s: Core.Str(), until: u64) -> Core.Str();
 // Means: fn SubStr[^_1 const](s: Core.Str(^_1), until: u64) [[^_1 <= ^default]]
 //     -> Core.Str(const ^default.any);
+// Because `Core.Str` is invariant, the body widens `s` explicitly (for example,
+// `s.SubStr(0, until).Widen(const ^default.any)`) or declares an explicit
+// `[^A const]` return `-> Core.Str(^A)`.
 
 // ❌ Error (as in Rust): no parameter contributes to `^default`.
 fn GetStr() -> Core.Str();
 
 // ✅ Allowed in Carbon (rejected as ambiguous in Rust): return may alias `s`
-// or `t`.
+// or `t` (body widens each branch with `.Widen(const ^default.any)`).
 fn Frob(s: Core.Str(), t: Core.Str()) -> Core.Str();
 
 fn GetMut(ref self) -> ref T;
 // Means: fn GetMut(^default ref self) -> ^default.any ref T;
 
-// Unlike Rust, `-> ref Command` may reference `args` as well as `self`.
-// Write `-> ^self.any ref Command` to match Rust's elision rule.
+// `Core.Slice(const T)` introduces `^_1 maybe_const <= ^default`. Unlike Rust,
+// `-> ref Command` may reference `args` as well as `self` (and stays
+// `maybe_const`). Write `-> ^self.any ref Command` to match Rust's elision rule.
 fn Args[T: ToCStr](ref self, args: Core.Slice(const T)) -> ref Command;
 ```
 
@@ -1179,9 +1290,18 @@ association is required whenever an `impl` binds the constant to `^self`,
 scope, so `y`'s return place set cannot convert to `^x.any`.
 
 For checked generics to remain sound, every `impl` must bind an associated place
-set within `^self.any` or within the arguments to the interface itself. A class
-can expose private fields or owned place sets to satisfy an associated place set
-using a public `alias` or a forward-declared member place set.
+set within `^self.any` or within the arguments to the interface itself,
+preserving qualifier containment: an `impl` may bind a `maybe_const` associated
+place set `let ^B` only to a place set whose mutability is at least as
+permissive as `^self.any`'s public mutability. Binding a `maybe_const` `let ^B`
+to an always-`const` place set not visible as `const` in `Self`'s public
+signature (such as `const ^self.Sum`, a `Core.CppCompat.Const(T)` field, or a
+private `^eternal` field) is rejected and requires `let ^B const`; binding to a
+`maybe_const` external parameter of `Self` (such as `Core.Slice(^A i32)`'s `^A`)
+remains valid because `^A` is visible in `Self`'s public signature and included
+in `^self.any` at instantiation. A class can expose private fields or owned
+place sets to satisfy an associated place set using a public `alias` or a
+forward-declared member place set.
 
 > **Open questions:**
 >

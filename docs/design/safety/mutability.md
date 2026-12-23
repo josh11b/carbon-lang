@@ -263,22 +263,43 @@ on arguments (`[const] [^A] T*`, `[const] [^A] ref x: T`) and
 A local pointer that omits its place set (`var q: const C* = &x;`) tracks its
 target place set flow-sensitively while keeping `const` static.
 
-Unannotated parameters share `^default` (`maybe_const`) with per-binding subset
-constraints (`^x <= ^default`, `^*p <= ^default`), and unannotated returns
-default to `^default.any`:
+Unannotated parameters contribute to a per-constituent `^default` place set
+(`^x <= ^default`, `^*p <= ^default`, or fresh `^_1 <= ^default` for invariant
+positions), and unannotated returns default to `^default.any`, narrowed solely
+by qualifier to the return slot's target qualifier (see
+[erased external place sets and `^x.any`](places.md#erased-external-place-sets-and-xany)
+and
+[implicit introduction on first use](places.md#implicit-introduction-on-first-use)):
 
--   On `ref` parameters and pointer parameters of a function
+-   On `ref` parameters and top-level pointer parameters of a function
     (`p: [const] [^A] T*`), if `^A` is declared `const`, `^*p` is always
     `const` even when `const` is omitted on `p`. Otherwise, omitting `const`
-    makes `^*p` `mutable`, while writing `const` makes `^*p` `maybe_const`.
--   On returns, writing `const` yields an always-`const` place set, while
-    omitting `const` preserves the caller's mutability.
--   On non-pointer type arguments, writing `const` (`Core.Slice(const ^A T)`)
-    yields always-`const`, passing a named place set without `const`
-    (`Core.Slice(^A T)`) preserves `^A`'s mutability, and omitting both `const`
-    and `^A` (`Core.Slice(i32)`) defaults to `mutable` unless the parameter is
-    declared `const` (as in `Core.Str(^Elt const of char)`, which also protects
-    read-only string literals).
+    makes `^x` / `^*p` `mutable`, while writing `const` makes `^x` / `^*p`
+    `maybe_const`.
+-   An unannotated deduced `[^A]` (explicit or implicitly introduced in a `fn`
+    or `impl` header) promotes to `mutable` across the entire signature and body
+    when it appears directly in a `mutable`-constrained signature position (such
+    as `RingQueue(^A u8)`) or when its contributing parameters include at least
+    one `mutable` contributor and no `maybe_const` contributor. Similarly, when
+    `^default` has at least one `mutable` contributor and no `maybe_const`
+    contributor (excluding value and `var` parameters' own places and erased
+    external sets), unannotated non-`const`, non-`val` uses of `^default.any`
+    select target qualifier `mutable` and drop statically `const` and `shared`
+    constituents.
+-   On returns, writing `const` (or targeting a `const` class parameter such as
+    `Core.Str()`) yields an always-`const` place set, while omitting `const`
+    preserves the caller's mutability (or stays `mutable` when `^A` or
+    `^default` selected `mutable`).
+-   On named non-pointer type arguments, writing `const`
+    (`Core.Slice(const ^A T)`) yields always-`const` and passing `^A` without
+    `const` (`Core.Slice(^A T)`) preserves `^A`'s mutability. When the place set
+    is omitted in a non-return context (parameters and locals), bare
+    `Core.Slice(i32)` defaults to `mutable` unless the parameter is declared
+    `const` (as in `Core.Str(^Elt const of char)`, which also protects read-only
+    string literals), while omitted `const` in a non-writable parameter position
+    (`s: Core.Slice(const i32)`, `opt: Core.Optional(const i32*)`) introduces a
+    fresh `^_1 maybe_const <= ^default`. In returns, omitted arguments default
+    to `^default.any` or `const ^default.any`.
 
 A class method can express all four combinations of input and return mutability
 with either explicit place sets or abbreviated defaults:
@@ -437,7 +458,11 @@ uncertain read-only category for both flow sensitivity and `impl` lookup.
 
 -   A `mutable` place set converts implicitly to `maybe_const` or `const`.
 -   Inside a function or `impl` body, a `const` or `maybe_const` place set never
-    converts to `mutable`.
+    converts to `mutable`. When a deduced `[^A]` appears directly in a
+    `mutable`-constrained signature position (such as `RingQueue(^A u8)`) or has
+    only `mutable` contributors, it promotes to `mutable` across the entire
+    signature and body (see
+    [variance and implicit conversions](alias_tracking.md#variance-and-implicit-conversions)).
 -   Unlike initialization safety -- where flow-sensitive proof allows converting
     `Core.MaybeUnformed(T)` back to `T` -- flow-sensitive state never casts away
     `const`. It only restricts a statically `mutable` place set while an

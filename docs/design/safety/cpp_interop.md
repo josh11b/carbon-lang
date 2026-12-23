@@ -217,7 +217,8 @@ Every type in an imported C++ signature maps to a Carbon type:
     types, terminating at primitive types). If any field carries an external
     place-set parameter, the synthesized Carbon class receives a single
     place-set parameter shared by those fields, reducing dependence on private
-    fields. When all such fields share one target type, the synthesized
+    fields: `const` when every such field is always `const`, and `maybe_const`
+    otherwise. When all such fields share one target type, the synthesized
     parameter has that type.
 -   _Pointers._ Unannotated `T*` and `const T*` map to `Core.Optional(T*)` and
     `Core.Optional(const T*)`, while `T* _Nonnull`, `const T* _Nonnull`, and
@@ -357,16 +358,20 @@ immutably borrowed value parameters is an open question under
 ### Returns
 
 C++ returns follow Carbon's
-[`^default.any`](places.md#defaultany-and-return-exclusions) default, except
-that non-const C++ reference and pointer returns exclude `const` parameters.
-Because C++ signatures declare no named place sets, `^default` covers every
-parameter place set (`^any`).
+[`^default.any`](places.md#defaultany-and-return-exclusions) default and
+per-constituent qualifier-only narrowing (with no type-based filtering). Because
+C++ signatures declare no named place sets, `^default` covers every parameter
+place set (`^any`), keeping automatic C++ labeling aligned with Carbon's
+defaults while remaining broadly permissive of `const`-correct C++
+implementations.
 
-For `const&` and `const*` returns, the examples below illustrate the open
-question from [Const-reference parameters](#const-reference-parameters) in which
-unannotated `const&` parameters map to `const ref` so the return may alias them
-(omitting parameter-aliasing constraints; because `F1` and `F2` take `C* p`,
-strict Carbon callers must mark calls `unsafe`):
+For `const&` and `const*` returns, the return slot uses target qualifier
+`Q = const`, retaining all non-`shared` parameter constituents as `const`. The
+examples below illustrate the open question from
+[Const-reference parameters](#const-reference-parameters) in which unannotated
+`const&` parameters map to `const ref` so the return may alias them (omitting
+parameter-aliasing constraints; because `F1` and `F2` take `C* p`, strict Carbon
+callers must mark calls `unsafe`):
 
 ```cpp
 // C++: `const&` and `const*` returns.
@@ -380,7 +385,7 @@ auto F2(const C& a, C& b, C* p) -> const C*;
 fn Cpp.F1(const ref a: Cpp.C, ref b: Cpp.C, p: Core.Optional(Cpp.C*))
     -> const ref Cpp.C unknown;
 // Equivalent to (introducing mutable `^P <= ^d` for invariant `Core.Optional`,
-// with `^d` deduced as `^(a, b, *p)`):
+// with `^d` collecting `^a`, `^b`, `^P` and `Q = const` keeping all three):
 fn Cpp.F1[^d, ^P mutable](const ^d ref a: Cpp.C, ^d ref b: Cpp.C,
                           p: Core.Optional(^P Cpp.C*)) [[^P <= ^d]]
     -> const ^d.any ref Cpp.C unknown;
@@ -393,29 +398,34 @@ fn Cpp.F2[^d, ^P mutable](const ^d ref a: Cpp.C, ^d ref b: Cpp.C,
     -> Core.Optional(const ^d.any Cpp.C*) unknown;
 ```
 
-Mutable `T&` and `T*` returns are not
-[const-preserving](places.md#always-const-and-preserving-const), so Carbon
-excludes `const` parameters from their return place set (assuming public C++
-APIs do not use `mutable` or `const_cast<T>` to return a mutable reference to a
-`const` parameter). Carbon also heuristically treats mutable reference returns
-as non-[`shared`](data_race_safety.md#shared-place-sets-and-the-shared-effect)
+Non-`const` C++ returns (`T&`, `T*`, `std::span<T>`, and synthesized C++ classes
+with non-`const` pointer fields) are not
+[const-preserving](places.md#always-const-and-preserving-const), so their return
+slots always use target qualifier `Q = mutable` on `^default.any`. Qualifier
+narrowing keeps only statically `mutable`, non-`shared` constituents (dropping
+`const` parameters, `Core.Str` / `std::string_view`, `Core.Arc`, and value
+parameter places, assuming public C++ APIs do not use `mutable` or
+`const_cast<T>` to return a mutable reference to a `const` parameter, while
+retaining `Core.Rc` owned places and mutable external place sets without
+type-based filtering). Carbon also heuristically treats mutable reference
+returns as
+non-[`shared`](data_race_safety.md#shared-place-sets-and-the-shared-effect)
 across threads:
 
 ```cpp
-// C++: mutable returns alias only mutable arguments (`b` and `*p`, excluding
-// `const` parameters `a` and `q`).
-auto F3(const C& a, const C* q, C& b, C* p) -> C&;
-auto F4(const C& a, const C* q, C& b, C* p) -> C*;
+// C++: mutable returns narrow `^default.any` at `Q = mutable`, retaining only
+// mutable arguments (`b` and `*p`, excluding `const` parameters `a`, `q`, `s`).
+auto F3(const C& a, const C* q, std::string_view s, C& b, C* p) -> C&;
+auto F4(const C& a, const C* q, std::string_view s, C& b, C* p) -> C*;
 ```
 
 ```carbon
-// Translated Carbon signatures:
-fn Cpp.F3(a: Cpp.C, q: Core.Optional(const Cpp.C*), ref b: Cpp.C,
-          p: Core.Optional(Cpp.C*)) -> ^(b, *p).any ref Cpp.C unknown;
+// Translated Carbon signatures (narrowed `^default.any` = `^(b, *p).any`):
+fn Cpp.F3(a: Cpp.C, q: Core.Optional(const Cpp.C*), s: Core.Str(), ref b: Cpp.C,
+          p: Core.Optional(Cpp.C*)) -> ref Cpp.C unknown;
 
-fn Cpp.F4(a: Cpp.C, q: Core.Optional(const Cpp.C*), ref b: Cpp.C,
-          p: Core.Optional(Cpp.C*))
-    -> Core.Optional(^(b, *p).any Cpp.C*) unknown;
+fn Cpp.F4(a: Cpp.C, q: Core.Optional(const Cpp.C*), s: Core.Str(), ref b: Cpp.C,
+          p: Core.Optional(Cpp.C*)) -> Core.Optional(Cpp.C*) unknown;
 ```
 
 **Tradeoff:** Unioning every eligible parameter into the return place set can be
