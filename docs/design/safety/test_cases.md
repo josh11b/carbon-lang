@@ -61,6 +61,8 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
     -   [21. Terse `=>` return extended-type inference](#21-terse--return-extended-type-inference)
 -   [Initialization hardening](#initialization-hardening)
     -   [22. Flow-sensitive initialization hardening sites](#22-flow-sensitive-initialization-hardening-sites)
+-   [Place-set mutability promotion and qualifier-only `.any`](#place-set-mutability-promotion-and-qualifier-only-any)
+    -   [23. Unified B2 promotion, omitted `const` in non-writable parameters, and qualifier-only `.any` narrowing](#23-unified-b2-promotion-omitted-const-in-non-writable-parameters-and-qualifier-only-any-narrowing)
 
 <!-- tocstop -->
 
@@ -2355,3 +2357,204 @@ wrappers (`ConstUnformedReader`), formed `Core.MaybeUnformed` aggregates
 (`WrapperWithMaybe`), indirect `*p` copies (`HardeningIndirectCopy`), user
 `Core.Destroy` (`CustomDestroyNoop`), or caller-reachable exits
 (`HardeningCalleeExit`).
+
+## Place-set mutability promotion and qualifier-only `.any`
+
+### 23. Unified B2 promotion, omitted `const` in non-writable parameters, and qualifier-only `.any` narrowing
+
+**Affected docs and gaps:**
+[places.md](places.md#explicit-place-set-parameters-and-arguments),
+[places.md](places.md#erased-external-place-sets-and-xany),
+[places.md](places.md#implicit-introduction-on-first-use),
+[places.md](places.md#associated-place-set-constants),
+[mutability.md](mutability.md#mutability-on-place-sets),
+[alias_tracking.md](alias_tracking.md#variance-and-implicit-conversions),
+[cpp_interop.md](cpp_interop.md#returns),
+[library_examples.md](library_examples.md#coreslice),
+[process/soundness_gaps.md](process/soundness_gaps.md#67-place-set-mutability-maybe_const-c-reverse-interop-and-parameter-any-contradictions),
+[process/soundness_gaps.md](process/soundness_gaps.md#78-any-unions-const-and-shared-owned-or-external-place-sets-into-mutable-places).
+
+These tests exercise:
+
+1.  **Deduced `[^A]` promotion (Clause 1 and Clause 2)** across signature and
+    body, rejecting explicit `[^A const]` and forbidding `const`-wrapped
+    deduction (`Core.Str(^A)`, `Core.Slice(const ^A T)`, `const ^A ref x`).
+2.  **Per-constituent `^default` and `.any` qualifier-only narrowing** (no
+    type-based filtering), including `Q = mutable`, `Q = maybe_const`
+    instantiation retaining `const` erased external sets, `Q = const` for
+    explicit `const` and `val` returns, `Core.CppCompat.Const(T)` staying
+    always-`const`, `Core.Rc.owned` retention on value parameters, and
+    associated place-set qualifier containment.
+3.  **Omitted `const` in non-writable parameter positions** and explicit
+    `.Widen(...)` helpers under non-pointer class invariance.
+
+```carbon
+interface I {
+  let ^B of i32;
+  fn Get(const ref self) -> ^self.B i32*;
+}
+
+interface IMut {
+  let ^B mutable of i32;
+  fn Get(self) -> ^self.B i32*;
+}
+
+class Holder {
+  value_rep = const ref;
+  var d: D;
+}
+
+class D {
+  value_rep = const ref;
+  var n: i32;
+}
+
+class MutMarker(^A mutable of char) {
+  fn Empty() -> Self { return {}; }
+}
+
+class WrapRc {
+  var r: Core.Rc(i32);
+}
+
+impl WrapRc as IMut {
+  where ^B = ^self.r.Q;
+  fn Get(self) -> ^self.B i32* { return &*self.r; }
+}
+
+// 1. Clause 1 promotion: `^A` is `mutable` across signature AND body.
+fn UseQueue[^A](ref x: RingQueue(^A u8)) {
+  var copy_ref: Core.Slice(^A u8) = ...;
+  var mut_q: RingQueue(^A u8) = RingQueue(^A u8).Make(copy_ref);
+  mut_q.Enqueue(1);
+}
+
+// ❌ Error: explicit `[^A const]` never promotes to `mutable`.
+// fn BadConstQueue[^A const](ref x: RingQueue(^A u8));
+
+// ❌ Error: `const`-wrapped positions cannot deduce promoted `mutable ^A`.
+// fn Forge1[^A](s: Core.Str(^A)) -> MutMarker(^A) { return MutMarker(^A).Empty(); }
+// fn Forge2[^A](s: Core.Slice(const ^A char)) -> MutMarker(^A) { return MutMarker(^A).Empty(); }
+
+// Clause 1 promotes `^A` to `mutable`; `const ^A ref x` requires a `mutable`
+// argument at the call site while staying read-only in the body.
+fn MutMarkerFromRef[^A](const ^A ref x: char) -> MutMarker(^A) {
+  return MutMarker(^A).Empty();
+}
+
+fn TestForge3[^E const](const ^E ref c: char) {
+  var m: char = 'a';
+  let ok: auto = MutMarkerFromRef(ref m);  // ✅ `^m` is `mutable`.
+  // ❌ Error: `const ^E` cannot satisfy `^x <= ^A` for promoted `mutable ^A`.
+  let bad: auto = MutMarkerFromRef(ref c);
+}
+
+// 2. Clause 2 contributor rules: `Core.Slice(^A i32)` is `maybe_const`, keeping
+// `^A` `maybe_const` even alongside mutable `^A ref x`.
+fn SliceAndRef[^A](s: Core.Slice(^A i32), ^A ref x: i32) -> ^A ref i32 {
+  x += 1;
+  return x;
+}
+
+// 3. Per-constituent `^default` and `.any` qualifier-only narrowing:
+// `^default` selects `Q = mutable`, dropping `Core.Str`'s `const` external set
+// and `Core.Arc`'s `shared` owned storage.
+fn Identity[T: type](ref x: T) -> ref T { return x; }
+
+fn TestIdentity() {
+  var s: Core.Str(^eternal) = ...;
+  let ref rs: Core.Str(^eternal) = Identity(ref s);  // ✅ Mutable `ref`.
+
+  var a: Core.Arc(i32) = .Make(1);
+  let ref ra: Core.Arc(i32) = Identity(ref a);  // ✅ Mutable `ref`.
+}
+
+// Per-constituent `^default`: `ref y` selects `Q = mutable` for unannotated
+// `ref` slots without breaking `val` or explicit `const` slots.
+fn ReturnValMixed(x: Holder, ref y: Holder) -> val D { return x.d; }
+fn MutAndReturnBoth(ref x: i32, s: Core.Str()) -> (ref i32, const ref char) {
+  return (x, s[0]);  // ✅ Slot 0 uses `Q = mutable`; slot 1 uses `Q = const`.
+}
+
+// ❌ Error: `Q = maybe_const` drops always-`const` `Core.Str()`, leaving an
+// empty return place set (must write `-> const ref char`).
+// fn BadStrRef(s: Core.Str()) -> ref char { return s[0]; }
+
+// Value parameter `x: T` does not block `^default` from selecting `Q = mutable`.
+fn GenericUse[T: type](x: T, ref y: i32) -> ref i32 { return y; }
+
+// Explicit `^x.any` on mutable `ref x` uses `Q = mutable` (rejecting
+// `maybe_const` `x.Get()`), while `const ref x` uses `Q = maybe_const` and
+// retains all non-`shared` erased external sets (including `const`).
+// ❌ Error: `^x.any` has `Q = mutable`; `^x.(I.B)` is `maybe_const`.
+// fn BadGetIntMut[T: I](ref x: T) -> ^x.any i32* { return x.Get(); }
+
+impl Core.Slice(^A i32) as I {
+  where ^B = ^A;
+  fn Get(const ref self) -> ^self.B i32* { return &self.Ref(0); }
+}
+
+fn GetIntConst[T: I](const ref x: T) -> ^x.any i32* { return x.Get(); }
+
+fn TestGetIntConst[^E const](s_in: Core.Slice(^E i32)) {
+  var s: Core.Slice(^E i32) = s_in;
+  let p: auto = GetIntConst(ref s);
+  // ❌ Error: `Q = maybe_const` instantiation retains `const ^E`, so `p` is `const`.
+  *p = 999;
+}
+
+// Associated place-set qualifier containment: `Core.CppCompat.Const(i32)` stays
+// always-`const` in `.any` and cannot bind a `maybe_const` `let ^B`.
+class HasConstField { var k: Core.CppCompat.Const(i32); }
+// ❌ Error: `const ^self.k` is always-`const` and not visible in `Self`'s
+// public signature, so it cannot bind `maybe_const` `I.B`.
+// impl HasConstField as I {
+//   where ^B = const ^self.k;
+//   fn Get(const ref self) -> ^self.B i32* { return &self.k; }
+// }
+
+// Value parameter retains `Core.Rc.owned` in non-`val` returns (preventing UAF).
+fn GoodExtractMut[T: IMut](x: T, ref y: i32) -> i32* { return x.Get(); }
+
+fn TestExtractRc() {
+  var y: i32 = 0;
+  var p: i32* = &y;
+  if (true) {
+    var w: WrapRc = {.r = Core.Rc(i32).Make(42)};
+    p = GoodExtractMut(w, ref y);  // Retains `^w.r.Q` (`Core.Rc.owned`).
+  }  // Destroys `w` -> `invalidate(^DefaultRcPlaceSet.any)` invalidates `p`.
+  // ❌ Error: `p` was invalidated when `w` went out of scope.
+  Core.Print(*p);
+}
+
+// 4. Omitted `const` in non-writable parameter + explicit `.Widen(...)` under
+// non-pointer class invariance:
+fn SubSlice(s: Core.Slice(const i32)) -> Core.Slice(i32) {
+  return s.SubSlice(1, s.Size() - 1).Widen(^default.any);
+}
+
+fn Frob(cond: bool, s: Core.Str(), t: Core.Str()) -> Core.Str() {
+  return if cond then s.Widen(const ^default.any)
+         else t.Widen(const ^default.any);
+}
+
+fn TestSubSlice[^E const](ms: Core.Slice(i32), cs: Core.Slice(^E i32)) {
+  let m_out: auto = SubSlice(ms);  // ✅ Preserves `mutable`.
+  m_out[0] = 7;
+  let c_out: auto = SubSlice(cs);  // ✅ Preserves `const`.
+  // ❌ Error: `c_out` is `const`.
+  c_out[0] = 7;
+}
+```
+
+**Explanation:** Unified B2 promotes deduced `[^A]` across both signature and
+body (`UseQueue`) while banning `const`-stripping deduction (`Forge1`, `Forge2`,
+`TestForge3`). Per-constituent qualifier-only narrowing on `^default` and `.any`
+prevents `Core.Str` and `Core.Arc` from poisoning `Identity` and keeps mixed
+`val`/`const` returns (`ReturnValMixed`, `MutAndReturnBoth`) working, while
+retaining `const` erased external sets at `Q = maybe_const` instantiation
+(`TestGetIntConst`), enforcing associated place-set qualifier containment
+(`HasConstField`), and retaining `Core.Rc.owned` on value parameters
+(`TestExtractRc`). Omitted `const` in non-writable parameters plus explicit
+`.Widen(...)` keeps `SubSlice` and `Frob` implementable in safe Carbon without
+class covariance.
