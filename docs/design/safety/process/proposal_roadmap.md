@@ -61,8 +61,8 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 <!-- tocstop -->
 
 This roadmap decomposes Carbon's landing-target memory safety specification
-(`docs/design/safety/*.md`, 22 files, 13,481 lines) and decision ledger
-(`docs/design/safety/decisions/*.md`, 10 files, 124 real decision packets plus 7
+(`docs/design/safety/*.md`, 22 files, 13,884 lines) and decision ledger
+(`docs/design/safety/decisions/*.md`, 10 files, 125 real decision packets plus 7
 non-packet cross-reference stubs) into an acyclic dependency graph (DAG) of
 focused, incremental upstream proposals (plus one post-proposal plain PR for
 [test_cases.md](../test_cases.md)) per
@@ -146,11 +146,11 @@ focused, incremental upstream proposals (plus one post-proposal plain PR for
     future contravariance) is tracked as a separate, strictly additive optional
     proposal after `P6` (benefiting `P19` C++ `std::string_view`/`std::span`
     migration and `P21` view ergonomics without blocking Layer 1).
--   **100% coverage and provenance flags:** All 365 `##`/`###` content
-    sections (387 `##`/`###` headings including 22 `Table of contents` blocks;
+-   **100% coverage and provenance flags:** All 370 `##`/`###` content
+    sections (392 `##`/`###` headings including 22 `Table of contents` blocks;
     38 nested `####` subsections are included in their parent `###` line
-    counts) across all 22 landing-target files, all 124 real decision packets
-    in `decisions/` (**39 packets** containing `### Agent analysis` subsections
+    counts) across all 22 landing-target files, all 125 real decision packets
+    in `decisions/` (**40 packets** containing `### Agent analysis` subsections
     are flagged in both the proposal cards and coverage map to support
     [Workflow 4's Provenance and grounding gate](workflows.md#workflow-4-draft-and-verify-an-incremental-proposal))
     plus 7 non-packet cross-reference stubs, and all 78 entries (`#1`-`#78`,
@@ -206,9 +206,9 @@ than raw line count:
     expressions) are tracked as historical context on `P6`, `P7`, and `P11`
     with 0 active alternative lines.
 -   **Zero-decision reference suites (`P21` and plain PR `TC`):**
-    [library_examples.md](../library_examples.md) (`P21`, ~1,967 lines, 0 new
+    [library_examples.md](../library_examples.md) (`P21`, ~1,986 lines, 0 new
     decisions) lands whole as a dedicated reference proposal without artificial
-    mid-catalog splits. [test_cases.md](../test_cases.md) (`TC`, ~2,362 lines,
+    mid-catalog splits. [test_cases.md](../test_cases.md) (`TC`, ~2,565 lines,
     0 new decisions) lands last as a **plain non-proposal PR** after stripping
     working-branch links.
 
@@ -363,11 +363,11 @@ phase's retroactive-risk tier before drafting the proposals it unlocks:
 | `#5389` | Ext | None | Generic across extended types (pending PR) | external | -- | external | None |
 | `#7640` | Ext | None | Reworking unformed state (pending PR) | external | -- | external | None |
 | `P1` | L1 | `P0` | Core places, const on place sets, and place-set argument syntax | 870 (695+40) | 8+4/0 | 1513 / 1711 | None (#19 resolved) |
-| `P2` | L1 | `P1` | Place-set parameter declarations and ^default | 361 (201+25) | 3+0/0 | 548 / 605 | #28, #61, #67 |
-| `P3` | L1 | `P2`, `#5389` | Return place sets, const-preserving APIs, and checked generics | 583 (413+35) | 6+0/0 | 976 / 1096 | #14, #17, #78 |
-| `P4` | L1 | `P3` | Alias tracking, overlap constraints, and parameter shortcuts | 418 (258+25) | 4+1/1 | 640 / 694 | #13 |
+| `P2` | L1 | `P1` | Place-set parameter declarations and ^default | 391 (231+25) | 4+0/0 | 651 / 731 | #28, #61, #67 |
+| `P3` | L1 | `P2`, `#5389` | Return place sets, const-preserving APIs, and checked generics | 662 (492+35) | 6+0/0 | 1079 / 1207 | #14, #17, #78 |
+| `P4` | L1 | `P3` | Alias tracking, overlap constraints, and parameter shortcuts | 439 (279+25) | 4+1/1 | 661 / 715 | #13 |
 | `P5` | L1 | `P4` | Two-pass flow sensitivity, auto deduction, and erasure | 499 (329+35) | 2+3/1 | 799 / 882 | #74 (open) |
-| `P6` | L1 | `P5` (uses `#5389`) | Variance, two-pass place-set deduction, and pointer assignment | 540 (380+25) | 5+1/0+1s | 741 / 803 | #29, #30, #52, #69, #70, #75 |
+| `P6` | L1 | `P5` (uses `#5389`) | Variance, two-pass place-set deduction, and pointer assignment | 577 (417+25) | 5+1/0+1s | 778 / 840 | #29, #30, #52, #69, #70, #75 |
 | `P7` | L2 | `P6`, `#7640` | Ownership foundations | 380 (210+35) | 6+1/1+1s | 664 / 757 | #27, #43, #76 |
 | `P8` | L2 | `P7` | Forward-declared place sets and acyclicity | 314 (154+25) | 2+0/0 | 442 / 481 | #53 |
 | `P9` | L2 | `P7` | Infinite regular place sets | 205 (55+15) | 1+0/0 | 237 / 247 | #72 |
@@ -382,10 +382,10 @@ phase's retroactive-risk tier before drafting the proposals it unlocks:
 | `P16` | L3 | `P14`, `ExtRet` | Higher-order functions and Core.Effect | 808 (643+30) | 3+2/2 | 1124 / 1245 | #20, #39, #55, #62 |
 | `P17` | L3 | `P15` (extends `#5389`) | Data-race safety I: shared, atomics, threads, and Core.Arc | 636 (456+45) | 8+3/3 | 1096 / 1249 | #15, #16, #34, #59, #66 |
 | `P18` | L3 | `P17` | Data-race safety II: Core.Mutex, guarded variables, and globals | 445 (280+30) | 5+2/4 | 774 / 879 | #24, #25, #35, #42, #51 |
-| `P19` | L4 | `P18` | C++ interoperability and permissive mode | 951 (761+55) | 5+0/0 | 1229 / 1315 | #1, #2, #3, #4, #5, #44, #46, #48, #6 (open) |
+| `P19` | L4 | `P18` | C++ interoperability and permissive mode | 1020 (830+55) | 5+0/0 | 1298 / 1384 | #1, #2, #3, #4, #5, #44, #46, #48, #6 (open) |
 | `P20` | L4 | `P16`, `P18` | Rust interoperability | 336 (171+30) | 0+0/1 | 356 / 356 | #7, #8, #9, #10, #11, #47, #49, #50, #12 (open) |
-| `P21` | L4 | `P16`, `P19` (uses `#5389`) | Standard-library safety examples | 1967 (1817+15) | 0 | 1967 (catalog) | #71 (open) |
-| `TC` | Plain PR | `P20`, `P21` | Regression and implementation test suite (`test_cases.md`) | 2362 (2357+5) | 0 | 2362 (plain PR) | None |
+| `P21` | L4 | `P16`, `P19` (uses `#5389`) | Standard-library safety examples | 1986 (1836+15) | 0 | 1986 (catalog) | #71 (open) |
+| `TC` | Plain PR | `P20`, `P21` | Regression and implementation test suite (`test_cases.md`) | 2565 (2560+5) | 0 | 2565 (plain PR) | None |
 
 Column key for the last four columns:
 
@@ -645,14 +645,14 @@ example upgrades (all strictly from descendants of each seeding proposal):
 #### P2: Place-set parameter declarations and ^default
 
 -   **Prerequisites:** `P1`
--   **Decision load and estimated size:** **3 new decided** + 0 `#8118` + 0 open
-    packets; **361 spec+prose lines** (135 proposal + 201 owned doc sections +
-    25 incremental diffs); **~548 total lines** est. / **~605 lines** high
-    (+187-244 alternatives from 287L raw decided/`#8118` + 0L raw open).
+-   **Decision load and estimated size:** **4 new decided** + 0 `#8118` + 0 open
+    packets; **391 spec+prose lines** (135 proposal + 231 owned doc sections +
+    25 incremental diffs); **~651 total lines** est. / **~731 lines** high
+    (+260-340 alternatives from 400L raw decided/`#8118` + 0L raw open).
 -   **Living design-doc sections owned:**
-    -   [places.md](../places.md) (201L): Place-set parameter declarations (2L);
+    -   [places.md](../places.md) (231L): Place-set parameter declarations (2L);
         Introduced place-set parameters (30L); Explicit place-set parameters and
-        arguments (104L); Parameter binding categories (65L)
+        arguments (131L); Parameter binding categories (68L)
 -   **Incremental updates to earlier docs:** Expand `places.md`
     (`Place-set parameter declarations` whole:
     `Introduced place-set parameters`,
@@ -679,14 +679,17 @@ example upgrades (all strictly from descendants of each seeding proposal):
     `P10`, and `init(^x)` (L592, 648) to `P12a`. Rationale for `Single ^default`
     and Model B pointer mutability briefly previews const-preserving returns
     (`-> ref i32` / `-> ^A i32*`), specified in full in `P3`.
--   **Owned `decisions/` packets (3 new decided; 1 with `Agent analysis`):**
+-   **Owned `decisions/` packets (4 new decided; 2 with `Agent analysis`):**
     -   [places_and_place_sets.md](../decisions/places_and_place_sets.md):
         Single `^default` eliminating `^mutable_default` (84L; _decided_)
     -   [places_and_place_sets.md](../decisions/places_and_place_sets.md):
         Packaging type with place-set parameters and pointer parameter
-        mutability (148L; _decided_; has `Agent analysis`)
+        mutability (149L; _decided_; has `Agent analysis`)
     -   [places_and_place_sets.md](../decisions/places_and_place_sets.md):
         Always-`const` `str` versus `maybe_const` `slice` (55L; _decided_)
+    -   [places_and_place_sets.md](../decisions/places_and_place_sets.md):
+        Promoting deduced `maybe_const` parameters and omitted `const` class
+        arguments (112L; _decided_; has `Agent analysis`)
 -   **Primary soundness gaps (3):**
     -   **#28 [Blocking]** (Clear solution): Pointer parameters naming an
         enclosing `maybe_const` class parameter (also touches `P21`).
@@ -707,19 +710,19 @@ example upgrades (all strictly from descendants of each seeding proposal):
     `#5389` and Gap `#14`'s generic `Core.Deref`/`Core.IndexWithPrimitive`
     rewiring to `P6` to unblock `P3`-`P5`)
 -   **Decision load and estimated size:** **6 new decided** + 0 `#8118` + 0 open
-    packets; **583 spec+prose lines** (135 proposal + 413 owned doc sections +
-    35 incremental diffs); **~976 total lines** est. / **~1096 lines** high
-    (+393-513 alternatives from 604L raw decided/`#8118` + 0L raw open).
+    packets; **662 spec+prose lines** (135 proposal + 492 owned doc sections +
+    35 incremental diffs); **~1079 total lines** est. / **~1207 lines** high
+    (+417-545 alternatives from 641L raw decided/`#8118` + 0L raw open).
 -   **Living design-doc sections owned:**
     -   [mutability.md](../mutability.md) (47L): Walkthrough (2L);
         Const-preserving versus always-`const` APIs (33L); Always-`const`
         returns and class invariants (12L)
-    -   [places.md](../places.md) (289L): Place sets in returns (2L);
-        Erased external place sets and `^x.any` (54L); `^default.any` and return
-        exclusions (46L); Always `const` and preserving `const` (41L); Value
-        returns (15L); Special return place sets (45L); Comparison with Rust
-        lifetime elision (29L); Associated place-set constants (45L); Future
-        work (12L)
+    -   [places.md](../places.md) (368L): Place sets in returns (2L);
+        Erased external place sets and `^x.any` (103L); `^default.any` and
+        return exclusions (54L); Always `const` and preserving `const` (41L);
+        Value returns (18L); Special return place sets (47L); Comparison with
+        Rust lifetime elision (33L); Associated place-set constants (54L);
+        Future work (16L)
     -   [type_erasure.md](../type_erasure.md) (64L): Overview (16L); Checked
         generics (2L); Concrete callers of generic types (9L); Checked generic
         bodies (21L); Future work (6L); Alternatives considered (6L); References
@@ -772,7 +775,7 @@ example upgrades (all strictly from descendants of each seeding proposal):
         _decided_; has `Agent analysis`)
     -   [places_and_place_sets.md](../decisions/places_and_place_sets.md):
         Qualifier-only narrowing on `^default` and `.any` (no type-based
-        filtering) (115L; _decided_; has `Agent analysis`)
+        filtering) (152L; _decided_; has `Agent analysis`)
     -   [places_and_place_sets.md](../decisions/places_and_place_sets.md):
         Existential return place sets for disjoint subsets (51L; _decided_)
 -   **Primary soundness gaps (3):**
@@ -794,16 +797,16 @@ example upgrades (all strictly from descendants of each seeding proposal):
 
 -   **Prerequisites:** `P3`
 -   **Decision load and estimated size:** **4 new decided** + 1 `#8118` + 1 open
-    packets; **418 spec+prose lines** (135 proposal + 258 owned doc sections +
-    25 incremental diffs); **~640 total lines** est. / **~694 lines** high
+    packets; **439 spec+prose lines** (135 proposal + 279 owned doc sections +
+    25 incremental diffs); **~661 total lines** est. / **~715 lines** high
     (+222-276 alternatives from 310L raw decided/`#8118` + 24L raw open).
 -   **Living design-doc sections owned:**
     -   [alias_tracking.md](../alias_tracking.md) (122L): Overview (12L); Goals
         (18L); Overlap and default aliasing (46L); Deep versus shallow
         non-overlap (18L); Overlap constraints (20L); Alternatives considered
         (4L); References (4L)
-    -   [places.md](../places.md) (113L): Place-set shortcuts (7L); Implicit
-        introduction on first use (46L); Disjoint `^` and overlapping `^any` in
+    -   [places.md](../places.md) (134L): Place-set shortcuts (7L); Implicit
+        introduction on first use (67L); Disjoint `^` and overlapping `^any` in
         parameters (40L); Class-scope member shorthand (20L)
 -   **Incremental updates to earlier docs:** Create `alias_tracking.md` (Part 1:
     `Overview`, `Goals`, `Overlap and default aliasing`,
@@ -926,17 +929,17 @@ example upgrades (all strictly from descendants of each seeding proposal):
     directly integrates `Core.ImplicitAsPrimitive` / `Core.AsPrimitive` and
     `Core.AssignWithPrimitive`)
 -   **Decision load and estimated size:** **5 new decided** + 1 `#8118` + 0 open
-    packets; **540 spec+prose lines** (135 proposal + 380 owned doc sections +
-    25 incremental diffs); **~741 total lines** est. / **~803 lines** high
+    packets; **577 spec+prose lines** (135 proposal + 417 owned doc sections +
+    25 incremental diffs); **~778 total lines** est. / **~840 lines** high
     (+201-263 alternatives from 309L raw decided/`#8118` + 0L raw open).
 -   **Living design-doc sections owned:**
-    -   [alias_tracking.md](../alias_tracking.md) (380L): Variance and implicit
-        conversions (58L); Two-pass place-set deduction (12L); Typecheck pass
+    -   [alias_tracking.md](../alias_tracking.md) (417L): Variance and implicit
+        conversions (84L); Two-pass place-set deduction (12L); Typecheck pass
         (57L); Flow-check pass (70L); Forbidden unions in parameters (17L);
         `impl` selection and `Core.ImplicitAs` (58L); Assignment rules (2L);
         Static pointer assignment (48L); Flow-sensitive local assignment and
         overwrite contracts (39L); Non-singleton place-set updates (9L); Future
-        work (10L)
+        work (21L)
 -   **Incremental updates to earlier docs:** Complete `alias_tracking.md` (Part
     2: `Variance and implicit conversions`, `Two-pass place-set deduction`,
     `impl selection and Core.ImplicitAs`, `Assignment rules`, `Future work`),
@@ -1915,12 +1918,12 @@ example upgrades (all strictly from descendants of each seeding proposal):
 
 -   **Prerequisites:** `P18`
 -   **Decision load and estimated size:** **5 new decided** + 0 `#8118` + 0 open
-    packets; **951 spec+prose lines** (135 proposal + 761 owned doc sections +
-    55 incremental diffs); **~1229 total lines** est. / **~1315 lines** high
+    packets; **1020 spec+prose lines** (135 proposal + 830 owned doc sections +
+    55 incremental diffs); **~1298 total lines** est. / **~1384 lines** high
     (+278-364 alternatives from 428L raw decided/`#8118` + 0L raw open).
 -   **Living design-doc sections owned:**
-    -   [cpp_interop.md](../cpp_interop.md) (whole file, 666L)
-    -   [mutability.md](../mutability.md) (70L): `Core.CppCompat.Const(T)` (70L)
+    -   [cpp_interop.md](../cpp_interop.md) (whole file, 724L)
+    -   [mutability.md](../mutability.md) (81L): `Core.CppCompat.Const(T)` (81L)
 -   **Incremental updates to earlier docs:** Create `cpp_interop.md` whole, add
     `mutability.md#Core.CppCompat.Const(T)` (plus C++ `const&` link), and update
     `README.md`, `mechanisms.md`, `erasure.md`, `alias_tracking.md`,
@@ -2043,17 +2046,17 @@ example upgrades (all strictly from descendants of each seeding proposal):
 -   **Prerequisites:** `P16`, `P19` (transitively depends on `#5389` by way of
     `P3`; aligns `library_examples.md` interfaces with `#5389`'s `*Primitive`
     extended-type interfaces)
--   **Estimated size:** ~1967 lines (135 proposal + 1817 `library_examples.md` +
+-   **Estimated size:** ~1986 lines (135 proposal + 1836 `library_examples.md` +
     15 incremental; **0 new language decisions** -- dedicated reference
     catalog).
 -   **Living design-doc sections owned:**
-    -   [library_examples.md](../library_examples.md) (whole file, 1817L)
+    -   [library_examples.md](../library_examples.md) (whole file, 1836L)
 -   **Incremental updates to earlier docs:** Create `library_examples.md` whole
     in its complete, final form (zero placeholder rewrites or mid-section
     splits), and add `library_examples.md` reference links to `README.md` and
     earlier design docs.
 -   **Closed-world deferrals and Workflow 4 notes:** Dedicated end-of-pipeline
-    standard-library reference catalog (~1,967 lines, zero new language
+    standard-library reference catalog (~1,986 lines, zero new language
     decisions). Under Workflow 3's decision-scoped sizing rule, zero-decision
     catalogs land whole without artificial mid-catalog splits.
 -   **Owned `decisions/` packets:** None.
@@ -2069,12 +2072,12 @@ example upgrades (all strictly from descendants of each seeding proposal):
 #### TC: Regression and implementation test suite (`test_cases.md`)
 
 -   **Prerequisites:** `P20`, `P21`
--   **Landing vehicle:** **Plain non-proposal PR** (~2362 lines: 2357L
+-   **Landing vehicle:** **Plain non-proposal PR** (~2565 lines: 2560L
     [test_cases.md](../test_cases.md) whole + ~5L optional `README.md` link; 0
     new language decisions, no evolution-proposal boilerplate or
     `Alternatives considered`).
 -   **Living design-doc sections owned:**
-    -   [test_cases.md](../test_cases.md) (whole file, 2357L)
+    -   [test_cases.md](../test_cases.md) (whole file, 2560L)
 -   **Pre-landing checklist:** Strip all temporary `process/`, `decisions/`, and
     `units/` links from [test_cases.md](../test_cases.md) (per
     [process/README.md](README.md#directory-map)) and verify every case aligns
@@ -2085,8 +2088,8 @@ example upgrades (all strictly from descendants of each seeding proposal):
 ## Complete `decisions/` packet coverage map
 
 Every decision packet across all 10 files in `docs/design/safety/decisions/`
-(124 real decision packets plus 7 non-packet cross-reference stubs) is accounted
-for below. `Agent analysis? = Yes` flags the 39 packets containing an
+(125 real decision packets plus 7 non-packet cross-reference stubs) is accounted
+for below. `Agent analysis? = Yes` flags the 40 packets containing an
 `### Agent analysis` subsection; per
 [Workflow 4's Provenance and grounding gate](workflows.md#workflow-4-draft-and-verify-an-incremental-proposal),
 never present unreviewed agent analysis as human rationale:
@@ -2178,14 +2181,15 @@ never present unreviewed agent analysis as human rationale:
 | [places_and_place_sets.md](../decisions/places_and_place_sets.md) | Const-West syntax and tuple unions versus pipes and plus | 285 | decided | Yes | `P1` | decided |
 | [places_and_place_sets.md](../decisions/places_and_place_sets.md) | Restricting `^A.mutable` to safety-effect expressions | 51 | superseded | Yes | `P11` | superseded (historical context) |
 | [places_and_place_sets.md](../decisions/places_and_place_sets.md) | Single `^default` eliminating `^mutable_default` | 84 | decided | No | `P2` | decided |
-| [places_and_place_sets.md](../decisions/places_and_place_sets.md) | Packaging type with place-set parameters and pointer parameter mutability | 148 | decided | Yes | `P2` | decided |
+| [places_and_place_sets.md](../decisions/places_and_place_sets.md) | Packaging type with place-set parameters and pointer parameter mutability | 149 | decided | Yes | `P2` | decided |
 | [places_and_place_sets.md](../decisions/places_and_place_sets.md) | Always-`const` `str` versus `maybe_const` `slice` | 55 | decided | No | `P2` | decided |
 | [places_and_place_sets.md](../decisions/places_and_place_sets.md) | Untyped place sets as `VoidBase` in pointer types | 47 | decided | No | `P1` | decided |
 | [places_and_place_sets.md](../decisions/places_and_place_sets.md) | Separating place-set type compatibility from pointer and reference conversions | 80 | decided | Yes | `P1` | decided |
 | [places_and_place_sets.md](../decisions/places_and_place_sets.md) | Pointer variance and forbidding multi-deduced unions in parameters | 98 | decided | Yes | `P6` | decided |
 | [places_and_place_sets.md](../decisions/places_and_place_sets.md) | Default return place set (`^default.any`) versus narrow and mode-specific defaults | 208 | decided | No | `P3` | decided |
 | [places_and_place_sets.md](../decisions/places_and_place_sets.md) | `erased_external`, recursive `.any`, and return mutability rules | 97 | decided | Yes | `P3` | decided |
-| [places_and_place_sets.md](../decisions/places_and_place_sets.md) | Qualifier-only narrowing on `^default` and `.any` (no type-based filtering) | 115 | decided | Yes | `P3` | decided |
+| [places_and_place_sets.md](../decisions/places_and_place_sets.md) | Qualifier-only narrowing on `^default` and `.any` (no type-based filtering) | 152 | decided | Yes | `P3` | decided |
+| [places_and_place_sets.md](../decisions/places_and_place_sets.md) | Promoting deduced `maybe_const` parameters and omitted `const` class arguments | 112 | decided | Yes | `P2` | decided |
 | [places_and_place_sets.md](../decisions/places_and_place_sets.md) | Existential return place sets for disjoint subsets | 51 | decided | No | `P3` | decided |
 | [places_and_place_sets.md](../decisions/places_and_place_sets.md) | Terse `=>` return extended-type inference | 117 | decided | Yes | `P5` | decided |
 | [places_and_place_sets.md](../decisions/places_and_place_sets.md) | Place-set shortcuts (implicit introduction, disjoint caret, any, member shorthand) | 144 | decided | Yes | `P4` | decided |

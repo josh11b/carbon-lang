@@ -5229,36 +5229,37 @@ versus deep was moved on `2026-12-19` to an open question in
 single-ownership member/prefix projection closure eliminates the
 `F(ref box, ref box)` use-after-free):
 
-1.  **Place-set mutability contradictions:**
-    -   _Reopened (`maybe_const` in `mutable` signature positions):_
-        [alias_tracking.md](../alias_tracking.md#variance-and-implicit-conversions)
-        and [places.md](../places.md#implicit-introduction-on-first-use) allow
-        `maybe_const` `[^A]` to satisfy a `mutable` constraint in a function
-        signature's parameter type (`fn G[^A](ref x: RingQueue(^A u8))`) while
-        keeping `^A` `maybe_const` inside the body (`mutability.md`). That
-        leaves the body unable to name `RingQueue(^A u8)` in a local, call a
-        `[^B mutable]` helper, or return `-> RingQueue(^A u8)` even though
-        `x.Enqueue(42)` mutates `^A` (and omits `impl RingQueue(^A u8)`).
-        Candidate fixes: (a) promote `^A` to `mutable` across the entire
-        signature (including return types) and body whenever `^A` appears
-        directly in a `mutable`-constrained position of a `fn` or `impl` header,
-        or (b) apply that promotion only to implicitly introduced `^A` and
-        require explicit `[^A mutable]` when `[^A]` is written explicitly.
-        Const-generic callback forwarding under Model B remains open in
-        [decisions/capabilities.md](../decisions/capabilities.md#callback-mutability-and-const-overlap-constraints).
-    -   [places.md](../places.md#explicit-place-set-parameters-and-arguments)
-        and [mutability.md](../mutability.md#mutability-on-place-sets) default
-        omitted arguments on `maybe_const` class parameters (such as
-        `Core.Slice(i32)`) to `mutable`, colliding with
-        [places.md](../places.md#always-const-and-preserving-const)'s rule that
-        omitting `const` in returns is const-preserving
-        (`fn MakeSlice(const ref b: Core.Buf(i32)) -> Core.Slice(i32)`).
-    -   _Resolved (implicit `^A` mutability):_
-        [places.md](../places.md#implicit-introduction-on-first-use) now defines
-        implicitly introduced `^A` strictly through `[^A]` (`maybe_const`) and
-        each use's mutability requirement (per the `2026-02-04` decision),
-        keeping `fn ReadSlice(s: Core.Slice(^A i32)) -> ^A ref i32`
-        const-preserving and covering mixed-parameter signatures.
+1.  **Place-set mutability contradictions (core landed in design docs;
+    Blocker 3B open):**
+    -   _Landed (`2026-12-23`, Unified B2 + omitted `const` + qualifier-only
+        `.any`):_ [places.md](../places.md#implicit-introduction-on-first-use),
+        [mutability.md](../mutability.md#mutability-on-place-sets),
+        [alias_tracking.md](../alias_tracking.md#variance-and-implicit-conversions),
+        [cpp_interop.md](../cpp_interop.md#returns),
+        [library_examples.md](../library_examples.md#coreslice),
+        [decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#promoting-deduced-maybe_const-parameters-and-omitted-const-class-arguments),
+        and
+        [test_cases.md](../test_cases.md#23-unified-b2-promotion-omitted-const-in-non-writable-parameters-and-qualifier-only-any-narrowing)
+        now specify full-signature-and-body promotion of deduced `[^A]` to
+        `mutable` on direct `mutable`-constrained positions or all-`mutable`
+        contributors (with `const`-wrapped deduction forbidden), per-constituent
+        qualifier-only narrowing on `^default` / `.any` / return `^any` (no
+        type-based filtering; value/`var` own places do not block promotion;
+        `Core.Rc.owned` retained on value/`var` params; `Core.CppCompat.Const`
+        always-`const`; associated `let ^B` qualifier containment), non-return
+        scoping of omitted non-pointer `mutable` defaults, fresh
+        `^_1 maybe_const <= ^default` for omitted `const` in non-writable
+        parameter positions, and explicit `.Widen(...)` helpers under
+        non-pointer class invariance.
+    -   _Remaining open (Blocker 3B):_ (a) Top-level pointer parameter
+        mutability (`p: [const] ^A T*`) versus nested named pointers and
+        enclosing `maybe_const` parameters (leads-issue draft prepared; also
+        covers Gap `#28` and const-generic callback forwarding in
+        [decisions/capabilities.md](../decisions/capabilities.md#callback-mutability-and-const-overlap-constraints));
+        (b) omitted `const` behind writable indirection (`ref a: const i32*`,
+        `ref s: Core.Slice(const i32)`, `pp: (const i32*)*`,
+        `s: Core.Slice(const i32*)`, `r: Core.Rc(const i32*)`) -- always-`const`
+        matching C++ qualification conversions versus `maybe_const`.
 
 2.  **Parameter `^any` underspecification (value borrows, desugaring, and
     invariant deduction):** Allowing parameter `^any` to overlap `^`-marked
@@ -5290,39 +5291,26 @@ to C++ (including multi-parameter, virtual, and function-pointer cases).
 
 **Possible solution(s) [Clear direction with open choices]:**
 
--   **Place-set mutability rule (Items 1–2 progress — Blockers 1–2 and 3A
-    settled, Blocker 3B pending):**
-    -   _Item 1 (`maybe_const` in `mutable` signature positions):_ Adopted
-        **Unified B2** (`^default` and deduced `[^A]` promote to `mutable` when
-        appearing directly in a `mutable`-constrained signature position or
-        when contributing parameters are `mutable` with no `maybe_const`
-        contributor, keeping B1 documented as an alternative in `decisions/`).
-    -   _Item 2 (omitted arguments on `maybe_const` class parameters):_ Scope
-        [places.md](../places.md#explicit-place-set-parameters-and-arguments)'s
-        `mutable` default for omitted non-pointer arguments to non-return
-        positions; returns default to `^default.any` / `const ^default.any`
-        (2a), and `Core.Slice(const T)` in `fn` parameters introduces fresh
-        `^_1 maybe_const <= ^default` (2b Option P1).
-    -   _Blocker 1 (`.any` mutability):_ Settled on qualifier-only Option 1C
-        with no type-based filtering (see Gap `#78` and
-        [decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#qualifier-only-narrowing-on-default-and-any-no-type-based-filtering)).
-    -   _Blocker 2 (invariance on `Core.Slice`/`RingQueue`/`Core.Str`):_
-        Settled (`2026-12-22`, `josh11b`): non-pointer classes remain invariant
-        through `P1`-`P6` (safe bodies returning views from narrower sources
-        name explicit return place sets or call explicit widening helpers such
-        as `.AsConst()`), deferring opt-in by-value covariance on external
-        place-set parameters (candidate `#5389` `implicit_from` syntax) to a
-        separate optional proposal after `P6`.
-    -   _Blocker 3A (value parameters in B2 Clause 2):_ Settled (`2026-12-22`,
-        `josh11b`): a value parameter's own place `^x` does not count as a
-        `maybe_const` (or `mutable`) contributor blocking `^default` promotion
-        to `mutable` (it is already excluded from non-`val` returns); external
-        place sets in `x`'s type (such as `Core.Slice(const i32)` or
-        `Core.Slice(i32)`) still contribute according to their own mutability.
-    -   _Pending before propagating Items 1–2:_ Blocker 3B (nested named
-        pointers such as `SwapPtr` / `Core.Optional(^X i32*)` and omitted
-        `const` behind mutable `ref` such as `ref a: const i32*` /
-        `ref s: Core.Slice(const i32)`).
+-   **Place-set mutability rule (Items 1-2 settled core landed `2026-12-23`;
+    Blocker 3B open):**
+    -   _Landed in design docs (`2026-12-23`):_ Unified B2 promotion (Item 1,
+        with B1 retained as an alternative in `decisions/`), non-return scoping
+        and omitted `const` in non-writable parameter positions (Item 2a + 2b
+        Option P1), per-constituent qualifier-only `.any` / `^default` narrowing
+        with no type-based filtering (Blocker 1 / Gap `#78`), non-pointer class
+        invariance with explicit `.Widen(...)` helpers and deferred post-`P6`
+        opt-in by-value covariance (Blocker 2), and value/`var` own-place
+        exclusion from Clause 2 (Blocker 3A), together with fresh-context
+        soundness refinements (`Q = maybe_const` instantiation retention,
+        `Core.CppCompat.Const` always-`const`, associated `let ^B` qualifier
+        containment, `Core.Rc.owned` retention on value/`var` params, and
+        `const`-wrapped deduction ban).
+    -   _Remaining open in Item 1:_ Blocker 3B -- (a) top-level pointer
+        parameter mutability versus nested named pointers (leads-issue draft
+        prepared, also tracking Gap `#28` and callback forwarding), and (b)
+        omitted `const` behind writable indirection (`ref a: const i32*`,
+        `ref s: Core.Slice(const i32)`, `pp: (const i32*)*`,
+        `s: Core.Slice(const i32*)`, `r: Core.Rc(const i32*)`).
 -   **Desugar parameter `^any` to a fresh overlapping parameter (clear solution
     modulo return `^default` and class preconditions):** Desugar each parameter
     `^any` to a fresh non-`shared` deduced parameter `^_i` (with mutability from
@@ -5693,17 +5681,23 @@ or smuggling `const`/`shared` into `mutable`-constrained types (`RingQueue`).
 
 **Possible solution(s) [Clear direction with open choices]:**
 
--   **Adopted direction (`2026-12-21`, `josh11b`, `chandlerc`) — Qualifier-only
-    per-constituent narrowing on `^default` and `.any` (no type-based
-    filtering):** Keep explicit user-written unions `^(A, B)` single-qualifier
-    ([places.md](../places.md#single-namespace-and-unions)), while giving
-    wildcard reachability sets (`^default` and `.any`) per-constituent
-    `(mutability, shared)` qualifiers narrowed solely by static convertibility
-    (`<= Q` under `mutable <= maybe_const <= const`, with `shared` separate) to
-    the target slot's qualifier `Q` — with no type-based filtering (see
-    [decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#qualifier-only-narrowing-on-default-and-any-no-type-based-filtering)).
-    This resolves `Identity`, `IdArc`, `ConcreteStr`, `MakeQueue`, and
-    `const`-correct C++ non-`const` returns uniformly while keeping `GetInt`
-    sound. Remaining open choice: exact `shared` target narrowing (coupled to
-    Gaps #14 and #66); spec propagation pending Gap #67 Blockers 2–3. Related to
-    Gaps #14, #17, and #67.
+-   **Landed non-`shared`-target core (`2026-12-23`, `josh11b`, `chandlerc`) —
+    Qualifier-only per-constituent narrowing on `^default` and `.any` (no
+    type-based filtering):** Specified across
+    [places.md](../places.md#erased-external-place-sets-and-xany),
+    [mutability.md](../mutability.md#mutability-on-place-sets),
+    [cpp_interop.md](../cpp_interop.md#returns),
+    [decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#qualifier-only-narrowing-on-default-and-any-no-type-based-filtering),
+    and
+    [test_cases.md](../test_cases.md#23-unified-b2-promotion-omitted-const-in-non-writable-parameters-and-qualifier-only-any-narrowing).
+    Explicit user-written unions `^(A, B)` stay single-qualifier, while
+    wildcard reachability sets (`^default`, `.any`, and return `^any`) track
+    per-constituent `(mutability, shared)` qualifiers narrowed solely by static
+    convertibility (`mutable <= maybe_const <= const`, `shared` separate) with
+    no type-based filtering -- resolving `Identity`, `IdArc`, `ConcreteStr`,
+    `MakeQueue`, `GetInt` (retaining `const` erased external sets at
+    `Q = maybe_const` instantiation and enforcing associated `let ^B` qualifier
+    containment), `Core.CppCompat.Const(T)` subobjects, `Core.Rc.owned` on
+    value/`var` parameters, and `const`-correct C++ non-`const` returns.
+    **Remaining open:** `Q = shared` target narrowing (coupled to Gaps `#14` and
+    `#66`). Related to Gaps `#14`, `#17`, and `#67`.
