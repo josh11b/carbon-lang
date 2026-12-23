@@ -214,9 +214,10 @@ reference parameter-named place sets without cluttering the parameter list.
     branch. Extending `Core.ExtReturn` from a single `(Core.ExtType,
     Core.Effect)` pair to a tagged sum of `(ExtType_i, Effect_i)` alternatives
     (with unconditional effects distributing across branches and `^return` in
-    each branch referring to `ExtType_i`, while Pass-1 ABI/lowering sees the
-    alternative tags and non-safety payload `<type, category, phase>` and Pass 2
-    checks erased per-branch place sets and effects) is planned as future work
+    each branch referring to `ExtType_i`, while the typecheck pass and lowering
+    see the alternative tags and non-safety payload `<type, category, phase>`
+    and the flow-check pass checks erased per-branch place sets and effects) is
+    planned as future work
     on `Core.ExtReturn`. How alternative return paths are distinguished (for
     example, by name or designator rather than by type), how per-branch effects
     are written, how multi-branch `Core.ExtReturn` values reify into locals, and

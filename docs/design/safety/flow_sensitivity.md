@@ -261,9 +261,9 @@ Terse `=>` functions (both named local functions and lambdas) follow the same
 two-pass split when inferring their return extended type
 ([terse `=>` returns](places.md#terse--returns)): if a local `=>` function
 captures a flow-sensitive local pointer (such as `var p: i32* = &i; fn
-DerefP[p]() => *p;` or `let f: auto = fn [p] => *p;`), Pass 1 infers the
-non-safety core of `Core.ExtType` (`ref i32`) and Pass 2 tracks the captured
-return place set (`^i`) flow-sensitively.
+DerefP[p]() => *p;` or `let f: auto = fn [p] => *p;`), the typecheck pass infers
+the non-safety core of `Core.ExtType` (`ref i32`) and the flow-check pass tracks
+the captured return place set (`^i`) flow-sensitively.
 
 > **Open question:** If overloading on optional safety components proves rare,
 > should `auto` deduce a flow-sensitive type instead? Alternatively, Carbon

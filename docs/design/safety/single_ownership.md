@@ -508,6 +508,6 @@ TODO: Add links to alternatives considered.
 
 -   Proposal
     [#8118: Memory safety intro](https://github.com/carbon-language/carbon-lang/pull/8118)
--   Proposal
+-   (Pending) proposal
     [#8336: `Core` library keyword aliases](https://github.com/carbon-language/carbon-lang/pull/8336)
 -   [Region-based memory management (Wikipedia)](https://en.wikipedia.org/wiki/Region-based_memory_management)

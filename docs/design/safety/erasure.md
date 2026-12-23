@@ -65,12 +65,12 @@ place-set annotations and qualifiers on `ref`/`val` bindings and expressions are
 part of `Core.ExtType`, and safety effects on function returns belong to
 `Core.ExtReturn` ([safety effects](safety_effects.md#overview)), those safety
 components
-are erased before lowering and do not participate in Pass-1 `impl` selection,
-coherence, or specialization: Pass-1 `impl` lookup and lowering see only the
-non-safety core (object type, `val`/`ref`/`var` category, and any
-return-alternative structure), and Pass 2 then validates or deduces place sets
-and safety effects from the selected `impl`'s parameters and associated
-`ResultExtType` / `ResultExtReturn`.
+are erased before lowering and do not participate in typecheck-pass `impl`
+selection, coherence, or specialization: the typecheck pass and lowering see
+only the non-safety core (object type, `val`/`ref`/`var` category, and any
+return-alternative structure), and the flow-check pass then validates or deduces
+place sets and safety effects from the selected `impl`'s parameters and
+associated `ResultExtType` / `ResultExtReturn`.
 
 > **Open question:** Should a function be able to opt into specialization on
 > whether a particular place set is `const`? Unlike `disjoint` or `shared`,

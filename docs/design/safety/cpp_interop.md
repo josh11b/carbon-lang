@@ -695,5 +695,5 @@ TODO: Add links to alternatives considered.
     [#6358: C++ Interop: API importing and semantics](https://github.com/carbon-language/carbon-lang/pull/6358)
 -   Proposal
     [#8118: Memory safety intro](https://github.com/carbon-language/carbon-lang/pull/8118)
--   Proposal
+-   (Pending) proposal
     [#8336: `Core` library keyword aliases](https://github.com/carbon-language/carbon-lang/pull/8336)

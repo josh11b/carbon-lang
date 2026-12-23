@@ -282,12 +282,12 @@ paths) live in the separate call-outcome `Core.ExtReturn` layer (see
 
 Because `shared` and `const` are mutually exclusive
 ([data-race safety](data_race_safety.md#shared-place-sets-and-the-shared-effect)),
-only one may appear in a prefix. Because Carbon's `TypePrefix` precedence level
-(`const`, `partial`) is non-associative (to reject `const const T`) and binds
-tighter than `TypePostfix` (`*`), `[shared | const] [<place-expr>]` (or
-`[shared | const] ^` in parameter positions) parses as an ordered type-prefix
-sequence binding tighter than postfix `*` rather than making `TypePrefix`
-right-associative.
+only one may appear in a prefix. Because Carbon's prefix type modifiers
+(`const`, `partial`) are non-associative (to reject `const const T`) and bind
+tighter than postfix pointer `*`, `[shared | const] [<place-expr>]` (or
+`[shared | const] ^` in parameter positions) parses as an ordered prefix
+sequence binding tighter than postfix `*` rather than making prefix type
+modifiers right-associative.
 
 ```carbon
 x: const ^A i32*
@@ -489,8 +489,8 @@ projection-path      ::= word-segment (('.' | '->') path-segment)*
     parenthesized (`^(each x) each T*`).
 -   Separating whitespace is required between `<place-expr>` and a following
     `<pointee type>`, `ref`, or `val` (while omitted before outer postfix
-    pointer `*`, since `TypePostfix` `*` is excluded from `place-unary-expr` so
-    `^A*`, `^(A, B)*`, `^(b1, b2).Elt*`, and
+    pointer `*`, since postfix pointer `*` is excluded from `place-unary-expr`
+    so `^A*`, `^(A, B)*`, `^(b1, b2).Elt*`, and
     `^packet.(header.Elts, body.Elts)*` keep `*` as the pointer type). Writing
     `^A(i32, i32)*` without separating whitespace parses `A(i32, i32)` as a
     suffix call inside `^` (rejected semantically) rather than silently
@@ -498,8 +498,8 @@ projection-path      ::= word-segment (('.' | '->') path-segment)*
 -   Because whitespace is permitted inside `(...)` and `[...]`, unary place
     expressions with no top-level whitespace need no outer parentheses --
     including dotted and arrow paths (`^A.any`, `^p->any`, `^p->Elts`), numeric
-    tuple element projections (`^return.0`, `^return.0.Elts`), terse-lambda
-    positional parameters (`^$0`, `^$0.Elts`), prefix dereference (`^*p`,
+    tuple element projections (`^return.0`, `^return.0.Elts`), positional
+    parameters (`^$0`, `^$0.Elts`), prefix dereference (`^*p`,
     `^*a.b`), type subsets (`^A.(as T)`, `^alloc.Elts.(as T)`), interface
     projections (`^x.(I.Elts)`, `^x.(Core.IndexWith(i32).Elts)`), multi-member
     projection lists (`^pair.(a, b)`, `^packet.(header.Elts, body.Elts)`), and
@@ -510,16 +510,15 @@ projection-path      ::= word-segment (('.' | '->') path-segment)*
     or `shared` (supporting `^(abstract shared A, abstract shared B)`), with
     semantic checking rejecting `abstract const` and rejecting `abstract`
     outside `abstract`-parameter positions.
--   `path-segment` includes `'base'` (a keyword in Carbon's lexer) and
-    `integer-literal` for tuple element projections (which Carbon's lexer
-    already keeps as `IntLiteral` tokens immediately after `.` or `->`).
-    `projection-list` requires at least two comma-separated paths so a single
-    interface projection `^x.(I.Elts)` or `^x.(Core.IndexWith(i32).Elts)` parses
-    unambiguously as `('.' | '->') '(' interface-expr '.' identifier ')'` (where
-    `interface-expr` is a Carbon interface expression). To stay compatible with
-    Carbon's real-literal lexing (which suppresses real literals only
-    immediately after `.` or `->`), a `projection-path` starting with an
-    `integer-literal` cannot chain `.` inside a `projection-list` (write
+-   `path-segment` includes the `base` keyword and `integer-literal` for tuple
+    element projections (kept as integer literals immediately after `.` or
+    `->`). `projection-list` requires at least two comma-separated paths so a
+    single interface projection `^x.(I.Elts)` or `^x.(Core.IndexWith(i32).Elts)`
+    parses unambiguously as `('.' | '->') '(' interface-expr '.' identifier ')'`
+    (where `interface-expr` is a Carbon interface expression). To avoid
+    ambiguity with real literals (which are suppressed only immediately after
+    `.` or `->`), a `projection-path` starting with an `integer-literal` cannot
+    chain `.` inside a `projection-list` (write
     `^(tuple.0.Elts, tuple.1.Elts)` rather than `^tuple.(0.Elts, 1.Elts)`).
 -   Postfix `.` and `->` bind tighter than prefix `*`, matching Carbon's
     ordinary expression precedence: `^*a.b` dereferences field `a.b`, while
@@ -951,9 +950,9 @@ and class place-set arguments, and returned capturing functions):
     `=>` methods, public fields, and copying value fields such as
     `fn Age(self) => self.age_;` remain valid).
 -   **Flow-sensitive captures:** When a local `=>` function (named or lambda)
-    captures a flow-sensitive local pointer, Pass 1 infers the non-safety core
-    of `Core.ExtType` (category and object type) and Pass 2 tracks the return
-    place set flow-sensitively (see
+    captures a flow-sensitive local pointer, the typecheck pass infers the
+    non-safety core of `Core.ExtType` (category and object type) and the
+    flow-check pass tracks the return place set flow-sensitively (see
     [`auto` deduction](flow_sensitivity.md#auto-deduction)).
 
 ```carbon
@@ -1291,7 +1290,7 @@ pointers such as `Core.Optional(Core.Rc(C(^P)))` and `buf(C(^B))` (see
 [multiple ownership](multiple_ownership.md#smart-pointer-destruction-cycles)),
 forward-declared and flow-sensitive place sets obey a unified _acyclicity
 restriction_ enforced on every declaration, assignment, control-flow join,
-pass-2 flow-sensitive expansion, and `move`/`mix` flow-sensitive update:
+flow-check expansion, and `move`/`mix` flow-sensitive update:
 
 1.  **No self-containment for unowned external arguments:** No place `x`
     (including a container's owned place set such as `^b.Elts`) may carry an

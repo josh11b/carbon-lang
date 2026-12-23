@@ -209,7 +209,7 @@ or `Core`, and initially limited to `final` classes without a vtable; see
     participating fields are rejected unless distinguished by another field or
     custom `Core.IsUnformed`. When destroying a _maybe unformed_ or static
     `Core.MaybeUnformed(T)` object, compiler-generated destruction guards both
-    custom `destroy` (`DestroyImpl`) and `SubobjectDestroy` (non-participating
+    the custom `destroy` body and subobject destruction (non-participating
     fields and non-polymorphic bases) behind
     `if (not self.(T.impl(Core.IsUnformed.Op))())`; when genuinely
     _definitely unformed_, destruction is skipped unconditionally.
@@ -466,18 +466,19 @@ invalidate(^self.owned.any);`) and uses three companion interfaces in `Core`
 Unformed-preserving `=` assignment (leaving `lhs` unformed) is not supported;
 every valid `lhs = rhs;` leaves a tracked `lhs` _definitely initialized_.
 Simple assignment resolves witnesses in two passes without reading flow state in
-Pass 1:
+the typecheck pass:
 
-1.  **Typecheck pass (Pass 1):** For any `lhs: T` (tracked or untracked),
-    resolves `T as Core.AssignWith(U)` (fixing types and `rhs` conversions) and
+1.  **Typecheck pass:** For any `lhs: T` (tracked or untracked), resolves
+    `T as Core.AssignWith(U)` (fixing types and `rhs` conversions) and
     speculatively records `T as Core.AssignToUnformedWith(U)` (if
     `T: Core.UnformedInit`) and `T as Core.AssignDefaultOrUnformedWith(U)` (if
-    `T: Core.DefaultOrUnformed`) without failing Pass 1 if absent. For static
-    `Core.MaybeUnformed(T)`, resolves `T as Core.AssignToUnformedWith(U)`
-    directly (never `Core.MaybeUnformed(T)`).
-2.  **Flow-check pass (Pass 2):** Evaluates `lhs`'s place and evaluates `rhs`
-    strictly before dispatching `=`, then selects using `lhs`'s **post-`rhs`**
-    flow state:
+    `T: Core.DefaultOrUnformed`) without failing the typecheck pass if absent.
+    For static `Core.MaybeUnformed(T)`, resolves
+    `T as Core.AssignToUnformedWith(U)` directly (never
+    `Core.MaybeUnformed(T)`).
+2.  **Flow-check pass:** Evaluates `lhs`'s place and evaluates `rhs` strictly
+    before dispatching `=`, then selects using `lhs`'s **post-`rhs`** flow
+    state:
     -   _Rule 1 (`lhs: T` is _definitely initialized_):_ calls
         `Core.AssignWith(U)` (emits `invalidate(^lhs.owned.any)`).
     -   _Rule 2 (`lhs` is genuinely _definitely unformed_ and `rhs` directly
@@ -495,7 +496,7 @@ Pass 1:
         can mutate `^lhs`, `lhs` demotes to _maybe unformed_ and uses Rule 3.
     -   _Rule 3 (`_maybe unformed_`, static `Core.MaybeUnformed(T)` not
         genuinely _definitely unformed_, `_uninitialized_`, or non-initializing
-        `U`):_ verifies the Pass-1-recorded `Core.AssignToUnformedWith(U)` (or
+        `U`):_ verifies the typecheck-pass `Core.AssignToUnformedWith(U)` (or
         `Core.AssignDefaultOrUnformedWith(U)` for `_uninitialized_`) witness
         exists, emits `invalidate(^lhs.owned.any)`, and transitions a tracked
         `lhs` to _definitely initialized_.

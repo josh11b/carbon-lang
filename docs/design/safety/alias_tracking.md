@@ -349,8 +349,8 @@ and `^A` default to disjoint). Without rerunning deduction after `ref d` expands
 overwrites `b` with an alias of `*a`.
 
 -   Every flow-sensitive place-set update (direct assignment, control-flow join,
-    invariant pass-2 expansion, or `move`/`mix` ownership transfer) must satisfy
-    the
+    invariant flow-check expansion, or `move`/`mix` ownership transfer) must
+    satisfy the
     [acyclicity restriction](places.md#destruction-order-globals-and-acyclicity),
     rejecting any update that creates ancestor/descendant self-containment for
     an unowned external argument or closes a dependency cycle containing any
