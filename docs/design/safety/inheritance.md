@@ -35,8 +35,8 @@ still extend unparameterized base classes with no extra annotations. This
 document specifies how [base classes](/docs/design/classes.md#inheritance)
 declare those parameters, how
 [virtual methods](/docs/design/classes.md#virtual-methods) declare
-[safety effects](safety_effects.md) that bound every override, and how `unsafe
-extend base` supports base classes that cannot be parameterized (such as C++
+[safety effects](safety_effects.md) that bound every override, and how `extend
+unsafe base` supports base classes that cannot be parameterized (such as C++
 base classes).
 
 ## The type-erasure problem

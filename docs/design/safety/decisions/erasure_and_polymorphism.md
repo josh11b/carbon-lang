@@ -125,8 +125,8 @@ allowed after the call (for example, calling two function arguments in
 2.  **Unparameterized associated `Core.Effect` on interfaces** (`2025-11-05`,
     `josh11b`, `zygoloid`; `2025-11-13`, `chandlerc`, `burakemir`)
     -   Motivated on `2025-11-05` by a `"defer"` class invoking an arbitrary
-        closure on destruction (`interface Destroy { let E:! Core.Effect; fn
-        Op[ref self: Self]() [[with(E)]]; }`). On `2025-11-13`, `chandlerc`
+        closure on destruction (`interface Destroy { let E: Core.Effect; fn
+        Op(ref self) [[with(E)]]; }`). On `2025-11-13`, `chandlerc`
         favored modeling requirements as constrained associated effects on the
         interface, and `burakemir` sketched expressing constraints on effects by
         way of subtyping (`effect E with E(x, y, z) <= [[revoke(x)]]`).
@@ -135,7 +135,7 @@ allowed after the call (for example, calling two function arguments in
         `2025-11-13`).
     -   **Minuses:** Because effects reference parameters, an unparameterized
         `T.E` had no way to bind to a specific parameter (for example, in
-        `fn F2[T:! Destroy](ref a: T, ref b: T)`, whether `T.E` refers to `a`,
+        `fn F2[T: Destroy](ref a: T, ref b: T)`, whether `T.E` refers to `a`,
         `b`, or both), prompting the `2025-11-05` pivot to
         `calls(a.(Destroy.op)())`. (Later addressed in Model 3 by
         place-parameterized associated effects; see

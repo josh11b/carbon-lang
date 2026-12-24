@@ -282,9 +282,10 @@ borrow tracking.
         may only be used `const`.
     -   **Minuses (`2026-01-06 to -07`):** May prematurely commit to the static
         type when flow-sensitive state differs (for example,
-        `fn Id2[T: Core.Form](r:? T) ->? T` captures the static form rather than
-        flow-sensitive state, rejecting `Id2(*p)` during an immutable borrow;
-        developer workaround is a static cast to the flow type).
+        `fn Id2[E: Core.ExtType](fwd r: E) -> fwd E` captures the static
+        extended type rather than flow-sensitive state, rejecting `Id2(*p)`
+        during an immutable borrow; developer workaround is a static cast to the
+        flow type).
 2.  **Three-type optional approach ("always const", "always mutable since never
     borrowed", "initially mutable, const when borrowed")** (`safety_31`,
     `2025-12-15`, `2026-01-06 to -07`, not adopted)

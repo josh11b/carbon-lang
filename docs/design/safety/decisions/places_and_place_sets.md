@@ -1869,7 +1869,7 @@ returns, and how returns determine `const` versus const-preserving mutability.
     -   **No `mutable` modifier on returns (`2026-02-04`, attendees: `josh11b`,
         `zygoloid`, `chandlerc`):** Rejected adding a `mutable` modifier on
         return types to restrict a mixed-mutability signature (such as
-        `fn Tricky[ref self](const ref rhs: Self) -> ref i32` or `F8` in
+        `fn Tricky(ref self, const ref rhs: Self) -> ref i32` or `F8` in
         `safety_33b`) to mutable inputs. Although unannotated `-> ref` being
         const-preserving over `^(self, rhs)` can be slightly surprising, it is
         the desired behavior for const-preserving functions; callers wanting an
