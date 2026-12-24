@@ -173,9 +173,10 @@ Only an owner can invalidate the places it owns, and only through a mutable
 reference to that owner. A function that may free, reallocate, or relocate owned
 data declares an `invalidate(^A)` [safety effect](safety_effects.md):
 
--   It applies only to places in `^A` that also match
-    [`^any`](places.md#any)`.`[`mutable`](places.md#terminology)`.owned`, along
-    with every place overlapping an invalidated place, such as a subobject or a
+-   It applies only to places in `^A` owned by a
+    [mutable](places.md#terminology) owner in [`^any`](places.md#any) (the
+    `.owned` subset of mutable places in `^any`), along with every place
+    overlapping an invalidated place, such as a subobject or a
     `may_overlap owned` member.
 -   It invalidates unowned pointers, unowned references, non-copying values, and
     objects carrying overlapping unowned external place-set arguments. It never

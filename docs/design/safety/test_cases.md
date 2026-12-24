@@ -1228,7 +1228,7 @@ class Observer {
   fn OnEvent(ref self) { self.count += 1; }
 }
 
-class ObserverList(^Obs of Observer) {
+class ObserverList(^Obs mutable of Observer) {
   private var list: buf(^Obs Observer*);
 
   fn Make() -> Self { return {.list = .Make()}; }
@@ -1250,7 +1250,7 @@ class ObserverList(^Obs of Observer) {
   }
 }
 
-class StrictObserverList(^Obs of Observer) {
+class StrictObserverList(^Obs mutable of Observer) {
   private var list: buf(^Obs Observer*);
   fn Make() -> Self { return {.list = .Make()}; }
   fn AddObserver(ref self, obs: ^Obs Observer*) invalidate(^self.owned) {
