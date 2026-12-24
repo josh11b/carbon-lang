@@ -49,7 +49,6 @@ referent's scope and cause a use-after-free:
 ```carbon
 abstract class BaseTask {
   protected fn Make() -> partial Self { return {}; }
-  virtual fn destroy(ref self) {}
   abstract fn Go(self);
 }
 
@@ -97,7 +96,6 @@ so the compiler rejects the escape:
 ```carbon
 abstract class BaseTask(^A) {
   protected fn Make() -> partial Self { return {}; }
-  virtual fn destroy(ref self) {}
   abstract fn Go(self);
 }
 
@@ -222,10 +220,10 @@ preserve precision by passing
 `const` data or non-owning view types. Interface methods called from checked
 generics follow the same rule (see
 [interface and implementation matching](safety_effects.md#interface-and-implementation-matching)).
-Polymorphic dynamic-type destruction (provisional `Core.DynamicDestroy`, with
-`fn Op(ref self) invalidate(^self.owned.any);`) follows the same virtual-effect
-bounding rule so destroying a base-class or `dyn` handle conservatively covers
-every derived destructor's invalidations.
+Polymorphic dynamic-type destruction (`Core.DynamicDestroy`, with provisional
+safety effect `fn Op(ref self) invalidate(^self.owned.any);`) follows the same
+virtual-effect bounding rule so destroying a base-class or `dyn` handle
+conservatively covers every derived destructor's invalidations.
 
 > **Open question:** What are the exact override checking rules for virtual
 > method parameter place sets, return place sets, and mutability?
@@ -258,6 +256,8 @@ TODO: Add links to alternatives considered.
 
 ## References
 
+-   Proposal
+    [#7362: Regularise Carbon destructors](https://github.com/carbon-language/carbon-lang/pull/7362)
 -   Proposal
     [#8118: Memory safety intro](https://github.com/carbon-language/carbon-lang/pull/8118)
 -   [Rust Reference: Trait objects](https://doc.rust-lang.org/reference/types/trait-object.html)

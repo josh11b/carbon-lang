@@ -129,7 +129,7 @@ mutability and `shared`, define how `self`'s erased external place sets carry
 [higher_order_functions.md](../../higher_order_functions.md#effect-propagation-with-coreeffect),
 [library_examples.md](../../library_examples.md#corebox),
 [library_examples.md](../../library_examples.md#corebuf),
-[core_interfaces.md](../core_interfaces.md#coredestroy-coretrivialdestroy-coreselfdestruct-and-coredynamicdestroy).
+[core_interfaces.md](../core_interfaces.md#coredestroy-coresubobjectdestroy-corestaticdestroy-coretrivialdestroy-and-coredynamicdestroy).
 
 [places.md](../../places.md#erased-external-place-sets-and-xany) excludes
 explicitly named external place sets of concrete typed places from `^x.any`,
@@ -160,7 +160,7 @@ creating two soundness gaps and a direct rule contradiction:
     [multiple_ownership.md](../../multiple_ownership.md#unsafe-owned-place-set-parameters)
     permit destructors to mutate and invalidate external owners, whereas
     `Core.Destroy.Op` in
-    [core_interfaces.md](../core_interfaces.md#coredestroy-coretrivialdestroy-coreselfdestruct-and-coredynamicdestroy)
+    [core_interfaces.md](../core_interfaces.md#coredestroy-coresubobjectdestroy-corestaticdestroy-coretrivialdestroy-and-coredynamicdestroy)
     uses placeholder `invalidate(^self.owned.any)` (which forbids
     `ClearOnDrop`'s `invalidate(^A.Elts.any)` under
     [interface and implementation matching](../../safety_effects.md#interface-and-implementation-matching),

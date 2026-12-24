@@ -70,7 +70,7 @@ annotations and several library types remain provisional:
 | Category | Accepted or existing Carbon | Provisional safety or library spellings |
 | :-- | :-- | :-- |
 | Types and aliases | `Core.Str` (`str`), `Core.Optional`, `Core.MaybeUnformed`, `Core.Array` (`array(T, N)`), `Core.Int`, `Core.IntLiteral`, `Core.CppCompat.VoidBase`, `Core.CppCompat.NullptrT` | `Core.StrBuf` (`strbuf`), `Core.Buf` (`buf`), `Core.Box` (`box`), `Core.Map` (`map`), `Core.Set` (`set`), `Core.Slice`, `Core.View`, `Core.RelBuf`, `Core.BufWriter`, `DefaultBoxDeallocate`, `DefaultHasher`, `Core.UnsafeHeapArray`, `Core.HeapArray`, `Matrix`, `RingBuffer`, `RingQueue`, `BumpArenaAllocatorTrivialDestroy`, `BumpArenaAllocator`, `Core.Rc`, `Core.Arc`, `Core.Storage`, `Core.Mutex`, `Core.Atomic`, `Core.AtomicInt`, `OnceCell`, `Core.ThreadLocal`, `Core.CppCompat.Const` |
-| Interfaces and helpers | `Core.Deref`, `Core.IndexWith`, `Core.IndirectIndexWith`, `Core.Copy`, `Core.Default`, `Core.UnformedInit`, `Core.Iterate`, `Core.ImplicitAs`, `Core.AssignWith`, `Core.Call`, `Core.Destroy` (as a prelude constraint; accepted destructor syntax uses `fn destroy`), `Core.TrivialDestroy`, `Core.TrivialDestroyImpl`, `Core.SelfDestruct` | `Core.ExtType`, `Core.AsPrimitive`, `Core.ImplicitAsPrimitive`, `Core.UnsafeAsPrimitive`, `Core.AssignWithPrimitive`, `Core.IndexWithPrimitive`, `Core.IndexValWith`, `Core.IndexRefWith`, `Core.CallPrimitive`, `Core.DefaultOrUnformed`, `Core.UnformedInvalid`, `Core.UnformedNoop`, `Core.IsUnformed`, `Core.UnformedHardenInit`, `Core.UnformedHarden`, `Core.AssignUnformedWith`, `Core.AssignUnformedWithPrimitive`, `Core.AssignUnformed`, `Core.AssignToUnformedWith`, `Core.AssignToUnformedWithPrimitive`, `Core.AssignDefaultOrUnformedWith`, `Core.AssignDefaultOrUnformedWithPrimitive`, `Core.MakeUnformed`, `Core.MakeUnformedHeapArray`, `Core.MakeUnformedUnsafeHeapArray`, `impl as Core.Destroy` (destructor-interface effect syntax), `unsafe Core.SelfDestruct`, `Core.DynamicDestroy`, `Core.Move`, `Core.ExtReturn`, `Core.Effect`, `Core.ThreadGuard`, `BoxDeallocate`, `Allocator.Delete`, `CreateThread`, `Callback(`...`)`, `Core.CppCompat.NonConst` |
+| Interfaces and helpers | `Core.Deref`, `Core.IndexWith`, `Core.IndirectIndexWith`, `Core.Copy`, `Core.Default`, `Core.UnformedInit`, `Core.Iterate`, `Core.ImplicitAs`, `Core.AssignWith`, `Core.Call`, `Core.Destroy`, `Core.SubobjectDestroy`, `Core.StaticDestroy`, `Core.TrivialDestroy`, `Core.DynamicDestroy` | `Core.ExtType`, `Core.AsPrimitive`, `Core.ImplicitAsPrimitive`, `Core.UnsafeAsPrimitive`, `Core.AssignWithPrimitive`, `Core.IndexWithPrimitive`, `Core.IndexValWith`, `Core.IndexRefWith`, `Core.CallPrimitive`, `Core.DefaultOrUnformed`, `Core.UnformedInvalid`, `Core.UnformedNoop`, `Core.IsUnformed`, `Core.UnformedHardenInit`, `Core.UnformedHarden`, `Core.AssignUnformedWith`, `Core.AssignUnformedWithPrimitive`, `Core.AssignUnformed`, `Core.AssignToUnformedWith`, `Core.AssignToUnformedWithPrimitive`, `Core.AssignDefaultOrUnformedWith`, `Core.AssignDefaultOrUnformedWithPrimitive`, `Core.MakeUnformed`, `Core.MakeUnformedHeapArray`, `Core.MakeUnformedUnsafeHeapArray`, `Core.Destroy` trailing safety effects, `unsafe Core.StaticDestroy`, `Core.Move`, `Core.ExtReturn`, `Core.Effect`, `Core.ThreadGuard`, `BoxDeallocate`, `Allocator.Delete`, `CreateThread`, `Callback(`...`)`, `Core.CppCompat.NonConst` |
 | Syntax and annotations | `ref`, `val`, `var`, `choice`, `adapt`, conditional methods | `fwd`, `exttype(`...`)`, `exttypeof(`...`)`, `implicit_into`, `implicit_from`, `call(`...`)` / `call[val/ref/var](`...`)`, `unsafe as`, `unsafe adapt`, `unsafe interface`, `unsafe impl`, `private` interface members, place-set `const` / `mutable` / `of`, `^A`, `^unsafe`, `^return`, `alias ^X =` ..., `^A.(as T)`, `disjoint owned`, `may_overlap owned`, `unsafe disjoint owned`, `abstract`, `shared`, `guarded ^Guarded;`, `guarded(`...`)`, `~`, `unsafe fn`, prefix `unsafe`, `unsafe=`, `init(ref storage) =` ..., trailing `invalidate(`...`)` / `move(`...`)` / `mix(`...`)` / `shared(`...`)`, `E(^y)`, `effect(E)`, `- invalidate(`...`)`, `^F f: FT`, `[[overwrites]]`, `[[ignores]]`, `[[disjoint]]`, `where locked(`...`)` / `where readlocked(`...`)`, `if let`, leading-dot `.Make(`...`)` / `.Unset`, class-parameter defaults |
 
 The declarations follow three simplifying conventions:
@@ -890,7 +890,7 @@ class BumpArenaAllocator {
   class Deallocator(^A) {
     impl as BoxDeallocate {
       unsafe fn Op[T: Core.Destroy](p: T*) invalidate(^p->any) {
-        unsafe Core.SelfDestruct(ref *p);
+        unsafe Core.StaticDestroy(ref *p);
       }
     }
   }
@@ -1100,13 +1100,13 @@ fn Core.MakeUnformed[T: Core.UnformedInit & Core.Destroy](
 
 // Built-in conversions and interface rules on `Core.MaybeUnformed(T)`:
 // - Delegates `Core.UnformedInit` (and `Core.UnformedHardenInit` when `T` does)
-//   to `T`, and provides `Core.Destroy` through a `final match_first` block in
-//   `Core` with a no-op arm for `T: Core.UnformedInit & Core.TrivialDestroy`
-//   ahead of `T: Core.UnformedInit & Core.Destroy` (alongside a matching
-//   `Core.TrivialDestroyImpl` blanket, preserving `Core.TrivialDestroy` /
-//   `Core.TrivialDestroyImpl` while gating subobject destruction on
-//   `T: Core.Destroy`, and preserving `T`'s `invalidate` effects covering
-//   `^self.Elt.any`, `[[ignores]]` contracts, and unformed-safe destruction).
+//   to `T`. `Core.SubobjectDestroy.Op` is a no-op, and `Core` provides
+//   `Core.Destroy` through a `final match_first` block with a `"no_op"` arm
+//   for `T: Core.UnformedInit & Core.TrivialDestroy` ahead of
+//   `T: Core.UnformedInit & Core.Destroy`, preserving `Core.TrivialDestroy`
+//   while gating subobject destruction on `T: Core.Destroy`, and preserving
+//   `T`'s `invalidate` effects covering `^self.Elt.any`, `[[ignores]]`
+//   contracts, and unformed-safe destruction.
 //   Provides a standalone `final impl forall [T: Core.Copy & Core.UnformedInit]
 //   T as Core.ImplicitAs(Core.MaybeUnformed(T))` (leaving identity
 //   `T as Core.ImplicitAs(T)` non-`final`). Does NOT implement
@@ -1175,7 +1175,7 @@ class Core.Storage(T: type) {
   //   `init(ref storage) = <initializing expression>;`
   // Converted to `ref T` by way of `storage unsafe as T`.
   // Destroyed explicitly through `Core.Destroy` (or
-  // `unsafe Core.SelfDestruct(ref (storage unsafe as T))`).
+  // `unsafe Core.StaticDestroy(ref (storage unsafe as T))`).
 }
 ```
 
@@ -1461,8 +1461,6 @@ TODO: Add links to alternatives considered.
     [#2274: Subscript syntax and semantics](https://github.com/carbon-language/carbon-lang/pull/2274)
 -   Proposal
     [#2511: Assignment statements](https://github.com/carbon-language/carbon-lang/pull/2511)
--   Proposal
-    [#5017: Destructor syntax](https://github.com/carbon-language/carbon-lang/pull/5017)
 -   (Pending) proposal
     [#5389: Generic across extended types](https://github.com/carbon-language/carbon-lang/pull/5389)
 -   Proposal
@@ -1473,6 +1471,8 @@ TODO: Add links to alternatives considered.
     [#6357: C++ Interop: Mapping pointer types](https://github.com/carbon-language/carbon-lang/pull/6357)
 -   Proposal
     [#6710: `char` redesign](https://github.com/carbon-language/carbon-lang/pull/6710)
+-   Proposal
+    [#7362: Regularise Carbon destructors](https://github.com/carbon-language/carbon-lang/pull/7362)
 -   (Pending) proposal
     [#7640: Reworking unformed state](https://github.com/carbon-language/carbon-lang/pull/7640)
 -   Proposal

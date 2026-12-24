@@ -61,7 +61,7 @@ pointers apply equally to references.
 Throughout this document, `CreateThread`, `Core.AtomicInt(32)` (with `FetchAdd`,
 `FetchSubReleaseAcquire`, `LoadAcquire`, and `StoreRelease`), `Core.Atomic(T)`
 (with `CompareExchange`, `LoadAcquire`, and `StoreRelease`),
-`Core.ThreadLocal(T)`, `impl as Core.Destroy`, `TryAcquireLock`, `~`,
+`Core.ThreadLocal(T)`, `TryAcquireLock`, `~`,
 `value_rep = const ref;`, `unsafe=`, and the lambda capture forms `[ref x]`,
 `[shared ref x]`, and `[~x]` are provisional spellings.
 

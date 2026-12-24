@@ -599,7 +599,7 @@ invalidate(^self.owned.any);`) and uses three companion interfaces in `Core`
         `Core.AssignWith(U).Op` (preserving buffer reuse). Otherwise
         materializes `new_val: T = other as T;`, re-checks
         `if (not self.(T.impl(Core.IsUnformed.Op))()) { unsafe
-        Core.SelfDestruct(ref (self unsafe as T)); }` (preventing TOCTOU
+        Core.StaticDestroy(ref (self unsafe as T)); }` (preventing TOCTOU
         double-initialization if `other as T` mutated `self`), and initializes
         `self` from `~new_val`. The temporary and re-check are elided only when
         `other` is already a `T` initializing expression or pure bitwise copy,
@@ -833,15 +833,13 @@ backing storage (such as `Core.Buf`, `Core.Optional` default storage, and
     It delegates `Core.UnformedInit` (and `Core.UnformedHardenInit` when `T`
     does) to `T`, and does **not** implement `Core.IsUnformed`,
     `Core.UnformedInvalid`, or `Core.UnformedNoop`.
-    -   _Destruction:_ `Core` provides `Core.Destroy` through a
-        `final match_first` block with a no-op arm for
+    -   _Destruction:_ `Core.SubobjectDestroy.Op` is a no-op for
+        `Core.MaybeUnformed(T)`, and `Core` provides `Core.Destroy` through a
+        `final match_first` block with a `"no_op"` arm for
         `T: Core.UnformedInit & Core.TrivialDestroy` ahead of
-        `T: Core.UnformedInit & Core.Destroy` (alongside a matching
-        `Core.TrivialDestroyImpl` blanket for
-        `T: Core.UnformedInit & Core.TrivialDestroy`), preserving
-        `Core.TrivialDestroy` (including `Core.TrivialDestroyImpl` in checked
-        generics) while gating subobject destruction on `T: Core.Destroy` and
-        preserving `T`'s `invalidate` effects (now covering `^self.Elt.any`),
+        `T: Core.UnformedInit & Core.Destroy`, preserving `Core.TrivialDestroy`
+        while gating subobject destruction on `T: Core.Destroy` and preserving
+        `T`'s `invalidate` effects (now covering `^self.Elt.any`),
         `[[ignores]]` contracts, and unformed-safe destruction rule.
     -   _Implicit conversion:_ `Core` provides a standalone
         `final impl forall [T: Core.Copy & Core.UnformedInit] T as Core.ImplicitAs(Core.MaybeUnformed(T))`,
@@ -1128,8 +1126,8 @@ fn Emplace(ref storage: Core.Storage(box(i32))) {
 }
 ```
 
-Destroying raw storage uses the `Core.Destroy` interface (placeholder spelling),
-and converting `ref Core.Storage(T)` to `ref T` requires `unsafe as`.
+Destroying raw storage uses the `Core.Destroy` interface, and converting
+`ref Core.Storage(T)` to `ref T` requires `unsafe as`.
 
 > **Open questions:**
 >

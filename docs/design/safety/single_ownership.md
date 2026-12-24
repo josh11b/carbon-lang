@@ -456,7 +456,7 @@ allocated object is destroyed before `Reset`.
 parameter (defaulting to `DefaultBoxDeallocate`, similar to C++'s
 `std::unique_ptr`), allowing `Allocate` to return a `Core.Box` whose deallocator
 carries `^Elts` as an unowned external place-set argument (using a provisional
-`unsafe` form of `Core.SelfDestruct` for explicit static destruction):
+`unsafe` form of `Core.StaticDestroy` for explicit static destruction):
 
 ```carbon
 interface BoxDeallocate {
@@ -476,7 +476,7 @@ class BumpArenaAllocator {
   class Deallocator(^A) {
     impl as BoxDeallocate {
       unsafe fn Op[T: Core.Destroy](p: T*) invalidate(^p->any) {
-        unsafe Core.SelfDestruct(ref *p);
+        unsafe Core.StaticDestroy(ref *p);
       }
     }
   }

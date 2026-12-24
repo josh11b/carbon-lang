@@ -13,7 +13,7 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 -   [Overview](#overview)
 -   [`Core.Deref`](#corederef)
 -   [`Core.IndexWith` and `Core.IndirectIndexWith`](#coreindexwith-and-coreindirectindexwith)
--   [`Core.Destroy`, `Core.TrivialDestroy`, `Core.SelfDestruct`, and `Core.DynamicDestroy`](#coredestroy-coretrivialdestroy-coreselfdestruct-and-coredynamicdestroy)
+-   [`Core.Destroy`, `Core.SubobjectDestroy`, `Core.StaticDestroy`, `Core.TrivialDestroy`, and `Core.DynamicDestroy`](#coredestroy-coresubobjectdestroy-corestaticdestroy-coretrivialdestroy-and-coredynamicdestroy)
 -   [`Core.Default`, `Core.DefaultOrUnformed`, and `Core.UnformedInit`](#coredefault-coredefaultorunformed-and-coreunformedinit)
 -   [`Core.Copy` and `Core.Move`](#corecopy-and-coremove)
 -   [`Core.Iterate`](#coreiterate)
@@ -97,49 +97,70 @@ interface Core.IndirectIndexWith(SubscriptType: type) {
 }
 ```
 
-## `Core.Destroy`, `Core.TrivialDestroy`, `Core.SelfDestruct`, and `Core.DynamicDestroy`
+## `Core.Destroy`, `Core.SubobjectDestroy`, `Core.StaticDestroy`, `Core.TrivialDestroy`, and `Core.DynamicDestroy`
 
-Accepted destructor syntax uses `fn destroy`; the safety documents use
-`impl as Core.Destroy` as placeholder interface syntax to attach trailing
-`invalidate(`...`)` effects (shown below with `invalidate(^self.owned.any)` so
-owning implementations satisfy
-[interface and implementation matching](../safety_effects.md#interface-and-implementation-matching),
-though that placeholder bound does not cover destructors that invalidate
-external owners). `Core.TrivialDestroy` uses a compiler-verified marker
-interface (`Core.TrivialDestroyImpl`), `unsafe Core.SelfDestruct(ref t)`
-performs explicit static destruction, and `Core.DynamicDestroy` handles safe
-dynamic-type destruction.
+Accepted object destruction on `trunk` (proposal
+[#7362: Regularise Carbon destructors](https://github.com/carbon-language/carbon-lang/pull/7362),
+in `/docs/design/values.md#object-destruction`) defines five entities:
+`Core.Destroy` (class-local teardown, default `"no_op"`),
+`private interface Core.SubobjectDestroy` (compiler-implemented subobject
+teardown in reverse construction order, no-op for `Core.MaybeUnformed(T)` per
+`#7640`), `Core.StaticDestroy` (calling `Destroy.Op` then `SubobjectDestroy.Op`;
+manual calls are documented as unsafe), compiler-implemented marker
+`Core.TrivialDestroy`, and `Core.DynamicDestroy` (dispatching directly to
+`Core.StaticDestroy` for `final` types or through the `<static_destroy>` vtable
+entry for types with a vptr).
+
+The safety declarations below attach a provisional trailing
+`invalidate(^self.owned.any)` bound so owning implementations satisfy
+[interface and implementation matching](../safety_effects.md#interface-and-implementation-matching)
+(though that placeholder bound does not cover destructors that invalidate
+external owners) and mark `Core.StaticDestroy` `unsafe fn`. Note that `trunk`
+`/docs/design/values.md#dynamic-destruction` currently states that calling
+`Core.DynamicDestroy.Op` is safe, which conflicts with preventing safe
+double-free (Gap `#57`).
 
 ```carbon
-// Placeholder destructor-interface spelling:
+// Accepted `#7362` destructor family with provisional safety effects:
+private interface Core.SubobjectDestroy {
+  private final fn Op(ref self: partial Self) = "destroy.subobjects";
+  friend Destroy;
+}
+
 interface Core.Destroy {
-  fn Op(ref self) invalidate(^self.owned.any);
+  require impls Core.SubobjectDestroy;
+  private fn Op(ref self: partial Self) invalidate(^self.owned.any) = "no_op";
 }
 
+unsafe fn Core.StaticDestroy[T: Core.Destroy](ref x: T)
+    invalidate(^x.owned.any) {
+  x.(Core.Destroy.Op)();
+  x.(Core.SubobjectDestroy.Op)();
+}
+
+// Compiler-implemented marker interface for trivially destructible types:
+interface Core.TrivialDestroy {}
+
+// Note: `trunk` `values.md` currently declares `Op` safe (see Gap #57):
 interface Core.DynamicDestroy {
-  fn Op(ref self) invalidate(^self.owned.any);
+  final fn Op(ref self) invalidate(^self.owned.any) = "destroy.dynamic";
 }
-
-// Marker interface implemented only by compiler-verified trivially destructible
-// types:
-interface Core.TrivialDestroyImpl {}
-
-constraint Core.TrivialDestroy {
-  extend require impls Core.TrivialDestroyImpl;
-  require impls Core.Destroy;
-}
-
-unsafe fn Core.SelfDestruct[T: Core.Destroy](ref t: T)
-    invalidate(^t.owned.any);
 ```
 
 > **Open question:** Destructors may also mutate and invalidate external owners
 > (see
 > [`unsafe owned` place-set parameters](../multiple_ownership.md#unsafe-owned-place-set-parameters)),
-> which falls outside `invalidate(^self.owned.any)`. How `Core.Destroy`,
-> `Core.DynamicDestroy`, and `Core.SelfDestruct` should represent those effects
+> which falls outside `invalidate(^self.owned.any)`. Because `Core.Destroy.Op`
+> only tears down `Self`'s own resources (default `"no_op"`) while
+> `Core.SubobjectDestroy.Op` tears down fields and bases, any associated
+> `Core.Effect` (or `[[ignores]]` propagation) must compose `Core.Destroy` and
+> `Core.SubobjectDestroy` into `Core.StaticDestroy` and `Core.DynamicDestroy` so
+> types with default destructors holding external-owner fields do not drop their
+> fields' effects. How `Core.Destroy`, `Core.SubobjectDestroy`,
+> `Core.StaticDestroy`, and `Core.DynamicDestroy` should represent those effects
 > (for example, broadening the bound to `invalidate(^self.any)` versus adding an
-> associated `Core.Effect`) remains open.
+> associated `Core.Effect`, and whether to split a primitive interface from the
+> default `Core.Destroy` constraint) remains open.
 
 ## `Core.Default`, `Core.DefaultOrUnformed`, and `Core.UnformedInit`
 
@@ -505,12 +526,12 @@ TODO: Add links to alternatives considered.
     [#2274: Subscript syntax and semantics](https://github.com/carbon-language/carbon-lang/pull/2274)
 -   Proposal
     [#2511: Assignment statements](https://github.com/carbon-language/carbon-lang/pull/2511)
--   Proposal
-    [#5017: Destructor syntax](https://github.com/carbon-language/carbon-lang/pull/5017)
 -   (Pending) proposal
     [#5389: Generic across extended types](https://github.com/carbon-language/carbon-lang/pull/5389)
 -   Proposal
     [#5434: `ref` parameters, arguments, returns and `val` returns](https://github.com/carbon-language/carbon-lang/pull/5434)
+-   Proposal
+    [#7362: Regularise Carbon destructors](https://github.com/carbon-language/carbon-lang/pull/7362)
 -   Proposal
     [#7381: Adopt `ref` in `Core.Iterate.Next`](https://github.com/carbon-language/carbon-lang/pull/7381)
 -   (Pending) proposal

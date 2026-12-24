@@ -103,8 +103,8 @@ on the smart pointer type rather than coupling thread-sharing capability into
 The place-set parameter `^Q` is untyped and separate from `T` because `Core.Rc`
 uses `^Q` for both `Data*` and `T` references. In the excerpt below (see
 [standard library API examples](library_examples.md#corerc) for the full
-declaration alongside `Core.Arc`), `impl as Core.Destroy` and `Allocator.Delete`
-are placeholder spellings:
+declaration alongside `Core.Arc`), `Core.Destroy`'s trailing safety effect and
+`Allocator.Delete` are placeholder spellings:
 
 ```carbon
 private abstract ^DefaultRcPlaceSet;

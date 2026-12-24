@@ -855,7 +855,7 @@ storage is destroyed with `Core.Destroy`, contradicting
 [library_examples.md](../../library_examples.md#corestorage)'s own comment that
 `Core.Storage(T)` does not automatically run `T`'s destructor (trivial
 `Core.Destroy`, while explicit payload teardown requires
-`unsafe Core.SelfDestruct` or `unsafe Core.DynamicDestroy`).
+`unsafe Core.StaticDestroy` or `unsafe Core.DynamicDestroy`).
 
 **What to resolve:** Add owned place-set tracking and invalidation to
 `Core.Storage(T)` (including `storage unsafe as T`), clarify explicit payload
@@ -877,20 +877,20 @@ destruction, and decide whether `init(ref storage)` itself requires `unsafe`.
         invalidates payload pointers on re-initialization.
 -   **Provide a `Core.Storage(T)` teardown method emitting
     `invalidate(^self.Elt.any)`:** Clarify that `Core.Storage(T)` itself has
-    trivial `Core.Destroy`, and note that `unsafe Core.SelfDestruct` and
+    trivial `Core.Destroy`, and note that `unsafe Core.StaticDestroy` and
     `unsafe Core.DynamicDestroy` in
-    [core_interfaces.md](../core_interfaces.md#coredestroy-coretrivialdestroy-coreselfdestruct-and-coredynamicdestroy)
-    declare only `invalidate(^t.owned.any)` / `invalidate(^self.owned.any)`,
+    [core_interfaces.md](../core_interfaces.md#coredestroy-coresubobjectdestroy-corestaticdestroy-coretrivialdestroy-and-coredynamicdestroy)
+    declare only `invalidate(^x.owned.any)` / `invalidate(^self.owned.any)`,
     which omits `^storage.Elt` itself and leaves payload pointers dangling.
     Provide an `unsafe` teardown method directly on `Core.Storage(T)` that owns
     `^Elt` and emits `invalidate(^self.Elt.any)` (preferred over widening
-    `Core.SelfDestruct` / `Core.DynamicDestroy` to `^t.any` / `^self.any`, which
-    would depend on non-owner invalidation under Gap #10).
+    `Core.StaticDestroy` / `Core.DynamicDestroy` to `^x.any` / `^self.any`,
+    which would depend on non-owner invalidation under Gap #10).
 -   **Mark `init(ref storage)` `unsafe` (recommended):** Keeping
     `init(ref storage)` safe still permits silent leaks of `noleak` types under
     Gap #51 Option B (by way of `Core.Storage`'s trivial destructor) and safe
     double-init erroneous behavior. Marking `init(ref storage)` `unsafe` aligns
-    it with the explicit accessor and `unsafe Core.SelfDestruct`. Related to
+    it with the explicit accessor and `unsafe Core.StaticDestroy`. Related to
     Gaps #15, #27(3), #34, #43, #51, #57, and #66.
 
 ## 60. Shallow `invalidate(^A)` subsuming `mix(^A)` causes nested single-owner use-after-free

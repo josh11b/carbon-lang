@@ -450,18 +450,21 @@ under `ABSL_EXCLUSIVE_LOCKS_REQUIRED`) and `move_from` on `Core.MaybeUnformed`.
 **Affected docs and issues:**
 [library_examples.md](../../library_examples.md#corebox),
 [library_examples.md](../../library_examples.md#arenas),
-[core_interfaces.md](../core_interfaces.md#coredestroy-coretrivialdestroy-coreselfdestruct-and-coredynamicdestroy),
+[core_interfaces.md](../core_interfaces.md#coredestroy-coresubobjectdestroy-corestaticdestroy-coretrivialdestroy-and-coredynamicdestroy),
 [inheritance.md](../../inheritance.md#the-type-erasure-problem),
-[issue #6161](https://github.com/carbon-language/carbon-lang/issues/6161).
+[issue #6161](https://github.com/carbon-language/carbon-lang/issues/6161),
+[proposal #7362](https://github.com/carbon-language/carbon-lang/pull/7362).
 
 Three contradictions break explicit and polymorphic destruction:
 
-1.  **Zero-`unsafe` double-free through `Core.DynamicDestroy.Op`:** Both
-    [core_interfaces.md](../core_interfaces.md#coredestroy-coretrivialdestroy-coreselfdestruct-and-coredynamicdestroy)
-    and
-    [Issue #6161](https://github.com/carbon-language/carbon-lang/issues/6161)
-    declare `Core.DynamicDestroy.Op(ref self)` safe (checking only dynamic-type
-    dispatch while overlooking double-free):
+1.  **Zero-`unsafe` double-free through `Core.DynamicDestroy.Op`:**
+    [core_interfaces.md](../core_interfaces.md#coredestroy-coresubobjectdestroy-corestaticdestroy-coretrivialdestroy-and-coredynamicdestroy),
+    [Issue #6161](https://github.com/carbon-language/carbon-lang/issues/6161),
+    and accepted
+    [proposal #7362](https://github.com/carbon-language/carbon-lang/pull/7362)
+    (`docs/design/values.md#dynamic-destruction` on `trunk`) declare
+    `Core.DynamicDestroy.Op(ref self)` safe (checking only dynamic-type dispatch
+    while overlooking double-free):
 
     ```carbon
     fn SafeDoubleFree() {
@@ -479,7 +482,7 @@ Three contradictions break explicit and polymorphic destruction:
 
 3.  **Slicing UB and sized-deallocation UB in `Core.Box` deallocators:**
     Upcasting `Core.Box(Derived, Dealloc)` to `Core.Box(Base, Dealloc)` invokes
-    static `unsafe Core.SelfDestruct[Base](ref *p)` in
+    static `unsafe Core.StaticDestroy[Base](ref *p)` in
     `BumpArenaAllocator.Deallocator` (skipping `Derived`'s destructor: slicing
     UB) and invokes `Allocator.Delete[Base](../p)` in `DefaultBoxDeallocate`,
     passing static `sizeof(Base)` and `alignof(Base)` to sized heap
@@ -492,10 +495,10 @@ deallocation.
 
 **Possible solution(s) [Clear direction with open choices]:**
 
--   **Mark `Core.DynamicDestroy.Op` `unsafe` (revisits Issue #6161):** Explicit
-    in-place destruction ends an object's lifetime without suppressing
+-   **Mark `Core.DynamicDestroy.Op` `unsafe` (revisits Issue #6161 and #7362):**
+    Explicit in-place destruction ends an object's lifetime without suppressing
     scope-exit destruction and must require `unsafe` just like
-    `Core.SelfDestruct`.
+    `Core.StaticDestroy`.
 -   **Constrain `Core.Box` and `BoxDeallocate` on `T: Core.DynamicDestroy`:**
     Requiring `T: Core.DynamicDestroy` allows `abstract` classes with a vptr
     (`Core.Box(BaseTask)`), remains zero-overhead for `final` types, and

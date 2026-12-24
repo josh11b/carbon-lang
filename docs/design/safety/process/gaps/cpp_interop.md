@@ -623,7 +623,7 @@ weak-pointer primitive.
 **Affected docs:**
 [cpp_interop.md](../../cpp_interop.md#safety-effects-and-capturing),
 [cpp_interop.md](../../cpp_interop.md#safe-versus-unsafe-c-signatures),
-[core_interfaces.md](../core_interfaces.md#coredestroy-coretrivialdestroy-coreselfdestruct-and-coredynamicdestroy),
+[core_interfaces.md](../core_interfaces.md#coredestroy-coresubobjectdestroy-corestaticdestroy-coretrivialdestroy-and-coredynamicdestroy),
 [safety_effects.md](../../safety_effects.md#interface-and-implementation-matching).
 
 [cpp_interop.md](../../cpp_interop.md#safety-effects-and-capturing) attaches the
@@ -658,7 +658,7 @@ fn DestroyClearsVector() {
 ```
 
 Separately, `Core.Destroy.Op` declares `invalidate(^self.owned.any)`
-([core_interfaces.md](../core_interfaces.md#coredestroy-coretrivialdestroy-coreselfdestruct-and-coredynamicdestroy)),
+([core_interfaces.md](../core_interfaces.md#coredestroy-coresubobjectdestroy-corestaticdestroy-coretrivialdestroy-and-coredynamicdestroy)),
 which `unknown` violates under
 [interface and implementation matching](../../safety_effects.md#interface-and-implementation-matching)
 -- even for parameterless C++ classes with non-trivial destructors unless

@@ -355,10 +355,10 @@ destructors. Paired with resolving untyped `^A.erased_external` in
 to include all external place sets of places in `^A`, `invalidate(^Q.any)`
 handles all three cases soundly without invalidating surviving `Core.Rc` or
 `Core.Arc` handles. (Open follow-up tracked in
-[core_interfaces.md](../process/core_interfaces.md#coredestroy-coretrivialdestroy-coreselfdestruct-and-coredynamicdestroy):
-how `Core.Destroy`, `Core.DynamicDestroy`, and `Core.SelfDestruct` represent
-destructor effects invalidating external owners beyond placeholder
-`invalidate(^self.owned.any)`.)
+[core_interfaces.md](../process/core_interfaces.md#coredestroy-coresubobjectdestroy-corestaticdestroy-coretrivialdestroy-and-coredynamicdestroy):
+how `Core.Destroy`, `Core.SubobjectDestroy`, `Core.StaticDestroy`, and
+`Core.DynamicDestroy` represent destructor effects invalidating external owners
+beyond placeholder `invalidate(^self.owned.any)`.)
 
 ### Agent analysis
 
@@ -372,7 +372,7 @@ destructor effects invalidating external owners beyond placeholder
 -   **`Core.Destroy` placeholder bound conflict (`2026-12-15`):** Follow-up
     agent auditing caught that `core_interfaces.md`'s (then
     `library_examples.md`'s) placeholder `invalidate(^self.owned.any)` bound on
-    `Core.Destroy`, `Core.DynamicDestroy`, and `Core.SelfDestruct` rejected
+    `Core.Destroy`, `Core.DynamicDestroy`, and `Core.StaticDestroy` rejected
     external-owner destructors such as `ClearOnDrop(^items)` under
     interface-and-`impl` matching. Human review updated the declaration to mark
     that bound placeholder and record the open question

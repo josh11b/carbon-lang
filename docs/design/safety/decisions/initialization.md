@@ -227,7 +227,7 @@ by switching `Core.MaybeUnformed(T)` from an idempotent built-in `fn` to a
 Core.UnformedInit)`) adapting a compiler-internal representation with
 `unsafe adapt` semantics -- preserving checked-generic substitution, injectivity
 for `impl forall` deduction, uniform read-only `Core.MaybeUnformed(M)` composite
-member access, `Core.TrivialDestroy` / `Core.TrivialDestroyImpl` preservation
+member access, `Core.TrivialDestroy` preservation
 (gating subobject destruction on `T: Core.Destroy`), and a standalone `final`
 `T as Core.ImplicitAs(Core.MaybeUnformed(T))` blanket that leaves identity
 `T as Core.ImplicitAs(T)` non-`final`.
