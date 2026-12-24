@@ -155,13 +155,17 @@ a design rule, library signature, or gap fix:
     consistency, closed-world roadmap boundaries, and
     [Design-doc authoring standard](README.md#design-doc-authoring-standard)
     compliance (final-state voice, BLUF/Strunk conciseness, no
-    toolchain-internal names, and elided topic examples); for follow-up fixups,
-    verify only the modified hunks directly (or run a narrow hunk-scoped check)
-    rather than repeating full-stack reviews unless a new semantic rule was
-    introduced. Run `./scripts/jj_prek.sh --files <modified files>` while
-    iterating per [the prek skill](/.agents/skills/prek/SKILL.md) until clean
-    (wrapping Markdown lines to 80 characters when editing to avoid `rumdl`
-    re-runs).
+    toolchain-internal names, and elided topic examples), verifying every
+    reviewer finding -- including incidental side-notes such as reported broken
+    links -- directly against primary files before acting on or surfacing it.
+    For purely mechanical follow-up fixups, verify only the modified hunks
+    directly rather than repeating full-stack reviews; whenever a follow-up fix
+    introduces a new semantic mechanism (such as a new `owned` place set,
+    conversion rule, or demotion rule), run one focused fresh-context soundness
+    check scoped to that mechanism and its interactions before closing. Run
+    `./scripts/jj_prek.sh --files <modified files>` while iterating per
+    [the prek skill](/.agents/skills/prek/SKILL.md) until clean (wrapping
+    Markdown lines to 80 characters when editing to avoid `rumdl` re-runs).
 
 ## Workflow 2: Audit cross-document consistency and soundness
 
