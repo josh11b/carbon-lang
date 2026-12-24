@@ -56,7 +56,7 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
     -   [18. No top-level whitespace in `^` place expressions](#18-no-top-level-whitespace-in--place-expressions)
 -   [Adapter compatibility and `VoidBase*` widening](#adapter-compatibility-and-voidbase-widening)
     -   [19. Directional adapter compatibility, `Core.CppCompat.Const`, and `VoidBase*` widening](#19-directional-adapter-compatibility-corecppcompatconst-and-voidbase-widening)
-    -   [20. Three-state initialization tracking, `Core.AssignToUnformedWith`, typed `init`, and `Core.MaybeUnformed` constraints](#20-three-state-initialization-tracking-coreassigntounformedwith-typed-init-and-coremaybeunformed-constraints)
+    -   [20. Three-state initialization tracking, `Core.AssignToUnformedWith`, single-layer `Core.MaybeUnformed`, and typed `init`](#20-three-state-initialization-tracking-coreassigntounformedwith-single-layer-coremaybeunformed-and-typed-init)
 -   [Terse `=>` returns](#terse--returns)
     -   [21. Terse `=>` return extended-type inference](#21-terse--return-extended-type-inference)
 -   [Initialization hardening](#initialization-hardening)
@@ -1657,14 +1657,13 @@ pointer/reference conversions across `unsafe adapt` boundaries
 (`Core.MaybeUnformed(T)`, `Core.Storage(T)`, and `Core.CppCompat.Const(T)`),
 mutable `ref T -> ref Core.MaybeUnformed(T)` is restricted to non-escaping call
 arguments on types with an unformed state and no transitive
-`Core.CppCompat.Const` subobjects, unformed writes run `T`'s destruction
-invalidation (`invalidate(^P.owned.any)`), emit `move_from` (including for
-non-`owned` private `Core.MaybeUnformed` fields unless backed by an `owned`
-place set with `invalidate`), and invalidate overlapping pointers, references,
-non-copying values, and external-place-set wrappers (leaving valid only built-in
-`Core.MaybeUnformed(T)*` pointers and `Core.MaybeUnformed(T)` references), and
-built-in widening to `Core.CppCompat.VoidBase*` requires `shared` to match while
-gating targets that are not always-const (const-preserving, mutable, or
+`Core.CppCompat.Const` subobjects, unformed writes emit
+`invalidate(^P.owned.any)` (covering `Core.MaybeUnformed`'s `may_overlap owned
+^Elt` so handles in `^P.Elt` are invalidated while shell pointers `^P
+Core.MaybeUnformed(T)*` stay valid; resetting a private `Core.MaybeUnformed`
+field requires `invalidate(^self.owned.any)` rather than `move_from(^self)`),
+and built-in widening to `Core.CppCompat.VoidBase*` requires `shared` to match
+while gating targets that are not always-const (const-preserving, mutable, or
 `shared`) on structural `Core.CppCompat.NonConst`:
 
 ```carbon
@@ -1705,15 +1704,19 @@ class BoxField {
 
 class PrivateUnformedSlot(^A of i32) {
   private var slot: Core.MaybeUnformed(^A i32*);
-  // ❌ Error: resetting a non-`owned` private `Core.MaybeUnformed` field to
-  // unformed requires `move_from(^self)` (or `may_overlap owned` with
-  // `invalidate`).
+  // ❌ Error: resetting `self.slot` emits `invalidate(^self.owned.any)`
+  // (covering `^self.slot.Elt.any`), which `BadClear(ref self)` omits.
   fn BadClear(ref self) {
+    Core.MakeUnformed(ref self.slot);
+  }
+  // ✅ Allowed: declaring `invalidate(^self.owned.any)` discharges handle
+  // invalidation on `self.slot`'s `may_overlap owned ^Elt` without `move_from(^self)`.
+  fn OkClear(ref self) invalidate(^self.owned.any) {
     Core.MakeUnformed(ref self.slot);
   }
 }
 
-class BoxReader(^A mutable of Core.MaybeUnformed(box(i32))) {
+class BoxReader(^A mutable of box(i32)) {
   fn Make(^A ref b: box(i32)) -> Self { return {.p = &b}; }
   fn Read(self) -> i32 { return **self.p; }
   private var p: ^A box(i32)*;
@@ -1782,17 +1785,18 @@ fn MaybeUnformedConversions(ref items: buf(box(i32)), ref w: BoxField) {
   // ❌ Error: `y` was demoted to maybe unformed by `Core.MakeUnformed(ref *pu)`.
   TakesInt(y);
 
-  // `move_from` across calls also invalidates external-place-set wrappers
-  // (even when `^A` is typed `of Core.MaybeUnformed(box(i32))`), while leaving
-  // built-in `Core.MaybeUnformed(box(i32))*` pointers valid:
+  // `Core.MaybeUnformed(T)` owns its inline formed payload in
+  // `may_overlap owned ^Elt of T;`, so `ClobberUnformed(pub)` emits
+  // `invalidate(^*pub.owned.any)` (covering `^yb.Elt.any`), invalidating
+  // `reader` (`^yb.Elt`) while leaving shell pointer `pub` (`^yb`) valid:
   var yb: Core.MaybeUnformed(box(i32));
   let pub: ^yb Core.MaybeUnformed(box(i32))* = &yb;
   yb = box(i32).Make(42);
-  let reader: BoxReader(^yb) = BoxReader(^yb).Make(ref yb);
+  let reader: BoxReader(^yb.Elt) = BoxReader(^yb.Elt).Make(ref (yb as box(i32)));
   ClobberUnformed(pub);
-  // ❌ Error: `ClobberUnformed` emitted `move_from(^*pub)`, invalidating `reader`.
+  // ❌ Error: `ClobberUnformed` emitted `invalidate(^*pub.owned.any)`, invalidating `reader`.
   Core.Print(reader.Read());
-  // ✅ Allowed: built-in `Core.MaybeUnformed(box(i32))*` pointer `pub` stays valid.
+  // ✅ Allowed: shell pointer `pub` (`^yb`) stays valid; untracked `*pub = ...` uses Rule 3.
   *pub = box(i32).Make(7);
 }
 
@@ -1934,10 +1938,9 @@ fn OkGenericSharedVoid[T: Core.CppCompat.NonConst, shared ^S](p: shared ^S T*)
 conversions keeps `alias ^Elts = ^alloc.Elts.(as T);` valid while blocking
 unformed overwrites through `&items.Ref(0)`, local `let ref` and escaping
 wrapper/pointer laundering (`TakeUnformedAddr`, `WrapUnformed`), hidden unformed
-writes to non-`owned` private `Core.MaybeUnformed` fields
-(`PrivateUnformedSlot.BadClear`), cross-call `move_from` clobbers of
-external-place-set wrappers (`BoxReader(^yb)` even with `^A` typed `of
-Core.MaybeUnformed(box(i32))`), and C++ `const` stripping through `s.k`, `o.s`,
+writes to private `Core.MaybeUnformed` fields (`PrivateUnformedSlot.BadClear`),
+cross-call clobbers of `^yb.Elt` handles (`BoxReader(^yb.Elt)` by way of
+`may_overlap owned ^Elt`), and C++ `const` stripping through `s.k`, `o.s`,
 `MyConstAdapter`, concrete or checked-generic `Core.UnformedInit` / `Core.Move`
 `impl`s, temporary `~` moves, or `OverwriteUnformed`. Built-in
 qualifier-preserving `VoidBase*` widening gated on structural
@@ -1947,24 +1950,27 @@ qualifier-preserving `VoidBase*` widening gated on structural
 and blocks checked-generic const-stripping through
 `Wrapper(Core.CppCompat.Const(i32)).Ptr()`.
 
-### 20. Three-state initialization tracking, `Core.AssignToUnformedWith`, typed `init`, and `Core.MaybeUnformed` constraints
+### 20. Three-state initialization tracking, `Core.AssignToUnformedWith`, single-layer `Core.MaybeUnformed`, and typed `init`
 
-Tests the five rules adopted from pending PR `#7640` and their safety-model
-guards
+Tests the unformed-state, assignment, and single-layer tracking rules
 ([initialization.md](initialization.md#unformed-state-and-runtime-enforcement),
 [initialization.md](initialization.md#flow-sensitive-tracking-and-uninitialized-declarations)):
-`Core.MaybeUnformed(T)` requires `T: Core.UnformedInit` (arbitrary-`T` storage
-uses `Core.Storage(T)`), user `impl`s of `Core.Default` and
-`Core.AssignUnformedWith` cannot target or instantiate to
-`Core.MaybeUnformed(`...`)` (while `Core.AssignWith`, `Core.ImplicitAs`, and
-`Core.As` remain open, with `Core`'s `final match_first` forwarding block on
+non-idempotent `class Core.MaybeUnformed(T: Core.UnformedInit)` requires
+`T: Core.UnformedInit` (arbitrary-`T` storage uses `Core.Storage(T)`), user
+`impl`s of `Core.Default` and `Core.AssignUnformedWith` require a concrete
+non-`Core.MaybeUnformed` root type on `Self` after stripping any leading
+`partial` qualifier (while `Core.AssignWith`, `Core.ImplicitAs`, and `Core.As`
+remain open, with `Core`'s `final match_first` forwarding block on
 `Core.AssignWithPrimitive` aligning generic and concrete `=` without minting
-_definitely initialized_ state), typed `init(^param)` rejects
-idempotence and two-type covariant-`init` bypasses, `Core.AssignUnformedWith`
-enforces unannotated non-escaping `ref self`, simple assignment selects formed
-versus direct-init versus `Core.AssignToUnformedWith` using `lhs`'s post-`rhs`
-flow state, broad and `Unlock()` demotion protect `_definitely unformed_`
-places, and `Core.MaybeUnformed(T)` does not forward `Core.IsUnformed`:
+_definitely initialized_ state), single-layer _definitely initialized_ proofs
+and `F(P)` safe-adapter equivalence block nested `Core.MaybeUnformed`,
+safe-adapter (`m as WrapMaybe` and `w as Core.MaybeUnformed(U)`), and
+covariant-`init` bypasses, `Core.AssignUnformedWith` enforces unannotated
+non-escaping `ref self`, simple assignment selects formed versus direct-init
+(excluding user-defined `Core.AssignUnformedWith` and opaque generic witnesses)
+versus `Core.AssignToUnformedWith` using `lhs`'s post-`rhs` flow state, broad
+and `Unlock()` demotion protect _definitely unformed_ places, and
+`Core.MaybeUnformed(T)` does not forward `Core.IsUnformed`:
 
 ```carbon
 class NoUnformedHandle {
@@ -1977,8 +1983,9 @@ class NoUnformedHandle {
 // `Core.Storage(NoUnformedHandle)` for arbitrary-`T` backing storage).
 fn BadMaybeUnformed(ref m: Core.MaybeUnformed(NoUnformedHandle));
 
-// ❌ Error: user `impl`s of `Core.Default` whose `Self` type structure is a
-// bare type parameter or `Core.MaybeUnformed(...)` are rejected (orphan-safe;
+// ❌ Error: user `impl`s of `Core.Default` whose `Self` evaluated type
+// structure (after stripping leading `partial`) is a type parameter,
+// associated type, or `Core.MaybeUnformed(U)` are rejected (orphan-safe;
 // breaks no open blankets).
 impl Core.MaybeUnformed(box(i32)) as Core.Default {
   fn Op() -> Core.MaybeUnformed(box(i32)) {
@@ -1987,9 +1994,9 @@ impl Core.MaybeUnformed(box(i32)) as Core.Default {
 }
 
 // ✅ Allowed to declare (keeps open-world `ImplicitAs`/`As` blankets legal),
-// but initializing a local by way of a user `Core.ImplicitAs` (rather than built-in
-// `T -> Core.MaybeUnformed(T)`) leaves it `_maybe unformed_`, not
-// `_definitely initialized_`:
+// but initializing a local by way of a user `Core.ImplicitAs` (rather than
+// built-in `T -> Core.MaybeUnformed(T)` or `Core`'s `final` `ImplicitAs`
+// blanket) leaves it `_maybe unformed_`, not `_definitely initialized_`:
 impl i32 as Core.ImplicitAs(Core.MaybeUnformed(box(i32))) {
   fn Convert(self) -> Core.MaybeUnformed(box(i32)) {
     return box(i32).impl(Core.UnformedInit.Op)();
@@ -2002,19 +2009,19 @@ fn RejectUserImplicitAsInit() {
 }
 
 // ❌ Error: `init(^param)` requires a parameter syntactically typed
-// `Core.MaybeUnformed(X)` (and checked at call sites for singleton `^param`
-// with selected `impl`'s `X == T`, excluding covariant `init` from two-type
-// `impl` lookup).
+// `Core.MaybeUnformed(X)` (checked at call sites for singleton `^param`
+// with selected `impl`'s `X` safe-adapter equivalent to `F(P)`, excluding
+// covariant `init` from two-type `impl` lookup).
 fn BadGenericInit[U: type](ref x: U) init(^x) {}
 
 interface Initer {
-  fn DoInit(ref p: Core.MaybeUnformed(Self)) init(^p);
+  fn DoInit(ref p: Core.MaybeUnformed(Self)) init(^p) invalidate(^p.owned.any);
 }
 impl Core.MaybeUnformed(box(i32)) as Initer {
-  fn DoInit(ref p: Core.MaybeUnformed(Self)) init(^p) {}
+  fn DoInit(ref p: Core.MaybeUnformed(Self)) init(^p) invalidate(^p.owned.any);
 }
 fn RejectCovariantTwoTypeInit() {
-  var b: box(i32);  // `_definitely unformed_`
+  var b: box(i32);  // definitely unformed
   // ❌ Error: `Initer.DoInit` has covariant `init(^p)` on `Core.MaybeUnformed(Self)`,
   // so restrictive `box(i32)` cannot match `impl Core.MaybeUnformed(box(i32))`.
   box(i32).(Initer.DoInit)(ref b);
@@ -2094,6 +2101,112 @@ fn ForwardMaybeUnformedAssign(ref valid: i32) {
   mp.((Core.MaybeUnformed(i32*)).impl(Core.AssignWith(i32*).Op))(&valid);
 }
 
+// Single-layer definitely-initialized proofs (nested `Core.MaybeUnformed`,
+// `Core.MaybeUnformed` fields, safe-adapter casts in both directions,
+// `may_overlap owned ^Elt` live-handle invalidation, and `move_from`):
+class WrapMaybeBox {
+  adapt Core.MaybeUnformed(box(i32));
+  fn Empty() -> Self {
+    return box(i32).impl(Core.UnformedInit.Op)() as Self;
+  }
+  impl as Core.AssignWith(Self) {
+    fn Op(ref self, var other: Self) invalidate(^self.owned.any);
+  }
+}
+class StructWithMaybe {
+  var slot: Core.MaybeUnformed(i32);
+}
+fn InitWrapMaybe(ref w: Core.MaybeUnformed(WrapMaybeBox))
+    init(^w) invalidate(^w.owned.any);
+fn InitNestedMaybe(ref m: Core.MaybeUnformed(Core.MaybeUnformed(box(i32))))
+    init(^m) invalidate(^m.owned.any);
+
+// ❌ Error: mutating caller-reachable `m` through `m as WrapMaybeBox` acts as
+// a transition-to-unformed operation on `m` and requires `move_from(^m)`.
+fn BadMissingMoveFrom(ref m: Core.MaybeUnformed(box(i32)))
+    invalidate(^m.owned.any) {
+  (m as WrapMaybeBox) = WrapMaybeBox.Empty();
+}
+
+// `may_overlap owned ^Elt` closes cross-function and checked-generic exploits:
+interface BadNoInvalidateIniter {
+  fn DoInit(ref self: Core.MaybeUnformed(Self)) init(^self);
+}
+// ❌ Error: `Core.MaybeUnformed(^A i32*)` has `may_overlap owned ^Elt`, so
+// `Core.MaybeUnformed(Self)` assignment emits non-empty `invalidate(^self.owned.any)`.
+impl forall [^A] Core.MaybeUnformed(^A i32*) as BadNoInvalidateIniter {
+  fn DoInit(ref self: Core.MaybeUnformed(Self)) init(^self) {
+    var empty: Core.MaybeUnformed(^A i32*);
+    self = empty;
+  }
+}
+
+fn SingleLayerProofs() {
+  var inner: Core.MaybeUnformed(i32);  // definitely unformed
+  // Outer layer holds a formed `Core.MaybeUnformed(i32)` (definitely initialized),
+  // but stripping one layer leaves the inner `Core.MaybeUnformed(i32)` maybe unformed.
+  var outer: Core.MaybeUnformed(Core.MaybeUnformed(i32)) = inner;
+  let unwrapped: Core.MaybeUnformed(i32) = outer as Core.MaybeUnformed(i32);
+  // ❌ Error: `unwrapped` starts maybe unformed, not definitely initialized.
+  TakesInt(unwrapped);
+
+  // `Core.MaybeUnformed` field on a formed struct starts maybe unformed:
+  var st: StructWithMaybe = {.slot = i32.impl(Core.UnformedInit.Op)()};
+  // ❌ Error: `st.slot` starts maybe unformed even though `st` is formed.
+  TakesInt(st.slot);
+
+  // Forward safe-adapter cast `w as Core.MaybeUnformed(box(i32))` is a distinct
+  // deeper tracked place `P_inner` starting maybe unformed; initializing it
+  // yields `^w.Elt` handles invalidated by outer `w = ...` (`invalidate(^w.owned.any)`):
+  var w: WrapMaybeBox = WrapMaybeBox.Empty();
+  let ref wf: Core.MaybeUnformed(box(i32)) = w as Core.MaybeUnformed(box(i32));
+  // ❌ Error: `wf` starts maybe unformed even though `w` is formed.
+  let bad_fwd: box(i32) = wf as box(i32);
+  (w as Core.MaybeUnformed(box(i32))) = box(i32).Make(9);
+  let p_w: ^w.Elt box(i32)* = &((w as Core.MaybeUnformed(box(i32))) as box(i32));
+  w = WrapMaybeBox.Empty();  // Emits `invalidate(^w.owned.any)` -> invalidates `p_w`.
+  // ❌ Error: `p_w` (`^w.Elt`) was invalidated by outer overwrite `w = ...`.
+  Core.Print(**p_w);
+
+  // Passing `m: Core.MaybeUnformed(box(i32))` converted to
+  // `ref Core.MaybeUnformed(Core.MaybeUnformed(box(i32)))` proves only a formed
+  // `Core.MaybeUnformed(box(i32))` (not `F(m) = box(i32)`), leaving `m` maybe unformed.
+  var m: Core.MaybeUnformed(box(i32));
+  InitNestedMaybe(ref m);
+  // ❌ Error: `m` is maybe unformed.
+  let bad1: box(i32) = m as box(i32);
+
+  // Reverse safe-adapter cast `m as WrapMaybeBox`: `WrapMaybeBox` is
+  // safe-adapter equivalent to `Core.MaybeUnformed(box(i32))`, not
+  // `F(m) = box(i32)`, so `init` and `=` through `m as WrapMaybeBox` demote `m`
+  // and emit `invalidate(^m.owned.any)`, invalidating `^m.Elt` handles.
+  InitWrapMaybe(ref (m as WrapMaybeBox));
+  // ❌ Error: `m` remains maybe unformed.
+  let bad2: box(i32) = m as box(i32);
+  m = box(i32).Make(1);  // ✅ `F(m) = box(i32)` -> definitely initialized.
+  let p_live: ^m.Elt box(i32)* = &(m as box(i32));
+  (m as WrapMaybeBox) = WrapMaybeBox.Empty();  // Demotes `m` and invalidates `p_live`.
+  // ❌ Error: `m` was demoted and `p_live` (`^m.Elt`) was invalidated.
+  let bad3: box(i32) = m as box(i32);
+  Core.Print(**p_live);
+}
+
+// Rule 2 never elides a user-defined `Core.AssignUnformedWith` (routes through
+// Rule 3 and invokes the custom `AssignUnformedWith` witness):
+class CustomAssignInt {
+  var n: i32;
+  final unsafe impl as Core.UnformedNoop { where StructT = {}; where Value = {}; }
+  impl as Core.AssignUnformedWith(Self) {
+    fn Op(ref self: Core.MaybeUnformed(Self), other: Self)
+        init(^self) invalidate(^self.owned.any);
+  }
+}
+fn Rule2RespectsCustomAssignUnformed(src: CustomAssignInt) {
+  var dst: CustomAssignInt;  // definitely unformed
+  // Selects Rule 3 (calling custom `Core.AssignUnformedWith`, not Rule 2 elision).
+  dst = src;
+}
+
 // `Core.MaybeUnformed(T)` does NOT implement `Core.IsUnformed`:
 fn CheckUnformedExplicit(v: Core.MaybeUnformed(box(i32))) -> bool {
   // ✅ Invoke `box(i32)`'s `Core.IsUnformed` directly (not on `MaybeUnformed`).
@@ -2101,19 +2214,25 @@ fn CheckUnformedExplicit(v: Core.MaybeUnformed(box(i32))) -> bool {
 }
 ```
 
-**Explanation:** Constraining `Core.MaybeUnformed(T)` to `T: Core.UnformedInit`
+**Explanation:** Constraining non-idempotent
+`class Core.MaybeUnformed(T: Core.UnformedInit)` to `T: Core.UnformedInit`
 closes the non-trivial destruction hole on arbitrary types (`NoUnformedHandle`)
-while moving container backing storage (`OnceCell`, `Core.Buf`) to
-`Core.Storage(T)`. Forbidding user `impl`s on `Core.MaybeUnformed(`...`)` for
-`Core.Default`, keeping user `Core.ImplicitAs` results `_maybe unformed_` (so
-open-world `AssignWith`/`ImplicitAs`/`As` blankets remain legal), and enforcing
-typed `init` plus the two-type covariant-`init` exclusion close idempotence and
+while preserving checked-generic substitution and moving container backing
+storage (`OnceCell`, `Core.Buf`) to `Core.Storage(T)`. Requiring a concrete
+non-`Core.MaybeUnformed` root type on `Self` for `Core.Default` and
+`Core.AssignUnformedWith`, keeping user `Core.ImplicitAs` results
+_maybe unformed_ (so open-world `AssignWith`/`ImplicitAs`/`As` blankets remain
+legal), and enforcing single-layer `F(P)` safe-adapter equivalence on `=`, `as`,
+fields (`StructWithMaybe`), safe adapters in both directions (`WrapMaybeBox`),
+typed `init`, live-handle invalidation, `move_from`, and the two-type
+covariant-`init` exclusion close nested `Core.MaybeUnformed` and
 unformed-minting bypasses. Post-`rhs` 3-state `=` dispatch lets
-`PostRhsAndRule2Dispatch` skip `invalidate` on genuinely `_definitely unformed_`
-targets while routing `b = TakeAndMake(ref b)` safely through
-`Core.AssignToUnformedWith`. Keeping `Core.IsUnformed` off
-`Core.MaybeUnformed(T)` avoids conflating `.Some(unformed)` with `.None` in
-`Core.Optional(Core.MaybeUnformed(T))`.
+`PostRhsAndRule2Dispatch` skip `invalidate` on genuinely _definitely unformed_
+eligible targets (while never eliding a user-defined `Core.AssignUnformedWith`
+such as `CustomAssignBox` or an opaque generic witness) and routes
+`b = TakeAndMake(ref b)` safely through `Core.AssignToUnformedWith`. Keeping
+`Core.IsUnformed` off `Core.MaybeUnformed(T)` avoids conflating
+`.Some(unformed)` with `.None` in `Core.Optional(Core.MaybeUnformed(T))`.
 
 ## Terse `=>` returns
 

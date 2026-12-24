@@ -285,11 +285,12 @@ constraint Core.AssignWith(U: type) {
   extend require impls Core.AssignWithPrimitive(exttype(val U));
 }
 
-// Safe uniform assignment valid on both unformed and formed targets. `impl`s
-// whose `Self` type structure is a bare type parameter or
-// `Core.MaybeUnformed(T)` are rejected (requiring a concrete
-// non-`Core.MaybeUnformed` root type on `Self`); `ref self` must remain
-// unannotated and function-scoped non-escaping.
+// Safe uniform assignment valid on both unformed and formed targets. After
+// stripping any leading `partial` qualifier, the evaluated type structure of
+// `Self` must have a concrete non-`Core.MaybeUnformed` root type (rejecting a
+// type parameter, associated type, or `Core.MaybeUnformed(U)` at its
+// declaration); `ref self` must remain unannotated and function-scoped
+// non-escaping.
 interface Core.AssignUnformedWithPrimitive(implicit_into U: Core.ExtType) {
   require impls Core.UnformedInit;
   fn Op(ref self: Core.MaybeUnformed(Self), fwd other: U)

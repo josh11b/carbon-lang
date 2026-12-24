@@ -152,9 +152,9 @@ flow-sensitive state for these two-type properties:
     the interface has no covariant `Self` output (explicitly excluding
     `Core.AssignWithPrimitive` / `Core.AssignWith`, whose `Core.MaybeUnformed`
     forwarding `impl` routes through `T as Core.AssignToUnformedWith`, and
-    interfaces declaring `init(^param)` on `Core.MaybeUnformed(Self)`, so an
-    idempotent `Core.MaybeUnformed(T)` `impl` cannot discharge `init` as a no-op
-    for `T`).
+    interfaces declaring `init(^param)` on `Core.MaybeUnformed(Self)`, so a
+    `Core.MaybeUnformed(T)` `impl` whose `init` proves only a formed
+    `Core.MaybeUnformed(T)` cannot mint a formed `T`).
 -   A query with the uncertain type (`Core.MaybeUnformed(T)`) matches only
     `impl`s for the uncertain type, giving developers a way to pick the
     uncertain overload when both exist.

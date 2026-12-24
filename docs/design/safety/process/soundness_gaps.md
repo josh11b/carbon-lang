@@ -2172,19 +2172,19 @@ and
     arguments only, forbidding local `let ref`, escaping returns/parameters, and
     types with transitive `Core.CppCompat.Const` subobjects; mutable
     `T* -> Core.MaybeUnformed(T)*` and untracked or escaping mutable refs
-    require `unsafe as`), requires `T: Core.UnformedInit` for safe
-    `MakeUnformed()`, `Core.MaybeUnformed(T) as Core.UnformedInit`, and safe
-    in-place assignment to `Core.MaybeUnformed(T)`, runs `T`'s destruction
-    invalidation (`invalidate(^P.owned.any)`), requires `move_from` for
-    caller-reachable places (including non-`owned` private `Core.MaybeUnformed`
-    fields unless backed by an `owned` place set with `invalidate`), invalidates
-    overlapping pointers, references, non-copying values, and external-place-set
-    wrappers (leaving valid only built-in `Core.MaybeUnformed(T)*` pointers and
-    `Core.MaybeUnformed(T)` references, including across calls by way of
-    `move_from`), and keeps built-in (non-`Core.ImplicitAs`/`As`) flow-checked
-    implicit or `as T` `Core.MaybeUnformed(T) -> T` on tracked
-    definitely-initialized places with `unsafe as T` as the escape hatch (noting
-    the open delta against `#7640`'s explicit `as T`).
+    require `unsafe as`), constrains `Core.MaybeUnformed(T)` itself to
+    `T: Core.UnformedInit`, declares `may_overlap owned ^Elt of T;` on
+    `Core.MaybeUnformed(T)` (so flow-checked `Core.MaybeUnformed(T) -> T` yields
+    a place in `^m.Elt`, overwriting or unforming `Core.MaybeUnformed(T)` or an
+    enclosing adapter/composite emits `invalidate(^self.owned.any)` invalidating
+    live `^Elt` handles while leaving `^m Core.MaybeUnformed(T)*` shell pointers
+    valid, and private `Core.MaybeUnformed` fields discharge invalidation with
+    `invalidate(^self.owned.any)` rather than `move_from(^self)`), requires
+    `move_from` for direct caller-reachable transitions to unformed, and keeps
+    built-in (non-`Core.ImplicitAs`/`As`) flow-checked implicit or `as T`
+    `Core.MaybeUnformed(T) -> T` on tracked definitely-initialized places with
+    `unsafe as T` as the escape hatch (noting the open delta against `#7640`'s
+    explicit `as T`).
 
 Original gap description:
 
@@ -3330,9 +3330,11 @@ fn ReadUninit() -> i32 {
 }
 ```
 
-**Progress (`2026-12-19`):** Caller-side singleton checking (`^param` must
-substitute to singleton `^y` with `X == T`; multi-place substitutions do not
-mark places `_definitely initialized_`) is now specified in
+**Progress (`2026-12-19`, updated `2026-12-24`):** Caller-side singleton
+checking (`^param` must substitute to singleton `^P` with `X` safe-adapter
+equivalent to `P`'s target formed type `F(P)`; multi-place substitutions do not
+mark places _definitely initialized_, and non-equivalent `X` acts as a
+transition-to-unformed operation) is now specified in
 [initialization.md](../initialization.md#initialization-and-move-from-effects).
 Remaining open: callee-side verification of `init(^*p)` (rejecting `init(^A)` on
 non-singleton `^A` and requiring initialization strictly through the entry value
