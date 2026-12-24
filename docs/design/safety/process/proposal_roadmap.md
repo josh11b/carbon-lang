@@ -85,9 +85,10 @@ focused, incremental upstream proposals (plus one post-proposal plain PR for
     language specification docs across four dependency layers (starting
     directly with concrete place-set syntax and `const` rather than an abstract
     meta-doc proposal). `ExtRet` is a general-Carbon follow-on to `#5389` ahead
-    of `P16`. `P21a` lands safety updates to standard `Core` interfaces
-    ([core_interfaces.md](../core_interfaces.md) plus non-safety `/docs/design/`
-    operator and interface docs) separately from `P21b`, which lands
+    of `P16`. `P21a` lands safety updates to standard `Core` interfaces directly
+    in existing non-safety `/docs/design/` operator and interface docs (staged
+    in [core_interfaces.md](core_interfaces.md)) separately from `P21b`, which
+    lands
     [library_examples.md](../library_examples.md) whole as a zero-decision
     standard-library class reference catalog; [test_cases.md](../test_cases.md)
     lands last as a **plain non-proposal PR** to guide toolchain implementation.
@@ -124,8 +125,8 @@ focused, incremental upstream proposals (plus one post-proposal plain PR for
         into `Core.ExtReturn` for higher-order functions, while `()`-returning
         operators use plain associated `Core.Effect`), `P17` (`shared` in
         `Core.Deref` `ResultExtType`), `P21a` (comprehensive safety updates to
-        standard `Core` interfaces in `core_interfaces.md`), and `P21b`
-        (`library_examples.md`). `P11`
+        standard `Core` interfaces staged in `process/core_interfaces.md`), and
+        `P21b` (`library_examples.md`). `P11`
         states only the conceptual rule that safety effects attach to a
         function's extended return and does not depend on `#5389` or reified
         `Core.ExtReturn`.
@@ -138,7 +139,7 @@ focused, incremental upstream proposals (plus one post-proposal plain PR for
         place sets, `init`/`move_from` safety effects, flow-sensitive hardening
         sites, unformed assignment, and raw storage, and `P19` builds on
         `#7640`'s `unsafe adapt`.
--   **Single-topic coherence:** Fourteen of the 23 landing-target files land
+-   **Single-topic coherence:** Thirteen of the 22 landing-target files land
     whole in a single PR. Nine multi-part documents split along clean
     conceptual seams (`places.md`, `mutability.md`, `type_erasure.md`,
     `alias_tracking.md`, `flow_sensitivity.md`, `safety_effects.md`,
@@ -149,8 +150,9 @@ focused, incremental upstream proposals (plus one post-proposal plain PR for
     `CallPrimitive` in `ExtRet`/`P16`) so Layers 1-3 remain closed-world, while
     `P21a` owns the dedicated standard-`Core`-interfaces sweep (remaining
     operator interfaces plus coordinated associated `Core.Effect` /
-    `Core.ExtReturn` updates across `Core` interfaces) and lands
-    [core_interfaces.md](../core_interfaces.md) whole.
+    `Core.ExtReturn` updates across `Core` interfaces, staged in
+    [core_interfaces.md](core_interfaces.md) and landing directly in the
+    corresponding `/docs/design/` docs).
 -   **Normative closed-world inputs:** Every concept, keyword, place-set form,
     capability, safety effect, relative Markdown link, and deciding rationale
     input used normatively in proposal `P` exists on `trunk`, in `P`, or in a
@@ -233,8 +235,8 @@ than raw line count:
     [library_examples.md](../library_examples.md) (`P21b`, ~1,603 lines, 0 new
     decisions) lands whole as a dedicated standard-library class catalog without
     artificial mid-catalog splits (separate from `P21a`, which carries real
-    safety decisions for standard `Core` interfaces in
-    [core_interfaces.md](../core_interfaces.md)).
+    safety decisions for standard `Core` interfaces staged in
+    [core_interfaces.md](core_interfaces.md)).
     [test_cases.md](../test_cases.md) (`TC`, ~2,566 lines, 0 new decisions)
     lands last as a **plain non-proposal PR** after stripping working-branch
     links.
@@ -383,7 +385,7 @@ phase's retroactive-risk tier before drafting the proposals it unlocks:
     (`#1`, `#44`, `#7`, `#8`, `#10`, plus `#46`'s C++ `const&` part), remaining
     Layer 4 blockers (`#2`-`#5`, `#9`, `#11`, `#48`), and the open
     operator/interface effect choices in
-    [core_interfaces.md](../core_interfaces.md#operator-interfaces), then run
+    [core_interfaces.md](core_interfaces.md#operator-interfaces), then run
     `P21a` (off `P16`, `P17`), `P19`, and `P20` in parallel, joining `P19` and
     `P21a` at `P21b`.
 5.  **Post-proposal plain PR (`TC`):** After `P20` and `P21b` land, strip
@@ -419,7 +421,7 @@ phase's retroactive-risk tier before drafting the proposals it unlocks:
 | `P18` | L3 | `P17` | Data-race safety II: Core.Mutex, guarded variables, and globals | 445 (280+30) | 5+2/4 | 774 / 879 | #24, #25, #35, #42, #51 |
 | `P19` | L4 | `P18` | C++ interoperability and permissive mode | 1020 (830+55) | 5+0/0 | 1298 / 1384 | #1, #2, #3, #4, #5, #44, #46, #48, #6 (open) |
 | `P20` | L4 | `P16`, `P18` | Rust interoperability | 336 (171+30) | 0+0/1 | 356 / 356 | #7, #8, #9, #10, #11, #47, #49, #50, #12 (open) |
-| `P21a` | L4 | `P16`, `P17` (uses `#5389`, `#7640`) | Safety updates to standard `Core` interfaces | 731 (516+80) | open in doc | 731+ (TBD) | None (9 secondary) |
+| `P21a` | L4 | `P16`, `P17` (uses `#5389`, `#7640`) | Safety updates to standard `Core` interfaces (non-safety `/docs/design/`) | ~450 (0+~315) | open in doc | ~450+ (TBD) | None (9 secondary) |
 | `P21b` | L4 | `P19`, `P21a` | Standard-library safety examples | 1603 (1453+15) | 0 | 1603 (catalog) | #71 (open) |
 | `TC` | Plain PR | `P20`, `P21b` | Regression and implementation test suite (`test_cases.md`) | 2566 (2561+5) | 0 | 2566 (plain PR) | None |
 
@@ -448,18 +450,18 @@ Column key for the last four columns:
 
 ### Safety design docs (`docs/design/safety/`)
 
-Fourteen of the 23 landing-target documents land whole in a single PR
+Thirteen of the 22 landing-target documents land whole in a single PR
 (`terminology.md`, `erasure.md`, `ownership.md`, `mechanisms.md`,
 `temporal_safety.md`, `single_ownership.md`, `inheritance.md`,
 `higher_order_functions.md`, `cpp_interop.md`, `rust_interop.md`,
-`core_interfaces.md`, `library_examples.md`, `test_cases.md` [plain PR], and
-`trunk`'s `README.md`). Nine documents split sections along conceptual seams;
+`library_examples.md`, `test_cases.md` [plain PR], and `trunk`'s `README.md`).
+Nine documents split sections along conceptual seams;
 the table below tracks both split sections and lightweight cross-link or
 example upgrades (all strictly from descendants of each seeding proposal):
 
 | Document | Seeding PR | Split sections or lightweight incremental updates by later proposals |
 | :--- | :--- | :--- |
-| [README.md](../README.md) | `P0` (`trunk`) | `P1` editorial cleanups; `P1`, `P3`, `P4`, `P5`, `P7`, `P11`, `P12a`, `P13`, `P14`, `P15`, `P16`, `P17`, `P19`, `P20`, `P21a`, `P21b`, and plain PR `TC` (optional) each add their own document link. |
+| [README.md](../README.md) | `P0` (`trunk`) | `P1` editorial cleanups; `P1`, `P3`, `P4`, `P5`, `P7`, `P11`, `P12a`, `P13`, `P14`, `P15`, `P16`, `P17`, `P19`, `P20`, `P21b`, and plain PR `TC` (optional) each add their own document link. |
 | [terminology.md](../terminology.md) | `P0` (`trunk`) | `P1` missing-period editorial cleanup. |
 | [places.md](../places.md) | `P1` (split) | `P2` (`Place-set parameter declarations`, const-preserving, const-preserving `VoidBase*` widening, `^default`); `P3` (`Place sets in returns`, `Comparison with Rust lifetime elision`, `Associated place-set constants`, `Future work`, `val` returns [L261-263], `Core.ExtType`/`#5389` note [L270-278], `.any` equality, `#future-work` links); `P4` (`Place-set shortcuts`, bare `^`, `[[disjoint]]`/`[[may_overlap]]`/`<=`, shorthand in `Type equality`, implicit intro at L701); `P5` (`Terse => returns` + copying `val`-return clarification, `flow_sensitivity.md`/`erasure.md` links at L66-67, L278); `P6` (covariant union deduction at L203-210, `^A <= ^B` `VoidBase*` widening, invariant-position deduction note at L661-664, `PickRef` pointer-union illustration in `Terse => returns`); `P7` (`owned`, `^unsafe`, `Core.Box`/`^x.owned.any`); `P8` (`Forward-declared` whole including `Forward-declaring owning place sets`, `Acyclicity`, L1019, and `#class-members-and-declaration-ordering` link / declared public member place-set note in `Terse => returns` and `Future work`); `P9` (`Infinite regular place sets` with `ListNode`/`Core.Box`); `P10` (`Value returns`/`Value parameters` borrow links); `P11` (`safety_effects.md` links including conceptual extended-return note at L279-282 and `Terse => returns` open question, `RingQueue` `invalidate`); `P12a` (`~a`, `init`, `Core.MaybeUnformed` adapter); `P12b` (`Core.Storage` adapter in `^A.(as T)`); `P13` (`^return`, `Core.Buf` at L843, `Core.Buf`/`move`/`mix` acyclicity at L1118-1129, `~` and ownership-transfer notes in infinite sets); `P14` (`abstract`, `Core.Rc`); `P15` (downcasts, `dyn`); `P16` (reified `Core.ExtReturn` cross-references at L279-282 and `Terse => returns` open question); `P17` (`shared`, `shared` `VoidBase*` widening, `shared` qualifier mention in `Terse => returns`); `P18` (globals); `P19` (`Core.CppCompat.Const(T)` / `Core.CppCompat.NonConst` adapter and `VoidBase*` rules, C++ returns); `P21b` (`library_examples.md` link). |
 | [mutability.md](../mutability.md) | `P1` (split) | `P2` (const-preserving, parameter-decl link, and `^default` bullets, L258-282); `P3` (`Walkthrough` intro, `Const-preserving versus always-const APIs`, `Wrapper` `^A.any`, `Always-const returns`); `P8` (`let ^Sum` forward-declaration syntax/link, L326-328); `P10` (immutable borrows, `val` returns, copy-depth, `Two-type checking and impl lookup`, `Templates`, `Future work`); `P11` (`mechanisms.md` link, L247); `P12a` (`Core.MaybeUnformed` two-type contrast, L441-442); `P13` (`Core.Buf` copy-depth, `let ^M;` forward-declared link in `Future work` at L576-578); `P14` (`Core.Rc` copy-depth); `P16` (`Callbacks`); `P17` (`Core.Atomic`/`Core.Arc`/`shared`); `P18` (`Core.Mutex`, `structured-concurrency` link); `P19` (`Core.CppCompat.Const(T)`, C++ `const&`); `P20` (Rust `&T` future work). |
@@ -471,13 +473,12 @@ example upgrades (all strictly from descendants of each seeding proposal):
 | [mechanisms.md](../mechanisms.md) | `P11` (whole) | Lands with `P1`-`P7`, `P10`, `safety_effects.md`, and `temporal_safety.md` already present. `P12a` (`initialization.md` and `Core.MaybeUnformed` bullets); `P13` (upgrade Overview to `Core.Buf`, add `single_ownership.md` link); `P14`-`P17`, `P19`-`P20` add their own links as docs land. |
 | [safety_effects.md](../safety_effects.md) | `P11` (split) | Catalog starts with `invalidate(^A)`, `unknown`, and `[[overwrites]]`/`[[ignores]]`. Rows added by `P12a` (`init`, `move_from`, L105-108 examples), `P13` (`mix`, `move`, L50-55 examples, `places.md#return` link [L65-66], subsumption, 'before implied return effects' rule), `P16` (`Effect parameters and associated effects`, `effect(E)`, and reified `Core.ExtReturn` / `Core.CallPrimitive` details in `Overview`, `Syntax and placement` open question, and `Future work`), `P17` (`shared`), `P18` (lock acquire/release, `where locked`, `guarded`, `TryAcquireLock`), and `P19` (`destroy`, `unknown` C++ default, `captures`). |
 | [temporal_safety.md](../temporal_safety.md) | `P11` (whole) | `P12a` (`Core.MaybeUnformed`); `P13` (`Core.Buf` walkthroughs, `mix`/`move`); `P14` (`Core.Rc`); `P16` (HOF link); `P17` (`shared`); `P19` (C++ link); `P20` (Rust `&mut T` link); `P21b` (`library_examples.md` links). |
-| [initialization.md](../initialization.md) | `P12a` (split) | `P12b` (`Unformed state and runtime enforcement`, `Assignment to unformed and maybe-unformed targets`, `Raw-storage initialization, double-initialization, and moves`, plus `Core.Storage` and `AssignWithPrimitive` forwarding notes in `Core.MaybeUnformed(T)`); `P13` (upgrade `PairOfBoxes.Swap` to `move` and raw-storage to `Core.Buf`); `P14` (`Core.Rc` non-escaping `Core.MaybeUnformed` note); `P16` (`call`-constraint and callback clause in non-escaping `Core.MaybeUnformed`); `P17` (cross-thread link); `P18` (globals link); `P19` (`Core.CppCompat.Const` non-overwritability, permissive-mode `cpp_interop.md` link, and C++ non-destructive moves link); `P21a` (`core_interfaces.md` links); `P21b` (`library_examples.md` links). |
+| [initialization.md](../initialization.md) | `P12a` (split) | `P12b` (`Unformed state and runtime enforcement`, `Assignment to unformed and maybe-unformed targets`, `Raw-storage initialization, double-initialization, and moves`, plus `Core.Storage` and `AssignWithPrimitive` forwarding notes in `Core.MaybeUnformed(T)`); `P13` (upgrade `PairOfBoxes.Swap` to `move` and raw-storage to `Core.Buf`); `P14` (`Core.Rc` non-escaping `Core.MaybeUnformed` note); `P16` (`call`-constraint and callback clause in non-escaping `Core.MaybeUnformed`); `P17` (cross-thread link); `P18` (globals link); `P19` (`Core.CppCompat.Const` non-overwritability, permissive-mode `cpp_interop.md` link, and C++ non-destructive moves link); `P21b` (`library_examples.md` links). |
 | [single_ownership.md](../single_ownership.md) | `P13` (whole) | `P14` (arena-backed `Core.Rc` link); `P21b` (`library_examples.md` links). |
 | [multiple_ownership.md](../multiple_ownership.md) | `P14` (split) | `P17` (`Cross-thread safety`, `shared` paragraph [L208-210], and `Core.Arc` links); `P21b` (`library_examples.md` links). |
 | [inheritance.md](../inheritance.md) | `P15` (whole) | `P17` (`shared` base-class detail); `P19` (`extend unsafe base` C++ link). |
 | [higher_order_functions.md](../higher_order_functions.md) | `P16` (whole) | `P21b` (`library_examples.md` links at L56, 350). |
 | [data_race_safety.md](../data_race_safety.md) | `P17` (split) | `P18` (`Core.Mutex` walkthrough, `Value place sets and guarded fields`, `Core.ThreadGuard`/`Core.Mutex`/`guarded`, lock constraints/effects, `Globals`, `Structured concurrency`, plus `Counter`/`ShareArc` and `Unformed state` lock/global upgrades); `P19` (C++ globals link); `P21b` (`library_examples.md` links). |
-| [core_interfaces.md](../core_interfaces.md) | `P21a` (whole) | `P21b` (`library_examples.md` links to `Core.Box`, `Core.Rc`, `Core.Arc`, `Core.Optional`, and provisional-spellings table). |
 
 ### Non-safety `/docs/design/` updates
 
@@ -1521,8 +1522,8 @@ separate implementation follow-up work outside design proposals.
     adapter in `places.md#type-compatibility-and-aas-t`.
 -   **Closed-world deferrals and Workflow 4 notes:** Uses `Core.Box` in
     raw-storage examples until `Core.Buf` lands in `P13`, defers C++
-    non-destructive-move `cpp_interop.md` links to `P19`, `core_interfaces.md`
-    links to `P21a`, and `library_examples.md` links to `P21b`.
+    non-destructive-move `cpp_interop.md` links to `P19`, and
+    `library_examples.md` links to `P21b`.
 -   **Owned `decisions/` packets (3 new decided; 1 with `Agent analysis`):**
     -   [initialization.md](../decisions/initialization.md): Unformed-state
         `unsafe interface`s, `Core.IsUnformed` synthesis, and
@@ -2143,16 +2144,18 @@ separate implementation follow-up work outside design proposals.
     update resolves Gap `#44`)
 -   **Decision load and estimated size:** Open operator/interface effect
     decisions tracked in
-    [core_interfaces.md](../core_interfaces.md#operator-interfaces) (record
-    settled options in `decisions/` before drafting); **~731 spec+prose lines**
-    (135 proposal + 516 `core_interfaces.md` + ~80 incremental diffs across
-    existing `/docs/design/` operator/interface docs); **TBD total lines** once
-    `Alternatives considered` packets are drafted.
--   **Living design-doc sections owned:**
-    -   [core_interfaces.md](../core_interfaces.md) (whole file, 516L)
--   **Incremental updates to earlier docs:** Create `core_interfaces.md` whole,
-    add `core_interfaces.md` links to `README.md` and `initialization.md`, and
-    update non-safety `/docs/design/` operator and interface docs
+    [core_interfaces.md](core_interfaces.md#operator-interfaces) (record
+    settled options in `decisions/` before drafting); **~450 spec+prose lines**
+    (135 proposal + ~315 incremental diffs updating existing `/docs/design/`
+    operator/interface docs, staged in
+    [core_interfaces.md](core_interfaces.md) which does not itself land under
+    `docs/design/safety/`); **TBD total lines** once `Alternatives considered`
+    packets are drafted.
+-   **Living design-doc sections owned:** None under `docs/design/safety/`
+    (staged in non-landing [core_interfaces.md](core_interfaces.md); lands
+    directly in the existing `/docs/design/` operator and interface docs below).
+-   **Incremental updates to earlier docs:** Update non-safety `/docs/design/`
+    operator and interface docs
     ([arithmetic.md](/docs/design/expressions/arithmetic.md),
     [bitwise.md](/docs/design/expressions/bitwise.md),
     [comparison_operators.md](/docs/design/expressions/comparison_operators.md),
@@ -2172,16 +2175,15 @@ separate implementation follow-up work outside design proposals.
     `Core.AssignWithPrimitive` in `P6`/`P11`, unformed-state and
     unformed-assignment interfaces in `P12b`, `Core.DynamicDestroy` in `P15`,
     and `Core.CallPrimitive`/`Core.ExtReturn` in `ExtRet`/`P16`) so Layers 1-3
-    remain closed-world. `P21a` consolidates the full `Core` interface catalog
-    in `core_interfaces.md`, updates all remaining standard operator interfaces
+    remain closed-world. `P21a` applies the remaining updates staged in
+    [core_interfaces.md](core_interfaces.md) directly to the non-safety
+    `/docs/design/` docs -- updating all remaining standard operator interfaces
     (arithmetic, bitwise, comparison, compound assignment, `Inc`, `Dec`, and
-    `Core.Iterate`), and applies one coordinated associated-`Core.Effect` /
+    `Core.Iterate`) and applying one coordinated associated-`Core.Effect` /
     `Core.ExtReturn` policy across `Core.Destroy`, `Core.DynamicDestroy`,
     `Core.SelfDestruct`, `Core.Assign*WithPrimitive`, `Core.Copy`, `Core.Move`,
     `Core.Default`, `Core.Deref`, `Core.IndexWithPrimitive`, and
-    `Core.ImplicitAsPrimitive`. Defers `library_examples.md` class links in
-    `core_interfaces.md` (`Core.Box`, `Core.Rc`, `Core.Arc`, `Core.Optional`,
-    provisional spellings) to `P21b`.
+    `Core.ImplicitAsPrimitive`.
 -   **Owned `decisions/` packets:** None yet (cross-references `P16`'s
     [associated effects on interfaces](../decisions/erasure_and_polymorphism.md#associated-effects-on-interfaces-and-generic-move-invalidation)
     and `P12b`'s
@@ -2201,8 +2203,8 @@ separate implementation follow-up work outside design proposals.
     -   [library_examples.md](../library_examples.md) (whole file, 1453L)
 -   **Incremental updates to earlier docs:** Create `library_examples.md` whole
     in its complete, final form (zero placeholder rewrites or mid-section
-    splits), and add `library_examples.md` reference links to `README.md`,
-    `core_interfaces.md`, and earlier design docs.
+    splits), and add `library_examples.md` reference links to `README.md` and
+    earlier design docs.
 -   **Closed-world deferrals and Workflow 4 notes:** Dedicated end-of-pipeline
     standard-library class reference catalog (~1,603 lines, zero new language
     decisions; all standard `Core` interface safety updates land separately in

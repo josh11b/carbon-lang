@@ -28,15 +28,20 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
 ## Overview
 
-This document specifies safety updates to Carbon's standard `Core` interfaces
--- how dereferencing, indexing, destruction, initialization, copying, moving,
-iteration, conversions, assignment, calls, and arithmetic, bitwise, comparison,
-and compound-assignment operators interact with [place sets](places.md),
-[mutability](mutability.md), [safety effects](safety_effects.md), and
-[initialization safety](initialization.md). Full declarations of standard
+This working staging document (under `docs/design/safety/process/`, not a
+landing-target file under `docs/design/safety/`) collects safety updates to
+Carbon's standard `Core` interfaces that will land directly in the existing
+non-safety design documents under `/docs/design/` (see
+[the proposal roadmap](proposal_roadmap.md#non-safety-docsdesign-updates)). It
+tracks how dereferencing, indexing, destruction, initialization, copying,
+moving, iteration, conversions, assignment, calls, and arithmetic, bitwise,
+comparison, and compound-assignment operators interact with
+[place sets](../places.md), [mutability](../mutability.md),
+[safety effects](../safety_effects.md), and
+[initialization safety](../initialization.md). Full declarations of standard
 library classes and example containers implementing these interfaces live in
-[standard library API examples](library_examples.md); see
-[provisional spellings and conventions](library_examples.md#provisional-spellings-and-conventions)
+[standard library API examples](../library_examples.md); see
+[provisional spellings and conventions](../library_examples.md#provisional-spellings-and-conventions)
 for which interface names and annotations are provisional.
 
 ## `Core.Deref`
@@ -44,10 +49,10 @@ for which interface names and annotations are provisional.
 `Core.Deref` implements `*` and `->`. The `const ref self` receiver below is a
 provisional const-preserving safety update to `Core.Deref`: built-in pointers
 preserve their place set and mutability, single owners such as
-[`Core.Box`](library_examples.md#corebox) implement
+[`Core.Box`](../library_examples.md#corebox) implement
 `Op(const ref self) -> ^Elt ref T`, and multiple owners implement
-`Op(self) -> ^Q ref T` ([`Core.Rc`](library_examples.md#corerc)) or
-`Op(self) -> shared ^Q ref T` ([`Core.Arc`](library_examples.md#corearc)).
+`Op(self) -> ^Q ref T` ([`Core.Rc`](../library_examples.md#corerc)) or
+`Op(self) -> shared ^Q ref T` ([`Core.Arc`](../library_examples.md#corearc)).
 Generalizing `Core.Deref` onto `Core.ExtType` (parameterizing
 `Self: Core.ExtType` and outputting `ResultExtType: Core.ExtType` carrying place
 sets, always-const/const-preserving, and `shared` qualifiers) unifies value
@@ -98,7 +103,7 @@ Accepted destructor syntax uses `fn destroy`; the safety documents use
 `impl as Core.Destroy` as placeholder interface syntax to attach trailing
 `invalidate(`...`)` effects (shown below with `invalidate(^self.owned.any)` so
 owning implementations satisfy
-[interface and implementation matching](safety_effects.md#interface-and-implementation-matching),
+[interface and implementation matching](../safety_effects.md#interface-and-implementation-matching),
 though that placeholder bound does not cover destructors that invalidate
 external owners). `Core.TrivialDestroy` uses a compiler-verified marker
 interface (`Core.TrivialDestroyImpl`), `unsafe Core.SelfDestruct(ref t)`
@@ -130,7 +135,7 @@ unsafe fn Core.SelfDestruct[T: Core.Destroy](ref t: T)
 
 > **Open question:** Destructors may also mutate and invalidate external owners
 > (see
-> [`unsafe owned` place-set parameters](multiple_ownership.md#unsafe-owned-place-set-parameters)),
+> [`unsafe owned` place-set parameters](../multiple_ownership.md#unsafe-owned-place-set-parameters)),
 > which falls outside `invalidate(^self.owned.any)`. How `Core.Destroy`,
 > `Core.DynamicDestroy`, and `Core.SelfDestruct` should represent those effects
 > (for example, broadening the bound to `invalidate(^self.any)` versus adding an
@@ -143,9 +148,9 @@ Uninitialized **local** declarations `var x: T;` use compiler-sealed
 _definitely initialized_) and `Core.UnformedInit.Op()` (starting _definitely
 unformed_ for concrete `T`, or _maybe unformed_ for generic
 `T: Core.UnformedInit`; see
-[unformed state and runtime enforcement](initialization.md#unformed-state-and-runtime-enforcement)
+[unformed state and runtime enforcement](../initialization.md#unformed-state-and-runtime-enforcement)
 and
-[flow-sensitive tracking and uninitialized declarations](initialization.md#flow-sensitive-tracking-and-uninitialized-declarations)).
+[flow-sensitive tracking and uninitialized declarations](../initialization.md#flow-sensitive-tracking-and-uninitialized-declarations)).
 All six unformed-state interfaces below are `unsafe interface`s (with `private`
 interface members), sealed to the defining library of `Self`'s root or `Core`.
 Built-in non-null pointer `^A T*` implements `Core.IsUnformed` with a null
@@ -218,7 +223,7 @@ final match_first {
 views, and multiple owners). `Core.Move` is provisional; whether its
 invalidation effect is limited to `^self` or exposed as an associated
 `Core.Effect` constant remains open (see
-[extension: interface effects and associated effects](higher_order_functions.md#extension-interface-effects-and-associated-effects)).
+[extension: interface effects and associated effects](../higher_order_functions.md#extension-interface-effects-and-associated-effects)).
 
 ```carbon
 interface Core.Copy {
@@ -249,22 +254,21 @@ interface Core.Iterate {
 take `Dest: type` as input and produce `ResultExtType: Core.ExtType` (carrying
 place sets) as an associated output for both explicit and flow-sensitive
 conversions (see
-[`impl` selection and `Core.ImplicitAs`](alias_tracking.md#impl-selection-and-coreimplicitas)),
+[`impl` selection and `Core.ImplicitAs`](../alias_tracking.md#impl-selection-and-coreimplicitas)),
 while `Core.ImplicitAs(Dest)` is the `exttype(val Self) -> exttype(var Dest)`
-named constraint. Likewise,
-`Core.AssignWithPrimitive(implicit_into U: Core.ExtType)` implements `=` for
-both value (`exttype(val U)`, the `Core.AssignWith(U)` named constraint) and
-consuming move-only (`exttype(var U)`, used by
-[`Core.Box`](library_examples.md#corebox) and
-[`Core.Optional`](library_examples.md#coreoptional)) right-hand sides, with the
-same extended-type generalization on `Core.AssignUnformedWith`,
+named constraint. Likewise, `Core.AssignWithPrimitive(implicit_into U:
+Core.ExtType)` implements `=` for both value (`exttype(val U)`, the
+`Core.AssignWith(U)` named constraint) and consuming move-only (`exttype(var
+U)`, used by [`Core.Box`](../library_examples.md#corebox) and
+[`Core.Optional`](../library_examples.md#coreoptional)) right-hand sides, with
+the same extended-type generalization on `Core.AssignUnformedWith`,
 `Core.AssignToUnformedWith`, and `Core.AssignDefaultOrUnformedWith` (see
-[assignment to unformed and maybe-unformed targets](initialization.md#assignment-to-unformed-and-maybe-unformed-targets)).
+[assignment to unformed and maybe-unformed targets](../initialization.md#assignment-to-unformed-and-maybe-unformed-targets)).
 Built-in pointer assignment and destruction opt into running on invalidated
 targets through provisional `[[overwrites(^self, ^A)]]` and `[[ignores(^A)]]`
 contracts, while valid owning types use a weaker overwrite-after-destroy
 contract so assignment replaces flow-sensitive place sets (see
-[flow-sensitive local assignment and overwrite contracts](alias_tracking.md#flow-sensitive-local-assignment-and-overwrite-contracts)).
+[flow-sensitive local assignment and overwrite contracts](../alias_tracking.md#flow-sensitive-local-assignment-and-overwrite-contracts)).
 
 ```carbon
 // Extended-type conversion interface (`ResultExtType` carries category and
@@ -381,8 +385,8 @@ single-branch, effect-free return, pairing return `Core.ExtType` with
 alternatives in future work) serves as `Core.CallPrimitive`'s associated return
 output `ResultExtReturn: Core.ExtReturn` so higher-order functions deduce
 `Core.Effect` parameters without adding effects to `Core.ExtType` (see
-[effect propagation with `Core.Effect`](higher_order_functions.md#effect-propagation-with-coreeffect)
-and [safety effects](safety_effects.md#overview)). `()`-returning operator
+[effect propagation with `Core.Effect`](../higher_order_functions.md#effect-propagation-with-coreeffect)
+and [safety effects](../safety_effects.md#overview)). `()`-returning operator
 interfaces (`Core.AssignWithPrimitive`, `Core.Destroy`, `Core.Move`) stay on
 fixed effects or plain associated `Core.Effect` constants when variable effects
 are needed.
@@ -464,7 +468,7 @@ signatures must align with `Core.ExtType`, `Core.Effect`, and `Core.ExtReturn`:
 >     `var other` operands, or pair return `Core.ExtType` with `Core.Effect`)?
 >
 > See
-> [extension: interface effects and associated effects](higher_order_functions.md#extension-interface-effects-and-associated-effects).
+> [extension: interface effects and associated effects](../higher_order_functions.md#extension-interface-effects-and-associated-effects).
 
 ## Future work
 
@@ -474,9 +478,9 @@ signatures must align with `Core.ExtType`, `Core.Effect`, and `Core.ExtReturn`:
 -   _Alternative return paths in `Core.ExtReturn`._ Generalizing
     `Core.ExtReturn` from a single `(Core.ExtType, Core.Effect)` pair to sums of
     `(ExtType_i, Effect_i)` return alternatives (see
-    [safety effects future work](safety_effects.md#future-work)).
+    [safety effects future work](../safety_effects.md#future-work)).
 -   _`Core.MaybeInvalid(T)`._ See
-    [operations on objects with invalidated pointers](temporal_safety.md#operations-on-objects-with-invalidated-pointers)
+    [operations on objects with invalidated pointers](../temporal_safety.md#operations-on-objects-with-invalidated-pointers)
     for a validity wrapper analogous to `Core.MaybeUnformed(T)` as an
     alternative to `[[overwrites]]` and `[[ignores]]` on pointer
     `Core.AssignWith` and `Core.Destroy`.

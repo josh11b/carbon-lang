@@ -524,7 +524,7 @@ docs while keeping the underlying mechanism open:
     `^self` to valid.
 -   Added provisional `invalidate(^self.owned.any)` on
     `Core.AssignWithPrimitive.Op` in
-    [core_interfaces.md](../core_interfaces.md#coreimplicitas-and-coreassignwith)
+    [core_interfaces.md](../process/core_interfaces.md#coreimplicitas-and-coreassignwith)
     (extended-type move-only `var other` assignment and unformed-target dispatch
     are now settled in [decisions/initialization.md](initialization.md);
     unordered `invalidate` plus `move` on owning move-assignment stays open in

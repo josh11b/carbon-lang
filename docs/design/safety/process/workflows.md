@@ -168,7 +168,7 @@ a design rule, library signature, or gap fix:
 1.  **Shard by orthogonal invariant, not only by file:** Assign separate passes
     for:
     -   Syntax and grammar versus `toolchain/lex/` and `toolchain/parse/`.
-    -   [core_interfaces.md](../core_interfaces.md) and
+    -   [core_interfaces.md](core_interfaces.md) and
         [library_examples.md](../library_examples.md) declarations versus topic
         docs.
     -   `decisions/` human decisions versus landing-target specification docs.
@@ -218,8 +218,10 @@ constraints:
     `alias_tracking.md`, `flow_sensitivity.md`, `data_race_safety.md`) along
     natural conceptual seams, build thin cross-cutting catalogs (`README.md`,
     `mechanisms.md`, `safety_effects.md`) incrementally, keep safety updates to
-    standard `Core` interfaces ([core_interfaces.md](../core_interfaces.md)) in
-    their own dedicated proposal separate from the zero-decision class catalog
+    standard `Core` interfaces (staged in
+    [core_interfaces.md](core_interfaces.md) for non-safety `/docs/design/`
+    docs) in their own dedicated proposal separate from the zero-decision class
+    catalog
     ([library_examples.md](../library_examples.md), which lands whole after the
     language specifications), and land [test_cases.md](../test_cases.md) last as
     a **plain non-proposal PR** (stripping all `process/`, `decisions/`, and

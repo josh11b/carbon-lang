@@ -54,8 +54,7 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
 This document collects full reference declarations for the standard library
 types and example container abstractions used across the safety design
-documents; safety updates to standard `Core` interfaces live separately in
-[`Core` interfaces](core_interfaces.md). The topic documents elide members
+documents. The topic documents elide members
 unrelated to the rule under discussion; this reference shows how each type's
 [place sets](places.md), [ownership](ownership.md) declarations,
 [safety effects](safety_effects.md), and interface implementations fit together.

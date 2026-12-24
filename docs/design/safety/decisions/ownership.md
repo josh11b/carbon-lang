@@ -355,7 +355,7 @@ destructors. Paired with resolving untyped `^A.erased_external` in
 to include all external place sets of places in `^A`, `invalidate(^Q.any)`
 handles all three cases soundly without invalidating surviving `Core.Rc` or
 `Core.Arc` handles. (Open follow-up tracked in
-[core_interfaces.md](../core_interfaces.md#coredestroy-coretrivialdestroy-coreselfdestruct-and-coredynamicdestroy):
+[core_interfaces.md](../process/core_interfaces.md#coredestroy-coretrivialdestroy-coreselfdestruct-and-coredynamicdestroy):
 how `Core.Destroy`, `Core.DynamicDestroy`, and `Core.SelfDestruct` represent
 destructor effects invalidating external owners beyond placeholder
 `invalidate(^self.owned.any)`.)

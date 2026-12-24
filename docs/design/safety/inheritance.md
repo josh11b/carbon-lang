@@ -222,6 +222,10 @@ preserve precision by passing
 `const` data or non-owning view types. Interface methods called from checked
 generics follow the same rule (see
 [interface and implementation matching](safety_effects.md#interface-and-implementation-matching)).
+Polymorphic dynamic-type destruction (provisional `Core.DynamicDestroy`, with
+`fn Op(ref self) invalidate(^self.owned.any);`) follows the same virtual-effect
+bounding rule so destroying a base-class or `dyn` handle conservatively covers
+every derived destructor's invalidations.
 
 > **Open question:** What are the exact override checking rules for virtual
 > method parameter place sets, return place sets, and mutability?

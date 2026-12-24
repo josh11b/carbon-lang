@@ -196,8 +196,7 @@ destruction, assignment, and field access, Carbon defines six
 `unsafe interface`s in `Core`. Implementations use `unsafe impl` (with
 modifiers ordered `extend final unsafe impl`), are restricted to the defining
 library of `Self`'s root or `Core`, and initially apply only to `final` classes
-without a vtable (see
-[`Core.UnformedInit`](core_interfaces.md#coredefault-coredefaultorunformed-and-coreunformedinit)):
+without a vtable:
 
 -   **`Core.UnformedInit`** (`private let StructT: type; fn Op() ->
     Core.MaybeUnformed(Self);`): Declares an unformed representation whose
@@ -545,8 +544,7 @@ Simple assignment `lhs = rhs;` (with `rhs: U`) keeps `Core.AssignWith(U)` fixed
 at formed `ref self: Self` (`fn Op(ref self: Self, other: U)
 invalidate(^self.owned.any);`) and uses three companion interfaces in `Core`
 (using extended-type assignment to support both value and consuming move-only
-`var other` right-hand sides; see
-[`Core.AssignWith` and unformed assignment](core_interfaces.md#coreimplicitas-and-coreassignwith)):
+`var other` right-hand sides):
 
 -   **Safe `Core.AssignUnformedWith(U)`** (`require impls Core.UnformedInit;
     fn Op(ref self: Core.MaybeUnformed(Self), other: U) init(^self)

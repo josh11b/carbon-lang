@@ -102,7 +102,7 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 This document tracks unresolved design-level soundness gaps and rule tensions
 across [C++ interoperability and permissive mode](../cpp_interop.md),
 [Rust interoperability](../rust_interop.md),
-[`Core` interfaces](../core_interfaces.md),
+[`Core` interfaces](core_interfaces.md),
 [standard library API examples](../library_examples.md), and the core safety
 mechanisms. Each entry records the conflicting rules, a concrete counterexample,
 what needs to be resolved, and candidate solutions consistent with Carbon's
@@ -777,7 +777,7 @@ weak-pointer primitive.
 **Affected docs:**
 [cpp_interop.md](../cpp_interop.md#safety-effects-and-capturing),
 [cpp_interop.md](../cpp_interop.md#safe-versus-unsafe-c-signatures),
-[core_interfaces.md](../core_interfaces.md#coredestroy-coretrivialdestroy-coreselfdestruct-and-coredynamicdestroy),
+[core_interfaces.md](core_interfaces.md#coredestroy-coretrivialdestroy-coreselfdestruct-and-coredynamicdestroy),
 [safety_effects.md](../safety_effects.md#interface-and-implementation-matching).
 
 [cpp_interop.md](../cpp_interop.md#safety-effects-and-capturing) attaches the
@@ -812,7 +812,7 @@ fn DestroyClearsVector() {
 ```
 
 Separately, `Core.Destroy.Op` declares `invalidate(^self.owned.any)`
-([core_interfaces.md](../core_interfaces.md#coredestroy-coretrivialdestroy-coreselfdestruct-and-coredynamicdestroy)),
+([core_interfaces.md](core_interfaces.md#coredestroy-coretrivialdestroy-coreselfdestruct-and-coredynamicdestroy)),
 which `unknown` violates under
 [interface and implementation matching](../safety_effects.md#interface-and-implementation-matching)
 -- even for parameterless C++ classes with non-trivial destructors unless
@@ -1661,8 +1661,8 @@ with safe Rust raw-pointer operations and Gap #13's operational inclusion.
 ### 14. Generic `Core.Deref` and `Core.IndexWith` strip `const` and `shared`
 
 **Affected docs:**
-[core_interfaces.md](../core_interfaces.md#corederef),
-[core_interfaces.md](../core_interfaces.md#coreindexwith-and-coreindirectindexwith),
+[core_interfaces.md](core_interfaces.md#corederef),
+[core_interfaces.md](core_interfaces.md#coreindexwith-and-coreindirectindexwith),
 [places.md](../places.md#associated-place-set-constants),
 [data_race_safety.md](../data_race_safety.md#shared-place-sets-and-the-shared-effect).
 
@@ -1963,7 +1963,7 @@ multi-owner place-set summary visible across separate compilation and erasure.
 [higher_order_functions.md](../higher_order_functions.md#effect-propagation-with-coreeffect),
 [library_examples.md](../library_examples.md#corebox),
 [library_examples.md](../library_examples.md#corebuf),
-[core_interfaces.md](../core_interfaces.md#coredestroy-coretrivialdestroy-coreselfdestruct-and-coredynamicdestroy).
+[core_interfaces.md](core_interfaces.md#coredestroy-coretrivialdestroy-coreselfdestruct-and-coredynamicdestroy).
 
 [places.md](../places.md#erased-external-place-sets-and-xany) excludes
 explicitly named external place sets of concrete typed places from `^x.any`,
@@ -1994,7 +1994,7 @@ creating two soundness gaps and a direct rule contradiction:
     [multiple_ownership.md](../multiple_ownership.md#unsafe-owned-place-set-parameters)
     permit destructors to mutate and invalidate external owners, whereas
     `Core.Destroy.Op` in
-    [core_interfaces.md](../core_interfaces.md#coredestroy-coretrivialdestroy-coreselfdestruct-and-coredynamicdestroy)
+    [core_interfaces.md](core_interfaces.md#coredestroy-coretrivialdestroy-coreselfdestruct-and-coredynamicdestroy)
     uses placeholder `invalidate(^self.owned.any)` (which forbids
     `ClearOnDrop`'s `invalidate(^A.Elts.any)` under
     [interface and implementation matching](../safety_effects.md#interface-and-implementation-matching),
@@ -2767,7 +2767,7 @@ Self`).
 
 Separately, `impl forall [^A, T: type] ^A T* as Core.AssignWith(^A T*)` with
 `[[overwrites(^self, ^A)]]`
-([core_interfaces.md](../core_interfaces.md#coreimplicitas-and-coreassignwith))
+([core_interfaces.md](core_interfaces.md#coreimplicitas-and-coreassignwith))
 types `other` with the same `^A` as `self`. Assigning a valid narrower pointer
 `^B T*` (`^B <= ^A`) into an invalidated `^A T*` widens `other` into the
 invalidated `^A`, violating `[[overwrites]]`'s requirement that `other` itself
@@ -2796,7 +2796,7 @@ separate valid `^B <= ^A` so `other` does not inherit `^A`'s invalidation.
     `Core.SliceFromRawParts` workaround), and `const ^Elt ref x: T` widens `&x`
     to `^Elt T*` with call-site mutability containment for `FromRef`.
 -   **Separate valid source parameter on `Core.AssignWith`:**
-    [core_interfaces.md](../core_interfaces.md#coreimplicitas-and-coreassignwith)
+    [core_interfaces.md](core_interfaces.md#coreimplicitas-and-coreassignwith)
     declares `impl forall [^A, ^B <= ^A, T: type] ^A T* as Core.AssignWith(^B
     T*)` (plus `AssignUnformedWith` and `Core.MaybeUnformed(^A T*)`
     forwarding), where under Design 2c `other: ^B T*` carries `^B`'s
@@ -4384,14 +4384,14 @@ under `ABSL_EXCLUSIVE_LOCKS_REQUIRED`) and `move_from` on `Core.MaybeUnformed`.
 **Affected docs and issues:**
 [library_examples.md](../library_examples.md#corebox),
 [library_examples.md](../library_examples.md#arenas),
-[core_interfaces.md](../core_interfaces.md#coredestroy-coretrivialdestroy-coreselfdestruct-and-coredynamicdestroy),
+[core_interfaces.md](core_interfaces.md#coredestroy-coretrivialdestroy-coreselfdestruct-and-coredynamicdestroy),
 [inheritance.md](../inheritance.md#the-type-erasure-problem),
 [issue #6161](https://github.com/carbon-language/carbon-lang/issues/6161).
 
 Three contradictions break explicit and polymorphic destruction:
 
 1.  **Zero-`unsafe` double-free through `Core.DynamicDestroy.Op`:** Both
-    [core_interfaces.md](../core_interfaces.md#coredestroy-coretrivialdestroy-coreselfdestruct-and-coredynamicdestroy)
+    [core_interfaces.md](core_interfaces.md#coredestroy-coretrivialdestroy-coreselfdestruct-and-coredynamicdestroy)
     and
     [Issue #6161](https://github.com/carbon-language/carbon-lang/issues/6161)
     declare `Core.DynamicDestroy.Op(ref self)` safe (checking only dynamic-type
@@ -4505,7 +4505,7 @@ destruction, and decide whether `init(ref storage)` itself requires `unsafe`.
     `invalidate(^self.Elt.any)`:** Clarify that `Core.Storage(T)` itself has
     trivial `Core.Destroy`, and note that `unsafe Core.SelfDestruct` and
     `unsafe Core.DynamicDestroy` in
-    [core_interfaces.md](../core_interfaces.md#coredestroy-coretrivialdestroy-coreselfdestruct-and-coredynamicdestroy)
+    [core_interfaces.md](core_interfaces.md#coredestroy-coretrivialdestroy-coreselfdestruct-and-coredynamicdestroy)
     declare only `invalidate(^t.owned.any)` / `invalidate(^self.owned.any)`,
     which omits `^storage.Elt` itself and leaves payload pointers dangling.
     Provide an `unsafe` teardown method directly on `Core.Storage(T)` that owns
@@ -4801,7 +4801,7 @@ and define owned by-value transfer at the Rust FFI boundary.
 
 **Affected docs:**
 [higher_order_functions.md](../higher_order_functions.md#extension-interface-effects-and-associated-effects),
-[core_interfaces.md](../core_interfaces.md#corecopy-and-coremove),
+[core_interfaces.md](core_interfaces.md#corecopy-and-coremove),
 [inheritance.md](../inheritance.md#the-type-erasure-problem),
 [places.md](../places.md#associated-place-set-constants),
 [single_ownership.md](../single_ownership.md#unconditional-transfer-with-move),
@@ -4825,10 +4825,10 @@ Three cross-document conflicts break instance-level place-set tracking:
 2.  **Narrowing `Core.Move` to `invalidate(^self)` misses moved-to
     destruction:** The open questions in
     [higher_order_functions.md](../higher_order_functions.md#extension-interface-effects-and-associated-effects)
-    and [core_interfaces.md](../core_interfaces.md#corecopy-and-coremove)
-    consider narrowing `Core.Move`'s effect to `invalidate(^self)` so pointers
-    into `Core.Buf.Elts` survive `var v: U = ~u;`. Without `move(^u, ^v)`, `p`
-    stays typed against `^u.Elts` and misses `v`'s destructor:
+    and [core_interfaces.md](core_interfaces.md#corecopy-and-coremove) consider
+    narrowing `Core.Move`'s effect to `invalidate(^self)` so pointers into
+    `Core.Buf.Elts` survive `var v: U = ~u;`. Without `move(^u, ^v)`, `p` stays
+    typed against `^u.Elts` and misses `v`'s destructor:
 
     ```carbon
     fn MoveNarrowingUaf[U: Core.Move & I](var u: U) {
@@ -4894,7 +4894,7 @@ synthesized) on capturing local classes.
 **Affected docs and decisions:**
 [library_examples.md](../library_examples.md#corebox),
 [library_examples.md](../library_examples.md#coreoptional),
-[core_interfaces.md](../core_interfaces.md#coreimplicitas-and-coreassignwith),
+[core_interfaces.md](core_interfaces.md#coreimplicitas-and-coreassignwith),
 [initialization.md](../initialization.md#temporarily-unformed-fields-of-type-t),
 [initialization.md](../initialization.md#flow-sensitive-tracking-and-uninitialized-declarations),
 [single_ownership.md](../single_ownership.md#conditional-transfer-with-mix),
@@ -4912,7 +4912,7 @@ Three interacting assignment and effect-ordering conflicts break core examples:
     `Core.Destroy` guards), and `Core.AssignDefaultOrUnformedWith(U)` while
     keeping `Core.AssignWith(U)` fixed at formed `ref self: Self` (see
     [initialization.md](../initialization.md#assignment-to-unformed-and-maybe-unformed-targets),
-    [core_interfaces.md](../core_interfaces.md#coreimplicitas-and-coreassignwith),
+    [core_interfaces.md](core_interfaces.md#coreimplicitas-and-coreassignwith),
     and
     [decisions/initialization.md](../decisions/initialization.md#unformed-state-unsafe-interfaces-coreisunformed-synthesis-and-coreassignunformedwith)).
 2.  **2-state tracking (resolved) plus missing `move` on `Core.Box.AssignWith`
