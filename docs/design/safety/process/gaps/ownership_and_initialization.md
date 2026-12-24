@@ -878,14 +878,16 @@ destruction, and decide whether `init(ref storage)` itself requires `unsafe`.
 -   **Provide a `Core.Storage(T)` teardown method emitting
     `invalidate(^self.Elt.any)`:** Clarify that `Core.Storage(T)` itself has
     trivial `Core.Destroy`, and note that `unsafe Core.StaticDestroy` and
-    `unsafe Core.DynamicDestroy` in
-    [core_interfaces.md](../core_interfaces.md#coredestroy-coresubobjectdestroy-corestaticdestroy-coretrivialdestroy-and-coredynamicdestroy)
-    declare only `invalidate(^x.owned.any)` / `invalidate(^self.owned.any)`,
-    which omits `^storage.Elt` itself and leaves payload pointers dangling.
-    Provide an `unsafe` teardown method directly on `Core.Storage(T)` that owns
-    `^Elt` and emits `invalidate(^self.Elt.any)` (preferred over widening
-    `Core.StaticDestroy` / `Core.DynamicDestroy` to `^x.any` / `^self.any`,
-    which would depend on non-owner invalidation under Gap #10).
+    `unsafe Core.DynamicDestroyPrimitive.Op` in
+    [core_interfaces.md](../core_interfaces.md#coredestroyprimitive-coredestroy-coresubobjectdestroy-corestaticdestroy-coretrivialdestroy-and-coredynamicdestroyprimitive)
+    emit `T.TotalEffect(^x)` / `T.TotalEffect(^self)` (bounded by
+    `invalidate(^x.owned.any)` / `invalidate(^self.owned.any)` on `Core.Destroy`
+    / `Core.DynamicDestroy`), which still omits `^storage.Elt` itself and leaves
+    payload pointers dangling. Provide an `unsafe` teardown method directly on
+    `Core.Storage(T)` that owns `^Elt` and emits `invalidate(^self.Elt.any)`
+    (plus `T.TotalEffect(^self.Elt)`, preferred over widening
+    `Core.StaticDestroy` / `Core.DynamicDestroyPrimitive` to `^x.any` /
+    `^self.any`, which would depend on non-owner invalidation under Gap #10).
 -   **Mark `init(ref storage)` `unsafe` (recommended):** Keeping
     `init(ref storage)` safe still permits silent leaks of `noleak` types under
     Gap #51 Option B (by way of `Core.Storage`'s trivial destructor) and safe

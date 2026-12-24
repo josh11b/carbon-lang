@@ -178,8 +178,7 @@ class D(^X, ^Y, ^Z) {
 >     non-`shared` `^X` cannot extend `Base(shared ^W)` and cross threads)?
 > 2.  How should `^b.owned` and `^b.any` on a base class cover
 >     derived classes' owned members and fields (matching private
->     [owned place sets](ownership.md#declaring-owning-place-sets)), and how
->     does virtual destruction cover derived destruction invalidations?
+>     [owned place sets](ownership.md#declaring-owning-place-sets))?
 > 3.  What are the exact rules for place-set widening (`^X <= ^W`) on
 >     derived-to-base conversions (`D* -> B*`, `box(D) -> box(B)`)?
 
@@ -220,13 +219,22 @@ preserve precision by passing
 `const` data or non-owning view types. Interface methods called from checked
 generics follow the same rule (see
 [interface and implementation matching](safety_effects.md#interface-and-implementation-matching)).
-Polymorphic dynamic-type destruction (`Core.DynamicDestroy`, with provisional
-safety effect `fn Op(ref self) invalidate(^self.owned.any);`) follows the same
-virtual-effect bounding rule so destroying a base-class or `dyn` handle
-conservatively covers every derived destructor's invalidations.
+Polymorphic dynamic-type destruction (`Core.DynamicDestroyPrimitive`, whose
+associated `TotalEffect(^self) <= unknown` is bounded by
+`<= invalidate(^self.owned.any)` on the `Core.DynamicDestroy` named constraint)
+follows the same virtual-effect bounding rule: for a `final` type, `TotalEffect`
+matches `Core.DestroyPrimitive.TotalEffect`, whereas for a `base` or `abstract`
+class, the base class's `DynamicDestroyPrimitive.TotalEffect` must cover every
+derived class's `TotalEffect` (defaulting to `invalidate(^self.owned.any)` so
+ordinary polymorphic bases satisfy `Core.DynamicDestroy`, with wider bounds such
+as `unknown` requiring an explicit declaration on the base class) so destroying
+a base-class or `dyn` handle conservatively covers every derived destructor's
+invalidations.
 
 > **Open question:** What are the exact override checking rules for virtual
-> method parameter place sets, return place sets, and mutability?
+> method parameter place sets, return place sets, and mutability, and what
+> concrete syntax should a `base` or `abstract` class use to declare a wider
+> `Core.DynamicDestroyPrimitive.TotalEffect` bound (such as `unknown`)?
 
 ## `dyn` interfaces and dynamic casts
 

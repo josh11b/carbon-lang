@@ -873,7 +873,10 @@ soundness and checked-generics refinements folded into
     `require impls Core.Destroy; let ResultT: Core.Destroy;` (with
     `& Core.Destroy` on both `Core.DefaultOrUnformed` and
     `Core.AssignDefaultOrUnformedWith` arms, eliminating any special-case
-    destruction witness); `Core.AssignDefaultOrUnformedWith` applies strictly to
+    destruction witness; generalized to `Core.DestroyPrimitive` and associated
+    `Effect` on `Assign*WithPrimitive` on `2026-12-24` per
+    [erasure_and_polymorphism.md#standard-core-interface-safety-design-coreextreturn-associated-coreeffect-and-two-tier-constraints](erasure_and_polymorphism.md#standard-core-interface-safety-design-coreextreturn-associated-coreeffect-and-two-tier-constraints));
+    `Core.AssignDefaultOrUnformedWith` applies strictly to
     _uninitialized_ places (never moved-from places); and `^A T*` gets
     dedicated `[[overwrites(^self, ^A)]]` arms with `^B <= ^A` across all three
     assignment interfaces plus the first arm of `Core`'s `final match_first`

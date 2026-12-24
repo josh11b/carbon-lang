@@ -503,11 +503,13 @@ For implicit conversions whose result carries a place set (such as
 reference is part of its [extended type](/docs/design/values.md#extended-types)
 (`Core.ExtType`) rather than its type. `Core.ImplicitAsPrimitive` and
 `Core.AsPrimitive` therefore take `Dest: type` as input and produce
-`let implicit_from ResultExtType: Core.ExtType where .type = Dest;` (carrying
-the result's category and place set) as an associated output, handling both
-explicit target place sets (`let ^(n, m) ref r: i32 = {} as C;`) and
-flow-sensitive place-set inference (`let ref s: i32 = {} as C;`) uniformly
-without putting place sets into the `impl` lookup key.
+`let implicit_from ResultExtReturn: Core.ExtReturn where .type = Dest;`
+(constraining `ResultExtReturn` to a single-branch return whose embedded
+`Core.ExtType` has `.type = Dest`, carrying the result's category, place set,
+and any safety effect, with plain `Core.ExtType` embedding effect-free) as an
+associated output, handling both explicit target place sets (`let ^(n, m) ref r:
+i32 = {} as C;`) and flow-sensitive place-set inference (`let ref s: i32 = {} as
+C;`) uniformly without putting place sets into the `impl` lookup key.
 
 ## Assignment rules
 

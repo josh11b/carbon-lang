@@ -354,11 +354,13 @@ destructors. Paired with resolving untyped `^A.erased_external` in
 [places_and_place_sets.md#erased_external-recursive-any-and-return-mutability-rules](places_and_place_sets.md#erased_external-recursive-any-and-return-mutability-rules)
 to include all external place sets of places in `^A`, `invalidate(^Q.any)`
 handles all three cases soundly without invalidating surviving `Core.Rc` or
-`Core.Arc` handles. (Open follow-up tracked in
-[core_interfaces.md](../process/core_interfaces.md#coredestroy-coresubobjectdestroy-corestaticdestroy-coretrivialdestroy-and-coredynamicdestroy):
-how `Core.Destroy`, `Core.SubobjectDestroy`, `Core.StaticDestroy`, and
-`Core.DynamicDestroy` represent destructor effects invalidating external owners
-beyond placeholder `invalidate(^self.owned.any)`.)
+`Core.Arc` handles. (Follow-up tracked in
+[core_interfaces.md](../process/core_interfaces.md#coredestroyprimitive-coredestroy-coresubobjectdestroy-corestaticdestroy-coretrivialdestroy-and-coredynamicdestroyprimitive)
+and decided on `2026-12-24` in
+[decisions/erasure_and_polymorphism.md#standard-core-interface-safety-design-coreextreturn-associated-coreeffect-and-two-tier-constraints](erasure_and_polymorphism.md#standard-core-interface-safety-design-coreextreturn-associated-coreeffect-and-two-tier-constraints):
+two-tier `Core.DestroyPrimitive` / `Core.Destroy` with `Core.SubobjectDestroy`
+composition into `Core.StaticDestroy` and `Core.DynamicDestroyPrimitive` /
+`Core.DynamicDestroy`.)
 
 ### Agent analysis
 

@@ -626,9 +626,16 @@ which `Core.ExtType` embeds as a single-branch, effect-free return): single
 `(ExtType_i, Effect_i)` return alternatives (covering error returns,
 associative-container operations that behave differently when a key is already
 present, `TryAcquireLock`, and conditional `init`) planned as future work on
-`Core.ExtReturn`. `()`-returning operator interfaces (`Core.AssignWith`,
-`Core.Destroy`, `Core.Move`) stay on fixed effects or plain associated
-`Core.Effect` constants rather than using `Core.ExtReturn`.
+`Core.ExtReturn`. On `2026-12-24`, `josh11b` extended `ResultExtReturn:
+Core.ExtReturn` from `Core.CallPrimitive` to all single-method value- and
+reference-returning `*Primitive` operator, conversion, indexing, and
+dereferencing interfaces, while keeping `()`-returning and multi-method
+`*Primitive` interfaces (`Core.Assign*WithPrimitive`, `Core.DestroyPrimitive`,
+`Core.IncPrimitive`/`Core.DecPrimitive`, `Core.EqWithPrimitive`,
+`Core.OrderedWithPrimitive`, `Core.IteratePrimitive`) on plain associated
+`Core.Effect` constants and destructive `Core.Move` on fixed
+`move_from(^self) move(^self, ^return)` (see
+[decisions/erasure_and_polymorphism.md#standard-core-interface-safety-design-coreextreturn-associated-coreeffect-and-two-tier-constraints](erasure_and_polymorphism.md#standard-core-interface-safety-design-coreextreturn-associated-coreeffect-and-two-tier-constraints)).
 
 ## Runtime semantics of invalidated pointers (poison and comparison)
 
@@ -746,9 +753,13 @@ that occur upon function return (such as destroying `var` parameters).
     [2026-11-24](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.uvyw2c4zrz9e#heading=h.cackn5dja60k);
     type, application keyword, and exclusion spellings open): see
     [erasure_and_polymorphism.md#syntax-for-generic-and-restricted-effect-parameters](erasure_and_polymorphism.md#syntax-for-generic-and-restricted-effect-parameters).
--   Associated effects on interfaces and generic move invalidation (open):
-    see
+-   Associated effects on interfaces and generic move invalidation (decided
+    `2026-12-24` for destructive `Core.Move` and standard `Core` interfaces;
+    non-destructive C++ `T&&` / custom move open): see
     [erasure_and_polymorphism.md#associated-effects-on-interfaces-and-generic-move-invalidation](erasure_and_polymorphism.md#associated-effects-on-interfaces-and-generic-move-invalidation).
+-   Standard `Core` interface safety design (`Core.ExtReturn`, associated
+    `Core.Effect`, and two-tier constraints; decided `2026-12-24`): see
+    [erasure_and_polymorphism.md#standard-core-interface-safety-design-coreextreturn-associated-coreeffect-and-two-tier-constraints](erasure_and_polymorphism.md#standard-core-interface-safety-design-coreextreturn-associated-coreeffect-and-two-tier-constraints).
 -   Definite destruction effect (`destroy` versus `invalidate`) in permissive
     mode: see
     [cpp_interop_and_permissive_mode.md#definite-destruction-effect-destroy-versus-invalidate-in-permissive-mode](cpp_interop_and_permissive_mode.md#definite-destruction-effect-destroy-versus-invalidate-in-permissive-mode).

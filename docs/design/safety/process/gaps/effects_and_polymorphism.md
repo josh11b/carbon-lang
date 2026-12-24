@@ -22,6 +22,7 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 -   [71. Static factory methods lack checked constraints](#71-static-factory-methods-lack-checked-constraints)
 -   [74. Constant-condition branch pruning and unreachable-code diagnostics are unspecified](#74-constant-condition-branch-pruning-and-unreachable-code-diagnostics-are-unspecified)
 -   [77. `extend unsafe base` declaration-only escape hole and `extend base:` qualifier checking](#77-extend-unsafe-base-declaration-only-escape-hole-and-extend-base-qualifier-checking)
+-   [79. `Core.Destroy` local-temporary suppression allows zero-`unsafe` UAF by way of `Core.Rc` and `Core.Arc` `unsafe owned` `abstract ^Q`](#79-coredestroy-local-temporary-suppression-allows-zero-unsafe-uaf-by-way-of-corerc-and-corearc-unsafe-owned-abstract-q)
 
 <!-- tocstop -->
 
@@ -450,7 +451,7 @@ under `ABSL_EXCLUSIVE_LOCKS_REQUIRED`) and `move_from` on `Core.MaybeUnformed`.
 **Affected docs and issues:**
 [library_examples.md](../../library_examples.md#corebox),
 [library_examples.md](../../library_examples.md#arenas),
-[core_interfaces.md](../core_interfaces.md#coredestroy-coresubobjectdestroy-corestaticdestroy-coretrivialdestroy-and-coredynamicdestroy),
+[core_interfaces.md](../core_interfaces.md#coredestroyprimitive-coredestroy-coresubobjectdestroy-corestaticdestroy-coretrivialdestroy-and-coredynamicdestroyprimitive),
 [inheritance.md](../../inheritance.md#the-type-erasure-problem),
 [issue #6161](https://github.com/carbon-language/carbon-lang/issues/6161),
 [proposal #7362](https://github.com/carbon-language/carbon-lang/pull/7362).
@@ -458,7 +459,7 @@ under `ABSL_EXCLUSIVE_LOCKS_REQUIRED`) and `move_from` on `Core.MaybeUnformed`.
 Three contradictions break explicit and polymorphic destruction:
 
 1.  **Zero-`unsafe` double-free through `Core.DynamicDestroy.Op`:**
-    [core_interfaces.md](../core_interfaces.md#coredestroy-coresubobjectdestroy-corestaticdestroy-coretrivialdestroy-and-coredynamicdestroy),
+    [core_interfaces.md](../core_interfaces.md#coredestroyprimitive-coredestroy-coresubobjectdestroy-corestaticdestroy-coretrivialdestroy-and-coredynamicdestroyprimitive),
     [Issue #6161](https://github.com/carbon-language/carbon-lang/issues/6161),
     and accepted
     [proposal #7362](https://github.com/carbon-language/carbon-lang/pull/7362)
@@ -491,31 +492,36 @@ Three contradictions break explicit and polymorphic destruction:
     passing static `sizeof(Base)` and `alignof(Base)` to sized heap
     deallocation (heap corruption UB).
 
-**What to resolve:** Prevent safe double-free through `Core.DynamicDestroy.Op`,
-align `Core.Box`'s constraint with `abstract` base classes, and supply dynamic
-destruction plus dynamic size and alignment for polymorphic `Core.Box`
-deallocation.
+**What to resolve:** Prevent safe double-free through
+`Core.DynamicDestroyPrimitive.Op`, align `Core.Box`'s constraint with `abstract`
+base classes (propagating `T.TotalEffect`), specify base-class opt-in syntax for
+wider `Core.DynamicDestroyPrimitive.TotalEffect` bounds such as `unknown`, and
+supply dynamic destruction plus dynamic size and alignment for polymorphic
+`Core.Box` deallocation.
 
 **Possible solution(s) [Clear direction with open choices]:**
 
--   **Mark `Core.DynamicDestroy.Op` `unsafe` (revisits Issue #6161 and #7362):**
-    Explicit in-place destruction ends an object's lifetime without suppressing
-    scope-exit destruction and must require `unsafe` just like
+-   **Mark `Core.DynamicDestroyPrimitive.Op` `unsafe` (revisits Issue #6161 and
+    #7362):** Explicit in-place destruction ends an object's lifetime without
+    suppressing scope-exit destruction and must require `unsafe` just like
     `Core.StaticDestroy`.
--   **Constrain `Core.Box` and `BoxDeallocate` on `T: Core.DynamicDestroy`:**
-    Requiring `T: Core.DynamicDestroy` allows `abstract` classes with a vptr
-    (`Core.Box(BaseTask)`), remains zero-overhead for `final` types, and
-    rejects non-virtual base classes and imported C++ bases lacking virtual
-    destructors.
+-   **Constrain `Core.Box` and `BoxDeallocate` on
+    `T: Core.DynamicDestroyPrimitive`:** Requiring
+    `T: Core.DynamicDestroyPrimitive` (and propagating `T.TotalEffect` per the
+    `2026-12-24` two-tier decision) allows `abstract` classes with a vptr
+    (`Core.Box(BaseTask)`), supports external-owner and C++ `unknown`
+    destructors, remains zero-overhead for `final` types, and rejects
+    non-virtual base classes and imported C++ bases lacking virtual destructors.
 -   **Use dynamic destruction and dynamic layout in deallocators:** Have
     `BumpArenaAllocator.Deallocator` call
-    `unsafe p->(Core.DynamicDestroy.Op)()`. For `DefaultBoxDeallocate`, expose
-    dynamic size and alignment in the vtable (or a vtable deleting-deallocator
-    hook analogous to C++ `D0`).
+    `unsafe p->(Core.DynamicDestroyPrimitive.Op)()`. For `DefaultBoxDeallocate`,
+    expose dynamic size and alignment in the vtable (or a vtable
+    deleting-deallocator hook analogous to C++ `D0`).
 -   **Open choices:** Dynamic layout metadata versus a deleting-deallocator
-    vtable hook for `DefaultBoxDeallocate`, and whether non-virtual `base`
-    classes are rejected in `Core.Box` or supported without upcasting. Related
-    to Gaps #16, #17, #26, and #31.
+    vtable hook for `DefaultBoxDeallocate`, concrete syntax for declaring wider
+    `Core.DynamicDestroyPrimitive.TotalEffect` bounds on `base`/`abstract`
+    classes, and whether non-virtual `base` classes are rejected in `Core.Box`
+    or supported without upcasting. Related to Gaps #16, #17, #26, and #31.
 
 ## 62. Type-level `U.I1 = C(^Self.Elts)`, `Core.Move` narrowing, and parameterless local-class captures
 
@@ -542,13 +548,13 @@ Three cross-document conflicts break instance-level place-set tracking:
     bindings, and place-parameterized associated types versus interface
     place-set parameters -- remains open.
 
-2.  **Narrowing `Core.Move` to `invalidate(^self)` misses moved-to
-    destruction:** The open questions in
-    [higher_order_functions.md](../../higher_order_functions.md#extension-interface-effects-and-associated-effects)
-    and [core_interfaces.md](../core_interfaces.md#corecopy-and-coremove)
-    consider narrowing `Core.Move`'s effect to `invalidate(^self)` so pointers
-    into `Core.Buf.Elts` survive `var v: U = ~u;`. Without `move(^u, ^v)`, `p`
-    stays typed against `^u.Elts` and misses `v`'s destructor:
+2.  **Narrowing `Core.Move` to `invalidate(^self)` misses moved-to destruction
+    (resolved `2026-12-24`):** Narrowing `Core.Move` to `invalidate(^self)` was
+    rejected on `2026-12-24` in favor of fixed
+    `move_from(^self) move(^self, ^return)` on destructive `Core.Move` (see
+    [core_interfaces.md](../core_interfaces.md#corecopy-and-coremove) and
+    [decisions/erasure_and_polymorphism.md](../../decisions/erasure_and_polymorphism.md#associated-effects-on-interfaces-and-generic-move-invalidation)),
+    closing this UAF:
 
     ```carbon
     fn MoveNarrowingUaf[U: Core.Move & I](var u: U) {
@@ -571,9 +577,10 @@ Three cross-document conflicts break instance-level place-set tracking:
     causing zero-`unsafe` data races and heap UAF.
 
 **What to resolve:** Replace type-level `^Self.Elts` in associated types with
-instance-scoped parameterization, require `move(^u, ^v)` semantics on
-`Core.Move`, and require external place-set parameters (explicit or
-synthesized) on capturing local classes.
+instance-scoped parameterization and require external place-set parameters
+(explicit or synthesized) on capturing local classes (sub-item 2, requiring
+`move(^u, ^v)` semantics on destructive `Core.Move`, was resolved on
+`2026-12-24`).
 
 **Possible solution(s) [Clear direction with open choices]:**
 
@@ -590,13 +597,14 @@ synthesized) on capturing local classes.
     type `let I1: J;`: either introduce place-parameterized generic associated
     types (`let I1(^P): J;` with `fn F(ref self) -> I1(^self.P)`) or return a
     concrete parameterized type (`C(^self.P)` or `^self.P i32*`).
--   **Emit `move(^u, ^v)` on `var v: U = ~u;`:** Moving `u` into `v` must emit
-    `move(^u, ^v)` (so a flow-sensitive `p` rebinds/widens to `^v.(I.P)` and
-    `u`'s erased external place sets, and destroying `v` invalidates `p`; static
-    `p` is invalidated per
-    [single_ownership.md](../../single_ownership.md#unconditional-transfer-with-move)).
-    For custom non-trivially-relocatable `Core.Move` (Gap #38, Gap #45), either
-    restrict `Core.Move` or expose an associated move effect.
+-   **Emit `move(^u, ^v)` on `var v: U = ~u;` (resolved `2026-12-24`):**
+    Destructive `Core.Move` carries fixed
+    `move_from(^self) move(^self, ^return)` (so a flow-sensitive `p` rebinds/
+    widens to `^v.(I.P)` and `u`'s erased external place sets, and destroying
+    `v` invalidates `p`; static `p` is invalidated per
+    [single_ownership.md](../../single_ownership.md#unconditional-transfer-with-move)),
+    keeping any future non-destructive C++ `T&&` / custom move on a separate
+    associated-effect interface (Gaps #38, #45, #47).
 -   **Synthesize (or require explicit) external place-set parameters on
     capturing local classes:** Synthesizing implicit external place-set
     parameters for captured enclosing places (matching lambdas in
@@ -605,9 +613,8 @@ synthesized) on capturing local classes.
     ergonomics while closing escape and invalidation holes; requiring explicit
     parameters (`CountTask(^A)`) is also sound.
 -   **Open choices:** Place-parameterized generic associated types versus
-    concrete returns, fixed versus associated `Core.Move` effects, and
-    synthesized versus explicit local-class place-set parameters. Related to
-    Gaps #17, #21, #22, #32, #36, and #38.
+    concrete returns, and synthesized versus explicit local-class place-set
+    parameters. Related to Gaps #17, #21, #22, #32, #36, and #38.
 
 ## 64. `[[ignores(^A)]]` permits laundering invalidated pointers and lacks conditional container-destructor propagation
 
@@ -775,3 +782,102 @@ extensions and enforce qualifier compatibility directly at `extend base:`.
 -   Drop the declaration-only `extend unsafe base` option; require `unsafe`
     either at derived-to-base upcasts (narrower, matching Gap #1) or at
     construction of `D`. Related to Gaps #1 and #16.
+
+## 79. `Core.Destroy` local-temporary suppression allows zero-`unsafe` UAF by way of `Core.Rc` and `Core.Arc` `unsafe owned` `abstract ^Q`
+
+**Affected docs and decisions:**
+[core_interfaces.md](../core_interfaces.md#coredestroyprimitive-coredestroy-coresubobjectdestroy-corestaticdestroy-coretrivialdestroy-and-coredynamicdestroyprimitive),
+[multiple_ownership.md](../../multiple_ownership.md#corerc),
+[places.md](../../places.md#erased-external-place-sets-and-xany),
+[decisions/erasure_and_polymorphism.md](../../decisions/erasure_and_polymorphism.md#standard-core-interface-safety-design-coreextreturn-associated-coreeffect-and-two-tier-constraints).
+
+Checked generics such as
+`fn SumThree[T: Core.Add & Core.Destroy](a: T, b: T, c: T) -> T` declare zero
+safety effects under the assumption that destroying a local temporary `tmp: T`
+bounded by `TotalEffect(^tmp) <= invalidate(^tmp.owned.any)` cannot invalidate
+caller-visible places. Because `Core.Rc` and `Core.Arc` declare
+`abstract unsafe disjoint owned ^Q` (`^Q <= ^self.owned`), their destructor
+effect `invalidate(^Q.any)` satisfies `<= invalidate(^self.owned.any)` --
+meaning `Core.Rc` and `Core.Arc` satisfy `Core.Destroy` even though `^Q` is
+shared with callers and untyped `^Q.any` absorbs erased external place sets.
+This enables two zero-`unsafe` heap use-after-frees:
+
+1.  **External-owner laundering by way of `Core.Rc(ClearOnDrop(^items))`:**
+    Because untyped `^Q.any` includes `ClearOnDrop`'s erased external place sets
+    (`^items.Elts.any`), `Core.Rc(ClearOnDrop(^items))` satisfies
+    `Core.Destroy`. An effect-free `Core.Add` on a wrapper holding
+    `Core.Rc(ClearOnDrop(^A))` can read `self.rc->target` (mutable by way of
+    `Core.Rc`'s shallow copy-depth borrow) and return a fresh `refs == 1`
+    `Core.Rc(ClearOnDrop(^A))`; destroying local temporary `(a + b)` inside
+    `SumThree` runs `ClearOnDrop(^items).Op()` and calls `items.Clear()`,
+    freeing a live caller pointer `p: ^items.Elts i32*`:
+
+    ```carbon
+    class AddableGuard(^A mutable of Core.Buf(i32)) {
+      var rc: Core.Rc(ClearOnDrop(^A));
+      impl as Core.Add {
+        fn Op(self, other: Self) -> Self {
+          return {.rc = Core.Rc(ClearOnDrop(^A)).Make(
+              {.target = self.rc->target})};
+        }
+      }
+    }
+
+    fn UafViaRcClearOnDrop() {
+      var items: Core.Buf(i32) = (1, 2, 3);
+      var p: ^items.Elts i32* = &items.Ref(0);
+      var g: AddableGuard(^items) = {
+        .rc = Core.Rc(ClearOnDrop(^items)).Make({.target = &items})
+      };
+      let res: AddableGuard(^items) = SumThree(g, g, g);  // Zero effects; `(a + b)` clears `items`.
+      Core.Print(*p);  // Zero-`unsafe` heap use-after-free.
+    }
+    ```
+
+2.  **Zero-`ClearOnDrop` pointer-slot leak by way of plain
+    `Core.Rc(Core.Buf(i32), abstract ^MyQ)`:** Even when `Core.Rc`'s payload is
+    a plain `Core.Destroy` type, an effect-free `Core.Add` on a wrapper holding
+    `buf_rc: Core.Rc(Core.Buf(i32), abstract ^MyQ)` and
+    `slot: Core.Rc(^MyQ.any i32*, abstract ^SlotQ)` (with a `bool` flag so only
+    the first `+` writes the slot, or called from a generic helper that discards
+    `a + b`) can allocate a fresh `refs == 1`
+    `Core.Rc(Core.Buf(i32), abstract ^MyQ)` and assign
+    `*self.slot = &fresh->Ref(0);` (zero-effect static pointer assignment,
+    because `^MyQ.Elts <= ^MyQ.any`). Destroying local temporary `(a + b)`
+    inside `SumThree` frees `fresh`'s buffer without emitting
+    `invalidate(^MyQ.any)` to the caller, leaving a dangling pointer in `*slot`.
+
+**What to resolve:** Prevent checked-generic local-temporary destruction under
+`Core.Destroy` from silently suppressing `invalidate(^Q.any)` on `unsafe owned`
+`abstract ^Q` (and prevent `Core.Rc`/`Core.Arc` from laundering external-owner
+destructors under `Core.Destroy`).
+
+**Possible solution(s) [Clear direction with open choices]:**
+
+-   **Exclude `unsafe owned` from `Core.Destroy`'s bound (single-owned-only
+    `Core.Destroy`):** Bound `Core.Destroy` to single-owned places only (for
+    example, `.TotalEffect(^self) <= invalidate(^self.single_owned.any)` or a
+    `Core.LocalDestroy` / `Core.Destroy` split excluding `unsafe owned`
+    `abstract ^Q`), so `Core.Rc` and `Core.Arc` stay on `Core.DestroyPrimitive`
+    (still accepted by generic containers `Core.Box`, `Core.Buf`,
+    `Core.Optional`, `Core.HeapArray`, and `Core.DefaultOrUnformed`, while
+    effect-free checked generics creating/destroying local temporaries reject
+    `Core.Rc`/`Core.Arc` unless they constrain `Core.DestroyPrimitive` and
+    propagate `T.TotalEffect(^none)`). Note tradeoff: `Core.Iterate` would need
+    `ElementType: Core.Copy & Core.DestroyPrimitive` (propagating
+    `ElementType.TotalEffect`) or a separate bound to iterate over
+    `Core.Buf(Core.Rc(i32))`.
+-   **Keep `Core.Rc(T)` on `Core.Destroy` only when `T: Core.Destroy`, and do
+    not suppress `invalidate(^tmp.owned.any)` unless `T` has no
+    `unsafe owned`:** Have `Core.Rc`/`Core.Arc` propagate `T.TotalEffect`
+    separately from `^Q` (so `Core.Rc(ClearOnDrop(^items))` stays on
+    `Core.DestroyPrimitive`), and in checked generics disallow suppressing
+    `invalidate(^tmp.owned.any)` on local `tmp: T` unless `T` satisfies a
+    single-owned marker constraint (or emit `invalidate(^any)` / propagate
+    `T.TotalEffect(^none)`).
+-   **Open choices:** Whether `Core.Destroy` itself excludes `unsafe owned`
+    (keeping `[T: Core.Add & Core.Destroy]` boilerplate-free at the cost of
+    requiring `Core.DestroyPrimitive` for `Core.Rc`/`Core.Arc` in generic
+    algorithms) versus separating `Core.Destroy` from a single-owned constraint,
+    and how this coordinates with Gaps #16, #17, and #65. Related to Gaps #16,
+    #17, #20, #40, and #65.

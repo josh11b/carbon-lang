@@ -394,6 +394,11 @@ supporting future sums of `(ExtType_i, Effect_i)` alternatives) and generalize
 keeping `()`-returning interfaces (`Core.AssignWith`, `Core.Destroy`,
 `Core.Move`) on fixed effects or plain associated `Core.Effect` constants (see
 [decisions/safety_effects.md#alternative-return-paths-error-returns-and-per-branch-effects](safety_effects.md#alternative-return-paths-error-returns-and-per-branch-effects)).
+On `2026-12-24`, `josh11b` extended `ResultExtReturn: Core.ExtReturn` to all
+single-method value- and reference-returning `*Primitive` operator, conversion,
+indexing, and dereferencing interfaces (while keeping `()`-returning and
+multi-method `*Primitive` interfaces on plain associated `Core.Effect`; see
+[#standard-core-interface-safety-design-coreextreturn-associated-coreeffect-and-two-tier-constraints](#standard-core-interface-safety-design-coreextreturn-associated-coreeffect-and-two-tier-constraints)).
 
 **Open sub-questions in `safety_53`:**
 
@@ -629,15 +634,19 @@ Remaining open sub-questions:
 
 ## Associated effects on interfaces and generic move invalidation
 
--   **Status:** open _(associated effects proposed as an opt-in extension in
-    `safety_53`; generic `Core.Move` invalidation has two open options)_
+-   **Status:** decided _(2026-12-24, `josh11b`: destructive `Core.Move` uses
+    fixed `move_from(^self) move(^self, ^return)`, and `()`-returning /
+    multi-method standard `Core` `*Primitive` interfaces use defaulted
+    associated `Core.Effect` constants; non-destructive C++ `T&&` / custom moves
+    remain open)_
 -   **Units:** [safety_53](../units/safety_53_higher-order_functions.md),
     [safety_14](../units/safety_14_interface_effects.md)
 -   **Related:**
     [2025-11-05 memory safety discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.1ji9ixn9bbnn#heading=h.ejnd4lzi66fn),
     [2025-11-13 open discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.1ji9ixn9bbnn#bookmark=id.uqtvftutheaq),
     [2026-10-22 discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.agbavytkv95s#heading=h.9eptfv44ad5),
-    [2026-11-05 discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?pli=1&tab=t.uvyw2c4zrz9e#heading=h.blybmhq0k9uu)
+    [2026-11-05 discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?pli=1&tab=t.uvyw2c4zrz9e#heading=h.blybmhq0k9uu),
+    [#standard-core-interface-safety-design-coreextreturn-associated-coreeffect-and-two-tier-constraints](#standard-core-interface-safety-design-coreextreturn-associated-coreeffect-and-two-tier-constraints)
 
 ### Problem
 
@@ -703,6 +712,232 @@ assignment witness lookup), three additional motivating cases for associated
 -   imported C++ `operator=` (or C++ destructors) carrying `unknown`, and
 -   ownership-transferring `move` or pointer `[[overwrites]]` effects that vary
     by implementing type.
+
+On `2026-12-24` (`josh11b`), destructive `Core.Move` was settled on fixed
+`move_from(^self) move(^self, ^return)` (rejecting narrowing `Core.Move` to
+`invalidate(^self)` because dropping the moved-to variable `v` would leave
+pointers into `^u.Elts` dangling, and keeping any future C++ non-destructive
+`T&&` or custom move on a separate associated-effect interface), and associated
+`Core.Effect` constants were adopted across `()`-returning and multi-method
+standard `Core` `*Primitive` interfaces (see the packet below).
+
+## Standard `Core` interface safety design (`Core.ExtReturn`, associated `Core.Effect`, and two-tier constraints)
+
+-   **Status:** decided _(2026-12-24, `josh11b` -- coordinated safety-interface
+    design for `P21a` across standard `Core` interfaces)_
+-   **Units:** [safety_53](../units/safety_53_higher-order_functions.md),
+    [safety_14](../units/safety_14_interface_effects.md)
+-   **Related:**
+    [PR #5389: Generic across extended types](https://github.com/carbon-language/carbon-lang/pull/5389),
+    [Proposal #7362: Regularise Carbon destructors](https://github.com/carbon-language/carbon-lang/pull/7362),
+    [PR #7640: Reworking unformed state](https://github.com/carbon-language/carbon-lang/pull/7640),
+    [core_interfaces.md](../process/core_interfaces.md),
+    [#effect-propagation-for-higher-order-functions-effect-parameters-versus-apply_effect](#effect-propagation-for-higher-order-functions-effect-parameters-versus-apply_effect),
+    [#associated-effects-on-interfaces-and-generic-move-invalidation](#associated-effects-on-interfaces-and-generic-move-invalidation)
+
+### Problem
+
+Pending proposal `#5389` splits most standard operator interfaces into two
+tiers: compiler-targeted `*Primitive` interfaces over `Core.ExtType` paired with
+type-level named constraints (`Core.Add`, `Core.Eq`, `Core.AssignWith`,
+`Core.IndexWith`, `Core.As`, `Core.ImplicitAs`). A single-tier interface per
+operator cannot satisfy both checked-generic ergonomics (effect-free signatures
+without `where .Effect = ()` or `effect(T.Effect(`...`))` boilerplate, since
+interface `default` values only default `impl` bodies and leave `T.Effect`
+symbolic in checked generics) and C++ interoperability / full Carbon
+expressiveness (imported C++ overloaded operators and destructors carrying
+`unknown`, external-owner destructors, consuming `var` operands, and place-set
+returns). Five coordinated choices were needed across all standard `Core`
+interfaces:
+
+1.  How single-method value- and reference-returning `*Primitive` interfaces
+    represent safety effects (`Core.ExtType` + associated `Core.Effect` versus
+    `Core.ExtReturn` versus strictly effect-free).
+2.  How the accepted `#7362` destructor family (`Core.Destroy`,
+    `Core.SubobjectDestroy`, `Core.StaticDestroy`, `Core.TrivialDestroy`,
+    `Core.DynamicDestroy`) represents external-owner and C++ `unknown` effects.
+3.  How simple/unformed/compound assignment and `Core.Inc`/`Core.Dec` represent
+    safety effects.
+4.  How `Core.Move` and `Core.Iterate` represent safety effects.
+5.  How `Core.Default`, `Core.DefaultOrUnformed`, the six `#7640` unformed
+    `unsafe interface`s, `Core.Copy`, `Core.MemberBind`, `Core.CommonType*`,
+    `Core.ReferenceImplicitAs`, `Core.Match`, and marker/helper constraints
+    interact with safety effects and `Core.ExtType`.
+
+### Options considered
+
+1.  **Single-method value/ref-returning `*Primitive` interfaces (`Deref`,
+    `IndexWith`, `As`/`ImplicitAs`/`UnsafeAs`, arithmetic, bitwise):**
+    -   _Option 1A:_ Keep `#5389`'s `ResultExtType: Core.ExtType` and add a
+        defaulted `Core.Effect` constant.
+        -   **Pluses:** Strictly additive over `#5389` without renaming
+            `ResultExtType`; uniform with `()`-returning and multi-method
+            interfaces.
+        -   **Minuses:** Needs `^return` parameterization on `Effect` for
+            consuming `var` operators/conversions and a later migration if
+            operators ever support multi-alternative error returns.
+    -   _Option 1B (adopted):_ Upgrade all single-method `ResultExtType`-bearing
+        `*Primitive` interfaces to `ResultExtReturn: Core.ExtReturn` (unified
+        with `Core.CallPrimitive`), with named constraints pinning
+        `.ResultExtReturn = exttype(`...`)` (effect-free by `Core.ExtType`
+        embedding); keep plain associated `Core.Effect` on `()`-returning and
+        multi-method interfaces.
+        -   **Pluses:** Unifies value/ref-returning operators with
+            `Core.CallPrimitive`; handles `^return` and future multi-alternative
+            returns natively; named constraints need no separate `.Effect = ()`
+            clause; renames are inexpensive now while little depends on `#5389`
+            and much more expensive later.
+        -   **Minuses:** Renames `#5389`'s `ResultExtType` across 15 non-`Call`
+            operator/conversion/indexing interfaces (plus `CallPrimitive`;
+            `DerefPrimitive` and `UnsafeAsPrimitive` were not yet migrated by
+            `#5389`), while `()`-returning and multi-method interfaces still use
+            plain associated `Core.Effect`.
+    -   _Option 1C (rejected):_ Keep these interfaces strictly effect-free.
+        -   **Minuses:** Breaks C++ overloaded operators carrying `unknown`
+            (such as `(ref out_stream) << x` and `std::map::operator[]`) and
+            consuming `var` conversions emitting `move(^self, ^return)`.
+2.  **`Core.Destroy` family (`#7362`-aligned):**
+    -   _Option 2A (adopted):_ Two-tier associated `Core.Effect`:
+        `Core.DestroyPrimitive` (`default Effect(^self) <= unknown = ()`) +
+        `Core.SubobjectDestroy` (synthesizing subobject effect union and
+        ignored-set intersection) -> `TotalEffect(^self)` composed on
+        `unsafe fn Core.StaticDestroy`, paired with type-level named constraint
+        `Core.Destroy` (`TotalEffect(^self) <= invalidate(^self.owned.any)`) and
+        matching `Core.DynamicDestroyPrimitive` / `Core.DynamicDestroy`.
+        -   **Pluses:** Everyday checked generics that create or destroy local
+            or temporary `T` values (such as `SumThree`, `CopyAndDrop`, and
+            `Core.Iterate`) stay boilerplate-free under `[T: Core.Destroy]`
+            (accepting normal Carbon types and parameterless C++ classes whose
+            `unknown` reduces to `^self.owned.any`), while generic containers
+            (`Core.Box`, `Core.Buf`, `Core.Optional`, `Core.HeapArray`,
+            `Core.DefaultOrUnformed`) constrain `Core.DestroyPrimitive` /
+            `Core.DynamicDestroyPrimitive` and propagate `T.TotalEffect` for
+            external-owner guards and C++ `~ClearGuard()`.
+        -   **Minuses:** Adds `DestroyPrimitive` / `DynamicDestroyPrimitive`
+            alongside `#7362`'s bare names (with non-primitive
+            `Core.DynamicDestroy` less widely used than `Core.Destroy` because
+            `Core.Box` itself wants `Core.DynamicDestroyPrimitive`).
+    -   _Option 2B (rejected):_ Single-tier `Core.Destroy` carrying
+        `Effect <= unknown` directly (no `DestroyPrimitive` split).
+        -   **Pluses:** Keeps `#7362`'s exact interface names.
+        -   **Minuses:** Every checked generic that destroys a local or
+            intermediate temporary `T` (even `(a + b) + c` under
+            `[T: Core.Add & Core.Destroy]`) must explicitly bound
+            `where .TotalEffect <= invalidate(^self.owned.any)` or propagate
+            `effect(T.TotalEffect(^none))`.
+    -   _Option 2C (rejected):_ Fixed `invalidate(^self.owned.any)` on
+        `Core.Destroy`.
+        -   **Minuses:** Incompatible with C++ interop (`Cpp.ClearGuard(^v)`
+            destructors carry `unknown`), forbids safe Carbon external-owner
+            destructors (`ClearOnDrop(^items)`), and cannot propagate permissive
+            `destroy` through generic containers.
+3.  **Assignment (`Core.Assign*WithPrimitive`) and `Core.Inc` / `Core.Dec`:**
+    -   Simple, unformed, and compound assignment generalize onto `Core.ExtType`
+        plus defaulted `Effect(^self, ^other) <= unknown` (defaulting to
+        `invalidate(^self.owned.any)` / `^self.Elt.owned.any`, fixed
+        `init(^self)` on unformed variants, and `<= invalidate(^self.owned.any)`
+        on named constraints; the `OpAssignWith` default blanket switches to
+        `OpWithPrimitive` + `AssignWithPrimitive` composing operator and
+        assignment effects, or propagates
+        `AssignWithPrimitive(exttype(var T.Result)).Effect` if scoped to
+        effect-free `OpWith(U)`).
+    -   _Option 3A (adopted):_ `Core.IncPrimitive` / `Core.DecPrimitive` with
+        `default Effect(^self) <= unknown = ()`, bounded
+        `<= invalidate(^self.owned.any)` (or pinned `()`) on `Core.Inc` /
+        `Core.Dec`.
+    -   _Option 3B (rejected):_ Fixed `invalidate(^self.owned.any)` on
+        `Core.Inc` / `Core.Dec` (incompatible with C++ `operator++`/`--` on
+        pointer-carrying iterators `Cpp.Iter(^v)` carrying `unknown`).
+4.  **`Core.Move` and `Core.Iterate`:**
+    -   Destructive `Core.Move` carries fixed
+        `move_from(^self) move(^self, ^return)` (keeping any future
+        non-destructive C++ `T&&` / custom move on a separate associated-effect
+        interface).
+    -   `Core.IteratePrimitive` carries `default NewCursorEffect = ()` and
+        `default NextEffect = invalidate(^cursor.owned.any)` (`<= unknown`,
+        supporting owned-storage cursors and `CppRangeForIterate`);
+        `Core.Iterate` pins `.NewCursorEffect = ()` and bounds
+        `.NextEffect <= invalidate(^cursor.owned.any)` (so both pure `i32`
+        cursors and heap-owning cursors satisfy `Core.Iterate`). By-reference
+        `for` iteration stays in future work.
+5.  **Remaining standard `Core` interfaces:**
+    -   `Core.Default`, `Core.DefaultOrUnformed` (requiring
+        `Core.DestroyPrimitive`), the six `#7640` unformed `unsafe interface`s,
+        `Core.Copy` (with `^A maybe_unsafe` on `^A T*`), `Core.CommonType*`
+        (adding built-in pointer-union `Core.CommonTypeWith` `impl`s), and pure
+        type markers stay effect-free plain `type`.
+    -   `Core.MemberBind` (`Core.BindToVal`, `Core.BindToRef`) and
+        `Core.ReferenceImplicitAs` stay effect-free `Core.ExtType` (preserving
+        receiver place sets, `const`, and `shared`).
+    -   `Core.Match` (`BaseContinuation`, `Continuation`) stays deferred to
+        future work alongside effect-parameterized continuations and
+        `Core.ExtReturn`.
+
+### Decision and rationale
+
+Adopted **1B, 2A, 3A, 4, and 5** on `2026-12-24` (`josh11b`):
+
+-   **1B** was selected over 1A because renames and breaking changes are
+    inexpensive now before `#5389` and safety proposals land, and far more
+    expensive later, making it better to unify value/ref-returning `*Primitive`
+    interfaces onto `ResultExtReturn: Core.ExtReturn` immediately.
+-   **2C and 3B** were rejected because C++ interoperability requires
+    accommodating `unknown` on pointer-carrying C++ destructors and
+    `operator++`/`--` iterators (since call-site `unsafe` does not waive
+    interface/`impl` effect matching).
+-   **2A** was selected over 2B because non-primitive `Core.Destroy` is heavily
+    used across everyday checked generics that instantiate or destroy local or
+    temporary `T` values (avoiding pervasive `.TotalEffect` boilerplate), while
+    containers opt into `Core.DestroyPrimitive` / `Core.DynamicDestroyPrimitive`
+    to propagate external-owner and C++ destructor effects.
+-   **4 and 5** were adopted as recommended with no compelling alternatives.
+
+### Agent analysis
+
+-   **Post-decision refinements (`2026-12-24`):**
+    -   On `Core.Inc` / `Core.Dec` (Option 3A), bounding
+        `.Effect(^self) <= invalidate(^self.owned.any)` rather than pinning `()`
+        accepts both pure types (`i32`) and reallocating types (`BigInt` or
+        owned-stack iterators), matching `Core.AssignWith` and `Core.Destroy`.
+    -   On polymorphic `base` / `abstract` classes,
+        `Core.DynamicDestroyPrimitive.TotalEffect` must act as a virtual-effect
+        bound covering all derived overrides (`Derived.TotalEffect <=
+        Base.DynamicDestroyPrimitive.TotalEffect`), defaulting to
+        `invalidate(^self.owned.any)` with concrete opt-in syntax for wider
+        bounds (such as `unknown`) left open alongside Gap `#57`.
+
+-   **Soundness hole in `Core.Destroy` local-temporary suppression with
+    `unsafe owned` `abstract ^Q` (`2026-12-24`, tracked in Gap `#79`):**
+    Fresh-context adversarial verification of Option 2A surfaced a zero-`unsafe`
+    heap UAF affecting `Core.Destroy`'s
+    `TotalEffect(^self) <= invalidate(^self.owned.any)` bound whenever a checked
+    generic (such as `SumThree[T: Core.Add & Core.Destroy](a: T, b: T, c: T) ->
+    T`) suppresses `invalidate(^tmp.owned.any)` on destroying a local temporary
+    `tmp: T`. Because `Core.Rc` and `Core.Arc` declare `abstract unsafe disjoint
+    owned ^Q` (`^Q <= ^self.owned`), `invalidate(^Q.any)` satisfies
+    `<= invalidate(^self.owned.any)`, enabling two zero-`unsafe` heap UAFs:
+    1.  _External-owner laundering by way of untyped `^Q`:_
+        `Core.Rc(ClearOnDrop(^items))` satisfies `Core.Destroy` because untyped
+        `^Q.any` absorbs `ClearOnDrop`'s erased external place sets
+        (`^items.Elts.any`); an effect-free `Core.Add` allocates a fresh
+        `refs == 1` `Core.Rc(ClearOnDrop(^items))` by way of `Core.Rc`'s shallow
+        copy-depth mutability, and destroying local `(a + b)` runs
+        `items.Clear()`, freeing a live caller pointer.
+    2.  _Zero-`ClearOnDrop` pointer-slot leak:_ Even with plain
+        `Core.Rc(Core.Buf(i32), abstract ^MyQ)`, an effect-free `Core.Add`
+        (gating the write to the first addition, or called from a generic helper
+        discarding `a + b`) can allocate a fresh `refs == 1`
+        `Core.Rc(Core.Buf(i32), abstract ^MyQ)` and store `&fresh->Ref(0)` into
+        a caller-reachable `Core.Rc(^MyQ.any i32*, abstract ^SlotQ)` by way of
+        zero-effect pointer assignment (`^MyQ.Elts <= ^MyQ.any`); destroying
+        local `(a + b)` frees `fresh`'s buffer and leaves a dangling pointer in
+        the caller's slot.
+
+    Candidate fixes (excluding `unsafe owned` from `Core.Destroy`'s bound so
+    `Core.Rc`/`Core.Arc` stay on `Core.DestroyPrimitive`, versus disallowing
+    local-temporary destruction suppression in checked generics unless `T` is
+    single-owned) await human decision in
+    [gaps/effects_and_polymorphism.md](../process/gaps/effects_and_polymorphism.md#79-coredestroy-local-temporary-suppression-allows-zero-unsafe-uaf-by-way-of-corerc-and-corearc-unsafe-owned-abstract-q).
 
 ## Place-set parameters on base classes and `dyn` interfaces
 

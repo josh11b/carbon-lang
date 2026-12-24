@@ -11,15 +11,16 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 ## Table of contents
 
 -   [Overview](#overview)
--   [`Core.Deref`](#corederef)
--   [`Core.IndexWith` and `Core.IndirectIndexWith`](#coreindexwith-and-coreindirectindexwith)
--   [`Core.Destroy`, `Core.SubobjectDestroy`, `Core.StaticDestroy`, `Core.TrivialDestroy`, and `Core.DynamicDestroy`](#coredestroy-coresubobjectdestroy-corestaticdestroy-coretrivialdestroy-and-coredynamicdestroy)
+-   [`Core.DerefPrimitive` and `Core.Deref`](#corederefprimitive-and-corederef)
+-   [`Core.IndexWithPrimitive`, `Core.IndexWith`, and `Core.IndirectIndexWith`](#coreindexwithprimitive-coreindexwith-and-coreindirectindexwith)
+-   [`Core.DestroyPrimitive`, `Core.Destroy`, `Core.SubobjectDestroy`, `Core.StaticDestroy`, `Core.TrivialDestroy`, and `Core.DynamicDestroyPrimitive`](#coredestroyprimitive-coredestroy-coresubobjectdestroy-corestaticdestroy-coretrivialdestroy-and-coredynamicdestroyprimitive)
 -   [`Core.Default`, `Core.DefaultOrUnformed`, and `Core.UnformedInit`](#coredefault-coredefaultorunformed-and-coreunformedinit)
 -   [`Core.Copy` and `Core.Move`](#corecopy-and-coremove)
 -   [`Core.Iterate`](#coreiterate)
 -   [`Core.ImplicitAs` and `Core.AssignWith`](#coreimplicitas-and-coreassignwith)
 -   [`Core.Call`, `Core.ExtReturn`, and `Core.Effect`](#corecall-coreextreturn-and-coreeffect)
 -   [Operator interfaces](#operator-interfaces)
+    -   [Settled safety classification summary](#settled-safety-classification-summary)
 -   [Member binding, common types, custom value representations, and markers](#member-binding-common-types-custom-value-representations-and-markers)
 -   [Future work](#future-work)
 -   [Alternatives considered](#alternatives-considered)
@@ -46,75 +47,103 @@ library classes and example containers implementing these interfaces live in
 [provisional spellings and conventions](../library_examples.md#provisional-spellings-and-conventions)
 for which interface names and annotations are provisional.
 
-## `Core.Deref`
+## `Core.DerefPrimitive` and `Core.Deref`
 
-`Core.Deref` implements `*` and `->`. Existing
+`*` and `->` lower to `Core.DerefPrimitive`, an extended-type interface whose
+associated output `ResultExtReturn: Core.ExtReturn` unifies value `self` versus
+`const ref self` receivers, place sets, always-const/const-preserving and
+`shared` qualifiers, and safety effects (such as C++ `operator*` carrying
+`unknown`). Existing
 [dereferencing customization](/docs/design/values.md#dereferencing-customization)
 still sketches a stale `interface Pointer` (while
 `core/prelude/operators/deref.carbon` defines `Core.CppUnsafeDeref`), and
 pending proposal `#5389` did not migrate `Core.Deref` onto `Core.ExtType`, so
-safety updates to `Core.Deref` land in both `/docs/design/values.md` and
-`/docs/design/expressions/pointer_operators.md`. The `const ref self` receiver
-below is a provisional const-preserving safety update to `Core.Deref`: built-in
-pointers preserve their place set and mutability, single owners such as
-[`Core.Box`](../library_examples.md#corebox) implement
-`Op(const ref self) -> ^Elt ref T`, and multiple owners implement
-`Op(self) -> ^Q ref T` ([`Core.Rc`](../library_examples.md#corerc)) or
-`Op(self) -> shared ^Q ref T` ([`Core.Arc`](../library_examples.md#corearc)).
-Generalizing `Core.Deref` onto `Core.ExtType` (parameterizing
-`Self: Core.ExtType` and outputting `ResultExtType: Core.ExtType` carrying place
-sets, always-const/const-preserving, and `shared` qualifiers) unifies value
-`self` versus `const ref self` receivers and `shared` returns.
+safety updates to `Core.DerefPrimitive` / `Core.Deref` land in both
+`/docs/design/values.md` and `/docs/design/expressions/pointer_operators.md`.
+The `Core.Deref` and `Core.IndirectDeref` named constraints pin
+`ResultExtReturn` to effect-free `Core.ExtType` (single owners such as
+[`Core.Box`](../library_examples.md#corebox) return `^Elt ref T` preserving
+`self`'s qualifier; multiple owners return `^Q ref T` on
+[`Core.Rc`](../library_examples.md#corerc) or `shared ^Q ref T` on
+[`Core.Arc`](../library_examples.md#corearc)). Built-in `^A T*` keeps `^A` safe
+(non-`maybe_unsafe`) on `Core.DerefPrimitive` so dereferencing `^unsafe T*`
+requires `unsafe`.
 
 ```carbon
-interface Core.Deref {
-  let Result: type;
-  fn Op(const ref self) -> ref Result;
+interface Core.DerefPrimitive(implicit_into anchor Self: Core.ExtType) {
+  let implicit_from ResultExtReturn: Core.ExtReturn;
+  fn Op(fwd self: Self) -> fwd ResultExtReturn;
 }
 
-final impl forall [^A, T: type] ^A T* as Core.Deref where .Result = T {
+// Named constraints pin `ResultExtReturn` to effect-free `Core.ExtType`
+// (must still generalize receiver qualifiers on `Core.Deref` and return
+// place sets / qualifiers per Gaps #14 and #66):
+constraint Core.Deref {
+  let Result: type;
+  require exttype(ref Self) impls Core.DerefPrimitive
+      where .ResultExtReturn = exttype(ref Result);
+  alias Op = Core.RefSelf(Core.DerefPrimitive).Op;
+}
+
+constraint Core.IndirectDeref {
+  let Result: type;
+  require exttype(val Self) impls Core.DerefPrimitive
+      where .ResultExtReturn = exttype(ref Result);
+  alias Op = Core.ValSelf(Core.DerefPrimitive).Op;
+}
+
+// Built-in pointer dereference (`^A` stays non-`maybe_unsafe` so dereferencing
+// `^unsafe T*` requires `unsafe`, while allowing `shared` by way of `maybe_shared`
+// alongside `const`/mutable qualifiers):
+final impl forall [^A, T: type]
+    exttype(val ^A T*) as Core.DerefPrimitive
+    where .ResultExtReturn = exttype(^A ref T) {
   fn Op(self) -> ^A ref T;
 }
 ```
 
-## `Core.IndexWith` and `Core.IndirectIndexWith`
+## `Core.IndexWithPrimitive`, `Core.IndexWith`, and `Core.IndirectIndexWith`
 
-Subscripting `a[i]` lowers in `#5389` to the extended-type interface
-`Core.IndexWithPrimitive(implicit_into anchor Self: Core.ExtType, implicit_into
-Subscript: Core.ExtType)` outputting `let implicit_from ResultExtType:
-Core.ExtType;` (extended by safety to carry place sets and mutability/`shared`
-qualifiers on `Self` and `ResultExtType`). Owners such as `Core.Buf`,
+Subscripting `a[i]` lowers to `Core.IndexWithPrimitive(implicit_into anchor
+Self: Core.ExtType, implicit_into Subscript: Core.ExtType)` outputting
+`let implicit_from ResultExtReturn: Core.ExtReturn;` (upgrading `#5389`'s
+`ResultExtType: Core.ExtType` to `Core.ExtReturn` so effectful indexing such as
+C++ `std::map::operator[]` carrying `unknown` is supported while pure
+`Core.ExtType` embeds effect-free). Owners such as `Core.Buf`,
 `Core.HeapArray`, and `Core.Array` implement `Core.IndexValWith` (`At(self, i)
 -> ^Elts val T`) and `Core.IndexRefWith` (provisional const-preserving
 `Ref(const ref self, i) -> ^Elts ref T`), together satisfying the
 `Core.IndexWith` named constraint, while non-owning views such as `Core.Str`,
 `Core.Slice`, and `Core.View` implement `Core.IndirectIndexWith` (`Ref(self, i)
 -> ^Elt ref T`, supplying `Core.IndexValWith`, `Core.IndexRefWith`, and
-`Core.IndexWith` through interface variance). Note that `#5389`'s `IndexRefWith`
-hardcodes mutable, non-`shared` `ref` on both input (`require exttype(ref
-Self)`) and output (`where .ResultExtType = exttype(ref ElementType)`),
-`IndirectIndexWith` hardcodes mutable, non-`shared` `where .ResultExtType =
-exttype(ref ElementType)`, and `IndexValWith` hardcodes unannotated `exttype(val
-ElementType)` without place sets; safety must generalize both receiver
-qualifiers and return place sets / qualifiers so `const`, `shared`, and element
-place sets are preserved rather than stripped (Gaps `#14` and `#66`).
+`Core.IndexWith` through interface variance). Each named constraint pins
+`.ResultExtReturn` to effect-free `exttype(`...`)` with no separate
+`.Effect = ()` clause. Note that `#5389`'s `IndexRefWith` hardcodes mutable,
+non-`shared` `ref` on both input (`require exttype(ref Self)`) and output
+(`where .ResultExtType = exttype(ref ElementType)`), `IndirectIndexWith`
+hardcodes mutable, non-`shared` `where .ResultExtType = exttype(ref
+ElementType)`, and `IndexValWith` hardcodes unannotated `exttype(val
+ElementType)` without place sets; safety generalizes both receiver qualifiers
+and return place sets / qualifiers so `const`, `shared`, and element place sets
+are preserved rather than stripped (Gaps `#14` and `#66`).
 
 ```carbon
-// `#5389` extended-type indexing primitive and named constraints (safety must
-// generalize receiver qualifiers on `IndexRefWith` and return place sets /
-// qualifiers on `IndexValWith`, `IndexRefWith`, and `IndirectIndexWith`):
+// Extended-type indexing primitive outputting `Core.ExtReturn` (named
+// constraints pin effect-free `exttype(...)` and must still generalize receiver
+// qualifiers on `IndexRefWith` and return place sets / qualifiers per Gaps #14
+// and #66):
 interface Core.IndexWithPrimitive(
     implicit_into anchor Self: Core.ExtType,
     implicit_into Subscript: Core.ExtType) {
-  let implicit_from ResultExtType: Core.ExtType;
-  fn Op(fwd self: Self, fwd subscript: Subscript) -> fwd ResultExtType;
+  let implicit_from ResultExtReturn: Core.ExtReturn;
+  fn Op(fwd self: Self, fwd subscript: Subscript) -> fwd ResultExtReturn;
 }
 
 constraint Core.IndexValWith(SubscriptType: type) {
   let ElementType: type;
   require exttype(val Self) impls
       Core.IndexWithPrimitive(exttype(val SubscriptType))
-      where .ResultExtType = exttype(val ElementType);
+      where .ResultExtReturn = exttype(val ElementType);
   alias At = Core.ValSelf(Core.IndexWithPrimitive(
       exttype(val SubscriptType))).Op;
 }
@@ -123,7 +152,7 @@ constraint Core.IndexRefWith(SubscriptType: type) {
   let ElementType: type;
   require exttype(ref Self) impls
       Core.IndexWithPrimitive(exttype(val SubscriptType))
-      where .ResultExtType = exttype(ref ElementType);
+      where .ResultExtReturn = exttype(ref ElementType);
   alias Ref = Core.RefSelf(Core.IndexWithPrimitive(
       exttype(val SubscriptType))).Op;
 }
@@ -142,77 +171,119 @@ constraint Core.IndirectIndexWith(SubscriptType: type) {
   let ElementType: type;
   require exttype(val Self) impls
       Core.IndexWithPrimitive(exttype(val SubscriptType))
-      where .ResultExtType = exttype(ref ElementType);
+      where .ResultExtReturn = exttype(ref ElementType);
   alias Ref = Core.ValSelf(Core.IndexWithPrimitive(
       exttype(val SubscriptType))).Op;
 }
 ```
 
-## `Core.Destroy`, `Core.SubobjectDestroy`, `Core.StaticDestroy`, `Core.TrivialDestroy`, and `Core.DynamicDestroy`
+## `Core.DestroyPrimitive`, `Core.Destroy`, `Core.SubobjectDestroy`, `Core.StaticDestroy`, `Core.TrivialDestroy`, and `Core.DynamicDestroyPrimitive`
 
 Accepted object destruction on `trunk` (proposal
 [#7362: Regularise Carbon destructors](https://github.com/carbon-language/carbon-lang/pull/7362),
-in `/docs/design/values.md#object-destruction`) defines five entities:
-`Core.Destroy` (class-local teardown, default `"no_op"`),
-`private interface Core.SubobjectDestroy` (compiler-implemented subobject
-teardown in reverse construction order, no-op for `Core.MaybeUnformed(T)` per
-`#7640`), `Core.StaticDestroy` (calling `Destroy.Op` then `SubobjectDestroy.Op`;
-manual calls are documented as unsafe), compiler-implemented marker
-`Core.TrivialDestroy`, and `Core.DynamicDestroy` (dispatching directly to
-`Core.StaticDestroy` for `final` types or through the `<static_destroy>` vtable
-entry for types with a vptr).
+in `/docs/design/values.md#object-destruction`) splits class-local teardown
+(`Core.Destroy`) from compiler-implemented subobject teardown
+(`private interface Core.SubobjectDestroy`, no-op for `Core.MaybeUnformed(T)`
+per `#7640`), combined by `Core.StaticDestroy`, plus compiler-implemented
+`Core.TrivialDestroy` and `Core.DynamicDestroy`.
 
-The safety declarations below attach a provisional trailing
-`invalidate(^self.owned.any)` bound so owning implementations satisfy
-[interface and implementation matching](../safety_effects.md#interface-and-implementation-matching)
-(though that placeholder bound does not cover destructors that invalidate
-external owners) and mark `Core.StaticDestroy` `unsafe fn`. Note that `trunk`
-`/docs/design/values.md#dynamic-destruction` currently states that calling
-`Core.DynamicDestroy.Op` is safe, which conflicts with preventing safe
-double-free (Gap `#57`).
+Under the settled two-tier safety design
+([decisions/erasure_and_polymorphism.md](../decisions/erasure_and_polymorphism.md#standard-core-interface-safety-design-coreextreturn-associated-coreeffect-and-two-tier-constraints)),
+`Core.DestroyPrimitive` exposes a defaulted, place-parameterized associated
+`Effect(^self): Core.Effect <= unknown = ()` (supporting external-owner
+destructors such as `ClearOnDrop(^items)`, permissive `destroy`, and imported
+C++ `unknown` destructors such as `~ClearGuard()`). `Core.SubobjectDestroy`
+synthesizes `SubobjectEffect(^self)` (the union of field and base
+`TotalEffect`s) and `SubobjectIgnored` (the intersection of ignored place sets
+for Gap `#64`). `Core.DestroyPrimitive` derives `TotalEffect(^self)` as the
+composition of `Effect(^self)` and `SubobjectEffect(^self)` so types with
+default `"no_op"` destructors holding external-owner fields still propagate
+their fields' effects through `unsafe fn Core.StaticDestroy` and
+`Core.DynamicDestroyPrimitive`.
+
+The user-facing named constraints `Core.Destroy` and `Core.DynamicDestroy` bound
+`.TotalEffect(^self) <= invalidate(^self.owned.any)`: everyday checked generics
+creating or destroying local or temporary `T` values (such as `fn SumThree[T:
+Core.Add & Core.Destroy](a: T, b: T, c: T) -> T` and `Core.Iterate`) stay
+boilerplate-free and accept all standard Carbon value types and parameterless
+C++ classes (`Cpp.std.string`, `Cpp.std.vector(i32)`, whose `unknown` reduces to
+`invalidate(^self.owned.any)` when no external mutable place sets are in scope;
+see [the `unknown` effect](../safety_effects.md#the-unknown-effect) and Gap
+`#56`), while generic containers (`Core.Box`, `Core.Buf`, `Core.Optional`,
+`Core.HeapArray`, `Core.DefaultOrUnformed`) constrain `Core.DestroyPrimitive` /
+`Core.DynamicDestroyPrimitive` and propagate `T.TotalEffect` (note: Gap `#79`
+tracks an open soundness hole where `unsafe owned` `abstract ^Q` in
+`Core.Rc`/`Core.Arc` satisfies `<= invalidate(^self.owned.any)` yet can still
+invalidate caller-visible places when a checked generic destroys a local
+temporary `T`). For `final` types,
+`Core.DynamicDestroyPrimitive.TotalEffect(^self)` copies
+`Core.DestroyPrimitive.TotalEffect(^self)`; for `base` and `abstract` classes,
+it acts as a virtual-effect bound covering every derived class's `TotalEffect`
+(that is, `Derived.TotalEffect(^self)` bounded by
+`Base.DynamicDestroyPrimitive.TotalEffect(^self)`), defaulting to
+`invalidate(^self.owned.any)` with wider bounds (such as `unknown`) declared
+explicitly on the base class (concrete base-class opt-in syntax remains open
+alongside Gap `#57` and
+[virtual method safety effects](../inheritance.md#virtual-method-safety-effects)).
+Note that `trunk` `/docs/design/values.md#dynamic-destruction` currently states
+that calling `Core.DynamicDestroy.Op` is safe, which remains open in Gap `#57`
+alongside `Core.Box` dynamic layout metadata.
 
 ```carbon
-// Accepted `#7362` destructor family with provisional safety effects:
+interface Core.DestroyPrimitive;
+
+// Two-tier `#7362`-aligned destruction with associated `Core.Effect`
+// (`+` effect composition is provisional; following `#7362`,
+// `friend Core.DestroyPrimitive;` grants `require impls Core.SubobjectDestroy`,
+// and `Core.StaticDestroy` has toolchain/friend access to both `private` `Op`
+// methods):
 private interface Core.SubobjectDestroy {
+  let implicit_from SubobjectEffect(^self of Self): Core.Effect <= unknown;
   private final fn Op(ref self: partial Self)
-      invalidate(^self.owned.any) = "destroy.subobjects";
-  friend Destroy;
+      effect(SubobjectEffect(^self)) = "destroy.subobjects";
+  friend Core.DestroyPrimitive;
 }
 
-interface Core.Destroy {
+interface Core.DestroyPrimitive {
   require impls Core.SubobjectDestroy;
-  private fn Op(ref self: partial Self) invalidate(^self.owned.any) = "no_op";
+  default let implicit_from Effect(^self of Self): Core.Effect <= unknown = ();
+  // Derived total effect composing `Effect(^self)` and
+  // `Self.(Core.SubobjectDestroy.SubobjectEffect)(^self)` (`+` provisional):
+  final let implicit_from TotalEffect(^self of Self): Core.Effect <= unknown =
+      Effect(^self) + Self.(Core.SubobjectDestroy.SubobjectEffect)(^self);
+  private default fn Op(ref self: partial Self) effect(Effect(^self)) = "no_op";
 }
 
-unsafe fn Core.StaticDestroy[T: Core.Destroy](ref x: T)
-    invalidate(^x.owned.any) {
-  x.(Core.Destroy.Op)();
+// Type-level named constraint for everyday checked generics:
+constraint Core.Destroy {
+  extend require impls Core.DestroyPrimitive
+      where .TotalEffect(^self) <= invalidate(^self.owned.any);
+}
+
+unsafe fn Core.StaticDestroy[T: Core.DestroyPrimitive](ref x: T)
+    effect(T.TotalEffect(^x)) {
+  x.(Core.DestroyPrimitive.Op)();
   x.(Core.SubobjectDestroy.Op)();
 }
 
 // Compiler-implemented marker interface for trivially destructible types:
 interface Core.TrivialDestroy {}
 
-// Note: `trunk` `values.md` currently declares `Op` safe (see Gap #57):
-interface Core.DynamicDestroy {
-  final fn Op(ref self) invalidate(^self.owned.any) = "destroy.dynamic";
+// Note: `trunk` `values.md` currently declares `Op` safe (see Gap #57).
+// For `final` types, `TotalEffect` copies `Core.DestroyPrimitive.TotalEffect`;
+// for `base`/`abstract` classes, `TotalEffect` is a virtual-effect bound
+// covering all derived overrides (default `invalidate(^self.owned.any)`; syntax
+// for declaring wider bounds such as `unknown` is open):
+interface Core.DynamicDestroyPrimitive {
+  let implicit_from TotalEffect(^self of Self): Core.Effect <= unknown;
+  final fn Op(ref self) effect(TotalEffect(^self)) = "destroy.dynamic";
+}
+
+constraint Core.DynamicDestroy {
+  extend require impls Core.DynamicDestroyPrimitive
+      where .TotalEffect(^self) <= invalidate(^self.owned.any);
 }
 ```
-
-> **Open question:** Destructors may also mutate and invalidate external owners
-> (see
-> [`unsafe owned` place-set parameters](../multiple_ownership.md#unsafe-owned-place-set-parameters)),
-> which falls outside `invalidate(^self.owned.any)`. Because `Core.Destroy.Op`
-> only tears down `Self`'s own resources (default `"no_op"`) while
-> `Core.SubobjectDestroy.Op` tears down fields and bases, any associated
-> `Core.Effect` (or `[[ignores]]` propagation) must compose `Core.Destroy` and
-> `Core.SubobjectDestroy` into `Core.StaticDestroy` and `Core.DynamicDestroy` so
-> types with default destructors holding external-owner fields do not drop their
-> fields' effects. How `Core.Destroy`, `Core.SubobjectDestroy`,
-> `Core.StaticDestroy`, and `Core.DynamicDestroy` should represent those effects
-> (for example, broadening the bound to `invalidate(^self.any)` versus adding an
-> associated `Core.Effect`, and whether to split a primitive interface from the
-> default `Core.Destroy` constraint) remains open.
 
 ## `Core.Default`, `Core.DefaultOrUnformed`, and `Core.UnformedInit`
 
@@ -269,21 +340,24 @@ unsafe interface Core.UnformedHarden {
 }
 
 // Compiler-sealed interface (no `impl`s outside the `final match_first` block
-// below; `ResultT: Core.Destroy` directly supplies scope-exit destruction for
-// uninitialized locals without forming `Core.MaybeUnformed(T)`):
+// below; `ResultT: Core.DestroyPrimitive` directly supplies scope-exit
+// destruction for uninitialized locals, including external-owner guards,
+// without forming `Core.MaybeUnformed(T)`):
 interface Core.DefaultOrUnformed {
-  require impls Core.Destroy;
-  let ResultT: Core.Destroy;
+  require impls Core.DestroyPrimitive;
+  let ResultT: Core.DestroyPrimitive;
   fn Op() -> ResultT;
 }
 
 final match_first {
-  impl forall [T: Core.Default & Core.Destroy] T as Core.DefaultOrUnformed {
+  impl forall [T: Core.Default & Core.DestroyPrimitive]
+      T as Core.DefaultOrUnformed {
     where ResultT = T;
     fn Op() -> T { return T.impl(Core.Default.Op)(); }
   }
 
-  impl forall [T: Core.UnformedInit & Core.Destroy] T as Core.DefaultOrUnformed {
+  impl forall [T: Core.UnformedInit & Core.DestroyPrimitive]
+      T as Core.DefaultOrUnformed {
     where ResultT = Core.MaybeUnformed(T);
     fn Op() -> Core.MaybeUnformed(T) { return T.impl(Core.UnformedInit.Op)(); }
   }
@@ -292,32 +366,58 @@ final match_first {
 
 ## `Core.Copy` and `Core.Move`
 
-`Core.Copy` copies a value (deeply for single owners, shallowly for pointers,
-views, and multiple owners). `Core.Move` is provisional; whether its
-invalidation effect is limited to `^self` or exposed as an associated
-`Core.Effect` constant remains open (see
-[extension: interface effects and associated effects](../higher_order_functions.md#extension-interface-effects-and-associated-effects)).
+`Core.Copy` stays strictly effect-free with plain `type` (`fn Op(self) -> Self`,
+deeply for single owners, shallowly for pointers, views, and multiple owners;
+built-in `^A T*` implements `Core.Copy` with `^A maybe_unsafe` per Gap `#27`).
+Destructive `Core.Move` carries the fixed safety effect
+`move_from(^self) move(^self, ^return)` (preventing moved-to destruction UAF,
+Gap `#62(2)`); any future non-destructive C++ `T&&` or custom move belongs on a
+separate associated-effect interface (Gaps `#38`, `#45`, `#47`).
 
 ```carbon
 interface Core.Copy {
   fn Op(self) -> Self;
 }
 
-interface Core.Move;  // Provisional move constraint.
+// Provisional destructive-move interface (fixed ownership-transfer effect):
+interface Core.Move {
+  fn Op(ref self) -> Self move_from(^self) move(^self, ^return);
+}
 ```
 
 ## `Core.Iterate`
 
-`for` loops advance a mutable `ref cursor` and return
-`Core.Optional(ElementType)`. Supporting by-reference iteration over views and
-non-copyable containers remains future work.
+`for` loops lower to `Core.IteratePrimitive`, whose defaulted associated
+effects (`NewCursorEffect = ()` and
+`NextEffect = invalidate(^cursor.owned.any)`, bounded by `<= unknown`) support
+cursors that own heap storage as well as `CppRangeForIterate`'s `unknown` C++
+iterator operations. The `Core.Iterate` named constraint pins
+`.NewCursorEffect(^self) = ()` and bounds
+`.NextEffect(^self, ^cursor) <= invalidate(^cursor.owned.any)` (so pure cursors
+such as `i32` as well as heap-owning cursors satisfy `Core.Iterate` without
+boilerplate). Supporting by-reference iteration over views and non-copyable
+containers remains future work.
 
 ```carbon
-interface Core.Iterate {
-  let ElementType: Core.Copy & Core.Destroy;
-  let CursorType: Core.Destroy;
-  fn NewCursor(self) -> CursorType;
-  fn Next(self, ref cursor: CursorType) -> Core.Optional(ElementType);
+interface Core.IteratePrimitive {
+  let ElementType: Core.Copy & Core.DestroyPrimitive;
+  let CursorType: Core.DestroyPrimitive;
+  default let implicit_from NewCursorEffect(^self of Self): Core.Effect
+      <= unknown = ();
+  default let implicit_from NextEffect(^self of Self,
+                                       ^cursor of CursorType): Core.Effect
+      <= unknown = invalidate(^cursor.owned.any);
+  fn NewCursor(self) -> CursorType effect(NewCursorEffect(^self));
+  fn Next(self, ref cursor: CursorType) -> Core.Optional(ElementType)
+      effect(NextEffect(^self, ^cursor));
+}
+
+constraint Core.Iterate {
+  extend require impls Core.IteratePrimitive
+      where .ElementType impls Core.Copy & Core.Destroy
+        and .CursorType impls Core.Destroy
+        and .NewCursorEffect(^self) = ()
+        and .NextEffect(^self, ^cursor) <= invalidate(^cursor.owned.any);
 }
 ```
 
@@ -329,43 +429,60 @@ while pending proposal `#7640` defines `Core.UnsafeAs` on `type` and leaves
 `Core.UnsafeAsPrimitive` as future work (requiring `Core.Copy` on synthesized
 `Core.UnsafeAs` implementations for `unsafe adapt` and `Core.MaybeUnformed(T)`
 until reconciled). Reconciling them into
-`Core.ImplicitAsPrimitive -> Core.AsPrimitive -> Core.UnsafeAsPrimitive` lets
-all three take `Dest: type` as input and produce `ResultExtType: Core.ExtType`
-(carrying place sets) as an associated output for both explicit and
-flow-sensitive conversions (see
+`Core.ImplicitAsPrimitive -> Core.AsPrimitive -> Core.UnsafeAsPrimitive` and
+upgrading their return output to
+`let implicit_from ResultExtReturn: Core.ExtReturn where .type = Dest;`
+(constraining `ResultExtReturn` to a single-branch return whose embedded
+`Core.ExtType` has `.type = Dest`, avoiding ambiguity once future
+multi-alternative `Core.ExtReturn` sums exist) lets all three take `Dest: type`
+as input and produce return category, place sets, and safety effects (such as
+`move(^self, ^return)` on consuming `var` upcasts -- with `^self`/`^return`
+binding inside `ResultExtReturn` coupled to Gap `#55` -- or C++ `unknown`) as an
+associated output (see
 [`impl` selection and `Core.ImplicitAs`](../alias_tracking.md#impl-selection-and-coreimplicitas)),
-while `Core.ImplicitAs(Dest)` is the `exttype(val Self) -> exttype(var Dest)`
-named constraint. Likewise, `Core.AssignWithPrimitive(implicit_into U:
-Core.ExtType)` implements `=` for both value (`exttype(val U)`, the
-`Core.AssignWith(U)` named constraint) and consuming move-only (`exttype(var
-U)`, used by [`Core.Box`](../library_examples.md#corebox) and
-[`Core.Optional`](../library_examples.md#coreoptional)) right-hand sides, with
-the same extended-type generalization on `Core.AssignUnformedWith`,
+while `Core.ImplicitAs(Dest)`, `Core.As(Dest)`, and `Core.UnsafeAs(Dest)` pin
+`.ResultExtReturn = exttype(var Dest)` (effect-free).
+
+Likewise, `Core.AssignWithPrimitive(implicit_into U: Core.ExtType)` implements
+`=` for both value (`exttype(val U)`) and consuming move-only (`exttype(var U)`,
+used by [`Core.Box`](../library_examples.md#corebox) and
+[`Core.Optional`](../library_examples.md#coreoptional)) right-hand sides with a
+defaulted, place-parameterized `Effect(^self, ^other): Core.Effect <= unknown =
+invalidate(^self.owned.any)` (bounded `<= invalidate(^self.owned.any)` on
+`Core.AssignWith(U)`), with the same extended-type and associated-effect
+generalization (keeping fixed `init(^self)`) on `Core.AssignUnformedWith`,
 `Core.AssignToUnformedWith`, and `Core.AssignDefaultOrUnformedWith` (see
 [assignment to unformed and maybe-unformed targets](../initialization.md#assignment-to-unformed-and-maybe-unformed-targets)).
 Built-in pointer assignment and destruction opt into running on invalidated
 targets through provisional `[[overwrites(^self, ^A)]]` and `[[ignores(^A)]]`
-contracts, while valid owning types use a weaker overwrite-after-destroy
-contract so assignment replaces flow-sensitive place sets (see
+contracts (with `^A maybe_unsafe` per Gap `#27`), while valid owning types use a
+weaker overwrite-after-destroy contract so assignment replaces flow-sensitive
+place sets (see
 [flow-sensitive local assignment and overwrite contracts](../alias_tracking.md#flow-sensitive-local-assignment-and-overwrite-contracts)).
 
 ```carbon
-// Extended-type conversion interface (`ResultExtType` carries category and
-// place sets; `Core.ImplicitAs(Dest)` constrains
-// `exttype(val Self) -> exttype(var Dest)`):
+// Extended-type conversion interface (`ResultExtReturn` is constrained to a
+// single-branch return with `.type = Dest`, carrying category, place sets, and
+// safety effects -- with `^self`/`^return` binding coupled to Gap #55;
+// `Core.ImplicitAs(Dest)` pins `exttype(val Self) -> exttype(var Dest)`
+// effect-free):
 interface Core.ImplicitAsPrimitive(implicit_into Self: Core.ExtType,
                                    Dest: type) {
-  let implicit_from ResultExtType: Core.ExtType where .type = Dest;
-  fn Convert(fwd self: Self) -> fwd ResultExtType;
+  let implicit_from ResultExtReturn: Core.ExtReturn where .type = Dest;
+  fn Convert(fwd self: Self) -> fwd ResultExtReturn;
 }
 
 // Extended-type simple assignment (`Core.AssignWith(U)` constrains
-// `exttype(val U)`; move-only `var other` uses `exttype(var U)`):
+// `exttype(val U)` and bounds `.Effect <= invalidate(^self.owned.any)`;
+// move-only `var other` uses `exttype(var U)`):
 interface Core.AssignWithPrimitive(implicit_into U: Core.ExtType) {
-  fn Op(ref self: Self, fwd other: U) invalidate(^self.owned.any);
+  default let implicit_from Effect(^self of Self, ^other of U.type): Core.Effect
+      <= unknown = invalidate(^self.owned.any);
+  fn Op(ref self: Self, fwd other: U) effect(Effect(^self, ^other));
 }
 constraint Core.AssignWith(U: type) {
-  extend require impls Core.AssignWithPrimitive(exttype(val U));
+  extend require impls Core.AssignWithPrimitive(exttype(val U))
+      where .Effect(^self, ^other) <= invalidate(^self.owned.any);
 }
 
 // Safe uniform assignment valid on both unformed and formed targets. After
@@ -376,51 +493,69 @@ constraint Core.AssignWith(U: type) {
 // non-escaping.
 interface Core.AssignUnformedWithPrimitive(implicit_into U: Core.ExtType) {
   require impls Core.UnformedInit;
+  default let implicit_from Effect(^self of Core.MaybeUnformed(Self),
+                                   ^other of U.type): Core.Effect
+      <= unknown = invalidate(^self.Elt.owned.any);
   fn Op(ref self: Core.MaybeUnformed(Self), fwd other: U)
-      init(^self) invalidate(^self.Elt.owned.any);
+      init(^self) effect(Effect(^self, ^other));
 }
 constraint Core.AssignUnformedWith(U: type) {
-  extend require impls Core.AssignUnformedWithPrimitive(exttype(val U));
+  extend require impls Core.AssignUnformedWithPrimitive(exttype(val U))
+      where .Effect(^self, ^other) <= invalidate(^self.Elt.owned.any);
 }
 constraint Core.AssignUnformed {
   extend require impls Core.AssignUnformedWith(Self);
 }
 
 // Compiler-sealed interface (four `final match_first` arms in `Core`:
-// `AssignUnformedWith`, `AssignUnformed` + `ImplicitAs`, `IsUnformed` + `Move`
-// + `Destroy` + `AssignWith` with post-conversion `IsUnformed` re-check, and
-// `UnformedNoop` + `Move` + `Destroy` + `AssignWith`):
+// `AssignUnformedWithPrimitive(U)`, `AssignUnformedWithPrimitive(exttype(var Self))`
+// + `ImplicitAsPrimitive` composing conversion and assignment effects,
+// `IsUnformed` + `Move` + `DestroyPrimitive` + `AssignWithPrimitive(U)` with
+// post-conversion `IsUnformed` re-check, and `UnformedNoop` + `Move` +
+// `DestroyPrimitive` + `AssignWithPrimitive(U)`; Arms 3 and 4 compose
+// `DestroyPrimitive.TotalEffect(^self.Elt)` with `AssignWithPrimitive(U).Effect`
+// and any conversion effect):
 interface Core.AssignToUnformedWithPrimitive(implicit_into U: Core.ExtType) {
   require impls Core.UnformedInit & Core.AssignWithPrimitive(U);
+  default let implicit_from Effect(^self of Core.MaybeUnformed(Self),
+                                   ^other of U.type): Core.Effect
+      <= unknown = invalidate(^self.Elt.owned.any);
   fn Op(ref self: Core.MaybeUnformed(Self), fwd other: U)
-      init(^self) invalidate(^self.Elt.owned.any);
+      init(^self) effect(Effect(^self, ^other));
 }
 constraint Core.AssignToUnformedWith(U: type) {
-  extend require impls Core.AssignToUnformedWithPrimitive(exttype(val U));
+  extend require impls Core.AssignToUnformedWithPrimitive(exttype(val U))
+      where .Effect(^self, ^other) <= invalidate(^self.Elt.owned.any);
 }
 
 // Compiler-sealed interface strictly for static-only uninitialized places
 // under `Core.DefaultOrUnformed` (`final match_first` arms require
-// `T: Core.Default & Core.Destroy & Core.AssignWith(U)` and
-// `T: Core.AssignToUnformedWith(U) & Core.Destroy`):
+// `T: Core.Default & Core.DestroyPrimitive & Core.AssignWithPrimitive(U)` and
+// `T: Core.AssignToUnformedWithPrimitive(U) & Core.DestroyPrimitive`):
 interface Core.AssignDefaultOrUnformedWithPrimitive(
     implicit_into U: Core.ExtType) {
   require impls Core.DefaultOrUnformed & Core.AssignWithPrimitive(U);
+  default let implicit_from Effect(
+      ^self of Self.(Core.DefaultOrUnformed.ResultT),
+      ^other of U.type): Core.Effect <= unknown = invalidate(^self.owned.any);
   fn Op(ref self: Self.(Core.DefaultOrUnformed.ResultT), fwd other: U)
-      init(^self) invalidate(^self.owned.any);
+      init(^self) effect(Effect(^self, ^other));
 }
 constraint Core.AssignDefaultOrUnformedWith(U: type) {
   extend require impls
-      Core.AssignDefaultOrUnformedWithPrimitive(exttype(val U));
+      Core.AssignDefaultOrUnformedWithPrimitive(exttype(val U))
+      where .Effect(^self, ^other) <= invalidate(^self.owned.any);
 }
 
 // `final match_first` forwarding `Core.MaybeUnformed(T)` assignment on
 // `Core.AssignWithPrimitive(U)` (covering both `val U` and move-only `var U`,
-// with invalidated-pointer `[[overwrites]]` prioritized first) without adding
-// `init(^self)` to `Core.AssignWithPrimitive.Op`:
+// with invalidated-pointer `[[overwrites]]` prioritized first; `^A`/`^B` also
+// accept `maybe_unsafe` per Gap #27 and `shared` by way of `maybe_shared`) without
+// adding `init(^self)` to `Core.AssignWithPrimitive.Op`:
 final match_first {
   impl forall [^A, ^B <= ^A, T: type]
       Core.MaybeUnformed(^A T*) as Core.AssignWithPrimitive(exttype(val ^B T*)) {
+    where Effect(^self, ^other) = ();
     fn Op(ref self: Core.MaybeUnformed(^A T*), other: ^B T*)
         [[overwrites(^self, ^A)]] {
       self.((^A T*).impl(
@@ -430,27 +565,35 @@ final match_first {
 
   impl forall [U: Core.ExtType, T: Core.AssignToUnformedWithPrimitive(U)]
       Core.MaybeUnformed(T) as Core.AssignWithPrimitive(U) {
+    where Effect(^self, ^other) =
+        T.(Core.AssignToUnformedWithPrimitive(U).Effect)(^self, ^other);
     fn Op(ref self: Core.MaybeUnformed(T), fwd other: U)
-        invalidate(^self.owned.any) {
+        effect(Effect(^self, ^other)) {
       self.(T.impl(Core.AssignToUnformedWithPrimitive(U).Op))(fwd other);
     }
   }
 }
 
 // Built-in pointer `^A T*` assignment and destruction opt into running after
-// `^A` is invalidated (provisional contract syntax; taking `other: ^B T*` with
+// `^A` is invalidated (provisional contract syntax; `^A` accepts `maybe_unsafe`
+// per Gap #27 and `shared` by way of `maybe_shared`; taking `other: ^B T*` with
 // `^B <= ^A` avoids reading `other` in an invalidated `^A`, and dedicated
-// `[[overwrites(^self, ^A)]]` arms cover `AssignWith`, `AssignUnformedWith`,
-// and `AssignToUnformedWith`):
-impl forall [^A, ^B <= ^A, T: type] ^A T* as Core.AssignUnformedWith(^B T*) {
+// `[[overwrites(^self, ^A)]]` arms cover `AssignWithPrimitive`,
+// `AssignUnformedWithPrimitive`, and `AssignToUnformedWithPrimitive`):
+final impl forall [^A, ^B <= ^A, T: type]
+    ^A T* as Core.AssignUnformedWithPrimitive(exttype(val ^B T*)) {
+  where Effect(^self, ^other) = ();
   fn Op(ref self: Core.MaybeUnformed(Self), other: ^B T*)
       init(^self) [[overwrites(^self, ^A)]];
 }
-impl forall [^A, ^B <= ^A, T: type] ^A T* as Core.AssignWith(^B T*) {
+final impl forall [^A, ^B <= ^A, T: type]
+    ^A T* as Core.AssignWithPrimitive(exttype(val ^B T*)) {
+  where Effect(^self, ^other) = ();
   fn Op(ref self, other: ^B T*) [[overwrites(^self, ^A)]];
 }
-impl forall [^A, T: type] ^A T* as Core.Destroy {
-  fn Op(ref self) [[ignores(^A)]];
+final impl forall [^A, T: type] ^A T* as Core.DestroyPrimitive {
+  where Effect(^self) = ();
+  private fn Op(ref self: partial Self) [[ignores(^A)]] = "no_op";
 }
 ```
 
@@ -461,14 +604,19 @@ and `call(`...`)` / `call[val/ref/var](`...`)` facet type syntax supporting
 `ref` and `var` parameters). `Core.ExtReturn` (embedding `Core.ExtType` as a
 single-branch, effect-free return, pairing return `Core.ExtType` with
 `Core.Effect`, and generalizing to sums of `(ExtType_i, Effect_i)` return
-alternatives in future work) serves as `Core.CallPrimitive`'s associated return
-output `ResultExtReturn: Core.ExtReturn` so higher-order functions deduce
-`Core.Effect` parameters without adding effects to `Core.ExtType` (see
+alternatives in future work) serves as the associated return output
+`ResultExtReturn: Core.ExtReturn` across `Core.CallPrimitive` and all
+single-method value- or reference-returning `*Primitive` operator, conversion,
+indexing, and dereferencing interfaces so higher-order functions and operators
+deduce and propagate `Core.Effect` without adding effects to `Core.ExtType`
+(see
 [effect propagation with `Core.Effect`](../higher_order_functions.md#effect-propagation-with-coreeffect)
-and [safety effects](../safety_effects.md#overview)). `()`-returning operator
-interfaces (`Core.AssignWithPrimitive`, `Core.Destroy`, `Core.Move`) stay on
-fixed effects or plain associated `Core.Effect` constants when variable effects
-are needed.
+and [safety effects](../safety_effects.md#overview)). `()`-returning and
+multi-method `*Primitive` interfaces (`Core.Assign*WithPrimitive`,
+`Core.DestroyPrimitive`, `Core.IncPrimitive`/`Core.DecPrimitive`,
+`Core.EqWithPrimitive`, `Core.OrderedWithPrimitive`, `Core.IteratePrimitive`)
+use plain associated `Core.Effect` constants, and destructive `Core.Move` uses
+fixed `move_from(^self) move(^self, ^return)`.
 
 ```carbon
 // Extended-type call interface, with `ResultExtReturn` carrying the return
@@ -494,79 +642,74 @@ class Core.Effect;
 
 ## Operator interfaces
 
-Pending proposal `#5389` already generalizes arithmetic, bitwise, comparison,
-and compound-assignment operators onto two tiers: `*Primitive` interfaces over
-`Core.ExtType` (targeted by operator rewrites) paired with type-level named
-constraints (leaving `Core.Inc` and `Core.Dec` unchanged). Their safety
-signatures must align with `Core.ExtType`, `Core.Effect`, and `Core.ExtReturn`:
+Pending proposal `#5389` generalizes arithmetic, bitwise, comparison, and
+compound-assignment operators onto two tiers (`*Primitive` interfaces over
+`Core.ExtType` paired with type-level named constraints), leaving `Core.Inc` and
+`Core.Dec` unchanged. Under the settled `P21a` safety design
+([decisions/erasure_and_polymorphism.md](../decisions/erasure_and_polymorphism.md#standard-core-interface-safety-design-coreextreturn-associated-coreeffect-and-two-tier-constraints)),
+each group extends that two-tier split to safety effects:
 
--   **Arithmetic and bitwise value operators**
+-   **Arithmetic and bitwise value operators (`Core.ExtReturn`)**
     ([arithmetic extensibility](/docs/design/expressions/arithmetic.md#extensibility),
     [bitwise extensibility](/docs/design/expressions/bitwise.md#extensibility)):
-    `#5389` defines `Core.NegatePrimitive` (`anchor` on `Self`),
-    `Core.AddWithPrimitive`, `Core.SubWithPrimitive`, `Core.MulWithPrimitive`,
-    `Core.DivWithPrimitive`, `Core.ModWithPrimitive`,
-    `Core.BitComplementPrimitive` (`anchor`), `Core.BitAndWithPrimitive`,
-    `Core.BitOrWithPrimitive`, `Core.BitXorWithPrimitive`,
+    `Core.NegatePrimitive` (`anchor` on `Self`), `Core.AddWithPrimitive`
+    through `Core.ModWithPrimitive`, `Core.BitComplementPrimitive` (`anchor`),
+    `Core.BitAndWithPrimitive` through `Core.BitXorWithPrimitive`,
     `Core.LeftShiftWithPrimitive` (`anchor`), and
-    `Core.RightShiftWithPrimitive` (`anchor`), each taking `fwd` `Core.ExtType`
-    operands (including `ref` operands such as `(ref out_stream) << x;`) and
-    outputting `default let implicit_from ResultExtType: Core.ExtType =
-    exttype(var Self.type)`. The type-level named constraints `Core.Negate`,
-    `Core.AddWith`..`Core.ModWith`, `Core.BitComplement`, and
-    `Core.BitAndWith`..`Core.RightShiftWith` (plus `Core.Add`..`Core.Mod` and
-    `Core.BitAnd`..`Core.RightShift`) pin `exttype(val Self)`,
-    `exttype(val U)`, and `exttype(var Result)`.
--   **Comparison operators**
+    `Core.RightShiftWithPrimitive` (`anchor`) upgrade `#5389`'s `ResultExtType`
+    to `default let implicit_from ResultExtReturn: Core.ExtReturn = exttype(var
+    Self.type);` (allowing effectful `ref` operands such as
+    `(ref out_stream) << x;` and C++ `unknown` overloads). The type-level named
+    constraints `Core.Negate`, `Core.AddWith` through `Core.ModWith`,
+    `Core.BitComplement`, and `Core.BitAndWith` through `Core.RightShiftWith`
+    (plus `Core.Add` through `Core.Mod` and `Core.BitAnd` through
+    `Core.RightShift`) pin `exttype(val Self)`, `exttype(val U)`, and
+    `.ResultExtReturn = exttype(var Result)` (effect-free).
+-   **Comparison operators (associated `Core.Effect`)**
     ([comparison extensibility](/docs/design/expressions/comparison_operators.md#extensibility)):
-    `#5389` defines multi-method `Core.EqWithPrimitive` (`Equal`, `NotEqual`)
-    and `Core.OrderedWithPrimitive` (`Compare`, `Less`, `LessOrEquivalent`,
-    `Greater`, `GreaterOrEquivalent`) taking `fwd` `Core.ExtType` operands and
-    returning fixed `bool` / `Ordering`, paired with type-level named
-    constraints `Core.EqWith`, `Core.Eq`, `Core.OrderedWith`, and
-    `Core.Ordered`.
--   **Compound-assignment, increment, and decrement operators**
+    Multi-method `Core.EqWithPrimitive` (`Equal`, `NotEqual`) and
+    `Core.OrderedWithPrimitive` (`Compare`, `Less`, `LessOrEquivalent`,
+    `Greater`, `GreaterOrEquivalent`) keep `fwd` `Core.ExtType` operands and
+    fixed `bool` / `Ordering` returns, adding one shared
+    `default let implicit_from Effect(^self of Self.type, ^other of U.type):
+    Core.Effect <= unknown = ();` per interface (supporting C++ `operator==`/`<`
+    carrying `unknown`). Named constraints `Core.EqWith`, `Core.Eq`,
+    `Core.OrderedWith`, and `Core.Ordered` pin `.Effect(^self, ^other) = ()`.
+-   **Compound-assignment, increment, and decrement operators (associated
+    `Core.Effect`)**
     ([assignment extensibility](/docs/design/assignment.md#extensibility)):
-    `#5389` defines `Core.AddAssignWithPrimitive`..`Core.ModAssignWithPrimitive`
-    and `Core.BitAndAssignWithPrimitive`..`Core.RightShiftAssignWithPrimitive`
-    taking `(ref self, fwd other: U)` (`implicit_into U: Core.ExtType`), paired
-    with type-level named constraints
-    `Core.AddAssignWith`..`Core.RightShiftAssignWith` and their single-type
-    constraints; `Core.Inc` and `Core.Dec` remain plain `fn Op(ref self)`
-    interfaces. Because Carbon's
+    `Core.AddAssignWithPrimitive` through `Core.RightShiftAssignWithPrimitive`
+    keep `(ref self, fwd other: U)` (`implicit_into U: Core.ExtType`) and add
+    `default let implicit_from Effect(^self of Self, ^other of U.type):
+    Core.Effect <= unknown = invalidate(^self.owned.any);`, bounded
+    `<= invalidate(^self.owned.any)` on `Core.AddAssignWith` through
+    `Core.RightShiftAssignWith` and their single-type constraints. The
     [default compound-assignment blanket](/docs/design/assignment.md#defaults)
-    lowers `a $= b;` to `self = self $ other;` through `val`-only
-    `Core.AssignWith` (requiring copyable `Result` even when `self $ other`
-    produces a move-only `var Result` and dropping assignment invalidation
-    effects), and in-place mutating implementations such as string append (`+=`)
-    can reallocate owned storage, both the compound-assignment interfaces and
-    the default blanket need safety updates once `Core.AssignWithPrimitive`
-    carries `invalidate(^self.owned.any)` or an associated `Core.Effect`.
+    updates to constrain `OpWithPrimitive` (extracting the return `Core.ExtType`
+    from `ResultExtReturn` for `Core.AssignWithPrimitive`, supporting move-only
+    `var` results, and composing `OpWithPrimitive`'s effect with
+    `AssignWithPrimitive`'s `Effect`; or, if scoped to effect-free `OpWith(U)`,
+    propagating `AssignWithPrimitive(exttype(var .Self.Result)).Effect`).
+    `Core.Inc` and `Core.Dec` split into `Core.IncPrimitive` /
+    `Core.DecPrimitive` carrying
+    `default let implicit_from Effect(^self of Self): Core.Effect <= unknown =
+    ();` (supporting `i32`, reallocating `BigInt`/owned-stack iterators, and C++
+    `operator++`/`--` carrying `unknown`), with `Core.Inc` / `Core.Dec`
+    bounding `.Effect(^self) <= invalidate(^self.owned.any)`.
 
-> **Open question:** Across both the operator interfaces above (now split by
-> `#5389` into `*Primitive` `Core.ExtType` interfaces and type-level named
-> constraints) and the conversion, assignment, destruction, copying, moving,
-> dereferencing, subscripting, default-initialization, and iteration interfaces
-> in this document, which interfaces should:
->
-> 1.  Stay effect-free with plain `type` parameters and results,
-> 2.  Carry a fixed safety effect (such as `invalidate(^self.owned.any)` on
->     compound-assignment operators to match `Core.AssignWith`, or
->     `move_from(^self) move(^self, ^return)` on destructive `Core.Move`),
-> 3.  Expose a defaulted associated `Core.Effect` constant (for example,
->     defaulting to empty on pure `*Primitive` operators while permitting
->     external-owner invalidation, `move`, pointer `[[overwrites]]`, or imported
->     C++ `unknown` effects on `Core.Destroy`, `Core.Assign*WithPrimitive`,
->     `Core.Inc`/`Core.Dec`, `Core.Iterate`, or C++ overloaded operators, while
->     named constraints pin or bound `.Effect` for checked-generic ergonomics),
->     or
-> 4.  Generalize onto `Core.ExtType` / `Core.ExtReturn` (for example, to return
->     views or expression templates carrying place sets, accept consuming
->     `var other` operands, or pair return `Core.ExtType` with `Core.Effect` on
->     single-method value-returning `*Primitive` interfaces)?
->
-> See
-> [extension: interface effects and associated effects](../higher_order_functions.md#extension-interface-effects-and-associated-effects).
+### Settled safety classification summary
+
+| Interface group | `*Primitive` tier | Named constraint tier |
+| :--- | :--- | :--- |
+| `Core.Call`, `Core.Deref` / `Core.IndirectDeref`, `Core.IndexWith` / `Core.IndirectIndexWith`, conversions (`ImplicitAs`/`As`/`UnsafeAs`), arithmetic (6), bitwise/shift (6) | `Core.ExtType` inputs + `ResultExtReturn: Core.ExtReturn` | Pin `.ResultExtReturn = exttype(`...`)` (effect-free) |
+| `Core.EqWith`, `Core.OrderedWith` | `Core.ExtType` inputs + `default Effect <= unknown = ()` | Pin `.Effect = ()` |
+| `Core.AssignWith`, unformed assignment (3), compound assignment (10) | `Core.ExtType` `U` + `default Effect <= unknown = invalidate(^self.owned.any)` (or `invalidate(^self.Elt.owned.any)` on `AssignUnformedWithPrimitive` / `AssignToUnformedWithPrimitive`; fixed `init(^self)` on unformed) | Bound `.Effect <= invalidate(^self.owned.any)` (or `invalidate(^self.Elt.owned.any)`) |
+| `Core.Inc`, `Core.Dec` | `default Effect <= unknown = ()` | Bound `.Effect <= invalidate(^self.owned.any)` |
+| `Core.Destroy`, `Core.SubobjectDestroy`, `Core.StaticDestroy`, `Core.DynamicDestroy` | `DestroyPrimitive`: `default Effect <= unknown = ()` + `SubobjectDestroy.SubobjectEffect` -> `TotalEffect`; `StaticDestroy` (`unsafe fn`) and `DynamicDestroyPrimitive` emit `TotalEffect` | Bound `.TotalEffect <= invalidate(^self.owned.any)` (Gap `#79` open for `unsafe owned` `abstract ^Q`) |
+| `Core.Iterate` | `default NewCursorEffect = ()`, `default NextEffect = invalidate(^cursor.owned.any)` (`<= unknown`) | Pin `.NewCursorEffect = ()`, bound `.NextEffect <= invalidate(^cursor.owned.any)` |
+| `Core.Move` | Fixed `move_from(^self) move(^self, ^return)` | N/A (single tier) |
+| `Core.MemberBind`, `Core.ReferenceImplicitAs` | Effect-free `Core.ExtType` (`ResultExtType`) | Effect-free `BindToVal` / `BindToRef` |
+| `Core.Default`, `Core.DefaultOrUnformed`, 6 unformed `unsafe interface`s, `Core.Copy`, `Core.CommonType*`, `Core.TrivialDestroy`, pure markers | Effect-free plain `type` | N/A |
 
 ## Member binding, common types, custom value representations, and markers
 

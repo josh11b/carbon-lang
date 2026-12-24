@@ -623,7 +623,7 @@ weak-pointer primitive.
 **Affected docs:**
 [cpp_interop.md](../../cpp_interop.md#safety-effects-and-capturing),
 [cpp_interop.md](../../cpp_interop.md#safe-versus-unsafe-c-signatures),
-[core_interfaces.md](../core_interfaces.md#coredestroy-coresubobjectdestroy-corestaticdestroy-coretrivialdestroy-and-coredynamicdestroy),
+[core_interfaces.md](../core_interfaces.md#coredestroyprimitive-coredestroy-coresubobjectdestroy-corestaticdestroy-coretrivialdestroy-and-coredynamicdestroyprimitive),
 [safety_effects.md](../../safety_effects.md#interface-and-implementation-matching).
 
 [cpp_interop.md](../../cpp_interop.md#safety-effects-and-capturing) attaches the
@@ -657,47 +657,50 @@ fn DestroyClearsVector() {
 }
 ```
 
-Separately, `Core.Destroy.Op` declares `invalidate(^self.owned.any)`
-([core_interfaces.md](../core_interfaces.md#coredestroy-coresubobjectdestroy-corestaticdestroy-coretrivialdestroy-and-coredynamicdestroy)),
-which `unknown` violates under
-[interface and implementation matching](../../safety_effects.md#interface-and-implementation-matching)
--- even for parameterless C++ classes with non-trivial destructors unless
-`unknown` reduces to `invalidate(^self.owned.any)` when no external place set is
-in scope. Conversely, trivially destructible synthesized classes such as
-`Cpp.D(^A)` have no `[[ignores(^A)]]` contract on destruction, rejecting valid
-teardown after `^A` is invalidated.
+Separately, the `2026-12-24` two-tier `Core.DestroyPrimitive` / `Core.Destroy`
+design
+([core_interfaces.md](../core_interfaces.md#coredestroyprimitive-coredestroy-coresubobjectdestroy-corestaticdestroy-coretrivialdestroy-and-coredynamicdestroyprimitive))
+resolved interface/`impl` matching for imported C++ `unknown` destructors
+(parameterless C++ classes whose `unknown` reduces to
+`invalidate(^self.owned.any)` per
+[the `unknown` effect](../../safety_effects.md#the-unknown-effect) -- coupled to
+Gap #56 -- satisfy `Core.Destroy`, while pointer-carrying `Cpp.ClearGuard(^v)`
+satisfies `Core.DestroyPrimitive`). Conversely, trivially destructible
+synthesized classes such as `Cpp.D(^A)` still lack a `[[ignores(^A)]]` contract
+on destruction, rejecting valid teardown after `^A` is invalidated.
 
 **What to resolve:** Specify where `unsafe` attaches for non-trivially
 destructible imported C++ classes carrying external place sets (covering
 aggregate initialization and container embedding, not just C++ factory returns),
-how C++ destructor `unknown` effects propagate through `Core.Destroy` and reach
-mutable external class parameters, and how trivially destructible C++ classes
-opt out of post-invalidation destructor errors.
+ensure C++ destructor `unknown` effects reach mutable external class parameters
+(coupled to Gaps #1, #40, and #56; interface/`impl` matching and container
+propagation were resolved on `2026-12-24` by two-tier `Core.DestroyPrimitive` /
+`Core.Destroy`), and specify how trivially destructible C++ classes opt out of
+post-invalidation destructor errors.
 
 **Possible solution(s) [Clear direction with open choices]:**
 
--   **Require `unsafe` on creation or disallow safe `Core.Destroy`:** Because
-    scope-exit destruction has no syntactic call site for `unsafe`, and gating
-    only C++ factory returns is bypassed by Carbon aggregate initialization
-    (`var g: Cpp.ClearGuard(^v) = {.v_ptr = &v};`) or embedding inside
-    `Core.Box(Cpp.ClearGuard(^v))`, either require `unsafe` whenever
+-   **Require `unsafe` on creation or disallow safe `Core.DestroyPrimitive`:**
+    Because scope-exit destruction has no syntactic call site for `unsafe`, and
+    gating only C++ factory returns is bypassed by Carbon aggregate
+    initialization (`var g: Cpp.ClearGuard(^v) = {.v_ptr = &v};`) or embedding
+    inside `Core.Box(Cpp.ClearGuard(^v))`, either require `unsafe` whenever
     constructing a non-trivially destructible `Cpp.X(^A)` or withhold safe
-    `Core.Destroy` from such types (requiring an explicit `unsafe adapt`
-    wrapper).
--   **Propagate `unknown` from C++ destructors (coupled to Gap #17):** Under
-    Gap #17 Option B (an associated `DestroyEffect` on `Core.Destroy`), C++
-    destructors propagate `unknown` through generic containers such as
-    `Core.Box(Cpp.ClearGuard(^v))` and, paired with Gaps #1 and #40, invalidate
-    mutable `^A.owned.any`. Under Gap #17 Option A (keeping `Core.Destroy`
-    bounded by `invalidate(^self.owned.any)`), non-trivially destructible
-    `Cpp.X(^A)` cannot implement safe `Core.Destroy`.
+    `Core.DestroyPrimitive` from such types (requiring an explicit
+    `unsafe adapt` wrapper).
+-   **Propagate `unknown` from C++ destructors (resolved `2026-12-24`):**
+    Two-tier `Core.DestroyPrimitive` (`default Effect(^self) <= unknown = ()`)
+    composed with `Core.SubobjectDestroy` lets C++ destructors propagate
+    `unknown` through generic containers (`Core.Box(Cpp.ClearGuard(^v))`) and,
+    paired with Gaps #1 and #40, invalidate mutable `^A.owned.any`.
 -   **Synthesize `[[ignores(^self, ^A)]]` for trivial C++ destructors:** Mark
     trivially destructible imported C++ classes as ignoring their external place
     sets on destruction (matching Gap #64 for trivially destructible Carbon
     types).
--   **Open choice:** How `Core.Destroy` handles non-`owned` effects (Gap #17)
-    and whether non-trivially destructible `Cpp.X(^A)` requires `unsafe` at
-    construction or cannot implement safe `Core.Destroy`.
+-   **Open choice:** Whether non-trivially destructible `Cpp.X(^A)` requires
+    `unsafe` at construction (including aggregate init and container embedding)
+    or cannot implement safe `Core.DestroyPrimitive`, and synthesizing
+    `[[ignores]]` on trivial C++ destructors (Gap #64).
 
 ## 45. C++ non-destructive moves contradict Carbon's unformed-destruction invariant
 

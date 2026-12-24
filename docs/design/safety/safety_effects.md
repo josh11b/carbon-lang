@@ -44,9 +44,13 @@ expressions, bindings, parameters, and tuple/struct products (carrying erased
 and embeds implicitly into `Core.ExtReturn` as a single-branch, effect-free
 return. Pairing a return `Core.ExtType` with a `Core.Effect` inside
 `Core.ExtReturn` keeps pure `Core.ExtType` generics effect-free by default, lets
-`Core.CallPrimitive` carry and deduce callback effects through its associated
-return output, and provides a direct path to multi-alternative returns in
-[Future work](#future-work).
+`Core.CallPrimitive` and single-method value- or reference-returning operator,
+conversion, indexing, and dereferencing primitive interfaces carry and deduce
+effects through their associated return output (`ResultExtReturn`), and provides
+a direct path to multi-alternative returns in [Future work](#future-work).
+`()`-returning and multi-method primitive interfaces (such as destruction,
+assignment, increment/decrement, comparison, and iteration) use plain associated
+`Core.Effect` constants instead.
 
 ## Syntax and placement
 
@@ -133,7 +137,17 @@ implementations unrestricted, and calls into C++ have it by default (see
 [C++ interoperability and permissive mode](cpp_interop.md#safety-effects-and-capturing)).
 It includes `invalidate(`[`^any`](places.md#any)`)`. Because a function can
 invalidate only places owned by an owner it can write to, `invalidate(^any)`
-applies only to owned places reachable through mutable owners.
+applies only to owned places reachable through mutable owners. In particular,
+when a function's reachable mutable owners are limited to a single `ref self`
+parameter with no external mutable place sets (for example, a parameterless C++
+destructor such as `Cpp.std.string` or `Cpp.std.vector(i32)`, under Carbon's
+current treatment of C++ globals as
+[future work](cpp_interop.md#future-work)), `invalidate(^any)` reduces to
+`invalidate(^self.owned.any)`; insofar as `unknown` adds no non-invalidation
+effects on `ref self: partial Self` (see the open question below), such
+destructors satisfy `Core.Destroy`'s `.TotalEffect(^self) <=
+invalidate(^self.owned.any)` bound while pointer-carrying C++ classes with
+external mutable place sets stay on `Core.DestroyPrimitive`.
 
 > **Open question:** Should `unknown` also include `move_from` for every mutable
 > place of type
@@ -163,11 +177,14 @@ effect parameters of type `Core.Effect` (placeholder spelling), including
 place-parameterized effect parameters `E(^y)` (applied to `^none` for unnamable
 locals) and excluded-effect constraints such as
 `Core.Effect - invalidate(^F.any)` so repeated callback invocations cannot
-invalidate `^F.any` or active borrows. As a proposed extension, interfaces could
-also declare associated `Core.Effect` constants instead of using broad `unknown`
-effects. All of these spellings (`Core.Effect`, `effect(E)`, and
-`- invalidate(`...`)`) are provisional; see
-[higher-order functions](higher_order_functions.md) for details.
+invalidate `^F.any` or active borrows. `()`-returning and multi-method
+primitive interfaces (such as destruction, assignment, increment/decrement,
+comparison, and iteration) declare defaulted associated `Core.Effect` constants
+instead of broad `unknown` effects, while their type-level named constraints
+bound or pin `.Effect` so ordinary checked generics stay boilerplate-free. All
+of these spellings (`Core.Effect`, `effect(E)`, and `- invalidate(`...`)`) are
+provisional; see [higher-order functions](higher_order_functions.md) for
+details.
 
 ## Other safety annotations
 

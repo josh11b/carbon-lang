@@ -70,7 +70,7 @@ annotations and several library types remain provisional:
 | Category | Accepted or existing Carbon | Provisional safety or library spellings |
 | :-- | :-- | :-- |
 | Types and aliases | `Core.Str` (`str`), `Core.Optional`, `Core.MaybeUnformed`, `Core.Array` (`array(T, N)`), `Core.Int`, `Core.IntLiteral`, `Core.CppCompat.VoidBase`, `Core.CppCompat.NullptrT` | `Core.StrBuf` (`strbuf`), `Core.Buf` (`buf`), `Core.Box` (`box`), `Core.Map` (`map`), `Core.Set` (`set`), `Core.Slice`, `Core.View`, `Core.RelBuf`, `Core.BufWriter`, `DefaultBoxDeallocate`, `DefaultHasher`, `Core.UnsafeHeapArray`, `Core.HeapArray`, `Matrix`, `RingBuffer`, `RingQueue`, `BumpArenaAllocatorTrivialDestroy`, `BumpArenaAllocator`, `Core.Rc`, `Core.Arc`, `Core.Storage`, `Core.Mutex`, `Core.Atomic`, `Core.AtomicInt`, `OnceCell`, `Core.ThreadLocal`, `Core.CppCompat.Const` |
-| Interfaces and helpers | `Core.IndexWith`, `Core.IndirectIndexWith`, `Core.Copy`, `Core.Default`, `Core.UnformedInit`, `Core.Iterate`, `Core.ImplicitAs`, `Core.AssignWith`, `Core.Call`, `Core.Destroy`, `Core.SubobjectDestroy`, `Core.StaticDestroy`, `Core.TrivialDestroy`, `Core.DynamicDestroy` | `Core.Deref`, `Core.ExtType`, `Core.AsPrimitive`, `Core.ImplicitAsPrimitive`, `Core.UnsafeAsPrimitive`, `Core.AssignWithPrimitive`, `Core.IndexWithPrimitive`, `Core.IndexValWith`, `Core.IndexRefWith`, `Core.CallPrimitive`, `Core.DefaultOrUnformed`, `Core.UnformedInvalid`, `Core.UnformedNoop`, `Core.IsUnformed`, `Core.UnformedHardenInit`, `Core.UnformedHarden`, `Core.AssignUnformedWith`, `Core.AssignUnformedWithPrimitive`, `Core.AssignUnformed`, `Core.AssignToUnformedWith`, `Core.AssignToUnformedWithPrimitive`, `Core.AssignDefaultOrUnformedWith`, `Core.AssignDefaultOrUnformedWithPrimitive`, `Core.MakeUnformed`, `Core.MakeUnformedHeapArray`, `Core.MakeUnformedUnsafeHeapArray`, `Core.Destroy` trailing safety effects, `unsafe Core.StaticDestroy`, `Core.Move`, `Core.ExtReturn`, `Core.Effect`, `Core.ThreadGuard`, `BoxDeallocate`, `Allocator.Delete`, `CreateThread`, `Callback(`...`)`, `Core.CppCompat.NonConst` |
+| Interfaces and helpers | `Core.IndexWith`, `Core.IndirectIndexWith`, `Core.Copy`, `Core.Default`, `Core.UnformedInit`, `Core.Iterate`, `Core.ImplicitAs`, `Core.AssignWith`, `Core.Call`, `Core.Destroy`, `Core.SubobjectDestroy`, `Core.StaticDestroy`, `Core.TrivialDestroy`, `Core.DynamicDestroy` | `Core.Deref`, `Core.IndirectDeref`, `Core.DerefPrimitive`, `Core.ExtType`, `Core.AsPrimitive`, `Core.ImplicitAsPrimitive`, `Core.UnsafeAsPrimitive`, `Core.AssignWithPrimitive`, `Core.IndexWithPrimitive`, `Core.IndexValWith`, `Core.IndexRefWith`, `Core.CallPrimitive`, `Core.DestroyPrimitive`, `Core.DynamicDestroyPrimitive`, `Core.IncPrimitive`, `Core.DecPrimitive`, `Core.IteratePrimitive`, `Core.DefaultOrUnformed`, `Core.UnformedInvalid`, `Core.UnformedNoop`, `Core.IsUnformed`, `Core.UnformedHardenInit`, `Core.UnformedHarden`, `Core.AssignUnformedWith`, `Core.AssignUnformedWithPrimitive`, `Core.AssignUnformed`, `Core.AssignToUnformedWith`, `Core.AssignToUnformedWithPrimitive`, `Core.AssignDefaultOrUnformedWith`, `Core.AssignDefaultOrUnformedWithPrimitive`, `Core.MakeUnformed`, `Core.MakeUnformedHeapArray`, `Core.MakeUnformedUnsafeHeapArray`, `Core.DestroyPrimitive` / `Core.DynamicDestroyPrimitive` associated safety effects, `unsafe Core.StaticDestroy`, `Core.Move`, `Core.ExtReturn`, `Core.Effect`, `Core.ThreadGuard`, `BoxDeallocate`, `Allocator.Delete`, `CreateThread`, `Callback(`...`)`, `Core.CppCompat.NonConst` |
 | Syntax and annotations | `ref`, `val`, `var`, `choice`, `adapt`, conditional methods | `fwd`, `exttype(`...`)`, `exttypeof(`...`)`, `implicit_into`, `implicit_from`, `call(`...`)` / `call[val/ref/var](`...`)`, `unsafe as`, `unsafe adapt`, `unsafe interface`, `unsafe impl`, `private` interface members, place-set `const` / `mutable` / `of`, `^A`, `^unsafe`, `^return`, `alias ^X =` ..., `^A.(as T)`, `disjoint owned`, `may_overlap owned`, `unsafe disjoint owned`, `abstract`, `shared`, `guarded ^Guarded;`, `guarded(`...`)`, `~`, `unsafe fn`, prefix `unsafe`, `unsafe=`, `init(ref storage) =` ..., trailing `invalidate(`...`)` / `move(`...`)` / `mix(`...`)` / `shared(`...`)`, `E(^y)`, `effect(E)`, `- invalidate(`...`)`, `^F f: FT`, `[[overwrites]]`, `[[ignores]]`, `[[disjoint]]`, `where locked(`...`)` / `where readlocked(`...`)`, `if let`, leading-dot `.Make(`...`)` / `.Unset`, class-parameter defaults |
 
 The declarations follow three simplifying conventions:
@@ -1099,18 +1099,22 @@ class Core.MaybeUnformed(T: Core.UnformedInit) {
 // Provisional unforming helper: destroys any formed `T` in `m` per `T`'s
 // unformed-safe destruction rule and initializes `m` with
 // `T.impl(Core.UnformedInit.Op)()` (plus hardening when enabled).
-fn Core.MakeUnformed[T: Core.UnformedInit & Core.Destroy](
-    ref m: Core.MaybeUnformed(T)) move_from(^m) invalidate(^m.owned.any);
+fn Core.MakeUnformed[T: Core.UnformedInit & Core.DestroyPrimitive](
+    ref m: Core.MaybeUnformed(T))
+    move_from(^m) invalidate(^m.owned.any) effect(T.TotalEffect(^m.Elt));
 
 // Built-in conversions and interface rules on `Core.MaybeUnformed(T)`:
 // - Delegates `Core.UnformedInit` (and `Core.UnformedHardenInit` when `T` does)
 //   to `T`. `Core.SubobjectDestroy.Op` is a no-op, and `Core` provides
-//   `Core.Destroy` through a `final match_first` block with a `"no_op"` arm
-//   for `T: Core.UnformedInit & Core.TrivialDestroy` ahead of
-//   `T: Core.UnformedInit & Core.Destroy`, preserving `Core.TrivialDestroy`
-//   while gating subobject destruction on `T: Core.Destroy`, and preserving
-//   `T`'s `invalidate` effects covering `^self.Elt.any`, `[[ignores]]`
-//   contracts, and unformed-safe destruction.
+//   `Core.DestroyPrimitive` through a `final match_first` block with a `"no_op"`
+//   arm (`Effect = ()`) for `T: Core.UnformedInit & Core.TrivialDestroy` ahead
+//   of `T: Core.UnformedInit & Core.DestroyPrimitive` (emitting
+//   `invalidate(^self.Elt.any)` composed with `T.TotalEffect(^self.Elt)`, so
+//   `Core.MaybeUnformed(T)` invalidates live `^self.Elt` handles, propagates
+//   `T`'s destruction effects, and satisfies `Core.Destroy` whenever `T` does),
+//   preserving `Core.TrivialDestroy` while gating subobject destruction on
+//   `T: Core.DestroyPrimitive`, and preserving `T`'s `[[ignores]]` contracts
+//   and unformed-safe destruction.
 //   Provides a standalone `final impl forall [T: Core.Copy & Core.UnformedInit]
 //   T as Core.ImplicitAs(Core.MaybeUnformed(T))` (leaving identity
 //   `T as Core.ImplicitAs(T)` non-`final`). Does NOT implement
@@ -1122,17 +1126,18 @@ fn Core.MakeUnformed[T: Core.UnformedInit & Core.Destroy](
 //   `StructT`).
 // - After stripping any leading `partial` qualifier, the evaluated type
 //   structure of `Self` on any `impl` of `Core.Default` (or
-//   `Core.AssignUnformedWith`) must have a concrete non-`Core.MaybeUnformed`
-//   root type (rejecting a type parameter, associated type, or
-//   `Core.MaybeUnformed(U)`; orphan-safe for `Core.Default`). Leaves
-//   `Core.AssignWith`, `Core.ImplicitAs`, and `Core.As` open to preserve
-//   separate-compilation blankets; `Core`'s `final match_first` forwarding
-//   block aligns generic and concrete `=` whenever `T` satisfies
-//   `Core.AssignToUnformedWithPrimitive(U)` without giving `AssignWith` an
-//   `init(^self)` effect, and `var y: Core.MaybeUnformed(T) = expr;` starts
-//   definitely initialized only for built-in `T -> Core.MaybeUnformed(T)`,
-//   `Core`'s `final` `ImplicitAs` blanket, or a tracked definitely initialized
-//   `Core.MaybeUnformed(T)` transferred without user `Core.Copy`/`ImplicitAs`.
+//   `Core.AssignUnformedWithPrimitive`) must have a concrete
+//   non-`Core.MaybeUnformed` root type (rejecting a type parameter, associated
+//   type, or `Core.MaybeUnformed(U)`; orphan-safe for `Core.Default`). Leaves
+//   `Core.AssignWithPrimitive`, `Core.ImplicitAsPrimitive`, and
+//   `Core.AsPrimitive` open to preserve separate-compilation blankets; `Core`'s
+//   `final match_first` forwarding block aligns generic and concrete `=`
+//   whenever `T` satisfies `Core.AssignToUnformedWithPrimitive(U)` without
+//   giving `AssignWithPrimitive` an `init(^self)` effect, and `var y:
+//   Core.MaybeUnformed(T) = expr;` starts definitely initialized only for
+//   built-in `T -> Core.MaybeUnformed(T)`, `Core`'s `final` `ImplicitAs`
+//   blanket, or a tracked definitely initialized `Core.MaybeUnformed(T)`
+//   transferred without user `Core.Copy`/`ImplicitAs`.
 // - `T -> Core.MaybeUnformed(T)` is safe (implicit, category-preserving) for
 //   initializing expressions, `const` refs/pointers, tracked non-escaping
 //   mutable reference call arguments (whose underlying tracked place's own
@@ -1150,9 +1155,11 @@ fn Core.MakeUnformed[T: Core.UnformedInit & Core.Destroy](
 //   `Core.MaybeUnformed(U)` demote rather than prove formed `U`), and requires
 //   `unsafe as T` otherwise (including all pointer conversions). Overwriting or
 //   unforming `m` (or an enclosing adapter/composite/outer `Core.MaybeUnformed`)
-//   emits `invalidate(^self.owned.any)` (covering `^Elt.any`; `AssignUnformedWith`
-//   / `AssignToUnformedWith` emit `invalidate(^self.Elt.owned.any)` matching
-//   `AssignWith` across `ref T -> ref Core.MaybeUnformed(T)`). Any `invalidate`
+//   emits `invalidate(^self.owned.any)` (covering `^Elt.any`, plus any
+//   additional associated `Effect`/`TotalEffect`;
+//   `AssignUnformedWithPrimitive` / `AssignToUnformedWithPrimitive` emit their
+//   associated `Effect`, defaulting to `invalidate(^self.Elt.owned.any)`
+//   matching `AssignWithPrimitive` across `ref T -> ref Core.MaybeUnformed(T)`). Any `invalidate`
 //   covering `^m.Elt` invalidates live `^m.Elt` handles across functions and
 //   checked generics and demotes tracked definitely initialized `m` to maybe
 //   unformed while leaving `^m Core.MaybeUnformed(T)*` shell pointers valid;

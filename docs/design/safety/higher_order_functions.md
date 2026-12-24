@@ -535,14 +535,22 @@ constraints; specialization adds further uncertainty; and operations such as
 without needing field-level effect summaries.)
 
 Interface methods can always declare broad effects such as `unknown` or
-`invalidate(^any)` when simplicity outweighs precision. As a proposed extension,
-interfaces -- especially `()`-returning operator interfaces such as
-`Core.Destroy`, `Core.AssignWith`, and `Core.Move` that have no return payload
-or alternatives -- could also declare plain associated constants of type
-`Core.Effect` (with _effect literals_ -- compile-time expressions denoting
-concrete effect lists -- supplying their values in `impl`s) to gain precision at
-the cost of more verbose signatures, rather than wrapping `()` in
-`Core.ExtReturn`.
+`invalidate(^any)` when simplicity outweighs precision. `()`-returning and
+multi-method primitive interfaces -- such as `Core.DestroyPrimitive`,
+`Core.AssignWithPrimitive` (and compound-assignment primitives),
+`Core.IncPrimitive`/`Core.DecPrimitive`, `Core.EqWithPrimitive`,
+`Core.OrderedWithPrimitive`, and `Core.IteratePrimitive` -- declare defaulted,
+place-parameterized associated constants of type `Core.Effect` (with _effect
+literals_ -- compile-time expressions denoting concrete effect lists --
+supplying their values in `impl`s), while their type-level named constraints
+bound or pin `.Effect` so ordinary checked generics stay concise. Single-method
+value- and reference-returning primitive interfaces (such as
+`Core.CallPrimitive`, `Core.DerefPrimitive`, `Core.IndexWithPrimitive`,
+conversion, arithmetic, and bitwise primitives) instead pair return
+`Core.ExtType` and `Core.Effect` in `ResultExtReturn: Core.ExtReturn`.
+Destructive `Core.Move` carries fixed `move_from(^self) move(^self, ^return)` so
+moving `u` into `v` transfers ownership to `v` rather than leaving pointers
+dangling when `v` is destroyed.
 
 Consider moving a generic object `u` after extracting a pointer from it (using
 placeholder `^Self.Elts` and `^Self.Elt` syntax -- a full declaration must tie
@@ -593,12 +601,12 @@ fn G[U: Core.Move & I](var u: U) {
 }
 ```
 
-> **Open question:** To let generic functions such as `G` accept types whose
-> extracted pointers survive moving `u`, should `Core.Move`'s effect be limited
-> to `^self` (so `G` can require `[[disjoint(^u, ^u.(I.P))]]` against an
-> associated return place set for `I.F`, satisfied by `Core.Buf` and rejected
-> for `Core.Optional`), or should `Core.Move` expose an associated `Core.Effect`
-> constant that `G` constrains to be disjoint from that returned place set?
+> **Open question:** Because destructive `Core.Move` emits
+> `move_from(^self) move(^self, ^return)` (narrowing it to `invalidate(^self)`
+> would miss `v`'s destructor when `v` leaves scope), how should generic
+> functions such as `G` express that `^u.(I.P)` is disjoint from `^u` (and
+> track its transfer to `^v.(I.P)`), and should any future non-destructive
+> custom move interface expose an associated `Core.Effect` constant?
 
 ## Future work
 

@@ -64,6 +64,8 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 -   [Place-set mutability promotion and qualifier-only `.any`](#place-set-mutability-promotion-and-qualifier-only-any)
     -   [23. Unified B2 promotion, omitted `const` in non-writable parameters, and qualifier-only `.any` narrowing](#23-unified-b2-promotion-omitted-const-in-non-writable-parameters-and-qualifier-only-any-narrowing)
     -   [24. Design 2c: explicit versus implicit named place-set mutability](#24-design-2c-explicit-versus-implicit-named-place-set-mutability)
+-   [Standard `Core` interfaces and safety effects](#standard-core-interfaces-and-safety-effects)
+    -   [25. Coordinated `Core` interface safety: `Core.ExtReturn`, two-tier `Core.DestroyPrimitive` / `Core.Destroy`, and `Core.Move`](#25-coordinated-core-interface-safety-coreextreturn-two-tier-coredestroyprimitive--coredestroy-and-coremove)
 
 <!-- tocstop -->
 
@@ -89,8 +91,8 @@ decisions, or safety units.
 
 #### Rule change
 
--   Changed `Core.Rc(T, ^Q)` and `Core.Arc(T, ^Q)`'s `Core.Destroy.Op` effect
-    from `invalidate(^Q)` to `invalidate(^Q.any)`.
+-   Changed `Core.Rc(T, ^Q)` and `Core.Arc(T, ^Q)`'s `Core.DestroyPrimitive.Op`
+    effect from `invalidate(^Q)` to `invalidate(^Q.any)`.
 -   Resolved untyped `^A`'s erased external place sets (inside `^A.any`) to
     include all external place sets of places in an untyped place set `^A`.
 
@@ -139,8 +141,8 @@ fn NestedRcUaf() {
 Even without taking an explicit pointer, binding a non-copying value from a
 `disjoint owned` container inside `Core.Arc` holds a borrow of
 `^DefaultArcPlaceSet.Elts`. Moving `~a` across threads (or destroying `a`)
-applies `Core.Arc`'s `Core.Destroy` effect on the origin thread without mutating
-`^DefaultArcPlaceSet.Elts` directly:
+applies `Core.Arc`'s `Core.DestroyPrimitive` effect on the origin thread without
+mutating `^DefaultArcPlaceSet.Elts` directly:
 
 ```carbon
 // Large type whose value representation is `const ref` (non-copying).
@@ -153,8 +155,8 @@ fn ConsumeArc(var a: Core.Arc(buf(Big)));
 fn ArcHoldingBufValUaf(var a: Core.Arc(buf(Big))) {
   // Borrows element 0 as `^DefaultArcPlaceSet.Elts val Big` without copying.
   let v: Big = a->Val(0);
-  // Applies `Core.Arc`'s `Core.Destroy` effect on the origin thread; the
-  // worker thread may drop the last reference and free `buf(Big)`'s data.
+  // Applies `Core.Arc`'s `Core.DestroyPrimitive` effect on the origin thread;
+  // the worker thread may drop the last reference and free `buf(Big)`'s data.
   CreateThread(fn [~a] => ConsumeArc(~a));
   // ❌ Error: `invalidate(^DefaultArcPlaceSet.any)` invalidated `v`.
   // Under bare `invalidate(^Q)`, `^DefaultArcPlaceSet.Elts` did not overlap
@@ -174,8 +176,11 @@ place sets of places in `^Q`:
 ```carbon
 class ClearOnDrop(^A mutable of buf(i32)) {
   var target: ^A buf(i32)*;
-  impl as Core.Destroy {
-    fn Op(ref self) invalidate(^A.Elts.any) { self.target->Clear(); }
+  impl as Core.DestroyPrimitive {
+    where Effect(^self) = invalidate(^A.Elts.any);
+    private fn Op(ref self: partial Self) invalidate(^A.Elts.any) {
+      self.target->Clear();
+    }
   }
 }
 
@@ -192,9 +197,12 @@ fn RcExternalOwnerDestructorUaf() {
 }
 ```
 
-_(Note: whether `Core.Destroy` itself should permit external-owner invalidation
-or propagate `T`'s destruction effects through concrete generic containers
-remains tracked in
+_(Note: two-tier `Core.DestroyPrimitive` / `Core.Destroy` now resolves
+destructor effect propagation for external-owner types such as `ClearOnDrop`
+(see
+[Test 25](#25-coordinated-core-interface-safety-coreextreturn-two-tier-coredestroyprimitive--coredestroy-and-coremove)),
+while concrete `^x.any` generic substitution and updating `library_examples.md`
+container constraints remain tracked in
 [places_and_mutability.md](process/gaps/places_and_mutability.md#17-concrete-xany-excludes-explicit-external-place-sets-during-destruction-and-generic-returns).)_
 
 #### Preserved valid cases
@@ -248,11 +256,12 @@ and owned subobjects. Bare `invalidate(^Q)` only invalidated places overlapping
     mutable-owner gating keeps non-owning element pointers
     (`ElemPtr(^items.Elts)`) from falsely invalidating their backing container.
 
-Changing `Core.Destroy.Op` to `invalidate(^Q.any)` aligns multiple-ownership
-destruction with single-ownership destruction (`Core.Box`, `Core.Buf`,
-`Core.HeapArray`, and scope exit all emit `.any`). Developers who want isolation
-from the shared default `^DefaultRcPlaceSet.any` or `^DefaultArcPlaceSet.any`
-pass a custom `abstract` place set to `Core.Rc` or `Core.Arc`.
+Changing `Core.DestroyPrimitive.Op` to `invalidate(^Q.any)` aligns
+multiple-ownership destruction with single-ownership destruction (`Core.Box`,
+`Core.Buf`, `Core.HeapArray`, and scope exit all emit `.any`). Developers who
+want isolation from the shared default `^DefaultRcPlaceSet.any` or
+`^DefaultArcPlaceSet.any` pass a custom `abstract` place set to `Core.Rc` or
+`Core.Arc`.
 
 ### 2. `abstract` place-set union algebra and custom-`abstract` `Core.Rc` partitioning
 
@@ -2924,3 +2933,93 @@ and non-always-const indirections from non-writable positions keeps
 exposing Gap #29, order-independent covariant `const ^A` deduction preserves
 `G2Forward`/`G2Reverse`/`Pick2`/`TwoConst` without stripping `const`, and `impl`
 headers stay on explicit `[^A]` rules (covered by `TestGetIntConst` in test 23).
+
+## Standard `Core` interfaces and safety effects
+
+### 25. Coordinated `Core` interface safety: `Core.ExtReturn`, two-tier `Core.DestroyPrimitive` / `Core.Destroy`, and `Core.Move`
+
+**Rule:** Per the `2026-12-24` standard `Core` interface safety design
+([core_interfaces.md](process/core_interfaces.md),
+[decisions/erasure_and_polymorphism.md](decisions/erasure_and_polymorphism.md#standard-core-interface-safety-design-coreextreturn-associated-coreeffect-and-two-tier-constraints)):
+single-method value- and reference-returning `*Primitive` interfaces use
+`ResultExtReturn: Core.ExtReturn` (with type-level named constraints such as
+`Core.Add` pinning `.ResultExtReturn = exttype(`...`)` effect-free);
+`Core.DestroyPrimitive` exposes defaulted `Effect(^self) <= unknown = ()`
+composed with `Core.SubobjectDestroy` into `TotalEffect(^self)`, while
+`Core.Destroy` bounds `.TotalEffect(^self) <= invalidate(^self.owned.any)` so
+everyday checked generics stay boilerplate-free and generic containers propagate
+external-owner and C++ `unknown` destructor effects through
+`Core.DestroyPrimitive` / `Core.DynamicDestroyPrimitive`; and destructive
+`Core.Move` carries fixed `move_from(^self) move(^self, ^return)`.
+
+```carbon
+class ClearOnDrop(^A mutable of Core.Buf(i32)) {
+  var target: ^A Core.Buf(i32)*;
+  impl as Core.DestroyPrimitive {
+    where Effect(^self) = invalidate(^A.Elts.any);
+    private fn Op(ref self: partial Self) invalidate(^A.Elts.any) {
+      self.target->Clear();
+    }
+  }
+}
+
+// Everyday generic algorithms use plain `Core.Add` + `Core.Destroy` with zero
+// effect annotations because `Core.Add` pins `ResultExtReturn = exttype(var T)`
+// and `Core.Destroy` bounds `TotalEffect(^self) <= invalidate(^self.owned.any)`
+// (note: closing `unsafe owned` `abstract ^Q` in `Core.Rc`/`Core.Arc` under
+// local-temporary `Core.Destroy` suppression is tracked in Gap #79):
+fn SumThree[T: Core.Add & Core.Destroy](a: T, b: T, c: T) -> T {
+  return (a + b) + c;  // ✅ Temporary `(a + b)` destruction cannot invalidate external single owners.
+}
+
+fn TestTwoTierDestroy(ref out_stream: Cpp.std.ostream) unknown {
+  let n: i32 = SumThree(1 as i32, 2 as i32, 3 as i32);  // ✅ `i32` satisfies `Core.Add & Core.Destroy`.
+
+  var items: Core.Buf(i32) = (1, 2, 3);
+  var p: ^items.Elts i32* = &items.Ref(0);
+  if (true) {
+    // ✅ `Core.Box` constrains `Core.DynamicDestroyPrimitive` and propagates
+    // `ClearOnDrop(^items).TotalEffect`, emitting `invalidate(^items.Elts.any)`
+    // when `g` leaves scope:
+    var g: Core.Box(ClearOnDrop(^items)) = .Make({.target = &items});
+  }
+  Core.Print(*p);  // ❌ Error: `^items.Elts` was invalidated by `g`'s destructor.
+
+  // ✅ Effectful C++ stream `<<` returns `ResultExtReturn: Core.ExtReturn`
+  // carrying `unknown` through `Core.LeftShiftWithPrimitive`:
+  (ref out_stream) << n;
+}
+
+fn DropValue[T: Core.Destroy](var x: T) {}
+
+fn TestRejectExternalOwnerInPlainDestroy() {
+  var items: Core.Buf(i32) = (1, 2, 3);
+  // ❌ Error: `ClearOnDrop(^items)` satisfies `Core.DestroyPrimitive` (with
+  // `TotalEffect = invalidate(^items.Elts.any)`), not `Core.Destroy`.
+  DropValue({.target = &items} as ClearOnDrop(^items));
+}
+
+// Destructive `Core.Move` emits `move_from(^self) move(^self, ^return)` so
+// moving `u` into `v` transfers `^u.Elts` to `^v.Elts`: `p` stays valid while
+// `v` is alive and is invalidated when `DropValue(~v)` destroys `v`
+// (regression for Gap #62(2)):
+fn TestMoveTransfersOwnership() {
+  var u: Core.Buf(i32) = (1, 2, 3);
+  var p: i32* = &u.Ref(0);  // Flow-sensitive place set: `^u.Elts`.
+  var v: Core.Buf(i32) = ~u;  // `move_from(^u) move(^u, ^v)` rebinds `p` to `^v.Elts`.
+  Core.Print(*p);  // ✅ `^v.Elts` stays alive while `v` is in scope.
+  DropValue(~v);  // Moves `^v.Elts` into `DropValue`'s `var x` (`^x.Elts`); return destroys `^x.Elts`.
+  Core.Print(*p);  // ❌ Error: `p` invalidated when `DropValue` destroyed `x`.
+}
+```
+
+**Explanation:** Two-tier `Core.DestroyPrimitive` / `Core.Destroy` keeps
+`SumThree` and `TestRejectExternalOwnerInPlainDestroy` sound without effect
+boilerplate while letting `Core.Box(ClearOnDrop(^items))` propagate
+external-owner and C++ `unknown` destructor effects cleanly. Upgrading
+single-method value- and reference-returning `*Primitive` interfaces to
+`ResultExtReturn: Core.ExtReturn` accepts effectful C++ operators like
+`(ref out_stream) << n` while keeping `Core.Add` effect-free, and fixed
+`move_from(^self) move(^self, ^return)` on `Core.Move` transfers `^u.Elts` to
+`^v.Elts` so `p` stays valid while `v` lives and is invalidated when `v` is
+destroyed.
