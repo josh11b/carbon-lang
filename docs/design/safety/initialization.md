@@ -357,7 +357,7 @@ declared with static type `Core.MaybeUnformed(T)`):
 -   Otherwise, if only `T impls Core.DefaultOrUnformed` holds statically (a
     checked-generic parameter constrained to `Core.DefaultOrUnformed`, which
     implies `Core.Destroy`), Carbon initializes `x` by way of
-    `Core.DefaultOrUnformed`, destroys `_uninitialized_` scope exits through
+    `Core.DefaultOrUnformed`, destroys _uninitialized_ scope exits through
     `ResultT`'s `Core.Destroy` witness without forming `Core.MaybeUnformed(T)`,
     and starts `x` in a static-only **_uninitialized_** state that rejects both
     direct formed reads and `Core.MaybeUnformed(T)` conversions until assigned.

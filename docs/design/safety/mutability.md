@@ -704,7 +704,7 @@ sees the instantiated type):
 ## Future work
 
 -   _Fine-grained `const` (view types) and named field groups._ Per-field
-    mutability exceptions (placeholder `maybe_const\{.x}`, where `\` is set
+    mutability exceptions (placeholder `const\{.x}`, where `\` is set
     difference) would let developers factor code that mutates one field while
     another is immutably borrowed into helper methods, so ordinary code never
     needs to write them. This pairs with public names for groups of private

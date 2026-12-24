@@ -1996,15 +1996,15 @@ impl Core.MaybeUnformed(box(i32)) as Core.Default {
 // ✅ Allowed to declare (keeps open-world `ImplicitAs`/`As` blankets legal),
 // but initializing a local by way of a user `Core.ImplicitAs` (rather than
 // built-in `T -> Core.MaybeUnformed(T)` or `Core`'s `final` `ImplicitAs`
-// blanket) leaves it `_maybe unformed_`, not `_definitely initialized_`:
+// blanket) leaves it maybe unformed, not definitely initialized:
 impl i32 as Core.ImplicitAs(Core.MaybeUnformed(box(i32))) {
   fn Convert(self) -> Core.MaybeUnformed(box(i32)) {
     return box(i32).impl(Core.UnformedInit.Op)();
   }
 }
 fn RejectUserImplicitAsInit() {
-  var y: Core.MaybeUnformed(box(i32)) = 0;  // `_maybe unformed_` (user `ImplicitAs`).
-  // ❌ Error: `y` is `_maybe unformed_`, not `_definitely initialized_`.
+  var y: Core.MaybeUnformed(box(i32)) = 0;  // maybe unformed (user `ImplicitAs`).
+  // ❌ Error: `y` is maybe unformed, not definitely initialized.
   let bad: box(i32) = y;
 }
 
@@ -2048,7 +2048,7 @@ fn TakeAndMake(ref b: box(i32)) -> box(i32) move_from(^b) {
 
 fn PostRhsAndRule2Dispatch(^ ref b1: box(i32), ref b2: box(i32))
     mix(^(b1, b2).Elt) {
-  // ✅ Rule 2: `~b1` leaves `b1` genuinely `_definitely unformed_`; `b1 = ~b2`
+  // ✅ Rule 2: `~b1` leaves `b1` genuinely definitely unformed; `b1 = ~b2`
   // directly initializes `b1` with no destructor and no `invalidate(^b1.Elt.any)`.
   var temp: box(i32) = ~b1;
   b1 = ~b2;
@@ -2056,20 +2056,20 @@ fn PostRhsAndRule2Dispatch(^ ref b1: box(i32), ref b2: box(i32))
 }
 
 fn PostRhsDemotesRule1() {
-  var b: box(i32) = .Make(1);  // `_definitely initialized_` pre-`rhs`.
-  // `TakeAndMake(ref b)` leaves `b` `_maybe unformed_` post-`rhs`, so `=`
+  var b: box(i32) = .Make(1);  // definitely initialized pre-`rhs`.
+  // `TakeAndMake(ref b)` leaves `b` maybe unformed post-`rhs`, so `=`
   // selects Rule 3 (`Core.AssignToUnformedWith`), not formed `Core.AssignWith`.
   b = TakeAndMake(ref b);  // ✅
 }
 
 // Checked-generic `Core.DefaultOrUnformed` (which implies `Core.Destroy`)
-// starts `_uninitialized_` and rejects both formed reads and
+// starts uninitialized and rejects both formed reads and
 // `Core.MaybeUnformed(T)` conversions:
 fn GenericDefaultOrUnformed[
     T: Core.DefaultOrUnformed & Core.AssignDefaultOrUnformedWith(T)](
     val_t: T) -> T {
-  var x: T;  // Static-only `_uninitialized_`.
-  // ❌ Error: cannot read `_uninitialized_` `x` as `T` or convert to
+  var x: T;  // Static-only uninitialized.
+  // ❌ Error: cannot read uninitialized `x` as `T` or convert to
   // `Core.MaybeUnformed(T)` (concrete `T` might implement only `Core.Default`).
   var bad: Core.MaybeUnformed(T) = x;
   x = val_t;  // ✅ Dispatches through `Core.AssignDefaultOrUnformedWith(T)`.
@@ -2078,7 +2078,7 @@ fn GenericDefaultOrUnformed[
 
 // `final match_first` forwarding lets checked-generic `Core.AssignWith` match
 // concrete `Core.MaybeUnformed(T)` assignment (including `[[overwrites]]` on
-// invalidated pointers) without minting `_definitely initialized_` state:
+// invalidated pointers) without minting definitely initialized state:
 fn GenericAssign[T: Core.AssignWith(U), U: type](ref x: T, u: U) {
   x = u;
 }
@@ -2086,7 +2086,7 @@ fn ForwardMaybeUnformedAssign(ref valid: i32) {
   var m: Core.MaybeUnformed(i32);
   let seven: i32 = 7;
   GenericAssign(ref m, seven);  // ✅ Matches `final match_first` forwarding `impl`.
-  // ❌ Error: `Core.AssignWith` has no `init`, so `m` stays `_maybe unformed_`.
+  // ❌ Error: `Core.AssignWith` has no `init`, so `m` stays maybe unformed.
   TakesInt(m);
 
   var mp: Core.MaybeUnformed(i32*);
@@ -2480,7 +2480,7 @@ fn HardeningPermissive(cond: bool) -> i32 {
 
   var x: i32;   // Hardened (Sink 2): `i32` has no `Core.IsUnformed`, so permissive read is unchecked.
   if (cond) { x = 7; }
-  // Returning an unchecked `_maybe unformed_` value requires `unsafe return`
+  // Returning an unchecked maybe unformed value requires `unsafe return`
   // rather than a category-3 compiler-validated return.
   unsafe return a + x;
 }

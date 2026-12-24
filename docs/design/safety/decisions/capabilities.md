@@ -720,7 +720,7 @@ for future work.
 ### Options considered
 
 -   **Fine-grained `const` / view types** (`safety_31`; per-field mutability
-    exceptions, placeholder `maybe_const\{.x}`):
+    exceptions, placeholder `const\{.x}`):
     -   **Pluses:** Supports factoring code that mutates unborrowed fields;
         hideable by way of progressive disclosure (building on named field
         groups in `safety_31` and `safety_46`).

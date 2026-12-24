@@ -9,10 +9,10 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 ## Two versus three local initialization flow states
 
 -   **Status:** decided _(2026-12-19: adopted three states plus static-only
-    `uninitialized` from
+    uninitialized from
     [PR #7640](https://github.com/carbon-language/carbon-lang/pull/7640);
     2026-12-23: `#7640` aligned strict mode on compile-time rejection for all
-    types and broadened permissive mode for `_maybe unformed_` direct formed
+    types and broadened permissive mode for maybe-unformed direct formed
     uses, accepted for our safety design alongside the `README.md` fail-stop
     relaxation principle)_
 -   **Units:**
@@ -37,28 +37,28 @@ state was left open pending PR #7640.
 1.  **Two states (`"definitely initialized"` / `"maybe unformed"`)**
     (`safety_26`; not adopted)
     -   **Pluses / Minuses:** Single bit of flow-sensitive state, but moving out
-        of a local or field (`~b1`) leaves it `_maybe unformed_`, forcing
+        of a local or field (`~b1`) leaves it _maybe unformed_, forcing
         `b1 = ~b2;` in swaps to run teardown and emit `invalidate(^b1.Elt.any)`.
-2.  **Three states (`_definitely initialized_`, `_definitely unformed_`,
-    `_maybe unformed_`, plus static-only `_uninitialized_` for
+2.  **Three states (_definitely initialized_, _definitely unformed_,
+    _maybe unformed_, plus static-only _uninitialized_ for
     `Core.DefaultOrUnformed`-only generics)** (`README.md`,
     [PR #7640](https://github.com/carbon-language/carbon-lang/pull/7640);
     adopted)
     -   **Pluses:** Moves definite unformed-read errors to compile time,
         supports direct in-place initialization (with no destructor and no
-        `invalidate`) on genuinely `_definitely unformed_` assignment targets
+        `invalidate`) on genuinely _definitely unformed_ assignment targets
         such as `SwapBoxes` and `Swap(PairOfBoxes)`, and supports
         member-by-member initialization of eligible composites.
-    -   **Minuses:** Requires tracking demotion from `_definitely unformed_` to
-        `_maybe unformed_` on overlapping mutable accesses and lock releases.
+    -   **Minuses:** Requires tracking demotion from _definitely unformed_ to
+        _maybe unformed_ on overlapping mutable accesses and lock releases.
 
 ### Decision and rationale
 
 Adopted option 2 on `2026-12-19`, aligning with pending
 [PR #7640](https://github.com/carbon-language/carbon-lang/pull/7640) and
 [README.md](../README.md#initialization-safety): tracked places carry three
-primary flow states (`_definitely initialized_`, `_definitely unformed_`, and
-`_maybe unformed_`) plus static-only `_uninitialized_` for checked generics
+primary flow states (_definitely initialized_, _definitely unformed_, and
+_maybe unformed_) plus static-only _uninitialized_ for checked generics
 constrained only to `Core.DefaultOrUnformed`. Local `var x: T;` declarations
 without an initializer select between `Core.Default` and `Core.UnformedInit` by
 way of compiler-sealed `Core.DefaultOrUnformed` (restricted strictly to local
@@ -66,7 +66,7 @@ variables inside function bodies). On `2026-12-23`, updated PR `#7640` dropped
 implicit runtime `Core.IsUnformed` checks from strict Carbon (aligning with
 compile-time rejection for all types, with future explicit fail-stop assertions
 and `if let` left for later), and broadened permissive Carbon to permit direct
-formed uses of `_maybe unformed_` places of static type `T` for all types
+formed uses of _maybe unformed_ places of static type `T` for all types
 (guarded by an implicit local fail-stop `Core.IsUnformed` check when statically
 available without changing flow state, and unchecked with initialization
 hardening otherwise). That permissive-mode rule and the accompanying `README.md`
@@ -74,7 +74,7 @@ fail-stop relaxation principle were accepted on `2026-12-23` (`josh11b`), while
 keeping explicit non-`const` C++ `T&`/`T*` out-parameter calls excluding
 implicit `ref self` (`this`), keeping temporarily unformed `T` fields from
 escaping across calls/return/`Unlock()`, and requiring `unsafe return` or an
-unsafe signature when returning an unchecked `_maybe unformed_` value from a
+unsafe signature when returning an unchecked _maybe unformed_ value from a
 permissive function.
 
 ### Agent analysis
@@ -84,15 +84,15 @@ Agent soundness auditing (`2026-12-19`) established four guards required for
 
 -   Checked-generic `var x: T;` constrained to `T: Core.UnformedInit` without
     knowing whether concrete `T` also implements `Core.Default` starts
-    statically in `_maybe unformed_` (avoiding a join bug when one branch
+    statically in _maybe unformed_ (avoiding a join bug when one branch
     remains at the `Core.DefaultOrUnformed` start state and another branch moves
     out of `x`).
 -   Any call or write passing or writing through a mutable place set overlapping
-    a genuinely `_definitely unformed_` place `^x` (including opaque wrappers,
+    a genuinely _definitely unformed_ place `^x` (including opaque wrappers,
     closures, erased external place sets, mutable pointers/references, or
-    non-singleton `init` calls) demotes `x` to `_maybe unformed_`, and
+    non-singleton `init` calls) demotes `x` to _maybe unformed_, and
     `Core.ThreadGuard.Unlock()` demotes tracked `Core.MaybeUnformed(T)` places
-    in `^Guarded` to `_maybe unformed_`.
+    in `^Guarded` to _maybe unformed_.
 -   Direct singleton `~x` acts as a destructive move (requiring `T: Core.Move`
     only) when every subsequent path either skips destruction at scope exit or
     directly re-initializes `x` without observing `Core.MaybeUnformed(T)`;
@@ -101,8 +101,8 @@ Agent soundness auditing (`2026-12-19`) established four guards required for
 -   Safe member-by-member initialization applies only to statically named or
     constant-indexed members of eligible member-wise composites of static type
     `Composite` (tracking per-member 3-state flow while marking the enclosing
-    composite `_maybe unformed_` for whole-object operations until all members
-    are `_definitely initialized_`).
+    composite _maybe unformed_ for whole-object operations until all members
+    are _definitely initialized_).
 
 ## Omitting initializer for types with neither `Core.Default` nor `Core.UnformedInit`
 
@@ -695,7 +695,7 @@ these rules:
 -   **Explicit `as T` versus implicit conversion for operators and generic
     deduction (`2026-12-23`):** Because static `impl` lookup and generic
     deduction remain on `Core.MaybeUnformed(T)` even when a tracked place is
-    flow-proven `_definitely initialized_`, binary operators and generic calls
+    flow-proven _definitely initialized_, binary operators and generic calls
     such as `x + (y as i32)` already require explicit `as T`. This is relevant
     when reconciling option 1 against `#7640`'s uniform explicit `as T` (option
     2).
@@ -719,7 +719,7 @@ these rules:
 
 Prior safety docs left `Core.UnformedInit` as an empty safe marker interface,
 left `Core.AssignWith(U)` fixed at restrictive formed `ref self: Self` without a
-mechanism for assigning to `_maybe unformed_` or `Core.MaybeUnformed(T)`
+mechanism for assigning to _maybe unformed_ or `Core.MaybeUnformed(T)`
 targets, and did not specify synthesis rules for `Core.IsUnformed` or
 unformed-state hardening.
 
@@ -860,7 +860,7 @@ soundness and checked-generics refinements folded into
     The typecheck pass optionally records `AssignToUnformedWith` and
     `AssignDefaultOrUnformedWith` for tracked `lhs: T` without reading flow
     state; the flow-check pass selects Rules 1/2/3 from `lhs`'s **post-`rhs`**
-    flow state (demoting `_definitely unformed_` `lhs` to Rule 3 whenever a user
+    flow state (demoting _definitely unformed_ `lhs` to Rule 3 whenever a user
     conversion or `Core.Copy.Op` can mutate `^lhs`), and Rule 2 elides a
     temporary into `&lhs` only when `rhs` cannot read or write `^lhs` (not even
     `const`).
@@ -874,7 +874,7 @@ soundness and checked-generics refinements folded into
     `& Core.Destroy` on both `Core.DefaultOrUnformed` and
     `Core.AssignDefaultOrUnformedWith` arms, eliminating any special-case
     destruction witness); `Core.AssignDefaultOrUnformedWith` applies strictly to
-    `_uninitialized_` places (never moved-from places); and `^A T*` gets
+    _uninitialized_ places (never moved-from places); and `^A T*` gets
     dedicated `[[overwrites(^self, ^A)]]` arms with `^B <= ^A` across all three
     assignment interfaces plus the first arm of `Core`'s `final match_first`
     forwarding `Core.MaybeUnformed` block on `Core.AssignWithPrimitive`.
@@ -965,7 +965,7 @@ folded into
 
 -   **No blanket exemption for user `Core.Destroy` or custom
     `Core.IsUnformed`:** A `Core.UnformedNoop` class with `StructT != {}` may
-    define a custom `Core.Destroy` running unconditionally on `_maybe unformed_`
+    define a custom `Core.Destroy` running unconditionally on _maybe unformed_
     (and called by `Core.AssignToUnformedWith` Arm 4), and a custom
     (non-synthesized) `Core.IsUnformed` runs user `unsafe` code; only
     transitively compiler-generated/trivial operations with no user `Destroy`,

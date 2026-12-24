@@ -475,15 +475,15 @@ Six rule gaps remain in permissive mode:
     [initialization.md](../../initialization.md#flow-sensitive-tracking-and-uninitialized-declarations),
     [cpp_interop.md](../../cpp_interop.md#permissive-mode), and
     [decisions/cpp_interop_and_permissive_mode.md](../../decisions/cpp_interop_and_permissive_mode.md#definite-destruction-effect-destroy-versus-invalidate-in-permissive-mode)):
-    `_definitely unformed_` and `_uninitialized_` direct formed uses remain
-    compile-time errors (except `_definitely unformed_` passed to an explicit
+    _definitely unformed_ and _uninitialized_ direct formed uses remain
+    compile-time errors (except _definitely unformed_ passed to an explicit
     non-`const` C++ `T&`/`T*` parameter, never implicit `ref self`/`this`),
-    while `_maybe unformed_` direct formed uses of static type `T` are permitted
+    while _maybe unformed_ direct formed uses of static type `T` are permitted
     without `unsafe as T` (guarded by an implicit local fail-stop
     `Core.IsUnformed` check when statically available without changing flow
     state, and unchecked with flow-sensitive initialization hardening
     otherwise), and Category 3 compiler-validated returns reject unchecked
-    `_maybe unformed_` values (requiring `unsafe return` or an unsafe
+    _maybe unformed_ values (requiring `unsafe return` or an unsafe
     signature).
 
 **What to resolve:** Specify strict return validation for Category 3 functions
@@ -535,11 +535,11 @@ resolved).
     while relaxing dereference checks, avoiding strict-versus-permissive type
     divergence.
 -   **3-state unformed-read policy (resolved `2026-12-23`):** Resolved by
-    adopting 3-state tracking + static-only `_uninitialized_`, permissive-mode
+    adopting 3-state tracking + static-only _uninitialized_, permissive-mode
     fail-stop `Core.IsUnformed` / flow-sensitive initialization hardening on
-    `_maybe unformed_` direct formed uses of static type `T`, explicit
+    _maybe unformed_ direct formed uses of static type `T`, explicit
     non-`const` C++ `T&`/`T*` out-parameter handling, and Category 3 rejection
-    of unchecked `_maybe unformed_` returns (see sub-item 6 above). Related to
+    of unchecked _maybe unformed_ returns (see sub-item 6 above). Related to
     Gaps #52 and #63.
 
 ## 6. Exploratory observer-list migration patterns

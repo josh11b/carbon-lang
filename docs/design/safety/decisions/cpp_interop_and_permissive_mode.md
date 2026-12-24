@@ -80,15 +80,15 @@ On `2026-12-23` (`josh11b`, aligning with updated pending
 permissive mode adopted the parallel definite-versus-maybe rule for
 initialization safety alongside the general `README.md` principle that
 permissive mode may relax a strict compile-time error into a memory-safe
-fail-stop runtime check: `_definitely unformed_` and `_uninitialized_` direct
-formed uses remain compile-time errors (except `_definitely unformed_` passed
+fail-stop runtime check: _definitely unformed_ and _uninitialized_ direct
+formed uses remain compile-time errors (except _definitely unformed_ passed
 directly to an explicit non-`const` C++ `T&`/`T*` parameter, never implicit
-`ref self` / `this`, transitioning to `_maybe unformed_`), whereas direct formed
-uses of `_maybe unformed_` places of static type `T` (never static
+`ref self` / `this`, transitioning to _maybe unformed_), whereas direct formed
+uses of _maybe unformed_ places of static type `T` (never static
 `Core.MaybeUnformed(T)`) are permitted without `unsafe as T` for all types
 (guarded by an implicit local fail-stop `Core.IsUnformed` check when statically
 available without changing flow state, and unchecked with initialization
-hardening otherwise). Returning an unchecked `_maybe unformed_` value (where `T`
+hardening otherwise). Returning an unchecked _maybe unformed_ value (where `T`
 does not statically satisfy `Core.IsUnformed`, including member-wise composites
 without whole-object `Core.IsUnformed` and `Core.UnformedInit`-only generics)
 requires `unsafe return` or an unsafe signature rather than passing category-3

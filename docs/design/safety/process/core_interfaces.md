@@ -270,7 +270,7 @@ unsafe interface Core.UnformedHarden {
 
 // Compiler-sealed interface (no `impl`s outside the `final match_first` block
 // below; `ResultT: Core.Destroy` directly supplies scope-exit destruction for
-// `_uninitialized_` locals without forming `Core.MaybeUnformed(T)`):
+// uninitialized locals without forming `Core.MaybeUnformed(T)`):
 interface Core.DefaultOrUnformed {
   require impls Core.Destroy;
   let ResultT: Core.Destroy;
@@ -399,7 +399,7 @@ constraint Core.AssignToUnformedWith(U: type) {
   extend require impls Core.AssignToUnformedWithPrimitive(exttype(val U));
 }
 
-// Compiler-sealed interface strictly for static-only `_uninitialized_` places
+// Compiler-sealed interface strictly for static-only uninitialized places
 // under `Core.DefaultOrUnformed` (`final match_first` arms require
 // `T: Core.Default & Core.Destroy & Core.AssignWith(U)` and
 // `T: Core.AssignToUnformedWith(U) & Core.Destroy`):
