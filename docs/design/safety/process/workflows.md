@@ -120,7 +120,8 @@ a design rule, library signature, or gap fix:
 4.  **Adversarially attack the approved rule sketch before full propagation:**
     Before editing all coupled design docs, `decisions/`,
     [test_cases.md](../test_cases.md), and
-    [proposal_roadmap.md](proposal_roadmap.md), run the
+    [proposal_roadmap.md](proposal_roadmap.md) -- including when syncing local
+    safety docs with an external PR -- run the
     [Soundness attack checklist](#soundness-attack-checklist) in a fresh
     reviewer context against a compact rule sketch and minimal valid/invalid
     counterexamples (checking Carbon syntax and verifying each `❌` case fails
@@ -142,19 +143,25 @@ a design rule, library signature, or gap fix:
     tests -> process`, ordered so every intermediate commit keeps valid internal
     links) rather than one monolithic `@` commit.
 6.  **Run hygiene checks, fresh-context review, and `prek`:** Run a mechanical
-    hygiene scan on modified `docs/design/safety/*.md` (excluding
-    [test_cases.md](../test_cases.md)) checking that body text outside
-    `## References` and `## Alternatives considered` contains no `proposal`,
-    `PR #`, `pending`, `follow-on`, `/proposals/`, `carbon-lang/pull/`,
-    `docs.google.com`, or `units/`/`decisions/`/`process/` references, and that
-    `## References` lists only accepted proposals, pending external prerequisite
-    proposals (marked `(Pending) proposal`), public external references, and
-    linked leads issues. Re-verify the landed diff in a fresh context for
-    cross-file consistency, closed-world roadmap boundaries, and
+    hygiene scan (shell `grep` or a fast lightweight reviewer) on modified
+    `docs/design/safety/*.md` (excluding [test_cases.md](../test_cases.md))
+    checking that body text outside `## References` and
+    `## Alternatives considered` contains no `proposal`, `PR #`, `pending`,
+    `follow-on`, `/proposals/`, `carbon-lang/pull/`, `docs.google.com`, or
+    `units/`/`decisions/`/`process/` references, and that `## References` lists
+    only accepted proposals, pending external prerequisite proposals (marked
+    `(Pending) proposal`), public external references, and linked leads issues.
+    Run one full fresh-context review of the landed diff for cross-file
+    consistency, closed-world roadmap boundaries, and
     [Design-doc authoring standard](README.md#design-doc-authoring-standard)
     compliance (final-state voice, BLUF/Strunk conciseness, no
-    toolchain-internal names, and elided topic examples), and run `prek` per
-    [the prek skill](/.agents/skills/prek/SKILL.md) until clean.
+    toolchain-internal names, and elided topic examples); for follow-up fixups,
+    verify only the modified hunks directly (or run a narrow hunk-scoped check)
+    rather than repeating full-stack reviews unless a new semantic rule was
+    introduced. Run `./scripts/jj_prek.sh --files <modified files>` while
+    iterating per [the prek skill](/.agents/skills/prek/SKILL.md) until clean
+    (wrapping Markdown lines to 80 characters when editing to avoid `rumdl`
+    re-runs).
 
 ## Workflow 2: Audit cross-document consistency and soundness
 

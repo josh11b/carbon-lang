@@ -43,10 +43,18 @@ script:
 This script runs `prek` on all files that have changed between `trunk` and your
 current Jujutsu `@` change.
 
-Note that the script always compares against `trunk`. If your change is based on
-another bookmark rather than on `trunk`, the script also checks the files
-changed by that underlying change, so a reported failure may not be in your own
-work.
+It also forwards any arguments directly to `prek run`. When iterating on a
+branch with many commits above `trunk`, pass `--files` to check only the files
+you modified instead of re-checking the whole branch on every edit:
+
+```bash
+./scripts/jj_prek.sh --files <files>
+```
+
+Note that running `./scripts/jj_prek.sh` with no arguments always compares
+against `trunk`. If your change is based on another bookmark rather than on
+`trunk`, the script also checks the files changed by that underlying change, so
+a reported failure may not be in your own work.
 
 ## Hooks that rewrite files
 
