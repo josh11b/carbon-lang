@@ -627,9 +627,12 @@ which Carbon otherwise expresses in
 [extended types](/docs/design/values.md#extended-types) (see
 [translating C++ types and signatures](cpp_interop.md#translating-c-types-and-signatures)).
 
-`Core.CppCompat.Const(T)` is an ordinary Carbon `type` (satisfying `T: type` in
-generics) with `unsafe adapt` semantics and idempotent nesting
-(`Core.CppCompat.Const(Core.CppCompat.Const(T))` is `Core.CppCompat.Const(T)`):
+`Core.CppCompat.Const(T)` is an ordinary, non-idempotent, injective, deducible
+generic class in `Core` (satisfying `T: type` in generics) with `unsafe adapt`
+semantics (paralleling `Core.MaybeUnformed(T)` so `Core`'s blanket `impl`s and
+checked generics stay injective without self-recursive `impl` matching; Clang
+collapses C++ `const (const T)` during C++ template instantiation before Carbon
+sees the instantiated type):
 
 -   **Interfaces on `Core.CppCompat.Const(T)`:** Implements `Core.Copy` when
     `T: Core.Copy` and `Core.Destroy` when `T: Core.Destroy` (matching C++,
@@ -716,6 +719,15 @@ generics) with `unsafe adapt` semantics and idempotent nesting
     Carbon does not rely on type-based place-set filtering; any future
     relaxation would need clear boundaries so assumptions violated by unsafe
     code do not escalate into undefined behavior.
+-   _Idempotent `Core.CppCompat.Const(T)` as a non-deducible type function._ If
+    C++ interoperability later needs Carbon's `Core.CppCompat.Const` to collapse
+    nested applications directly
+    (`Core.CppCompat.Const(Core.CppCompat.Const(T))` ==
+    `Core.CppCompat.Const(T)`), `Core.CppCompat.Const` can become a
+    non-deducible type-level function normalizing to an underlying
+    non-idempotent canonical class (leaving `Core`'s `Copy`, `Destroy`, and
+    `ImplicitAs` blankets injective on the canonical class without overlapping
+    identity `T as Core.ImplicitAs(T)`).
 -   _First-class immutable borrows and deep `const`._ Returning an immutable
     borrow without a value, and modeling deep `const` (immutable outside
     interior-mutable types) for

@@ -2157,7 +2157,8 @@ and
     always-const -- const-preserving, mutable, and `shared` -- on structural
     `Core.CppCompat.NonConst`).
 -   `Core.CppCompat.Const(T)` stays an ordinary `type` with `unsafe adapt`
-    semantics (idempotent, implementing `Core.Copy`/`Core.Destroy`, omitting
+    semantics (non-idempotent, injective, deducible generic class, implementing
+    `Core.Copy`/`Core.Destroy`, omitting
     `Core.AssignWith`/`Core.Move`/`Core.UnformedInit`, suppressing synthesized
     `Core.AssignWith` on enclosing composites/adapters, requiring every
     field/base/alternative/adapted subobject to satisfy `Core.UnformedInit` /

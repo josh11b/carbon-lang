@@ -803,19 +803,26 @@ produce a mutable `^w.x Core.CppCompat.Const(i32)*` and widen it to mutable
 Adopted option A on `2026-12-18` (rejecting option B as incompatible with
 Carbon's "types are values of type `type`" invariant):
 
--   `Core.CppCompat.Const(T)` is an ordinary Carbon `type` with `unsafe adapt`
-    semantics and idempotent nesting; it implements `Core.Copy` and
-    `Core.Destroy` when `T` does, has no `Core.AssignWith`, `Core.Move`, or
-    `Core.UnformedInit` (suppressing synthesized `Core.AssignWith` and safe
-    `Core.UnformedInit` synthesis on enclosing composites/adapters with
-    transitive `Core.CppCompat.Const` subobjects, rejecting `Core.MaybeUnformed`
-    directly, and requiring every field, base, alternative, and adapted
-    subobject to satisfy `Core.Move` for any safe concrete or checked-generic
-    composite/adapter implementation, with custom overrides needing
-    `unsafe impl`), allows safe construction from `T` and `const`
-    `T -> Core.CppCompat.Const(T)` conversion, maps back to C++ `const T*`, and
-    forces reference/pointer conversions to `T` and member accesses to
-    always-const place sets (`const ^X`).
+-   `Core.CppCompat.Const(T)` is an ordinary, non-idempotent, injective,
+    deducible generic class in `Core` with `unsafe adapt` semantics (updated on
+    `2026-12-24`, `josh11b`, matching `Core.MaybeUnformed(T)` so `Core`'s
+    blanket `impl`s and checked generics stay injective without self-recursive
+    matching or `ImplicitAs` overlap, while Clang collapses C++
+    `const (const T)` during C++ template instantiation; turning
+    `Core.CppCompat.Const` into a non-deducible type-level function normalizing
+    to an underlying canonical non-idempotent class is recorded as a future
+    option if Carbon-side idempotence is later needed); it implements
+    `Core.Copy` and `Core.Destroy` when `T` does, has no `Core.AssignWith`,
+    `Core.Move`, or `Core.UnformedInit` (suppressing synthesized
+    `Core.AssignWith` and safe `Core.UnformedInit` synthesis on enclosing
+    composites/adapters with transitive `Core.CppCompat.Const` subobjects,
+    rejecting `Core.MaybeUnformed` directly, and requiring every field, base,
+    alternative, and adapted subobject to satisfy `Core.Move` for any safe
+    concrete or checked-generic composite/adapter implementation, with custom
+    overrides needing `unsafe impl`), allows safe construction from `T` and
+    `const` `T -> Core.CppCompat.Const(T)` conversion, maps back to C++
+    `const T*`, and forces reference/pointer conversions to `T` and member
+    accesses to always-const place sets (`const ^X`).
 -   The compiler synthesizes a sealed structural constraint
     `Core.CppCompat.NonConst` (provisional name) satisfied by a type `T` iff `T`
     is not `Core.CppCompat.Const(U)` and not an adapter, `Core.MaybeUnformed`,

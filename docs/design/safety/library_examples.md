@@ -1398,8 +1398,9 @@ C++ `const` class fields and `const` template arguments (see
 [`Core.CppCompat.Const(T)`](mutability.md#corecppcompatconstt)). It parallels
 `Core.CppCompat.NullptrT` (for `std::nullptr_t`) and `Core.CppCompat`'s
 reference type constructors (for C++ `T&` and `T&&` template arguments and
-fields). It is an ordinary Carbon `type` with `unsafe adapt` semantics
-(idempotent), implementing `Core.Copy` and `Core.Destroy` when `T` does, with no
+fields). It is an ordinary, non-idempotent, injective, deducible generic class
+in `Core` with `unsafe adapt` semantics (paralleling `Core.MaybeUnformed(T)`),
+implementing `Core.Copy` and `Core.Destroy` when `T` does, with no
 `Core.AssignWith`, `Core.Move`, or `Core.UnformedInit` (suppressing synthesized
 `Core.AssignWith` and safe `Core.UnformedInit` synthesis on enclosing
 composites/adapters, rejecting `Core.MaybeUnformed` directly, and requiring
