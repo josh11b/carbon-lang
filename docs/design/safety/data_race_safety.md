@@ -233,7 +233,7 @@ class Node(^A of i32) {
   var p: ^A i32*;
 }
 
-fn ReadNode(shared ref c: Node(^A));
+fn ReadNode[^A](shared ref c: Node(^A));
 fn UseShared(shared ref i: i32);
 fn UseInt(i: i32);
 

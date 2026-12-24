@@ -272,34 +272,49 @@ by qualifier to the return slot's target qualifier (see
 and
 [implicit introduction on first use](places.md#implicit-introduction-on-first-use)):
 
--   On `ref` parameters and top-level pointer parameters of a function
-    (`p: [const] [^A] T*`), if `^A` is declared `const`, `^*p` is always-const
-    even when `const` is omitted on `p`. Otherwise, omitting `const` makes `^x`
-    / `^*p` mutable, while writing `const` makes `^x` / `^*p` const-preserving.
--   An unannotated deduced `[^A]` (explicit or implicitly introduced in a `fn`
-    or `impl` header) promotes to mutable across the entire signature and body
-    when it appears directly in a mutable-constrained signature position (such
-    as `RingQueue(^A u8)`) or when its contributing parameters include at least
-    one mutable contributor and no const-preserving contributor. Similarly, when
-    `^default` has at least one mutable contributor and no const-preserving
-    contributor (excluding value and `var` parameters' own places and erased
-    external sets), unannotated non-`const`, non-`val` uses of `^default.any`
-    select target qualifier _mutable_ and drop statically always-const and
-    `shared` constituents.
+-   On `ref` parameter bindings (`[const] [^A] ref x: T`), if `^A` is declared
+    `const`, `^x` is always-const even when `const` is omitted on `x`.
+    Otherwise, omitting `const` makes `^x` mutable, while writing `const` makes
+    `^x` const-preserving (`^x <= ^A`).
+-   For **explicitly declared** place-set parameters (`fn F[^A](`...`)`,
+    `impl forall [^A]` ..., `class C(^Elt of T)` and its methods/members),
+    every named place-set argument in any type expression (top-level pointers
+    `p: ^A T*`, nested pointers, `Core.Slice(^A T)`, `Core.Optional(^A T*)`,
+    `call(^A T*)`, fields, locals, returns) follows one uniform rule: bare `^A`
+    carries `^A`'s own mutability, and `const ^A` is always-const. An
+    explicitly declared deduced `[^A]` (and implicit `^A` in `impl` headers)
+    promotes to mutable across the signature and body when it appears directly
+    in a mutable-constrained position (such as `RingQueue(^A u8)`) or when its
+    contributing parameters have at least one mutable `^A ref` contributor and
+    zero const-preserving contributors.
+-   For **implicitly introduced** `^A` in `fn` parameter lists (without
+    `[^A]`), `^A` mirrors omitted place-set defaults:
+    -   Any bare `^A` in a non-always-const parameter type expression or direct
+        mutable-constrained position makes `^A` mutable (keeping any `const ^A`
+        always-const).
+    -   Otherwise, any `const ^A` in a
+        [non-writable parameter position](places.md#explicit-place-set-parameters-and-arguments)
+        (such as `p: const ^A T*`, `s: Core.Slice(const ^A T)`, or
+        `opt: Core.Optional(const ^A T*)`) or `const ^A ref x: T` makes `^A`
+        const-preserving and gives those parameter uses `^A`'s const-preserving
+        mutability, while `const ^A` in writable parameter positions,
+        `fn(`...`)` types, returns, and locals stays always-const.
+    -   Otherwise, any mutable `^A ref x: T` use makes `^A` mutable.
+    -   Otherwise (every parameter use is always-const), `^A` is always-const.
+-   For **omitted** place sets, non-return bare uses (`p: T*`,
+    `Core.Slice(T)`, `Core.Optional(T*)`) default to mutable unless the class
+    parameter is declared `const` (`Core.Str()`), while omitted `const` in a
+    non-writable parameter position (`p: const T*`, `s: Core.Slice(const T)`,
+    `opt: Core.Optional(const T*)`) introduces a fresh const-preserving
+    `^_1 <= ^default`. When `^default` has at least one mutable contributor and
+    no const-preserving contributor (excluding value and `var` parameters' own
+    places and erased external sets), unannotated non-`const`, non-`val` uses
+    of `^default.any` select target qualifier _mutable_ and drop statically
+    always-const and `shared` constituents.
 -   On returns, writing `const` (or targeting a class parameter declared
     `const` such as `Core.Str()`) yields an always-const place set, while
     omitting `const` preserves the caller's mutability (or stays mutable when
     `^A` or `^default` selected mutable).
--   On named non-pointer type arguments, writing `const`
-    (`Core.Slice(const ^A T)`) yields always-const and passing `^A` without
-    `const` (`Core.Slice(^A T)`) preserves `^A`'s mutability. When the place set
-    is omitted in a non-return context (parameters and locals), bare
-    `Core.Slice(i32)` defaults to mutable unless the parameter is declared
-    `const` (as in `Core.Str(^Elt const of char)`, which also protects read-only
-    string literals), while omitted `const` in a non-writable parameter position
-    (`s: Core.Slice(const i32)`, `opt: Core.Optional(const i32*)`) introduces a
-    fresh const-preserving `^_1 <= ^default`. In returns, omitted arguments
-    default to `^default.any` or `const ^default.any`.
 
 A class method can express all four combinations of input and return mutability
 with either explicit place sets or abbreviated defaults:
@@ -364,9 +379,15 @@ representation), value acquisition avoids copying by creating a flow-sensitive
 _immutable borrow_ of the source place that lasts until the last use of the
 value and any value derived from it.
 
-While a place or place set is immutably borrowed, any expression whose place set
-may overlap it loses write permission and must be used through an always-const
-or const-preserving place set or another value acquisition. Likewise, passing a
+While a place or place set is immutably borrowed, any place set overlapping the
+borrow (including place-set arguments in pointer or wrapper types) loses write
+permission and is downgraded to _always-const_ for the duration of the borrow.
+Expressions overlapping the borrow may still be passed to always-const
+parameters (`const ^A`), fresh independent const-preserving parameters (`fn
+UseConst(const ref r: C)`), or another value acquisition, but cannot be passed
+to mutable parameters or to a generic callback/interface parameterized by the
+same const-preserving place set (such as `FT: call(_: ^A T*)`, whose concrete
+instantiation may mutate when `^A` is instantiated mutable). Likewise, passing a
 value parameter immutably borrows its place for the call, rejecting any
 overlapping mutable argument (see
 [value parameters](places.md#value-parameters)).
@@ -455,20 +476,25 @@ are excluded from `ref` returns while staying included in `val` returns (see
 Mutability uses a variant of Carbon's
 [two-type pattern](flow_sensitivity.md#conversion-between-two-types): mutable is
 the restrictive static place set, and always-const and const-preserving share
-the uncertain read-only category for both flow sensitivity and `impl` lookup.
+the uncertain read-only category for `impl` lookup (while flow-sensitive
+immutable borrows downgrade overlapping mutable and const-preserving place sets
+alike to _always-const_).
 
 -   A mutable place set converts implicitly to const-preserving or always-const.
 -   Inside a function or `impl` body, an always-const or const-preserving place
-    set never converts to mutable. When a deduced `[^A]` appears directly in a
-    mutable-constrained signature position (such as `RingQueue(^A u8)`) or has
-    only mutable contributors, it promotes to mutable across the entire
-    signature and body (see
+    set never converts to mutable. When an explicitly declared (or
+    `impl`-header) deduced `[^A]` appears directly in a mutable-constrained
+    signature position (such as `RingQueue(^A u8)`) or has only mutable
+    contributors, it promotes to mutable across the entire signature and body
+    (see
     [variance and implicit conversions](alias_tracking.md#variance-and-implicit-conversions)).
 -   Unlike initialization safety -- where flow-sensitive proof allows converting
     `Core.MaybeUnformed(T)` back to `T` -- flow-sensitive state never casts away
-    `const`. It only restricts a statically mutable place set while an immutable
-    borrow overlaps it, requiring conversion to always-const or const-preserving
-    before use.
+    `const`. While an immutable borrow overlaps a statically mutable or
+    const-preserving place set, flow sensitivity restricts that place set to
+    always-const, blocking uses that require mutable or the same
+    const-preserving `^A` while still allowing always-const `const ^A` and fresh
+    independent const-preserving parameters.
 
 Because `impl` selection runs in the typecheck pass using static types alone:
 
@@ -540,34 +566,40 @@ fn LookupDemo() {
 
 ## Callbacks
 
-Holding an immutable borrow of `*p` across a callback invocation `f(p)` requires
-preventing mutation through both the passed argument and any references captured
-by `f`. The callback's `call(`...`)` constraint (placeholder syntax) takes
-`const ^A T*` to prevent mutation through the argument, and marking `f` deeply
-disjoint with `^ f: FT` prevents places captured by `f` (its erased external
-place sets)
-from mutably overlapping `^A` (see
+Under the uniform type-expression rule for explicitly declared `[^A]`, a
+higher-order function expresses all three callback mutability patterns directly
+(using placeholder `call(`...`)` constraint syntax and deeply disjoint `^ f:
+FT` so `f`'s captured places cannot mutably overlap `^A`; see
 [body checking and mutability conflicts](higher_order_functions.md#body-checking-and-mutability-conflicts)):
 
 ```carbon
+// 1. Neither callee nor callback mutates (`const ^A` is always-const):
 fn CallsConstCallback
     [T: type, ^A, FT: call(_: const ^A T*)]
-    (p: const ^A T*, ^ f: FT) {
-  let v: T = *p;
-  f(p);  // ✅ Neither `f`'s argument nor its captures can mutate `*p`.
+    (p: ^A T*, ^ f: FT) -> ^A T* {
+  let v: T = *p;  // Downgrades `^A` to always-const for the borrow's lifetime.
+  f(p);           // ✅ `p` widens to `const ^A T*`; neither `f` nor captures mutate `*p`.
   UseValue(v);
+  return p;       // ✅ Borrow ended; preserves caller's mutability on `^A`.
+}
+
+// 2. Callee (and callback) may mutate (`[^A mutable]`):
+fn CallsMutCallback
+    [T: type, ^A mutable, FT: call(_: ^A T*)]
+    (p: ^A T*, ^ f: FT) {
+  f(p);
+}
+
+// 3. Callee does not mutate; callback mutates iff caller passes mutable `^A`:
+fn CallsCallbackThatCanMutate
+    [T: type, ^A, FT: call(_: ^A T*)]
+    (p: ^A T*, ^ f: FT) {
+  f(p);  // ✅ Allowed when `^A` is not immutably borrowed; rejected during `let v = *p;`.
 }
 ```
 
-> **Open questions:**
->
-> 1.  Because `p: ^A T*` requires mutable while `p: const ^A T*` is
->     const-preserving (and cannot pass to `call(_: ^A T*)`), should Carbon
->     support a single higher-order signature that forwards always-const
->     pointers to read-only callbacks and mutable pointers to mutating
->     callbacks?
-> 2.  What constraint syntax should allow non-disjoint callbacks whose captured
->     places overlap `^A` only in always-const places?
+> **Open question:** What constraint syntax should allow non-disjoint callbacks
+> whose captured places overlap `^A` only in always-const places?
 
 ## Templates
 

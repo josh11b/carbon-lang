@@ -217,30 +217,43 @@ parameter satisfies always-const, const-preserving, or mutable constraints
 (passing `^A` to a class parameter declared `const` such as `Core.Str(^A)`
 normalizes the argument to `const ^A`).
 
-An unannotated deduced `[^A]` (explicit or implicitly introduced in a `fn` or
+An explicitly declared unannotated deduced `[^A]` (or implicit `^A` in an
 `impl` header -- never an explicit `[^A const]` and never an enclosing `class`
 or `impl` parameter referenced inside a method) promotes to mutable across the
 entire signature and body when it appears directly in a mutable-constrained
 signature position (for example, `fn G[^A](ref x: RingQueue(^A u8))`, making
 `RingQueue(^A u8)` usable in locals and method calls inside `G`'s body) or when
-its contributing parameters include at least one mutable contributor and no
-const-preserving contributor (see
+its contributing parameters include at least one mutable `^A ref` contributor
+and zero const-preserving contributors. Implicitly introduced `^A` in `fn`
+parameter lists instead resolves its mutability once from its parameter uses
+(see
 [implicit introduction on first use](places.md#implicit-introduction-on-first-use)).
 Otherwise, a const-preserving parameter satisfies only always-const or
 const-preserving constraints, and inside a function or `impl` body an
 always-const or const-preserving place set never converts to mutable (see
 [two-type checking and `impl` lookup](mutability.md#two-type-checking-and-impl-lookup)).
 
-Deduction never strips constness to satisfy a mutable parameter (whether
-declared `[^A mutable]` or promoted):
+Deduction never strips constness from an always-const argument to satisfy a
+mutable or const-preserving parameter:
 
--   A `const`-wrapped position (`const ^A`, `Core.Str(^A)`, or
-    `Core.View(^A T)`) cannot deduce a mutable `^A`; a signature where
-    mutable `^A` appears only in such positions (for example,
+-   An invariant `const`-wrapped position (`Core.Str(^A)`, `Core.View(^A T)`,
+    or `Core.Slice(const ^A T)`) only ever sees always-const arguments and
+    cannot deduce a mutable `^A`; a signature where mutable `^A` appears only
+    in such positions (for example,
     `fn Bad[^A](s: Core.Str(^A)) -> RingQueue(^A char)`) is ill-formed.
--   When `^A` is mutable, `const ^A ref x` and `p: const ^A T*` require a
-    mutable argument at the call site (`^x <= ^A` and `^*p <= ^A` enforce
-    mutable <= always-const), while keeping `^x` and `^*p` read-only
+-   In a covariant `const ^A T*` parameter position: when `^A` is _fixed_ to
+    `^F` (or when `^A`'s deduced non-`const` place set `^B` already covers
+    `arg_ps`), the compiler checks `arg_ps <= const ^F` regardless of parameter
+    order (so `const ^v1 <= const ^v1` succeeds without downgrading mutable
+    `^v1`); when widening an unfixed `^A` beyond `^B`, `const ^A T*` contributes
+    `arg_ps` with `arg_ps`'s own mutability (never stripping `const` -- a
+    mutable `&v2` contributes mutable `^v2`, while an always-const `const ^E`
+    contributes always-const `const ^E`, making a deduced const-preserving `^A`
+    always-const and rejecting the call when `^A` (or an expanded invariant
+    flow-sensitive local) is mutable).
+-   When `^A` is mutable, `const ^A ref x` likewise requires a mutable argument
+    at the call site (`^x <= ^A` rejects always-const arguments because
+    always-const is not `<=` mutable), while keeping `^x` read-only
     (const-preserving) inside the body.
 
 Because non-pointer parameterized classes remain invariant, safe bodies
@@ -270,27 +283,49 @@ keeps the place set computed so far and one of three states:
 -   _unknown_: the result includes this place set, plus whatever a
     flow-sensitive argument adds in the flow-check pass.
 
-Every parameter starts as an empty place set that is _at least_. The compiler
-visits the explicit parameters in order and applies the first case that matches
-(so the flow case takes precedence over the invariant case):
+Every parameter starts with an empty _at least_ set, an empty _const-bound_ set
+(recording static arguments from covariant `const ^A` positions), an empty
+_const-eq_ set (recording static arguments from invariant `const`-wrapped
+positions such as `Core.Str(^A)`, `Core.View(^A T)`, or
+`Core.Slice(const ^A T)`), and state _at least_, so parameter order never
+affects checking against a _fixed_ `^A`. The compiler visits the explicit
+parameters in order and applies the first case that matches (so the flow case
+takes precedence over the invariant case):
 
 -   _Flow case:_ If the argument's place set is flow-sensitive, the compiler
     marks the parameter _unknown_ unless it is already _fixed_.
--   _Invariant case:_ Otherwise, if the parameter position is invariant, the
-    compiler sets the parameter equal to the argument's static place set and
-    marks it _fixed_. Deduction fails if an existing _fixed_ value differs, or
-    if an _at least_ or _unknown_ value already includes places outside the
-    argument's place set.
--   _Variant case:_ Otherwise, the compiler unions the argument's static place
-    set into the parameter's value, failing if the parameter is _fixed_ and does
-    not already contain it.
+-   _Invariant case:_ Otherwise, if the parameter position is invariant
+    `const`-wrapped (`Core.Str(^A)`, `Core.View(^A T)`, or
+    `Core.Slice(const ^A T)`), the compiler checks `arg_ps == const ^F` if `^A`
+    is already _fixed_ to `^F`, and otherwise adds `arg_ps` to `^A`'s
+    _const-eq_ set. For a non-`const` invariant position, the compiler sets the
+    parameter equal to the argument's static place set `^F` and marks it
+    _fixed_. Deduction fails if an existing _fixed_ value differs, if the
+    _at least_ set is not contained in `^F`, if any recorded _const-eq_ argument
+    `arg_ps` fails `arg_ps == const ^F`, or if any recorded _const-bound_
+    argument `arg_ps` fails `arg_ps <= const ^F`.
+-   _Variant case:_ Otherwise, for a covariant `const ^A` position, the compiler
+    checks `arg_ps <= const ^F` if `^A` is already _fixed_ to `^F`, and
+    otherwise adds `arg_ps` to `^A`'s _const-bound_ set. For a non-`const`
+    variant position, the compiler unions `arg_ps` into `^A`'s _at least_ set,
+    failing if `^A` is _fixed_ and does not already contain it.
 
-After the compiler visits all parameters, any remaining _at least_ parameters
-become _fixed_, and the compiler validates every statically checkable constraint
-(such as overlap on known portions of `[[disjoint(^X, ^Y)]]`). Multiple
-arguments can contribute to one deduced place-set parameter in a single pass
-without iterating to a fixed point, preserving the structure and compile-time
-efficiency of Carbon's type deduction.
+After the compiler visits all parameters, for any parameter `^A` still in state
+_at least_: if `^A`'s _const-eq_ set is non-empty, all _const-eq_ entries must
+equal a single always-const place set `^C` (failing if `^A` is mutable, if
+`^A`'s _at least_ set is not `<= ^C`, or if any _const-bound_ `arg_ps` fails
+`arg_ps <= ^C`), fixing `^A = ^C`. Otherwise, let `^B` be the fixed snapshot of
+`^A`'s non-`const` _at least_ set computed during the parameter scan; starting
+from `^B`, each recorded _const-bound_ `arg_ps` not already satisfying `arg_ps
+<= const ^B` is unioned into the resulting `^A` with `arg_ps`'s own mutability
+(never stripping `const`, and failing if `^A` is mutable and `arg_ps` is
+always-const), and `^A` becomes _fixed_. Holding `^B` fixed across the
+_const-bound_ scan keeps deduction independent of parameter order when multiple
+covariant `const ^A` arguments appear. The compiler then validates every
+statically checkable constraint (such as overlap on known portions of
+`[[disjoint(^X, ^Y)]]`). Multiple arguments can contribute to one deduced
+place-set parameter in a single pass without iterating to a fixed point,
+preserving the structure and compile-time efficiency of Carbon's type deduction.
 
 ```carbon
 var a: i32 = 1;
@@ -327,9 +362,20 @@ place sets across the function body:
     validates those selected `impl`s against the computed flow-sensitive place
     sets.
 -   Deduction reruns on each call treating flow-sensitive arguments like the
-    variant case (using their current flow-sensitive values). Parameters already
-    _fixed_ in the typecheck pass are still checked against flow-sensitive
-    arguments so mismatches are diagnosed:
+    variant case (using their current flow-sensitive values): for each _unknown_
+    parameter `^A`, non-`const` arguments establish the fixed base place set
+    `^B`, and each covariant `const ^A` argument `arg_ps` (static or
+    flow-sensitive) either satisfies `arg_ps <= const ^B` without widening or
+    unions `arg_ps` with its own mutability into `^A` (failing if `^A` is
+    mutable and `arg_ps` is always-const, or if expanding an invariant
+    flow-sensitive local would violate that local's mutability), and any
+    invariant `const`-wrapped argument must satisfy `arg_ps == const ^A` (or,
+    when no non-`const` argument constrains `^A`, fix non-mutable `^A` to the
+    common always-const `arg_ps`). Parameters already _fixed_ in the typecheck
+    pass are still checked against flow-sensitive arguments (using
+    `arg_ps == const ^F` for invariant `const`-wrapped positions and
+    `arg_ps <= const ^F` for covariant `const ^A` positions) so mismatches are
+    diagnosed:
 
 ```carbon
 fn TwoRef[^X](ref y: ^X i32*, ref z: ^X i32*);

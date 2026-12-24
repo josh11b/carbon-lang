@@ -40,6 +40,8 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
         -   [Existential return place sets](#existential-return-place-sets)
 -   [Place-set shortcuts](#place-set-shortcuts)
     -   [Implicit introduction on first use](#implicit-introduction-on-first-use)
+        -   [Implicit introduction in `fn` parameter lists](#implicit-introduction-in-fn-parameter-lists)
+        -   [Promotion for explicitly declared `[^A]`, `impl` headers, and `^default`](#promotion-for-explicitly-declared-a-impl-headers-and-default)
     -   [Disjoint `^` and overlapping `^any` in parameters](#disjoint--and-overlapping-any-in-parameters)
     -   [Class-scope member shorthand](#class-scope-member-shorthand)
     -   [Comparison with Rust lifetime elision](#comparison-with-rust-lifetime-elision)
@@ -651,27 +653,59 @@ positions, an omitted argument instead defaults to `^default.any` (or
 | `^A`         | mutable                                     |
 | `^A mutable` | mutable                                     |
 
-For named non-pointer explicit type arguments (such as
-`Core.Slice(const ^A i32)`), an argument written with `const` is always-const,
-and otherwise matches the mutability of the named place set. In a
-non-writable parameter position -- such as by-value `Core.Slice(const i32)`,
-by-value `Core.Optional(const i32*)`, a tuple of read-only pointers, or a
-`const ref` to those (excluding positions behind mutable `ref`, `var`, mutable
-pointers `(`...`)*`, mutable views such as `Core.Slice(const i32*)`, or
-multiple-ownership handles such as `Core.Rc(const i32*)`) -- an omitted place
-set written with `const` introduces a fresh const-preserving `^_1 <= ^default`
-so callees accept both mutable and always-const arguments and preserve
-mutability on returns. In top-level pointer parameters of a function
-(`p: [const] [^A] T*`), mutability instead mirrors `ref` parameters through
-`^*p <= ^A`: `p: ^A T*` requires `^*p` to be mutable, while `p: const ^A T*`
-makes `^*p` const-preserving so returning `-> ^A T*` preserves the caller's
-mutability. Matching `ref` parameters keeps `p: i32*` and `p: const i32*`
-consistent with `ref` bindings, preserves a signature's meaning when adding
-`^A`, and lets implicit introduction handle mutable and mixed `const`/mutable
-pointer parameters uniformly.
+For **explicitly declared** place-set parameters (`fn F[^A](`...`)`,
+`impl forall [^A]` ..., `class C(^Elt of T)` and its methods/members), every
+named place-set argument in any type expression -- top-level pointer parameters
+(`p: ^A T*`), nested pointers (`ref a: ^A T*`), `Core.Optional(^A T*)`,
+`Core.Slice(^A T)`, `Core.Buf(^A T*)`, `call(^A T*)`, class fields, locals, and
+returns -- follows one uniform rule: bare `^A` carries `^A`'s own mutability,
+and `const ^A` is always-const.
+
+For **omitted** place sets and **implicitly introduced** place-set parameters
+in function parameter lists (see
+[implicit introduction on first use](#implicit-introduction-on-first-use)),
+`const` in a _non-writable parameter position_ produces a const-preserving
+place set:
+
+-   _Non-writable parameter positions_ are defined recursively from the
+    parameter binding's signature alone (without inspecting private fields):
+    -   Value parameters (`x: T`) start non-writable. `ref x: T`,
+        `const ref x: T` (whose outer binding is const-preserving and may be
+        returned as a writable reference), `shared ref x: T` (which may be
+        returned as `shared ref` or allow interior mutation), and `var x: T`
+        start writable (though `const [^A] ref x: T`'s own `ref` binding is
+        const-preserving per [`ref` parameters](#ref-parameters)).
+    -   Inside a non-writable context:
+        -   Tuples, structs, and `array(T, N)` keep their member types
+            non-writable.
+        -   A pointer's own place-set position is non-writable; its pointee `T`
+            stays non-writable only when the pointer's place set is always-const
+            (explicit `[^B const]`, or `const ^B` for an explicitly declared
+            `[^B]` -- never omitted `const` or implicit `const ^B`, which may be
+            const-preserving).
+        -   A parameterized class `C(`...`)`'s own external place-set arguments
+            are non-writable (unless declared `const` or `mutable`); its type
+            arguments stay non-writable only when `C` declares no `unsafe owned`
+            parameter (`Core.Rc`, `Core.Arc`) and every external place-set
+            argument of `C` is always-const (explicit `[^B const]`, `const ^B`
+            for an explicitly declared `[^B]`, or a `const`-declared class
+            parameter -- never omitted `const` or implicit `const ^B`, which may
+            be const-preserving; vacuously true for `Core.Optional` and
+            `Core.Box`, true for `Core.View` and `Core.Slice(const ^B T)` with
+            explicit `[^B]`, and false for mutable or const-preserving `^Elt`
+            such as `Core.Slice(T)`, `Core.Slice(const T)`, `Core.Slice(^B T)`,
+            implicit `Core.Slice(const ^B T)`, or `RingQueue`).
+        -   Function types (`fn(`...`)`) start a writable context for both their
+            parameter types and their return type.
+    -   Inside a writable context, every nested position stays writable.
+-   In a non-writable parameter position, an omitted place set written with
+    `const` (`p: const i32*`, `s: Core.Slice(const i32)`,
+    `opt: Core.Optional(const i32*)`) introduces a fresh const-preserving
+    `^_1 <= ^default` so callees accept both mutable and always-const arguments
+    and preserve mutability on returns.
 
 ```carbon
-// `T` deduced as `i32`; `^Elt` is `const ^A.(as i32)`.
+// `T` deduced as `i32`; for explicit `[^A]`, `^Elt` is always-const `const ^A.(as i32)`.
 Core.Slice(const ^A i32)
 
 // In a parameter or local, uses contextual default; `T` is `i32`; `^Elt` is mutable.
@@ -689,27 +723,13 @@ Core.Slice()
 Core.Str()
 ```
 
-> **Open questions:**
->
-> 1.  Top-level pointer parameters (`p: [const] ^A T*`) currently mirror `ref`
->     parameters rather than following the type-expression rule used for
->     `Core.Slice(^A T)`, `Core.Optional(^A T*)`, nested pointers
->     (`ref a: ^A T*`), class fields, and returns. That split blocks member
->     constructors inside const-preserving parameterized classes (such as
->     `Core.Slice(^Elt of T: type)`'s `FromRawParts`), polymorphic container
->     functions such as `fn Push[^X](ref buf: Core.Buf(^X i32*), p: ^X i32*)`,
->     and const-generic callback forwarding. Should top-level pointer parameters
->     revert to the uniform type-expression rule (`^A` keeps `^A`'s mutability,
->     `const ^A` is always-const), or keep `ref`-mirroring (and if so, how
->     should enclosing const-preserving parameters and nested named pointers be
->     handled)?
-> 2.  When an omitted `const` place set appears behind a writable indirection in
->     a parameter (such as `ref a: const i32*`, `ref s: Core.Slice(const i32)`,
->     `pp: (const i32*)*`, `s: Core.Slice(const i32*)`, or
->     `r: Core.Rc(const i32*)`), should it be always-const (`^_1 const <=
->     ^default`, matching C++ qualification conversions so `const`-correct C++
->     functions can overwrite the handle with a `const` pointer) or
->     const-preserving?
+> **Open question:** When an omitted `const` place set appears in a writable
+> parameter position (such as `ref a: const i32*`, `ref s: Core.Slice(const
+> i32)`, `const ref p: const i32*`, `pp: (const i32*)*`,
+> `s: Core.Slice(const i32*)`, or `r: Core.Rc(const i32*)`), should it be
+> always-const (`^_1 const <= ^default`, matching C++ qualification conversions
+> so `const`-correct C++ functions can overwrite the handle with a `const`
+> pointer) or const-preserving?
 
 ### Parameter binding categories
 
@@ -742,10 +762,15 @@ fn F5[^A const](^A ref x: C);         // `^x <= ^A`, `^x` always-const
 fn F6[^A mutable](const ^A ref x: C);
 ```
 
-In `F6`, mutation through `x` is forbidden, and `let p: ^A* = &x;` is rejected
-because `&x` has const-preserving place set `^x` while `^A*` requires a mutable
-place set. To keep the model simple so `^x` always names only the argument of
-`x`, `^x` cannot appear in a deducible position in another parameter.
+In `F4` (when `^A` is const-preserving, including an enclosing const-preserving
+class parameter such as `Core.Slice`'s `^Elt`), `&x` has const-preserving place
+set `^x <= ^A` and widens to `^A C*` inside the body (while call sites enforce
+mutability containment `^x <= ^A`, rejecting an always-const argument when `^A`
+is instantiated mutable). In `F6` (where `^A` is mutable), mutation through `x`
+is forbidden, and `let p: ^A* = &x;` is rejected because `&x` has
+const-preserving place set `^x` while `^A*` requires a mutable place set. To
+keep the model simple so `^x` always names only the argument of `x`, `^x`
+cannot appear in a deducible position in another parameter.
 
 #### Value parameters
 
@@ -1116,26 +1141,113 @@ avoiding ever having to write `^default`.
 
 ### Implicit introduction on first use
 
-Using an undeclared `^` name in a `fn`, `impl`, or `interface` parameter list
-implicitly declares it as a deduced const-preserving place-set parameter `[^A]`:
+Using an undeclared `^` name in a `fn` parameter list or an `impl` header
+implicitly introduces it as a deduced place-set parameter scoped to the `fn`
+parameter list, return type, constraints (`[[`...`]]`), and effects (or the
+`impl` header and body) -- never inside `[`...`]` deduced parameter lists.
+Explicit declarations remain required for explicit type parameters
+(`class C(^A of i32)`), member declarations, `[`...`]` deduced parameter lists
+(including `call(`...`)` constraints; any `^A` named inside `[`...`]` must be
+explicitly declared there), and `shared` or `abstract` place-set parameters
+(`[shared ^A]`, `[abstract ^Q]`). An implicitly introduced `^A` must have at
+least one deducible parameter use (never appearing only in constraints, returns,
+or effects).
+
+#### Implicit introduction in `fn` parameter lists
+
+In a `fn` parameter list, an implicitly introduced `^A` mirrors omitted
+place-set defaults so adding `^A` to an unannotated signature preserves its
+meaning, whereas writing an explicit `[^A]` opts into uniform type-expression
+rules (where bare `^A` is const-preserving and `const ^A` is always-const):
 
 ```carbon
-fn F(^A ref x: i32, ^A ref y: i32) -> ^A ref i32;
-// Equivalent to:
-fn F[^A](^A ref x: i32, ^A ref y: i32) -> ^A ref i32;
-// Because `^A` is used only for mutable `i32` references, equivalent to:
-fn F[^A mutable of i32](^A ref x: i32, ^A ref y: i32) -> ^A ref i32;
+// Implicit `^A` with bare parameter uses -> mutable (`[^A mutable]`):
+fn PickMut(b: bool, x: ^A i32*, y: ^A i32*) -> ^A i32*;
+fn MedianMut(s: Core.Slice(^A i32), ref cmp_count: i32) -> ^A ref i32;
+
+// Implicit `^A` with `const ^A` in non-writable parameter positions ->
+// const-preserving (`[^A]` with `const ^A` in those params carrying `^A`'s
+// const-preserving mutability; `-> ^A` preserves it, `-> const ^A` is always-const):
+fn Pick(b: bool, x: const ^A i32*, y: const ^A i32*) -> ^A i32*;
+fn PickConst(b: bool, x: const ^A i32*, y: const ^A i32*) -> const ^A i32*;
+fn Median(s: Core.Slice(const ^A i32), ref cmp_count: i32) -> ^A ref i32;
+fn MedianConst(s: Core.Slice(const ^A i32), ref cmp_count: i32) -> const ^A ref i32;
+// Writable parameter keeps `const ^X` always-const while non-writable `p` is
+// const-preserving (widening `p: ^X i32*` into always-const `Core.Optional`):
+fn SetConst(ref o: Core.Optional(const ^X i32*), p: const ^X i32*) {
+  o = .Some(p);
+}
+
+// Explicit `[^A]` uses uniform type-expression rules (`^A` const-preserving,
+// `const ^A` always-const) across pointers, wrappers, and `call(...)`:
+fn Push[^X](ref buf: Core.Buf(^X i32*), p: ^X i32*) { buf.PushBack(p); }
 ```
 
-Its effective mutability and type follow from all uses in the signature (the
-same mutability promotion rules apply to explicitly declared deduced `[^A]` and,
-for default target-qualifier selection, to `^default`):
+The compiler classifies all parameter uses of an implicitly introduced `^A` in
+a `fn` signature (ignoring pure overlap/subset constraints such as
+`[[disjoint(^A, ^B)]]`, `[[may_overlap(^A, ^B)]]`, and `[[^A <= ^B]]`, and
+ignoring return/effect positions except direct mutable-constrained positions):
 
--   **Promoting deduced `[^A]` to mutable:** An unannotated deduced `[^A]`
-    (explicitly declared `[^A]` or implicitly introduced in a `fn` or `impl`
-    header -- never an explicit `[^A const]` and never an enclosing `class` or
-    `impl` parameter referenced inside a method) promotes to mutable across
-    the entire signature and body when either:
+-   **Mutable type-expression or mutable-constrained use:** bare `^A` (or a
+    projection/subset such as `^A.y` or `^A.(as T)`) in a non-always-const
+    parameter type expression (including inside `fn(`...`)` types), or `^A`
+    directly in a mutable-constrained position anywhere in the signature (such
+    as `RingQueue(^A u8)`, `Core.BufWriter(^A)`, or inside compound
+    wrappers/tuples such as `-> Core.Optional(RingQueue(^A u8))` -- excluding
+    unions `^(A, B)` and projections `^A.f`). Passing `const ^A`
+    directly to a `mutable`-declared class parameter (`RingQueue(const ^A u8)`)
+    is ill-formed.
+-   **Mutable `ref` binding use:** `^A ref x: T` (or a projection such as
+    `^A.y ref x: T`).
+-   **Read-only `const` parameter use:** `const ^A` (or `const ^A.y` /
+    `const ^A.(as T)`) in a
+    [non-writable parameter position](#explicit-place-set-parameters-and-arguments)
+    (excluding `const`-declared class parameters such as `Core.Str(const ^A)`
+    and `fn(`...`)` types), or `const ^A ref x: T` (or a projection such as
+    `const ^A.y ref x: T`).
+-   **Always-const parameter use:** `const ^A` in a writable parameter position
+    (such as `ref o: Core.Optional(const ^A i32*)`, `ref a: const ^A i32*`,
+    `const ref p: const ^A i32*`, `shared ref s: Core.Slice(const ^A i32)`,
+    `pp: (const ^A i32*)*`, `s: Core.Slice(const ^A i32*)`,
+    `r: Core.Rc(const ^A i32*)`, `fn(const ^A i32*)`, or
+    `fn() -> const ^A i32*`), or `^A` / `const ^A` passed to a `const`-declared
+    class parameter (`Core.Str(^A)`).
+
+From those uses, the compiler resolves implicit `^A` once (without running a
+second promotion pass afterward):
+
+1.  If `^A` has any **mutable type-expression or mutable-constrained use**,
+    `^A` resolves to mutable (`[^A mutable]`), and any `const ^A` in the
+    signature remains always-const `const ^A`.
+2.  Else if `^A` has at least one **read-only `const` parameter use** (even
+    alongside `^A ref x: T` or always-const parameter uses), `^A` resolves to
+    const-preserving (`[^A]`). Every read-only `const ^A` parameter use carries
+    `^A`'s const-preserving mutability (for example, `x: const ^A i32*` has type
+    `^A i32*`, `s: Core.Slice(const ^A i32)` has type `Core.Slice(^A i32)`, and
+    `const ^A ref x` has const-preserving `^x <= ^A`), while `const ^A` in
+    writable parameter positions, `fn(`...`)` types, returns (`-> const ^A`),
+    and locals/fields stays always-const `const ^A`.
+3.  Else if `^A` has at least one **mutable `ref` binding use**, `^A` resolves
+    to mutable (`[^A mutable]`).
+4.  Else (every parameter use is **always-const**), `^A` resolves to
+    always-const (`[^A const]`).
+
+#### Promotion for explicitly declared `[^A]`, `impl` headers, and `^default`
+
+In `impl` headers without `forall`, `Self` is a type rather than a function
+parameter binding, so implicit `^A` follows the explicit `[^A]`
+type-expression rules (const-preserving by default, avoiding `forall` when only
+place sets vary -- for example, `impl Ptr(^A i32) as View` stays
+const-preserving, `impl RingQueue(^A u8) as Queue` promotes to mutable by
+Clause 1 below, and `Core.Str(^A)` normalizes its `^Elt` argument to
+always-const `const ^A`; write `impl forall [^A const] Core.Str(^A) as I` if the
+`impl` body needs `^A` itself to be always-const):
+
+-   **Promoting explicitly declared deduced `[^A]` (and `impl`-header `^A`) to
+    mutable:** An unannotated deduced `[^A]` (never an explicit `[^A const]`
+    and never an enclosing `class` or `impl` parameter referenced inside a
+    method) promotes to mutable across the entire signature and body when
+    either:
     1.  `^A` appears directly in a mutable-constrained position of the
         signature or `impl` header (such as `RingQueue(^A u8)`,
         `Core.BufWriter(^A)`, inside compound types such as
@@ -1143,21 +1255,21 @@ for default target-qualifier selection, to `^default`):
         constraints such as `[FT: call(q: RingQueue(^A u8))]` -- not inside
         unions `^(A, B)` or projections `^A.f`); or
     2.  its contributing parameters include at least one mutable contributor
-        and zero const-preserving contributors.
--   **Contributors:** `^A ref x: T` and top-level `p: ^A T*` (or omitted
-    `ref x: T`, `p: T*`, `Core.Slice(T)`, `Core.Optional(T*)`) contribute
-    mutable; `const ^A ref x: T`, top-level `p: const ^A T*`,
-    `Core.Slice(^A T)`, and omitted `const` in non-writable parameter positions
-    (`const ref x: T`, `p: const T*`, `Core.Slice(const T)`) contribute
-    const-preserving; `const`-parameterized class arguments (`Core.Str()`,
-    `Core.Str(^A)`) and `const ^A` type arguments contribute always-const (and
-    do not block promotion). A `Core.Rc` parameter contributes its mutable `^Q`.
-    A value or `var` parameter's own place `^x` (and a symbolic value
-    parameter's erased external place sets) counts as neither a mutable nor a
-    const-preserving contributor, while explicit external place sets written in
-    `x`'s type still contribute according to their own mutability.
--   **Per-constituent `^default`:** Unlike single-qualifier `[^A]`, `^default`
-    remains per-constituent: having at least one mutable contributor and zero
+        (`^A ref x: T`) and zero const-preserving contributors (`const ^A ref
+        x: T`, `p: ^A T*`, `Core.Slice(^A T)`, `Core.Optional(^A T*)`,
+        `ref buf: Core.Buf(^A T*)`). Always-const uses (`Core.Str(^A)`,
+        `const ^A` type arguments) do not block promotion.
+-   **Per-constituent `^default`:** For omitted place sets, `^default` stays
+    per-constituent: `ref x: T`, `p: T*`, `Core.Slice(T)`, `Core.Optional(T*)`,
+    and `Core.Rc`'s `^Q` contribute mutable; `const ref x: T` and omitted
+    `const` in non-writable parameter positions (`p: const T*`,
+    `Core.Slice(const T)`, `Core.Optional(const T*)`) contribute
+    const-preserving; `Core.Str()` and omitted `const` in writable parameter
+    positions contribute always-const (not blocking promotion); and a value or
+    `var` parameter's own place `^x` (and a symbolic value parameter's erased
+    external place sets) counts as neither mutable nor const-preserving (while
+    explicit external place sets in `x`'s type contribute according to their
+    own mutability). Having at least one mutable contributor and zero
     const-preserving contributors selects target qualifier _mutable_ for
     unannotated non-`const`, non-`val` uses of `^default.any`, while explicit
     `const` uses, `const` class parameters (`Core.Str()`), and `val` returns
@@ -1170,16 +1282,8 @@ for default target-qualifier selection, to `^default`):
     -   ❌ `^X ref a: C, ^X.y ref e: E, ^X ref b: D` (`^X` cannot be both
         untyped and used for member access).
 
-In `impl` declarations, implicit introduction avoids `forall` when only place
-sets vary (for example, `impl Ptr(^A i32) as View` or
-`impl RingQueue(^A u8) as Queue`, where Clause 1 promotes `^A` to mutable).
-Explicit declarations are still required for explicit type parameters (such as
-`class C(^A of i32)`) and for member declarations.
-
-> **Open questions:** Should implicitly introduced place-set names be restricted
-> to start with an uppercase letter or `_` to catch misspellings? Should a name
-> implicitly introduced inside a type expression scope only to that type
-> expression unless it also appears outside one?
+> **Open question:** Should implicitly introduced place-set names be restricted
+> to start with an uppercase letter or `_` to catch misspellings?
 
 ### Disjoint `^` and overlapping `^any` in parameters
 
@@ -1216,7 +1320,7 @@ class PendingWork(^C of Context) {
 
 // `FromWork` reads `scope->id` and drops the pointer, so `^any` places no
 // aliasing constraint on `work.scope`.
-fn FromWork(work: Work(^C, ^any)) -> PendingWork(^C) {
+fn FromWork[^C](work: Work(^C, ^any)) -> PendingWork(^C) {
   return {.context = work.context, .scope_id = work.scope->id};
 }
 ```
