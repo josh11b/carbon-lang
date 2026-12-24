@@ -1147,39 +1147,101 @@ place-set parameters together.
         forwarding benefits from singular and non-singular things looking
         distinct.
 
-**Unannotated `[^A]` on function pointer parameters (`safety_33` versus
-`safety_34`):**
+**Named place-set mutability on pointer and type-expression parameters
+(`safety_33` / `safety_34` / `2026-12-24`):**
 
-1.  **Model A -- Inherit `^A`'s const-preserving mutability (`safety_33`
-    original wording, earlier `safety_34` `fn F[^A](p: ^A i32*)` examples):**
-    `fn F[^A](p: ^A i32*) -> ^A i32*` is const-preserving and forbids mutating
-    `*p` in the body.
-    -   **Pluses:** Matches `class Slice(^A of T) { var p: ^A T*; }`.
-    -   **Minuses:** Differs from `^A ref x` (which is mutable); breaks the
-        `2026-02-03` principle that adding `^A` to `fn F(p: i32*)` preserves
-        meaning; prevents implicit `^A` from taking a mutable pointer (requiring
-        explicit `[^A mutable]`); prevents mutating `*q` in
-        `fn F(p: const ^A i32*, q: ^A i32*)` without `[^A mutable]`.
-2.  **Model B -- Mirror `ref` parameters by way of `^*p <= ^A` (`safety_34`
-    implicit-introduction rule and `BufWriter` /
-    `fn F(p: const ^A i32*, q: ^A i32*)` examples; `safety_33` `^*p`
-    unification note):** `p: ^A i32*` makes `^*p` mutable (`<= ^A`);
-    `p: const ^A i32*` makes `^*p` const-preserving (`<= ^A`), so
-    `fn F(p: const ^A i32*) -> ^A i32*` is const-preserving. Non-pointer class
-    parameters (such as `class Slice(^A of T)`) retain const-preserving `^A`.
-    -   **Pluses:** Uniform with `ref` parameters and `p: i32*` /
-        `p: const i32*`; preserves the adding-`^A` principle; supports implicit
-        `^A` for mutable pointers (for example, `BufWriter`) and mixed
-        `const`/mutable pointer parameters in one `^A`.
-    -   **Minuses:** Differs from explicit non-pointer class type arguments
-        inside class definitions.
+1.  **Model A -- Uniform type-expression rule everywhere (`safety_33` original
+    wording, Option 1 in `2026-12-23` leads-question analysis):** Both
+    explicit `[^A]` and implicit `^A` default to const-preserving; `^A` carries
+    `^A`'s own mutability and `const ^A` is always-const across all type
+    expressions (`p: ^A T*`, `Core.Slice(^A T)`, `Core.Optional(^A T*)`,
+    `call(^A T*)`, fields, locals, returns).
+    -   **Pluses:** One uniform rule across all type expressions; solves
+        `Push`, `Set`, `SetConst`, `Core.Slice.FromRawParts`, and all three
+        `CallsCallback*` cases.
+    -   **Minuses:** Breaks the `2026-02-03` principle that adding `^A` to
+        `fn F(p: i32*)` or `fn F(p: const i32*)` preserves meaning; requires
+        `[^A mutable]` on mutating multi-pointer functions.
+2.  **Model B -- Mirror `ref` parameters on top-level `p: [const] ^A T*`
+    (`safety_34` `2026-02-03`/`2026-02-04`; superseded `2026-12-24`):**
+    `p: ^A T*` made `^*p <= ^A` mutable and `p: const ^A T*` made `^*p <= ^A`
+    const-preserving, while non-pointer class arguments (`Core.Slice(^A T)`)
+    kept the type-expression rule.
+    -   **Pluses:** Preserved the adding-`^A` principle on top-level pointers
+        and matched `ref` bindings.
+    -   **Minuses:** Diverged between `^A T*` and `Core.Optional(^A T*)` /
+        `Core.Slice(^A T)` / nested pointers (`ref a: ^A T*`); blocked member
+        constructors inside const-preserving parameterized classes
+        (`Core.Slice.FromRawParts`), polymorphic `Push`/`Set`, and
+        `CallsCallbackThatCanMutate`.
+3.  **Design 1 -- Flip declaration default to mutable with a `const?`
+    declaration modifier** (`2026-12-23`, not adopted): Uniform type
+    expressions with `^A` mutable by default and `^A const?` const-preserving.
+    -   **Pluses:** Uniform type expressions and mutable `p: ^A T*`.
+    -   **Minuses:** Requires `const?` on every const-preserving view class,
+        `impl`, and generic helper (risking forgotten `const?`), and rejects
+        `const ^A` on always-const inputs unless `[^A const]` is declared.
+4.  **Design 2 (Way 1) -- Explicit `[^A]` uniform const-preserving; implicit
+    `^A` mutable or always-const** (`2026-12-23`, not adopted): Explicit `[^A]`
+    uses uniform type-expression rules; implicit `^A` is always-const when
+    every non-constraint use is always-const and mutable otherwise (no
+    constness deduction without `[^A]`).
+    -   **Pluses:** Keeps type expressions uniform even on implicit `^A` and
+        makes bare `p: ^A T*` mutable without `[^A mutable]`.
+    -   **Minuses:** Rejects `fn Pick(b: bool, x: const ^A i32*, y: const ^A
+        i32*) -> ^A i32*` without `[^A]`, forces `[^A]` on `MedianConst` for
+        invariant `Core.Slice`, and keeps an asymmetry between `ref` (`const ^A
+        ref`) and pointers/slices (`^A i32*`, `Core.Slice(^A i32)`) on
+        const-preserving `Median[^A]`.
+5.  **Design 2c -- Explicit `[^A]` uniform type-expression rule; implicit `^A`
+    in `fn` parameter lists mirrors omitted place-set defaults** (`2026-12-24`,
+    `josh11b`, `chandlerc`; adopted):
+    -   **Explicitly declared place-set parameters** (`fn F[^A](`...`)`,
+        `impl forall [^A]` ..., `class C(^Elt of T)` and its methods/members,
+        plus implicit `^A` in `impl` headers) follow the uniform
+        type-expression rule everywhere (`^A` carries `^A`'s own mutability,
+        `const ^A` is always-const), while `ref` bindings keep `^A ref` mutable
+        and `const ^A ref` const-preserving (`^x <= ^A`).
+    -   **Implicitly introduced `^A` in `fn` parameter lists** (whole-signature
+        scope; pure overlap/subset constraints `[[`...`]]` excluded) mirrors
+        omitted place-set defaults: bare `^A` in a non-always-const parameter
+        type expression or direct mutable-constrained position resolves `^A` to
+        mutable (`[^A mutable]`, keeping `const ^A` always-const); otherwise,
+        any `const ^A` in a non-writable parameter position (`p: const ^A T*`,
+        `s: Core.Slice(const ^A T)`, `opt: Core.Optional(const ^A T*)`) or
+        `const ^A ref x: T` resolves `^A` to const-preserving (`[^A]`) and
+        gives those parameter uses `^A`'s const-preserving mutability (while
+        `const ^A` in writable parameter positions, `fn(`...`)` types, returns,
+        and locals stays always-const); otherwise, any mutable `^A ref` use
+        resolves to mutable; and only always-const uses resolve to
+        always-const.
+    -   **Pluses:** Preserves the adding-`^A` principle 1-for-1 across `ref`,
+        pointers, and `Core.Slice` (`Median`, `MedianConst`, `MedianMut`,
+        `Pick`, `PickConst`, `PickMut`, `SetConst`) without needing `[^A]`,
+        while explicit `[^A]` / `class C(^Elt)` cleanly solves
+        `Core.Slice.FromRawParts`, `Push`, `Set`, `SwapPtr`, and all three
+        `CallsCallback*` patterns under one uniform type-expression rule.
+    -   **Minuses:** Splits implicit `fn` `^A` from explicit `[^A]` (`const ^A`
+        in a non-writable parameter is const-preserving for implicit `^A` and
+        always-const under `[^A]` or in locals/returns), and requires
+        whole-signature scoping for implicit `^A` (closing the `2026-11-19`
+        reduced type-expression scoping option).
+6.  **Design 3 -- Three use-site forms (`^A`, `const? ^A`, `const ^A`)**
+    (`2026-12-23`, not adopted): Eliminates `const` overloading at use sites
+    at the cost of repeating `const?` on every field, parameter, and return in
+    const-preserving classes and functions.
 
 ### Decision and rationale
 
-Adopted packaging `^A [const | mutable] [of T]` (`safety_33`) and **Model B**
-for function pointer parameters so pointer parameters match `ref` parameters and
-const-preserving signatures write `const` uniformly on the input (`p: const ^A*
--> ^A*`).
+Adopted packaging `^A [const | mutable] [of T]` (`safety_33`), and on
+`2026-12-24` (`josh11b`, `chandlerc`) replaced Model B with **Design 2c**:
+explicitly declared place-set parameters (`[^A]`, `class C(^Elt)`, `impl`
+headers) follow the uniform type-expression rule so generic APIs (`Push`,
+`Set`, `Core.Slice.FromRawParts`, `CallsCallbackThatCanMutate`) work uniformly
+across pointers and wrappers, while implicitly introduced `^A` in `fn`
+parameter lists mirrors omitted place-set defaults so adding `^A` to `Median`,
+`Pick`, `PickConst`, `SetConst`, or `Core.Slice` parameters preserves meaning
+without boilerplate.
 
 **Open syntax sub-questions from `safety_33`:** inline
 `^<id1> of <id2>: <constraint>` versus separate `[<id2>: <constraint>]`;
@@ -1197,15 +1259,10 @@ struct-pattern parameter syntax (`{^A` ...`}` versus `^{A` ...`}` --
 `2025-12-03` noted naming lets callers mention only a subset and lets types add
 place sets as they evolve).
 
--   **Open question (`safety_31`):** Const-generic callback forwarding
-    (`CallsCallbackThatCanMutate`) under Model B pointer parameters is tracked
-    in
-    [capabilities.md#callback-mutability-and-const-overlap-constraints](capabilities.md#callback-mutability-and-const-overlap-constraints).
-
 ### Agent analysis
 
-Agent reviews (`2026-12-13` and `2026-12-15`) led to three updates in the design
-docs:
+Agent reviews (`2026-12-13`, `2026-12-15`, and `2026-12-24`) led to four sets
+of refinements in the design docs:
 
 -   **Omitted place sets in invariant parameter positions:** In
     [places.md](../places.md#explicit-place-set-parameters-and-arguments) and
@@ -1218,22 +1275,48 @@ docs:
     `const ^default.any`).
 -   **Pointer parameters naming an enclosing const-preserving parameter:** While
     drafting [library_examples.md](../library_examples.md#coreslice), agent
-    review surfaced that under Model B inside a const-preserving parameterized
-    class (`Core.Slice(^Elt of T: type)`) or `impl forall [^A]`, `ptr: ^Elt T*`
-    requires mutable while `ptr: const ^Elt T*` makes `^*ptr` const-preserving,
-    preventing a single member constructor from matching `^Elt`'s instantiated
-    mutability. That review added `Core.SliceFromRawParts` in
-    `library_examples.md` and recorded the open question in
-    [places.md](../places.md#explicit-place-set-parameters-and-arguments).
+    review surfaced Model B's conflict on `Core.Slice(^Elt of T).FromRawParts`,
+    which motivated replacing Model B with Design 2c (`2026-12-24`), moving
+    `FromRawParts(ptr: ^Elt T*, size: i32) -> Self` directly inside `Core.Slice`
+    (dropping the `Core.SliceFromRawParts` workaround).
 -   **Signature-only const-preserving-to-mutable scope:** Agent conflict
     auditing (`2026-12-15`) caught that `alias_tracking.md` omitted
     `safety_33`'s signature-parameter-type scope
     (`fn G[^A](x: RingQueue(^A u8))`) and thereby contradicted `mutability.md`'s
     body-level ban on converting const-preserving to mutable; subsequent
-    analysis (`2026-12-19`) showed keeping `^A` const-preserving in the body
-    broke local `RingQueue(^A u8)` variables and method calls, resolved by
-    adopting full-signature-and-body promotion in
+    analysis (`2026-12-19`) resolved this with full-signature-and-body
+    promotion in
     [Promoting deduced const-preserving parameters and omitted `const` class arguments](#promoting-deduced-const-preserving-parameters-and-omitted-const-class-arguments).
+-   **Design 2c soundness hardenings (`2026-12-24`):** Fresh-context
+    adversarial auditing of the Design 2c rule sketch surfaced seven soundness
+    hardenings incorporated into [places.md](../places.md),
+    [mutability.md](../mutability.md), and
+    [alias_tracking.md](../alias_tracking.md):
+    1.  Downgrading const-preserving `^A` to always-const during an active
+        immutable borrow in a body (blocking mutation through const-generic
+        `FT: call(_: ^A T*)` or `Mutator(^A)` while `*p` is borrowed).
+    2.  Excluding `const ref`, `shared ref`, `fn(`...`)` types, and
+        non-always-const pointer/class indirections (`const (`...`*)*`,
+        `Core.Slice(const `...`)`, implicit `Core.Slice(const ^B `...`)`) from
+        non-writable parameter positions by way of a signature-only recursive
+        definition (preventing Gap `#29`-style `Core.CppCompat.Const` mutation
+        and broken `IdSliceRef`/`IdSharedSlice`/`IdPtrRef`/`IdFn` identity
+        returns).
+    3.  Making implicit `fn` `^A` resolve once without re-running Unified B2
+        after `const`-stripping, while including direct mutable-constrained
+        positions across the whole signature (`-> RingQueue(^A i32)`) in the
+        mutable bucket.
+    4.  Order-independent covariant `const ^A T*` deduction (checking
+        `arg_ps <= const ^F` when fixed, and contributing `arg_ps` with its own
+        mutability without stripping `const` when unfixed).
+    5.  Keeping `impl` headers on explicit `[^A]` type-expression rules so
+        `impl Core.Slice(^A i32) as I` stays const-preserving.
+    6.  Requiring explicit declarations for `shared` / `abstract` place sets
+        and for `[`...`]` deduced lists (including `call(`...`)` constraints),
+        and requiring at least one deducible parameter use for implicit `^A`.
+    7.  Confirming `const ^Elt ref x: T` widens `&x` to `^Elt T*` for
+        const-preserving `^Elt` with call-site mutability containment
+        (`Core.Slice.FromRef`).
 
 ## Always-const `str` versus const-preserving `slice`
 
@@ -1965,11 +2048,12 @@ refinements reflected in [places.md](../places.md) and
     invalidation.
 -   **No `const`-stripping during deduction of promoted mutable `^A`:** Passing
     `^A` to a `const` class parameter (`Core.Str(^A)`) normalizes the argument
-    to `const ^A`, `const`-wrapped positions (`Core.Str(^A)`,
-    `Core.Slice(const ^A T)`) cannot deduce promoted mutable `^A`, and
-    `const ^A ref x` / `p: const ^A T*` with promoted mutable `^A` enforce
-    mutable <= always-const at the call site while staying read-only in the
-    body.
+    to `const ^A`, invariant `const`-wrapped positions (`Core.Str(^A)`,
+    `Core.Slice(const ^A T)`) cannot deduce promoted mutable `^A`, covariant
+    `const ^A T*` checks `arg_ps <= const ^F` when `^A` is fixed and preserves
+    `arg_ps`'s own mutability without stripping `const` when widening unfixed
+    `^A`, and `const ^A ref x` with promoted mutable `^A` rejects always-const
+    arguments (`^x <= ^A`) while staying read-only in the body.
 -   **Per-constituent `^default` versus single-qualifier `[^A]`:** Keeping
     `^default` per-constituent (selecting target qualifier _mutable_ only for
     unannotated non-`const`, non-`val` uses of `^default.any`, and dropping any
@@ -1979,9 +2063,8 @@ refinements reflected in [places.md](../places.md) and
 
 ## Promoting deduced const-preserving parameters and omitted `const` class arguments
 
--   **Status:** decided _(`2026-12-19` to `2026-12-22`; top-level pointer
-    parameter mutability versus nested named pointers and omitted `const` behind
-    writable indirection remain open)_
+-   **Status:** decided _(`2026-12-19` to `2026-12-24`; omitted `const` in
+    writable parameter positions remains open)_
 -   **Units:**
     [safety_33](../units/safety_33_place_set_parameter_declarations.md),
     [safety_34](../units/safety_34_place_set_shortcuts.md)
@@ -2077,10 +2160,13 @@ omit `const` in their parameter list produce mutable places in returns and
 bodies as developers expect, value parameters do not block `^default` from
 selecting mutable since they are already excluded from non-`val` returns, and
 omitted `const` on non-writable view parameters accepts both mutable and
-always-const inputs while preserving mutability. Two related questions remain
-open: top-level pointer parameter mutability (`p: [const] ^A T*`) versus nested
-named pointers (candidate leads issue), and omitted `const` behind writable
-indirection.
+always-const inputs while preserving mutability. On `2026-12-24` (`josh11b`,
+`chandlerc`), top-level pointer parameter mutability was resolved by adopting
+Design 2c -- narrowing Unified B2 promotion to explicitly declared `[^A]` and
+`impl` headers while moving implicitly introduced `fn` `^A` to its single-pass
+resolution rule (see
+[Packaging type with place-set parameters and pointer parameter mutability](#packaging-type-with-place-set-parameters-and-pointer-parameter-mutability));
+omitted `const` in writable parameter positions remains open.
 
 ### Agent analysis
 
@@ -2298,8 +2384,11 @@ file, `safety_34`).
         consistently across all uses in the signature -- supporting the
         `2026-02-03` principle that adding `^A` across parameters and returns
         should not change meaning, and refined on `2026-02-04` so implicitly
-        introduced `^A` is always equivalent to `[^A]` with per-binding
-        `^x <= ^A` mutability constraints.
+        introduced `^A` was equivalent to `[^A]` with per-binding `^x <= ^A`
+        mutability constraints (later refined on `2026-12-24` as Design 2c
+        below so explicit `[^A]` and `impl` headers use uniform type-expression
+        rules while implicit `^A` in `fn` parameter lists mirrors omitted
+        place-set defaults).
     -   **Type inference and member access (`2026-01-20`, attendees:
         `chandlerc`, `josh11b`, `zygoloid`):** An implicitly introduced `^X`
         acquires the type of its first binding (`^X ref a: C`), becomes untyped
@@ -2308,37 +2397,33 @@ file, `safety_34`).
         have a single consistent type across the signature (rejecting both
         `^X ref a: C, ^X.y ref e: E, ^X ref b: D` and
         `^X ref a: C, ^X ref b: D, ^X.y ref e: E`).
-    -   **Explicit-only `^A` for const-generic functions (rejected,
-        `2026-02-02 a`, attendees: `josh11b`, `dwblaikie`, `chandlerc`,
-        `geoffromer`):** Considered making implicitly introduced place sets
-        non-generic so const-generic functions would require an explicit `[^A]`
-        declaration (`chandlerc`); not adopted because it conflicted with
-        keeping safety annotations concise (`josh11b`), and `2026-02-04` made
-        implicit `^A` equivalent to `[^A]` (const-preserving).
+    -   **Explicit-only `^A` for const-generic functions (`2026-02-02 a`,
+        revisited and adopted as Design 2c on `2026-12-24`, `josh11b`,
+        `chandlerc`):** Originally rejected on `2026-02-02 a` / `2026-02-04` in
+        favor of making implicit `^A` equivalent to `[^A]` (with Model B
+        pointer parameters). Revisited on `2026-12-24` as **Design 2c**:
+        explicitly declared `[^A]` (and `impl` headers) uses uniform
+        const-preserving type-expression rules, while implicitly introduced `^A`
+        in `fn` parameter lists mirrors omitted place-set defaults (bare `^A`
+        mutable, `const ^A` in non-writable parameter positions
+        const-preserving, always-const-only uses always-const; see
+        [Packaging type with place-set parameters and pointer parameter mutability](#packaging-type-with-place-set-parameters-and-pointer-parameter-mutability)).
     -   **`^A` disjoint from `^default` (`2026-02-23`, attendees: `josh11b`,
         `zygoloid`, `chandlerc`):** Considered letting an explicitly named `^A`
         overlap `^default` (for parameters or default returns) to reduce the
         need for `^any`, and rejected it: "once you start being explicit, you
         have to finish by being explicit" (`chandlerc`), aligning syntactic
         additions with narrowing from maximum overlap toward safety (`josh11b`).
-    -   **Scope within type expressions (open, `2026-11-19`, attendees:
-        `chandlerc`, `josh11b`):** Whether an implicitly introduced place set in
-        a type expression is scoped to the whole function signature (as in
-        `safety_34` examples such as
-        `fn F(t: C(^A)*, u: (^A i32*)*) -> ^A i32*;`) or restricted to a nested
-        name scope for that type expression.
-        -   _Pluses of reduced scope:_ Avoids matching up two place parameters
-            with the same name mentioned only within two different parameter
-            types, which `2026-11-19` option 6 noted might be too magical in
-            general.
-        -   _Minuses of reduced scope:_ Requires an explicit introduction of a
-            place parameter when it is used multiple times inside type
-            expressions; reusing the same name in different type expressions
-            would be an error unless it also appears outside a type expression
-            (either on something like a `ref` parameter or in an explicit `[^A]`
-            introduction).
-        -   See also
-            [erasure_and_polymorphism.md#syntax-for-generic-and-restricted-effect-parameters](erasure_and_polymorphism.md#syntax-for-generic-and-restricted-effect-parameters).
+    -   **Scope within type expressions (decided `2026-12-24` in favor of
+        whole-signature scope; originally open `2026-11-19`, attendees:
+        `chandlerc`, `josh11b`):** Adopting Design 2c on `2026-12-24` resolved
+        this in favor of whole-signature scoping for implicitly introduced `^A`
+        in `fn` parameter lists, since implicit `^A` in `fn Pick(b: bool,
+        x: const ^A i32*, y: const ^A i32*) -> ^A i32*`, `Median`, and
+        `SetConst` spans multiple parameter and return type expressions (while
+        requiring explicit `[^A]` in `[`...`]` deduced lists and for `shared` /
+        `abstract` place sets). See also
+        [erasure_and_polymorphism.md#syntax-for-generic-and-restricted-effect-parameters](erasure_and_polymorphism.md#syntax-for-generic-and-restricted-effect-parameters).
 2.  **Bare `^` (trailing space required) for anonymous disjoint parameters**
     versus inventing an unused name `^X`:
     -   **Pluses of `^`:** No invented name; avoids two names for the same
@@ -2375,8 +2460,6 @@ file, `safety_34`).
 
 Adopted all four shortcuts (`safety_34`). **Open sub-questions:** restricting
 implicitly introduced names to start with uppercase or `_` (to catch typos);
-scoping implicitly introduced place sets inside type expressions to a nested
-name scope for that type expression rather than the whole function signature;
 interface place-set parameters (`Factory(^F of T: type)`) versus generic
 associated types (`Result(^F)`, scoping `^F` to only methods that need it at the
 cost of adding GATs); omitting `^F` in `impl` to use `^default`; and omitting
@@ -2396,13 +2479,16 @@ Agent conflict auditing (`2026-12-15`) led to two updates in
     applies symmetrically at call sites and inside the callee (remaining
     parameter-`^any` edge cases -- value borrows, desugaring, and
     `Pair(^C, ^any)` -- stay open in `process/soundness_gaps.md`).
--   **Implicit `^A` mutability:** The audit caught that `places.md`'s rule
-    ("acts as mutable if never used with `const` in any parameter", carried
-    over from `safety_34`) forced `^A` to mutable on
+-   **Implicit `^A` mutability:** The `2026-12-15` audit caught that
+    `places.md`'s rule ("acts as mutable if never used with `const` in any
+    parameter", carried over from `safety_34`) forced `^A` to mutable on
     `fn ReadSlice(s: Core.Slice(^A i32)) -> ^A ref i32` and left mixed-parameter
-    void functions unclassified. Human review approved rewriting `places.md`
-    strictly around `[^A]` and each use's mutability requirement, matching the
-    `2026-02-04` decision.
+    void functions unclassified. Human review initially rewrote `places.md`
+    strictly around `[^A]` matching the `2026-02-04` decision; on `2026-12-24`,
+    human review superseded that rule for `fn` parameter lists by adopting
+    Design 2c (above), keeping explicit `[^A]` and `impl` headers on uniform
+    type-expression rules while letting implicit `^A` in `fn` parameter lists
+    mirror omitted place-set defaults.
 
 ## Related decisions in other topic files
 

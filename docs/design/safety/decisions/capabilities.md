@@ -544,7 +544,8 @@ remain open.
 
 ## Callback mutability and `const`-overlap constraints
 
--   **Status:** open
+-   **Status:** open _(sub-question 1 decided `2026-12-24`; sub-question 2
+    open)_
 -   **Units:** [safety_31](../units/safety_31_const_and_mutable.md),
     [safety_33](../units/safety_33_place_set_parameter_declarations.md),
     [safety_53](../units/safety_53_higher-order_functions.md)
@@ -565,11 +566,10 @@ mutability questions:
     callee does not mutate while the callback might (`danakj` objected to
     bypassing `const` through a callback). `safety_31` adopted `const ^A` for
     case 1 (`CallsConstCallback`) and `^A mutable` for case 2 (`CallsCallback`),
-    but under Model B pointer parameters (`safety_33`, where `p: ^A T*` requires
-    mutable and `p: const ^A T*` is const-preserving), case 3
-    (`CallsCallbackThatCanMutate`) currently has no single signature that
-    forwards both `const` `p` to a read-only callback and mutable `p` to a
-    mutating callback.
+    but under Model B pointer parameters (`safety_33`, where `p: ^A T*` required
+    mutable and `p: const ^A T*` was const-preserving), case 3
+    (`CallsCallbackThatCanMutate`) had no single signature that forwarded both
+    `const` `p` to a read-only callback and mutable `p` to a mutating callback.
 2.  **Callback mutations through captured references:** Per `safety_53`
     ("Restricting mutations by callback"), writing `const ^A` in `call(`...`)`
     only restricts mutations through the parameter passed to `f`; `f` may still
@@ -616,19 +616,26 @@ For restricting mutations through callback captures (`safety_53`):
 
 ### Decision and rationale
 
-Both sub-questions remain open: how (or whether) to support single-signature
-const-generic callback forwarding (case 3) under Model B pointer parameters,
-and concrete syntax for a non-disjoint `const`-overlap constraint on callback
-captures.
+Sub-question 1 (const-generic callback forwarding) was resolved on `2026-12-24`
+(`josh11b`, `chandlerc`) by adopting Design 2c
+([places_and_place_sets.md#packaging-type-with-place-set-parameters-and-pointer-parameter-mutability](places_and_place_sets.md#packaging-type-with-place-set-parameters-and-pointer-parameter-mutability)):
+under the uniform type-expression rule for explicitly declared `[^A]`, option 3
+expresses all three cases cleanly (`CallsConstCallback` with
+`call(_: const ^A T*)`, `CallsMutCallback` with `[^A mutable]`, and
+`CallsCallbackThatCanMutate` with `[^A]` and `call(_: ^A T*)`). Concrete syntax
+for a non-disjoint `const`-overlap constraint on callback captures
+(sub-question 2) remains open.
 
 ### Agent analysis
 
-Agent cross-unit analysis (`2026-12-12`, updating `safety_31` and
-[mutability.md](../mutability.md#callbacks)) identified that under Model B
-pointer parameters (`safety_33`), `p: ^A T*` requires mutable while
-`p: const ^A T*` cannot be passed to `call(^A T*)`, leaving option 3
-(`CallsCallbackThatCanMutate`, case 3) without a single signature, and unified
-this question with `safety_53`'s callback-capture overlap open question.
+Agent cross-unit analysis (`2026-12-12`) originally surfaced Model B's conflict
+on `CallsCallbackThatCanMutate`. On `2026-12-24`, fresh-context adversarial
+review of Design 2c caught that unlocking `CallsCallbackThatCanMutate` exposed
+an immutable-borrow soundness hole (`let v: T = *p; f(p); UseValue(v);` mutating
+`v` when `^A` is instantiated mutable), resolved in
+[mutability.md](../mutability.md#immutable-borrows-and-value-acquisition) by
+downgrading const-preserving `^A` to always-const for the duration of an active
+immutable borrow.
 
 ## Templates and `const` or flow-sensitive mutability
 

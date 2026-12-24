@@ -63,6 +63,7 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
     -   [22. Flow-sensitive initialization hardening sites](#22-flow-sensitive-initialization-hardening-sites)
 -   [Place-set mutability promotion and qualifier-only `.any`](#place-set-mutability-promotion-and-qualifier-only-any)
     -   [23. Unified B2 promotion, omitted `const` in non-writable parameters, and qualifier-only `.any` narrowing](#23-unified-b2-promotion-omitted-const-in-non-writable-parameters-and-qualifier-only-any-narrowing)
+    -   [24. Design 2c: explicit versus implicit named place-set mutability](#24-design-2c-explicit-versus-implicit-named-place-set-mutability)
 
 <!-- tocstop -->
 
@@ -1887,8 +1888,8 @@ fn CppConstAndVoidBase[shared ^S](
 }
 
 // ✅ Allowed: unconstrained `T: type` converts freely to `const ^A VoidBase*`
-// from both `const ^A T*` (const-preserving) and mutable `^A T*`.
-fn GenericConstVoid[T: type, ^A](p: const ^A T*)
+// from both const-preserving `^A T*` and mutable `^A T*`.
+fn GenericConstVoid[T: type, ^A](p: ^A T*)
     -> const ^A Core.CppCompat.VoidBase* {
   return p;
 }
@@ -1899,7 +1900,7 @@ fn GenericMutToConstVoid[T: type, ^A mutable](p: ^A T*)
 
 // ❌ Error: unconstrained `T: type` cannot widen to any `VoidBase*` target that
 // is not always-const (const-preserving, mutable, or `shared`).
-fn BadGenericConstPreservingVoid[T: type, ^A](p: const ^A T*)
+fn BadGenericConstPreservingVoid[T: type, ^A](p: ^A T*)
     -> ^A Core.CppCompat.VoidBase* {
   return p;
 }
@@ -1915,7 +1916,7 @@ fn BadGenericSharedVoid[T: type, shared ^S](p: shared ^S T*)
 // ✅ Allowed: `T: Core.CppCompat.NonConst` permits const-preserving, mutable,
 // and `shared` `VoidBase*` widening while rejecting `Core.CppCompat.Const(...)`
 // at call sites.
-fn OkGenericConstPreservingVoid[T: Core.CppCompat.NonConst, ^A](p: const ^A T*)
+fn OkGenericConstPreservingVoid[T: Core.CppCompat.NonConst, ^A](p: ^A T*)
     -> ^A Core.CppCompat.VoidBase* {
   return p;
 }
@@ -2559,3 +2560,230 @@ retaining always-const erased external sets at const-preserving instantiation
 (`TestExtractRc`). Omitted `const` in non-writable parameters plus explicit
 `.Widen(`...`)` keeps `SubSlice` and `Frob` implementable in safe Carbon without
 class covariance.
+
+### 24. Design 2c: explicit versus implicit named place-set mutability
+
+**Affected docs and gaps:**
+[places.md](places.md#explicit-place-set-parameters-and-arguments),
+[places.md](places.md#implicit-introduction-on-first-use),
+[mutability.md](mutability.md#mutability-on-place-sets),
+[mutability.md](mutability.md#immutable-borrows-and-value-acquisition),
+[mutability.md](mutability.md#callbacks),
+[alias_tracking.md](alias_tracking.md#variance-and-implicit-conversions),
+[library_examples.md](library_examples.md#coreslice),
+[process/soundness_gaps.md](process/soundness_gaps.md#28-pointer-parameters-naming-an-enclosing-const-preserving-class-parameter),
+[process/soundness_gaps.md](process/soundness_gaps.md#67-place-set-mutability-const-preserving-c-reverse-interop-and-parameter-any-contradictions).
+
+These tests exercise Design 2c's two regimes (uniform type-expression rules on
+explicitly declared `[^A]` / `class C(^Elt)` / `impl` headers; omitted-default
+mirroring on implicitly introduced `^A` in `fn` parameter lists) plus all seven
+adversarial soundness hardenings:
+
+```carbon
+class Big {
+  value_rep = const ref;
+  var n: i32;
+}
+fn UseBig(v: Big);
+
+// 1. Explicit `[^A]` uniform type-expression rules: polymorphic `Push`/`Set`,
+// `Core.Slice.FromRawParts`/`FromRef`, and all three `CallsCallback*` patterns.
+fn Push2c[^X](ref b: Core.Buf(^X i32*), p: ^X i32*) { b.PushBack(p); }
+fn Set2c[^X](ref o: Core.Optional(^X i32*), p: ^X i32*) { o = .Some(p); }
+
+class SliceDemo(^Elt of T: type) {
+  unsafe fn FromRawParts(ptr: ^Elt T*, size: i32) -> Self {
+    return {.ptr = ptr, .size = size};
+  }
+  fn FromRef(const ^Elt ref x: T) -> Self {
+    // ✅ `^x <= ^Elt` const-preserving widens `&x` to `^Elt T*`; call sites
+    // reject always-const `x` when `^Elt` is instantiated mutable.
+    return {.ptr = &x, .size = 1};
+  }
+  private var ptr: ^Elt T*;
+  private var size: i32;
+}
+
+// Immutable-borrow downgrade: downgrading const-preserving `^A` to always-const
+// during an active immutable borrow allows `call(_: const ^A T*)` and rejects
+// `call(_: ^A T*)`.
+fn OkBorrowAcrossConstCallback
+    [^A, FT: call(_: const ^A Big*)](p: ^A Big*, ^ f: FT) -> ^A Big* {
+  let v: Big = *p;
+  f(p);  // ✅ `p` widens to `const ^A Big*`.
+  UseBig(v);
+  return p;  // ✅ Preserves caller's mutability on `^A`.
+}
+
+fn BadBorrowAcrossForwardingCallback
+    [^A, FT: call(_: ^A Big*)](p: ^A Big*, ^ f: FT) {
+  let v: Big = *p;  // Downgrades `^A` to always-const while `v` is live.
+  // ❌ Error: `^A` is downgraded to always-const; cannot pass to `call(_: ^A Big*)`.
+  f(p);
+  UseBig(v);
+}
+
+// 2. Implicit `^A` in `fn` parameter lists (mirroring omitted defaults):
+fn MedianRef(const ^A ref a: i32, const ^A ref b: i32, const ^A ref c: i32,
+             ref cmp_count: i32) -> ^A ref i32 {
+  cmp_count += 1;
+  if ((a <= b and b <= c) or (c <= b and b <= a)) { return b; }
+  if ((b <= a and a <= c) or (c <= a and a <= b)) { return a; }
+  return c;
+}
+fn MedianPtr(a: const ^A i32*, b: const ^A i32*, c: const ^A i32*,
+             ref cmp_count: i32) -> ^A ref i32 {
+  cmp_count += 1;
+  return *b;
+}
+fn MedianSlice(s: Core.Slice(const ^A i32), ref cmp_count: i32) -> ^A ref i32 {
+  cmp_count += 1;
+  return s.Ref(s.Size() / 2);
+}
+fn MedianSliceConst(s: Core.Slice(const ^A i32), ref cmp_count: i32)
+    -> const ^A ref i32 {
+  cmp_count += 1;
+  return s.Ref(s.Size() / 2);
+}
+fn MedianSliceMut(s: Core.Slice(^A i32), ref cmp_count: i32) -> ^A ref i32 {
+  cmp_count += 1;
+  s.Ref(0) = 0;
+  return s.Ref(s.Size() / 2);
+}
+
+// Rule 2 (`const ^A` in non-writable param) + always-const writable parameter
+// (`SetConst2c`), Rule 4 always-const-only (`SwapConst2c`, `SameStr2c`), and
+// Rule 2 mixed read-only `const` + mutable `ref`:
+fn SetConst2c(ref o: Core.Optional(const ^X i32*), p: const ^X i32*) {
+  o = .Some(p);  // ✅ `p: ^X i32*` widens to `const ^X i32*`.
+}
+fn SwapConst2c(ref a: const ^X i32*, ref b: const ^X i32*) {
+  let tmp: const ^X i32* = a;
+  a = b;
+  b = tmp;
+}
+fn SameStr2c(a: Core.Str(^A), b: Core.Str(^A)) -> ^A char* {
+  return &a[0];  // ✅ `^A` resolved to `[^A const]`.
+}
+fn MixedConstPtrAndMutRef(p: const ^A i32*, ^A ref x: i32) -> ^A i32* {
+  x = *p;
+  return &x;  // ✅ `^A` const-preserving; `^x <= ^A` mutable.
+}
+
+// Writable-position exclusion: `const ref`, `shared ref`, `fn(...)` types,
+// `const (...)*`, and non-always-const external class arguments
+// (`Core.Slice(^B ...)`) start writable contexts (so inner `const ^A` stays
+// always-const rather than stripping `const`):
+fn IdSliceRef(const ref s: Core.Slice(const ^A i32))
+    -> ^s ref Core.Slice(const ^A i32) {
+  return s;  // ✅ Both parameter and return use always-const `const ^A`.
+}
+fn IdSharedSlice(shared ref s: Core.Slice(const ^A i32))
+    -> shared ^s ref Core.Slice(const ^A i32) {
+  return s;  // ✅ `shared ref` starts writable, keeping `const ^A` always-const.
+}
+fn IdPtrRef(const ref p: const ^A i32*) -> ^p ref const ^A i32* {
+  return p;  // ✅ Both parameter and return use always-const `const ^A`.
+}
+fn IdSlicePtr[^B](s: Core.Slice(^B (const ^A i32*)))
+    -> Core.Slice(^B (const ^A i32*)) {
+  return s;  // ✅ `^B` is const-preserving, so inner `const ^A` stays always-const.
+}
+fn IdFn(cb: fn() -> Core.Slice(const ^A i32))
+    -> fn() -> Core.Slice(const ^A i32) {
+  return cb;  // ✅ `fn(...)` types start writable for both params and returns.
+}
+
+// Single-pass resolution: direct mutable-constrained return puts implicit `^A`
+// in Rule 1 (`[^A mutable]`) without running a second promotion pass after
+// `const`-stripping:
+// ❌ Error: `^A` is mutable (Rule 1); `Core.Slice(const ^A i32)` is invariant
+// always-const and cannot deduce mutable `^A`.
+// fn BadImplicitMutReturn(s: Core.Slice(const ^A i32)) -> RingQueue(^A i32);
+
+// Order-independent covariant `const ^A` deduction (never strips `const`):
+class C2(^A) {
+  var mut_p: ^A i32*;
+  var const_p: const ^A i32*;
+}
+class C2Mut(^A mutable) {
+  var mut_p: ^A i32*;
+  var const_p: const ^A i32*;
+}
+fn G2Forward[^A](ref c: C2(^A), a: const ^A i32*) { c.const_p = a; }
+fn G2Reverse[^A](a: const ^A i32*, ref c: C2(^A)) { c.const_p = a; }
+fn G2Mut[^A](ref c: C2Mut(^A), a: const ^A i32*) { c.const_p = a; }
+fn Pick2[^A](p: ^A i32*, a: const ^A i32*) -> ^A i32* { return p; }
+fn TwoConst[^A](p: ^A i32*, a: const ^A i32*, b: const ^A i32*) -> ^A i32* {
+  return p;
+}
+
+fn TestOrderIndependentConstDeduction[^E const](ce: const ^E i32*) {
+  var v1: i32 = 1;
+  var c_static: C2(^v1) = {.mut_p = &v1, .const_p = &v1};
+  var r1: const ^v1 i32* = &v1;
+  G2Forward(ref c_static, r1);  // ✅ Fixed `^F = ^v1`; `const ^v1 <= const ^v1`.
+  G2Reverse(r1, ref c_static);  // ✅ Order-independent.
+
+  var c_flow: C2() = {.mut_p = &v1, .const_p = &v1};
+  var v2: i32 = 2;
+  G2Forward(ref c_flow, r1);    // ✅ `const ^v1 <= const ^v1` does not downgrade `c_flow`.
+  G2Reverse(r1, ref c_flow);    // ✅ Order-independent with flow-sensitive local.
+  *c_flow.mut_p = 3;            // ✅ `c_flow` stays mutable.
+  G2Forward(ref c_flow, &v2);   // ✅ Mutable `&v2` widens flow-sensitive `c_flow`.
+  *c_flow.mut_p = 4;            // ✅ Still mutable.
+  // ❌ Error: omitted local `c_flow` is statically mutable; cannot expand with `ce`.
+  G2Forward(ref c_flow, ce);
+
+  var c_const: C2(const) = {.mut_p = &v1, .const_p = &v1};
+  G2Forward(ref c_const, ce);   // ✅ Expands always-const `c_const` to `const ^(v1, E)`.
+  // ❌ Error: `c_const` is always-const.
+  *c_const.mut_p = 5;
+
+  // Deduced const-preserving `^A` stays mutable when `const ^A` is covered by
+  // `^B`, and widens to always-const when uncovered (order-independently across
+  // multiple `const ^A` arguments because `^B` stays fixed during the scan):
+  let p_mut: auto = Pick2(&v1, r1);
+  *p_mut = 6;                   // ✅ `^A = ^v1` (mutable).
+  let p_const: auto = Pick2(&v1, ce);
+  // ❌ Error: `ce` widened deduced `^A` to always-const `const ^(v1, E)`.
+  *p_const = 6;
+  var r2: const ^v2 i32* = &v2;
+  let p_ord1: auto = TwoConst(&v1, &v2, r2);
+  let p_ord2: auto = TwoConst(&v1, r2, &v2);
+  // ❌ Error: both argument orders deduce always-const `const ^(v1, v2)`.
+  *p_ord1 = 7;
+  *p_ord2 = 7;
+
+  var c_mut: C2Mut() = {.mut_p = &v1, .const_p = &v1};
+  // ❌ Error: always-const `const ^E` cannot widen mutable `C2Mut`.
+  G2Mut(ref c_mut, ce);
+}
+
+// Require >=1 deducible parameter use and explicit declarations inside `[...]`:
+// ❌ Error: `^A` has no deducible parameter use.
+// fn BadZeroParam(p: i32*) -> ^A i32*;
+// ❌ Error: implicit `^A` is not in scope inside `[...]` (must declare `[^A, ...]`).
+// fn BadImplicitInBracket[FT: call(_: ^A i32*)](p: const ^A i32*, f: FT);
+
+// Explicit `[^A]` versus implicit `^A` with `^A ref` + `const ^A i32*`:
+// Explicit `[^A]`: `p: const ^A i32*` is always-const (0 const-preserving
+// contributors), so Clause 2 promotes `[^A]` to mutable.
+fn ExplicitPromotes[^A](^A ref x: i32, p: const ^A i32*) -> ^A ref i32 {
+  x = *p;
+  return x;
+}
+```
+
+**Explanation:** Explicitly declared `[^A]` and `class C(^Elt)` use uniform
+type-expression rules (`Push2c`, `Set2c`, `SliceDemo.FromRawParts`,
+`SliceDemo.FromRef`, `OkBorrowAcrossConstCallback`), while downgrading
+const-preserving `^A` to always-const during immutable borrows blocks
+`BadBorrowAcrossForwardingCallback`. Implicit `^A` in `fn` parameter lists
+mirrors omitted defaults cleanly for `Median*`, `SetConst2c`, `SwapConst2c`,
+and `SameStr2c`, while excluding `const ref`, `shared ref`, `fn(`...`)` types,
+and non-always-const indirections from non-writable positions keeps
+`IdSliceRef`/`IdSharedSlice`/`IdPtrRef`/`IdSlicePtr`/`IdFn` valid without
+exposing Gap #29, order-independent covariant `const ^A` deduction preserves
+`G2Forward`/`G2Reverse`/`Pick2`/`TwoConst` without stripping `const`, and `impl`
+headers stay on explicit `[^A]` rules (covered by `TestGetIntConst` in test 23).

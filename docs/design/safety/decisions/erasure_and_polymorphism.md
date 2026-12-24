@@ -592,8 +592,9 @@ The `2026-11-19` discussion also sketched `no invalidate(`...`)` for exclusions.
 6.  **Nested name scope in types for `^s` / `^y`** (`2026-11-19` option 6)
     -   **Pluses:** Avoids matching up two place parameters with the same name
         when they are mentioned only within two different parameter types, which
-        `2026-11-19` noted might be too magical in general. (Tracked as an open
-        scoping question for implicit introduction in
+        `2026-11-19` noted might be too magical in general. (Resolved in favor
+        of whole-signature scoping for implicit introduction on `2026-12-24`;
+        see
         [places_and_place_sets.md](places_and_place_sets.md#place-set-shortcuts-implicit-introduction-disjoint-caret-any-member-shorthand).)
     -   **Minuses:** Requires an explicit introduction of a place parameter when
         it is used multiple times inside type expressions (reusing the same name

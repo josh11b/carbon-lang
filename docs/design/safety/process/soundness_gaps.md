@@ -112,7 +112,7 @@ safety model.
 
 Each gap below carries one of four readiness ratings:
 
--   **Clear solution** (21 gaps): A concrete fix follows directly from Carbon's
+-   **Clear solution** (20 gaps): A concrete fix follows directly from Carbon's
     existing safety model and decided principles, with no major unresolved
     tradeoffs.
 -   **Clear direction with open choices** (47 gaps): A sound Carbon-aligned
@@ -121,15 +121,15 @@ Each gap below carries one of four readiness ratings:
 -   **Needs deeper design** (8 gaps): Resolving the gap touches a fundamental
     policy tension, revisits an earlier decision, or needs new mechanism design
     beyond refining existing rules.
--   **Resolved** (2 gaps): Resolved in the design docs, `decisions/`, and
+-   **Resolved** (3 gaps): Resolved in the design docs, `decisions/`, and
     [test_cases.md](../test_cases.md).
 
 | Readiness | Gaps |
 | --- | --- |
-| Clear solution | #13, #18, #21, #22, #23, #28, #29, #32, #33, #34, #36, #37, #43, #48, #60, #69, #70, #72, #73, #75, #76 |
+| Clear solution | #13, #18, #21, #22, #23, #29, #32, #33, #34, #36, #37, #43, #48, #60, #69, #70, #72, #73, #75, #76 |
 | Clear direction with open choices | #1, #2, #5, #6, #8, #10, #11, #12, #14, #15, #16, #17, #20, #24, #25, #26, #27, #30, #31, #35, #38, #39, #40, #41, #44, #45, #46, #47, #49, #52, #54, #55, #56, #57, #58, #59, #61, #62, #63, #64, #65, #66, #67, #71, #74, #77, #78 |
 | Needs deeper design | #3, #4, #7, #9, #42, #50, #51, #53 |
-| Resolved | #19, #68 |
+| Resolved | #19, #28, #68 |
 
 Seven cross-cutting changes resolve clusters of gaps together:
 
@@ -172,8 +172,8 @@ Seven cross-cutting changes resolve clusters of gaps together:
     dereference `^unsafe T*` directly (with `maybe_unsafe` opt-in rather than
     ordinary `^A` instantiation) and tightening adapter, const-preserving,
     two-type `impl` lookup, parameter `^any`, and flow-local aliasing rules
-    resolve Gaps #27, #28, #29, #30, #52, #54, and #67 (with Gap #19 resolved,
-    and closing Gap #11(3)).
+    resolve Gaps #27, #29, #30, #52, #54, and #67 (with Gaps #19 and #28
+    resolved, and closing Gap #11(3)).
 7.  **Declaration-visible `Core.TrivialRelocate`, destructive versus
     non-destructive moves, and FFI fail-stop boundaries:** Separating bitwise
     relocation from non-destructive C++ `T&&` moves and enforcing fail-stop
@@ -2779,25 +2779,29 @@ mutability (or require deduced free factory functions such as
 `Core.SliceFromRawParts`), and parameterize pointer `Core.AssignWith` by a
 separate valid `^B <= ^A` so `other` does not inherit `^A`'s invalidation.
 
-**Possible solution(s) [Clear solution]:**
+**Resolution [Resolved (`2026-12-24` -- Design 2c)]:**
 
--   **Inherit enclosing const-preserving mutability on pointer and `ref` member
-    parameters:** Specify that both pointer parameters (`ptr: ^A T*`) and
-    reference member parameters (`^A ref x: T`, such as
-    `Core.Slice.FromRef(^Elt ref x: T) -> Self`) whose `^A` names an
-    already-bound const-preserving parameter of an enclosing `class` or
-    `impl forall [^A]` inherit `^A`'s exact instantiated mutability (making
-    `Core.Slice.FromRawParts` and `Core.Slice.FromRef` work for both mutable
-    and always-const slices), while `ptr: const ^A T*` / `const ^A ref x: T` on
-    an enclosing const-preserving `^A` remain always-const, and
-    function-introduced `[^A]` parameters keep per-binding mutability
-    ([test_cases.md](../test_cases.md#7-mixed-const-and-mutable-ref-parameters-sharing-one-deduced-const-preserving-parameter)).
--   **Separate valid source parameter on `Core.AssignWith`:** Declare
-    `impl forall [^A, ^B <= ^A, T: type] ^A T* as Core.AssignWith(^B T*)`
-    requiring compatible mutability (`^B <= ^A`, allowing mutable <=
-    always-const so `const_ptr = mut_ptr` compiles while rejecting
-    `mut_ptr = const_ptr`), keeping `other` free of `^A`'s invalidation under
-    `[[overwrites(^self, ^A)]]`.
+-   **Uniform type-expression rule for explicitly declared parameters
+    (Design 2c):** Under Design 2c
+    ([places.md](../places.md#explicit-place-set-parameters-and-arguments),
+    [decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#packaging-type-with-place-set-parameters-and-pointer-parameter-mutability),
+    [test_cases.md](../test_cases.md#24-design-2c-explicit-versus-implicit-named-place-set-mutability)),
+    explicitly declared place-set parameters (`[^A]`, `class C(^Elt of T)`, and
+    `impl` headers) follow the uniform type-expression rule everywhere (`^A`
+    carries `^A`'s own mutability, `const ^A` is always-const).
+    `Core.Slice(^Elt of T)` now declares
+    `unsafe fn FromRawParts(ptr: ^Elt T*, size: i32) -> Self` directly in
+    [library_examples.md](../library_examples.md#coreslice) (dropping the
+    `Core.SliceFromRawParts` workaround), and `const ^Elt ref x: T` widens `&x`
+    to `^Elt T*` with call-site mutability containment for `FromRef`.
+-   **Separate valid source parameter on `Core.AssignWith`:**
+    [core_interfaces.md](../core_interfaces.md#coreimplicitas-and-coreassignwith)
+    declares `impl forall [^A, ^B <= ^A, T: type] ^A T* as Core.AssignWith(^B
+    T*)` (plus `AssignUnformedWith` and `Core.MaybeUnformed(^A T*)`
+    forwarding), where under Design 2c `other: ^B T*` carries `^B`'s
+    const-preserving mutability (`^B <= ^A` allows `const_ptr = const_ptr` and
+    `const_ptr = mut_ptr` while rejecting `mut_ptr = const_ptr`) and keeps
+    `other` free of `^A`'s invalidation under `[[overwrites(^self, ^A)]]`.
 
 ### 29. Const-preserving parameters break covariant `const ref` and `const (`...`*)*` parameters
 
@@ -4190,7 +4194,8 @@ exclusions for covariant `init(^param)` and `Core.AssignWithPrimitive` /
 [initialization.md](../initialization.md#coremaybeunformedt-and-adapter-conversions).
 Remaining open: general non-`init` covariant/invariant `Self` (`Producer`,
 `Boxed`) and `#6068` interface opt-in versus contravariant fallback (Part 1),
-plus separating always-const from const-preserving paired with Gap #28 (Part 2).
+plus separating always-const from const-preserving (Part 2; Gap #28 resolved by
+Design 2c).
 
 **What to resolve:** Restrict restrictive-to-uncertain `impl` fallback for
 `Core.MaybeUnformed(T)` to sound positions (or require explicit interface
@@ -4206,15 +4211,14 @@ opt-in), and separate always-const from const-preserving in `impl` lookup.
     parameters `fn(Self)`, and invariant `ref self` unless `move_from`
     preserves initialization) -- or replace automatic fallback with explicit
     interface-opt-in fallback per open issue #6068.
--   **Separate always-const from const-preserving and pair with Gap #28:** Treat
-    always-const (`[^A const]`) as distinct from parametric const-preserving
-    (`[^A]`) in `impl` lookup (revising
+-   **Separate always-const from const-preserving (with Gap #28 already
+    resolved by Design 2c):** Treat always-const (`[^A const]`) as distinct
+    from parametric const-preserving (`[^A]`) in `impl` lookup (revising
     [decisions/capabilities.md](../decisions/capabilities.md)) so mutable
-    queries never match always-const `impl`s. **Mandatory pairing with Gap #28:**
-    without Gap #28, rewriting `Select` as
-    `impl forall [^A] ^A i32* as Select(^A)` still strips always-const from
-    `Row.CachedSum()`, because `other: const ^A i32*` would still be
-    const-preserving instead of always-const.
+    queries never match always-const `impl`s. With Gap #28 resolved by Design
+    2c (`other: const ^A i32*` is always-const under explicit `[^A]`),
+    rewriting `Select` as `impl forall [^A] ^A i32* as Select(^A)` no longer
+    strips always-const from `Row.CachedSum()`.
 -   **Keep flow-checked `Core.MaybeUnformed(T) -> T` strictly built-in (never
     `Core.ImplicitAs` or `Core.As` witnesses):** Exposing flow-checked
     `Core.MaybeUnformed(T) -> T` as a `Core.ImplicitAs(T)` implementation lets a
@@ -5231,8 +5235,8 @@ versus deep was moved on `2026-12-19` to an open question in
 single-ownership member/prefix projection closure eliminates the
 `F(ref box, ref box)` use-after-free):
 
-1.  **Place-set mutability contradictions (core landed in design docs;
-    Blocker 3B open):**
+1.  **Place-set mutability contradictions (core and Design 2c landed;
+    Blocker 3B(b) open):**
     -   _Landed (`2026-12-23`, Unified B2 + omitted `const` + qualifier-only
         `.any`):_ [places.md](../places.md#implicit-introduction-on-first-use),
         [mutability.md](../mutability.md#mutability-on-place-sets),
@@ -5253,13 +5257,27 @@ single-ownership member/prefix projection closure eliminates the
         `^_1 <= ^default` for omitted `const` in non-writable parameter
         positions, and explicit `.Widen(`...`)` helpers under non-pointer class
         invariance.
-    -   _Remaining open (Blocker 3B):_ (a) Top-level pointer parameter
-        mutability (`p: [const] ^A T*`) versus nested named pointers and
-        enclosing const-preserving parameters (leads-issue draft prepared; also
-        covers Gap `#28` and const-generic callback forwarding in
-        [decisions/capabilities.md](../decisions/capabilities.md#callback-mutability-and-const-overlap-constraints));
-        (b) omitted `const` behind writable indirection (`ref a: const i32*`,
-        `ref s: Core.Slice(const i32)`, `pp: (const i32*)*`,
+    -   _Landed (`2026-12-24`, Design 2c resolving Blocker 3B(a) and Gap #28):_
+        [places.md](../places.md#explicit-place-set-parameters-and-arguments),
+        [places.md](../places.md#implicit-introduction-on-first-use),
+        [mutability.md](../mutability.md#mutability-on-place-sets),
+        [mutability.md](../mutability.md#callbacks),
+        [alias_tracking.md](../alias_tracking.md#variance-and-implicit-conversions),
+        [library_examples.md](../library_examples.md#coreslice),
+        [decisions/places_and_place_sets.md](../decisions/places_and_place_sets.md#packaging-type-with-place-set-parameters-and-pointer-parameter-mutability),
+        [decisions/capabilities.md](../decisions/capabilities.md#callback-mutability-and-const-overlap-constraints),
+        and
+        [test_cases.md](../test_cases.md#24-design-2c-explicit-versus-implicit-named-place-set-mutability)
+        now specify uniform type-expression rules on explicitly declared `[^A]`
+        / `class C(^Elt)` / `impl` headers and omitted-default mirroring on
+        implicitly introduced `^A` in `fn` parameter lists (with whole-signature
+        scoping, immutable-borrow downgrade of const-preserving `^A`, recursive
+        non-writable parameter definition excluding `const ref` / `const
+        (`...`*)*`, order-independent covariant `const ^A` deduction, and
+        explicit-only `[`...`]` / `shared` / `abstract`).
+    -   _Remaining open (Blocker 3B(b)):_ Omitted `const` in writable parameter
+        positions (`ref a: const i32*`, `ref s: Core.Slice(const i32)`,
+        `const ref p: const i32*`, `pp: (const i32*)*`,
         `s: Core.Slice(const i32*)`, `r: Core.Rc(const i32*)`) -- always-const
         matching C++ qualification conversions versus const-preserving.
 
@@ -5293,25 +5311,26 @@ project to C++ (including multi-parameter, virtual, and function-pointer cases).
 
 **Possible solution(s) [Clear direction with open choices]:**
 
--   **Place-set mutability rule (Items 1-2 settled core landed `2026-12-23`;
-    Blocker 3B open):**
-    -   _Landed in design docs (`2026-12-23`):_ Unified B2 promotion (Item 1,
-        with B1 retained as an alternative in `decisions/`), non-return scoping
-        and omitted `const` in non-writable parameter positions (Item 2a + 2b
-        Option P1), per-constituent qualifier-only `.any` / `^default` narrowing
-        with no type-based filtering (Blocker 1 / Gap `#78`), non-pointer class
+-   **Place-set mutability rule (Items 1-2 settled core and Design 2c landed
+    `2026-12-23` to `2026-12-24`; Blocker 3B(b) open):**
+    -   _Landed in design docs (`2026-12-23` to `2026-12-24`):_ Unified B2
+        promotion for explicit `[^A]` / `impl` headers (with B1 retained as an
+        alternative in `decisions/`), non-return scoping and omitted `const` in
+        non-writable parameter positions (Item 2a + 2b Option P1),
+        per-constituent qualifier-only `.any` / `^default` narrowing with no
+        type-based filtering (Blocker 1 / Gap `#78`), non-pointer class
         invariance with explicit `.Widen(`...`)` helpers and deferred post-`P6`
-        opt-in by-value covariance (Blocker 2), and value/`var` own-place
-        exclusion from Clause 2 (Blocker 3A), together with fresh-context
-        soundness refinements (const-preserving instantiation retention,
-        `Core.CppCompat.Const` always-const, associated `let ^B` qualifier
-        containment, `Core.Rc.owned` retention on value/`var` params, and
-        `const`-wrapped deduction ban).
-    -   _Remaining open in Item 1:_ Blocker 3B -- (a) top-level pointer
-        parameter mutability versus nested named pointers (leads-issue draft
-        prepared, also tracking Gap `#28` and callback forwarding), and (b)
-        omitted `const` behind writable indirection (`ref a: const i32*`,
-        `ref s: Core.Slice(const i32)`, `pp: (const i32*)*`,
+        opt-in by-value covariance (Blocker 2), value/`var` own-place exclusion
+        from Clause 2 (Blocker 3A), and Design 2c resolving Blocker 3B(a) and
+        Gap `#28` (uniform type-expression rules for explicit `[^A]` / `class
+        C(^Elt)` / `impl` headers and omitted-default mirroring for implicit
+        `^A` in `fn` parameter lists with whole-signature scoping,
+        immutable-borrow downgrade, recursive non-writable parameter positions,
+        order-independent covariant `const ^A` deduction, and explicit-only
+        `[`...`]` / `shared` / `abstract`).
+    -   _Remaining open in Item 1:_ Blocker 3B(b) -- omitted `const` in writable
+        parameter positions (`ref a: const i32*`, `ref s: Core.Slice(const
+        i32)`, `const ref p: const i32*`, `pp: (const i32*)*`,
         `s: Core.Slice(const i32*)`, `r: Core.Rc(const i32*)`).
 -   **Desugar parameter `^any` to a fresh overlapping parameter (clear solution
     modulo return `^default` and class preconditions):** Desugar each parameter
