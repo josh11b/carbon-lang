@@ -1,0 +1,251 @@
+# Safety: Resolved soundness gaps (archive)
+
+<!--
+Part of the Carbon Language project, under the Apache License v2.0 with LLVM
+Exceptions. See /LICENSE for license information.
+SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+-->
+
+<!-- toc -->
+
+## Table of contents
+
+-   [19. Mutable adapter place-set compatibility strips `Core.MaybeUnformed` and C++ `const`](#19-mutable-adapter-place-set-compatibility-strips-coremaybeunformed-and-c-const)
+-   [28. Pointer parameters naming an enclosing const-preserving class parameter](#28-pointer-parameters-naming-an-enclosing-const-preserving-class-parameter)
+-   [68. Uninitialized non-local `var` declarations fall back to `Core.UnformedInit`](#68-uninitialized-non-local-var-declarations-fall-back-to-coreunformedinit)
+
+<!-- tocstop -->
+
+Archive of soundness gaps resolved in the safety design documents, `decisions/`,
+and [test_cases.md](../../test_cases.md). Move resolved entries here from active
+topic files under `gaps/` to keep open-gap context compact. See
+[soundness_gaps.md](../soundness_gaps.md) for the active index.
+
+## 19. Mutable adapter place-set compatibility strips `Core.MaybeUnformed` and C++ `const`
+
+**Status:** Resolved (`2026-12-18`) -- recorded in
+[decisions/places_and_place_sets.md](../../decisions/places_and_place_sets.md#separating-place-set-type-compatibility-from-pointer-and-reference-conversions),
+[decisions/initialization.md](../../decisions/initialization.md#directional-coremaybeunformedt-conversions-and-pr-7640-alignment),
+[decisions/capabilities.md](../../decisions/capabilities.md#corecppcompatconstt-as-a-type-with-structural-corecppcompatnonconst),
+and
+[test_cases.md](../../test_cases.md#19-directional-adapter-compatibility-corecppcompatconst-and-voidbase-widening).
+
+**Affected docs:**
+[places.md](../../places.md#type-compatibility-and-aas-t),
+[initialization.md](../../initialization.md#coremaybeunformedt-and-adapter-conversions),
+[flow_sensitivity.md](../../flow_sensitivity.md#conversion-between-two-types),
+[mutability.md](../../mutability.md#corecppcompatconstt),
+[erasure.md](../../erasure.md#overloading-and-impl-selection),
+[library_examples.md](../../library_examples.md#corecppcompatconst),
+[library_examples.md](../../library_examples.md#corecppcompatvoidbase).
+
+**Resolution (`2026-12-18`):** Separated place-set type compatibility
+(`^A T*`, `^A.(as T)`) from value, reference, and pointer conversions:
+
+-   `places.md` allows safe and `unsafe adapt` chains (`Core.MaybeUnformed(T)`,
+    `Core.Storage(T)`, `Core.CppCompat.Const(T)`) in place-set type
+    compatibility and `^A.(as T)` subsets without granting a safe conversion,
+    and specifies `^A T* -> ^B Core.CppCompat.VoidBase*` (`^A <= ^B`) as a
+    built-in qualifier-preserving pointer conversion (with compiler-synthesized
+    `Core.ImplicitAs` witnesses for `Core.Optional` and generic queries, zero
+    erasure collision, matching `shared`, and gating targets that are not
+    always-const -- const-preserving, mutable, and `shared` -- on structural
+    `Core.CppCompat.NonConst`).
+-   `Core.CppCompat.Const(T)` stays an ordinary `type` with `unsafe adapt`
+    semantics (non-idempotent, injective, deducible generic class, implementing
+    `Core.Copy`/`Core.Destroy`, omitting
+    `Core.AssignWith`/`Core.Move`/`Core.UnformedInit`, suppressing synthesized
+    `Core.AssignWith` on enclosing composites/adapters, requiring every
+    field/base/alternative/adapted subobject to satisfy `Core.UnformedInit` /
+    `Core.Move` for any safe concrete or checked-generic composite/adapter
+    `impl` with custom overrides requiring `unsafe impl`, and forcing
+    reference/pointer conversions and member access to always-const
+    `const ^X`); structural compiler-synthesized `Core.CppCompat.NonConst`
+    propagates through adapters, `Core.MaybeUnformed`, `Core.Storage`, and
+    `array`.
+-   `Core.MaybeUnformed(T)` aligns mutable `T -> Core.MaybeUnformed(T)` with
+    pending PR `#7640` (direct non-escaping tracked mutable reference call
+    arguments only, forbidding local `let ref`, escaping returns/parameters, and
+    types with transitive `Core.CppCompat.Const` subobjects; mutable
+    `T* -> Core.MaybeUnformed(T)*` and untracked or escaping mutable refs
+    require `unsafe as`), constrains `Core.MaybeUnformed(T)` itself to
+    `T: Core.UnformedInit`, declares `may_overlap owned ^Elt of T;` on
+    `Core.MaybeUnformed(T)` (so flow-checked `Core.MaybeUnformed(T) -> T` yields
+    a place in `^m.Elt`, overwriting or unforming `Core.MaybeUnformed(T)` or an
+    enclosing adapter/composite emits `invalidate(^self.owned.any)` invalidating
+    live `^Elt` handles while leaving `^m Core.MaybeUnformed(T)*` shell pointers
+    valid, and private `Core.MaybeUnformed` fields discharge invalidation with
+    `invalidate(^self.owned.any)` rather than `move_from(^self)`), requires
+    `move_from` for direct caller-reachable transitions to unformed, and keeps
+    built-in (non-`Core.ImplicitAs`/`As`) flow-checked implicit or `as T`
+    `Core.MaybeUnformed(T) -> T` on tracked definitely-initialized places with
+    `unsafe as T` as the escape hatch (noting the open delta against `#7640`'s
+    explicit `as T`).
+
+Original gap description:
+
+[places.md](../../places.md#type-compatibility-and-aas-t) permits combining any
+typed place set with an adapter-related explicit type. On a mutable place set,
+this allows writing through the weaker adapter type or reading through the
+stronger adapted type without `unsafe`:
+
+```carbon
+var items: Core.Buf(Core.Box(i32)) = (.Make(1),);
+// Adapter compatibility allows typing `&items.Ref(0)` as `Core.MaybeUnformed`:
+let p: ^items.Elts Core.MaybeUnformed(Core.Box(i32))* = &items.Ref(0);
+*p = Core.MaybeUnformed(Core.Box(i32)).MakeUnformed();
+Core.Print(*items.Ref(0));  // Reads unformed `Core.Box` as formed.
+```
+
+Symmetrically, combining a mutable place set over a `Core.CppCompat.Const(i32)`
+field with explicit type `i32` (`^obj.k i32*`) strips C++ `const`, and narrowing
+`Core.MaybeUnformed(T)` with `.(as T)` in a safe `alias` does not prove the
+targeted element is formed. Relatedly,
+[library_examples.md](../../library_examples.md#corecppcompatvoidbase) declares
+two `Core.ImplicitAs` implementations targeting `^A Core.CppCompat.VoidBase*`
+and `const ^A Core.CppCompat.VoidBase*` that collide after place-set erasure
+([erasure.md](../../erasure.md#overloading-and-impl-selection)), drop `shared`,
+and leave the comment excluding `Core.CppCompat.Const(T)` unchecked (matching
+the TODO in `core/prelude/types/cpp/void.carbon`).
+
+**What to resolve:** Restrict adapter place-set compatibility by direction and
+mutability (requiring `unsafe` or `const` where converting between `T` and
+`Core.MaybeUnformed(T)` or `Core.CppCompat.Const(T)` would violate invariants),
+and unify the `Core.CppCompat.VoidBase*` conversion without erasure collision
+or `const`/`shared` stripping.
+
+**Possible solution(s) [Clear solution]:**
+
+-   **Directional, mutability-aware adapter rules:**
+    1.  **`Core.CppCompat.Const(T)` to `T` and `Core.CppCompat.VoidBase*`:**
+        Permit reading a `Core.CppCompat.Const(T)` place as `T` only through an
+        **always-const** place set (never mutable and never const-preserving,
+        preventing const-stripping through `Id(ref s.k)`); require `unsafe` for
+        mutable conversions. Replace the two colliding
+        `Core.CppCompat.VoidBase*` `Core.ImplicitAs` implementations with a
+        single qualifier-preserving conversion (or built-in widening) using
+        `^A <= ^B` that preserves `const` and `shared` (rejecting non-`shared`
+        to `shared`), and prevent `Core.CppCompat.Const(T)` from widening to
+        mutable `VoidBase*` even inside checked generics
+        (`fn ToVoid[T: type, ^A mutable](p: ^A T*) -> ^A VoidBase*`) -- either
+        by way of a compiler-checked non-`CppCompat.Const` constraint on mutable
+        `VoidBase*` conversion or by forbidding `Core.CppCompat.Const(T)` from
+        binding to mutable `ref T` / `^A mutable T*` (related to Gap #66).
+    2.  **`T` to `Core.MaybeUnformed(T)`:** Permit read-only/always-const
+        conversions freely; permit mutable `T` to `Core.MaybeUnformed(T)`
+        pointer or reference formation only on trackable singleton places
+        allowed by Gap #18, and require every unformed-writing operation
+        (including `Core.AssignWith(Core.MaybeUnformed(T))`) to emit
+        `move_from(^self)` and `invalidate(^self)` (Gap #36), while keeping
+        unformed writes into storage already statically typed
+        `Core.MaybeUnformed(T)` valid on container elements per Gap #18.
+    3.  **`Core.MaybeUnformed(T)` to `T`:** Keep `^A.(as T)` safe strictly as
+        a place-set subset in `alias` declarations (preserving `RingBuffer`'s
+        `alias ^Elts = ^alloc.Elts.(as T);`), while gating actual `T*` or
+        `ref T` formation from `Core.MaybeUnformed(T)` behind flow proof of
+        formed state, a dynamic check, or `unsafe`.
+
+## 28. Pointer parameters naming an enclosing const-preserving class parameter
+
+**Affected docs:**
+[places.md](../../places.md#explicit-place-set-parameters-and-arguments),
+[mutability.md](../../mutability.md#mutability-on-place-sets),
+[library_examples.md](../../library_examples.md#coreslice).
+
+Under [places.md](../../places.md#explicit-place-set-parameters-and-arguments),
+a function pointer parameter `ptr: ^A T*` requires `^*ptr` to be mutable, while
+`ptr: const ^A T*` makes `^*ptr` const-preserving (which cannot initialize a
+mutable `^A T*` field). Inside a class parameterized by a const-preserving place
+set such as `class Core.Slice(^Elt of T: type)`, neither form lets a member
+constructor `FromRawParts(ptr:` ...`, size: i32) -> Self` match `^Elt`'s
+instantiated mutability for both `Core.Slice(^A i32)` and `Core.Slice(const ^A
+i32)` (whereas `Core.AssignWith` on `^A T*` avoids this by writing `other:
+Self`).
+
+Separately, `impl forall [^A, T: type] ^A T* as Core.AssignWith(^A T*)` with
+`[[overwrites(^self, ^A)]]`
+([core_interfaces.md](../core_interfaces.md#coreimplicitas-and-coreassignwith))
+types `other` with the same `^A` as `self`. Assigning a valid narrower pointer
+`^B T*` (`^B <= ^A`) into an invalidated `^A T*` widens `other` into the
+invalidated `^A`, violating `[[overwrites]]`'s requirement that `other` itself
+not be invalidated unless assignment introduces a separate `^B <= ^A` with
+matching mutability.
+
+**What to resolve:** Decide whether pointer parameters naming an already-bound
+const-preserving class parameter match that parameter's exact instantiated
+mutability (or require deduced free factory functions such as
+`Core.SliceFromRawParts`), and parameterize pointer `Core.AssignWith` by a
+separate valid `^B <= ^A` so `other` does not inherit `^A`'s invalidation.
+
+**Resolution [Resolved (`2026-12-24` -- Design 2c)]:**
+
+-   **Uniform type-expression rule for explicitly declared parameters
+    (Design 2c):** Under Design 2c
+    ([places.md](../../places.md#explicit-place-set-parameters-and-arguments),
+    [decisions/places_and_place_sets.md](../../decisions/places_and_place_sets.md#packaging-type-with-place-set-parameters-and-pointer-parameter-mutability),
+    [test_cases.md](../../test_cases.md#24-design-2c-explicit-versus-implicit-named-place-set-mutability)),
+    explicitly declared place-set parameters (`[^A]`, `class C(^Elt of T)`, and
+    `impl` headers) follow the uniform type-expression rule everywhere (`^A`
+    carries `^A`'s own mutability, `const ^A` is always-const).
+    `Core.Slice(^Elt of T)` now declares
+    `unsafe fn FromRawParts(ptr: ^Elt T*, size: i32) -> Self` directly in
+    [library_examples.md](../../library_examples.md#coreslice) (dropping the
+    `Core.SliceFromRawParts` workaround), and `const ^Elt ref x: T` widens `&x`
+    to `^Elt T*` with call-site mutability containment for `FromRef`.
+-   **Separate valid source parameter on `Core.AssignWith`:**
+    [core_interfaces.md](../core_interfaces.md#coreimplicitas-and-coreassignwith)
+    declares `impl forall [^A, ^B <= ^A, T: type] ^A T* as Core.AssignWith(^B
+    T*)` (plus `AssignUnformedWith` and `Core.MaybeUnformed(^A T*)`
+    forwarding), where under Design 2c `other: ^B T*` carries `^B`'s
+    const-preserving mutability (`^B <= ^A` allows `const_ptr = const_ptr` and
+    `const_ptr = mut_ptr` while rejecting `mut_ptr = const_ptr`) and keeps
+    `other` free of `^A`'s invalidation under `[[overwrites(^self, ^A)]]`.
+
+## 68. Uninitialized non-local `var` declarations fall back to `Core.UnformedInit`
+
+**Status:** Resolved in design docs (`2026-12-23`; toolchain follow-up in
+`toolchain/check/handle_let_and_var.cpp` tracked separately) -- recorded in
+[initialization.md](../../initialization.md#flow-sensitive-tracking-and-uninitialized-declarations),
+[data_race_safety.md](../../data_race_safety.md#globals),
+[decisions/initialization.md](../../decisions/initialization.md#two-versus-three-local-initialization-flow-states),
+and pending
+[PR #7640](https://github.com/carbon-language/carbon-lang/pull/7640).
+
+**Affected docs and toolchain:**
+[initialization.md](../../initialization.md#flow-sensitive-tracking-and-uninitialized-declarations),
+[initialization.md](../../initialization.md#class-fields-globals-and-cross-thread-boundaries),
+[data_race_safety.md](../../data_race_safety.md#globals),
+`toolchain/check/handle_let_and_var.cpp`.
+
+[initialization.md](../../initialization.md#flow-sensitive-tracking-and-uninitialized-declarations)
+originally stated the no-initializer `var x: T;` fallback to `Core.UnformedInit`
+only for local variables, and
+[initialization.md](../../initialization.md#class-fields-globals-and-cross-thread-boundaries)
+restricted observable unformed state to `Core.MaybeUnformed(T)` only for class
+fields, while Carbon's default-initialization rules (and
+`toolchain/check/handle_let_and_var.cpp`'s `!in_non_static_field_decl` check)
+applied `Core.DefaultOrUnformed` -- falling back to `Core.UnformedInit` -- to
+**package-scope globals, `guarded` globals, and `static` class variables**:
+
+```carbon
+var g: i32;  // Falls back to `Core.UnformedInit`, then becomes `shared`.
+fn Read() -> i32 {
+  return g;  // Reads unformed memory in safe code with no `unsafe`.
+}
+```
+
+The same unformed-read gap affected `guarded(mu) var g: i32;` and `static var`
+members on classes.
+
+**Resolution (`2026-12-23`):** Both
+[initialization.md](../../initialization.md#flow-sensitive-tracking-and-uninitialized-declarations)
+and [data_race_safety.md](../../data_race_safety.md#globals) (aligned with
+updated PR `#7640`) now explicitly restrict `Core.DefaultOrUnformed`'s fallback
+to `Core.UnformedInit` strictly to local `var` declarations inside function
+bodies. Package-scope globals, `guarded` globals, and `static` class `var`
+declarations without an explicit initializer require `T: Core.Default` unless
+explicitly declared as `Core.MaybeUnformed(T)` (for `T: Core.UnformedInit`) or
+`Core.Storage(T)`, and safe post-declaration initialization applies only to
+`guarded` globals or synchronized wrappers such as `OnceCell`. Remaining work is
+implementation-only (`toolchain/check/handle_let_and_var.cpp`). Related to
+Gaps #27(3), #42, and #58.

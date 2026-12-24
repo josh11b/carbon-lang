@@ -195,7 +195,7 @@ fn RcExternalOwnerDestructorUaf() {
 _(Note: whether `Core.Destroy` itself should permit external-owner invalidation
 or propagate `T`'s destruction effects through concrete generic containers
 remains tracked in
-[soundness_gaps.md](process/soundness_gaps.md#17-concrete-xany-excludes-explicit-external-place-sets-during-destruction-and-generic-returns).)_
+[places_and_mutability.md](process/gaps/places_and_mutability.md#17-concrete-xany-excludes-explicit-external-place-sets-during-destruction-and-generic-returns).)_
 
 #### Preserved valid cases
 
@@ -1560,7 +1560,7 @@ implementation that skipped invalidating `shared` views on thread transfer. In
 the origin thread from reading freed memory after the worker drops the last
 `Core.Arc`. (The analogous case for a `Core.Box` moved inside a `Callable` class
 also interacts with upward `shared` propagation in
-[soundness_gaps.md](process/soundness_gaps.md#34-sharedbelt-does-not-propagate-upward-to-owner-b-or-across-movemix).)
+[threads_and_concurrency.md](process/gaps/threads_and_concurrency.md#34-sharedbelt-does-not-propagate-upward-to-owner-b-or-across-movemix).)
 
 ## Place-set syntax and parsing
 
@@ -2490,8 +2490,8 @@ wrappers (`ConstUnformedReader`), formed `Core.MaybeUnformed` aggregates
 [alias_tracking.md](alias_tracking.md#variance-and-implicit-conversions),
 [cpp_interop.md](cpp_interop.md#returns),
 [library_examples.md](library_examples.md#coreslice),
-[process/soundness_gaps.md](process/soundness_gaps.md#67-place-set-mutability-const-preserving-c-reverse-interop-and-parameter-any-contradictions),
-[process/soundness_gaps.md](process/soundness_gaps.md#78-any-unions-const-and-shared-owned-or-external-place-sets-into-mutable-places).
+[process/gaps/places_and_mutability.md](process/gaps/places_and_mutability.md#67-place-set-mutability-const-preserving-c-reverse-interop-and-parameter-any-contradictions),
+[process/gaps/places_and_mutability.md](process/gaps/places_and_mutability.md#78-any-unions-const-and-shared-owned-or-external-place-sets-into-mutable-places).
 
 These tests exercise:
 
@@ -2690,8 +2690,8 @@ class covariance.
 [mutability.md](mutability.md#callbacks),
 [alias_tracking.md](alias_tracking.md#variance-and-implicit-conversions),
 [library_examples.md](library_examples.md#coreslice),
-[process/soundness_gaps.md](process/soundness_gaps.md#28-pointer-parameters-naming-an-enclosing-const-preserving-class-parameter),
-[process/soundness_gaps.md](process/soundness_gaps.md#67-place-set-mutability-const-preserving-c-reverse-interop-and-parameter-any-contradictions).
+[process/gaps/resolved.md](process/gaps/resolved.md#28-pointer-parameters-naming-an-enclosing-const-preserving-class-parameter),
+[process/gaps/places_and_mutability.md](process/gaps/places_and_mutability.md#67-place-set-mutability-const-preserving-c-reverse-interop-and-parameter-any-contradictions).
 
 These tests exercise Design 2c's two regimes (uniform type-expression rules on
 explicitly declared `[^A]` / `class C(^Elt)` / `impl` headers; omitted-default

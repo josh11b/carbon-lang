@@ -91,8 +91,9 @@ Load context in this order to stay grounded without exhausting context:
     human-authority rules.
 3.  The matching playbook and adversarial rubric in
     [workflows.md](workflows.md).
-4.  Only the specific landing-target design docs, `decisions/` packets, and
-    entries in [soundness_gaps.md](soundness_gaps.md) or
+4.  Only the specific landing-target design docs, `decisions/` packets,
+    topic gap files indexed by [soundness_gaps.md](soundness_gaps.md) (under
+    `gaps/`, with resolved entries in [gaps/resolved.md](gaps/resolved.md)), or
     [test_cases.md](../test_cases.md) needed for the active task.
 
 ## Directory map
@@ -104,7 +105,7 @@ document. Every subdirectory holds working or historical material.
 | :--- | :--- | :--- | :--- |
 | `docs/design/safety/*.md` except `test_cases.md` (21 files) | Landing-target specification docs (`README.md`, `terminology.md`, mechanisms, categories, interop, `library_examples.md`) | Yes | Yes, when already on `trunk` or introduced by the proposal or its prerequisites (plus `/docs/design/`, `/docs/project/`, accepted proposals, and public specs) |
 | `docs/design/safety/test_cases.md` | Landing-target regression and implementation test suite (lands last as a plain non-proposal PR; currently holds temporary links into `process/`, `decisions/`, and `units/` that must be stripped before landing) | Yes | **No** from earlier specification docs or earlier proposals |
-| `docs/design/safety/process/` | Working process docs, invariants, playbooks, `soundness_gaps.md`, [core_interfaces.md](core_interfaces.md) (staging manifest for non-safety `/docs/design/` interface updates), [trajectories.md](trajectories.md), [proposal_roadmap.md](proposal_roadmap.md) | Yes | **No** |
+| `docs/design/safety/process/` | Working process docs, invariants, playbooks, [soundness_gaps.md](soundness_gaps.md) (index) + `gaps/` (per-topic files and [gaps/resolved.md](gaps/resolved.md)), [core_interfaces.md](core_interfaces.md) (staging manifest for non-safety `/docs/design/` interface updates), [trajectories.md](trajectories.md), [proposal_roadmap.md](proposal_roadmap.md) | Yes | **No** |
 | `docs/design/safety/decisions/` | Decision and provenance ledger staging proposal `Alternatives considered` sections (see [decisions/README.md](../decisions/README.md)) | Yes | **No** |
 | `docs/design/safety/units/` | Frozen historical safety units and Google Doc provenance index (see [units/index.md](../units/index.md)) | **Frozen** | **No** — link public Google Doc URLs instead |
 | `docs/design/safety/presentation/`, `model_1_ante/`, `model_2_effects/` | Superseded models and talk slides | Read-only | **No** |
@@ -191,10 +192,10 @@ links):
 
 | Trigger | Required updates |
 | :--- | :--- |
-| Doc-drift fix matching an existing human decision | 1. Affected specification docs, [core_interfaces.md](core_interfaces.md), and [library_examples.md](../library_examples.md).<br>2. Minimal valid and invalid cases in [test_cases.md](../test_cases.md).<br>3. Matching entry in [soundness_gaps.md](soundness_gaps.md).<br>4. Note in `decisions/` `### Agent analysis` if the drift exposed new analysis. |
+| Doc-drift fix matching an existing human decision | 1. Affected specification docs, [core_interfaces.md](core_interfaces.md), and [library_examples.md](../library_examples.md).<br>2. Minimal valid and invalid cases in [test_cases.md](../test_cases.md).<br>3. Matching entry in `gaps/` and [soundness_gaps.md](soundness_gaps.md) (moving newly resolved entries to [gaps/resolved.md](gaps/resolved.md)).<br>4. Note in `decisions/` `### Agent analysis` if the drift exposed new analysis. |
 | Semantic rule change in a specification doc _(requires human approval first)_ | All items above, plus promoting the human-weighed options and rationale into `decisions/` with date and source and dropping redundant text from `### Agent analysis`. |
 | Syntax or keyword change _(requires human approval first)_ | All items above, plus updating [library_examples.md](../library_examples.md#provisional-spellings-and-conventions) and active `process/` docs ([vision_and_invariants.md](vision_and_invariants.md), [workflows.md](workflows.md), [proposal_roadmap.md](proposal_roadmap.md)), verifying against `toolchain/lex/token_kind.def` and relevant `toolchain/parse/` handlers (`precedence.cpp`, `handle_expr.cpp`, `handle_binding_pattern.cpp`, `handle_function.cpp`), and running a post-edit search across all non-frozen safety docs (`docs/design/safety/*.md`, `decisions/*.md`, `process/*.md` excluding `trajectories.md`) to account for every remaining match. |
-| Unreviewed soundness gap or conflict found | Add to [soundness_gaps.md](soundness_gaps.md) with a concrete counterexample and candidate options. Do **not** alter specification-doc semantics; update `decisions/` only when design docs change or when opening a standalone `open (agent analysis)` packet. |
+| Unreviewed soundness gap or conflict found | Add to the matching topic file under `gaps/` and index it in [soundness_gaps.md](soundness_gaps.md) with a concrete counterexample and candidate options. Do **not** alter specification-doc semantics; update `decisions/` only when design docs change or when opening a standalone `open (agent analysis)` packet. |
 | Leads question filed (`#NNNN`) | Inspect the filed issue with read-only `gh`, then link it across all active files tracking that open question: affected specification docs (inline open-question callout and `## References`), matching `decisions/` packets (`**Related:**` and open-question text), and [vision_and_invariants.md](vision_and_invariants.md#settled-semantics-versus-provisional-spellings-and-open-areas) when listed there; run a post-edit search across all non-frozen safety docs for the open question's wording so no active file is missed. |
 | Proposal drafted or accepted | Update owned `decisions/` packet `**Status:**` to `proposed (#NNNN)` or `accepted (#NNNN)`, and populate the landed design docs' `## Alternatives considered` and `## References` sections. |
 | Milestone completed, session ending, or explicit request | Checkpoint-update [trajectories.md](trajectories.md) from its `last_step_index` cursor per [Workflow 5](workflows.md#workflow-5-update-the-trajectory-log) (do not update on every routine design commit). |
