@@ -298,7 +298,7 @@ constraint Core.AssignWith(U: type) {
 interface Core.AssignUnformedWithPrimitive(implicit_into U: Core.ExtType) {
   require impls Core.UnformedInit;
   fn Op(ref self: Core.MaybeUnformed(Self), fwd other: U)
-      init(^self) invalidate(^self.owned.any);
+      init(^self) invalidate(^self.Elt.owned.any);
 }
 constraint Core.AssignUnformedWith(U: type) {
   extend require impls Core.AssignUnformedWithPrimitive(exttype(val U));
@@ -314,7 +314,7 @@ constraint Core.AssignUnformed {
 interface Core.AssignToUnformedWithPrimitive(implicit_into U: Core.ExtType) {
   require impls Core.UnformedInit & Core.AssignWithPrimitive(U);
   fn Op(ref self: Core.MaybeUnformed(Self), fwd other: U)
-      init(^self) invalidate(^self.owned.any);
+      init(^self) invalidate(^self.Elt.owned.any);
 }
 constraint Core.AssignToUnformedWith(U: type) {
   extend require impls Core.AssignToUnformedWithPrimitive(exttype(val U));

@@ -498,19 +498,31 @@ formed value of `F(P)`.
     -   _Demotion of definitely initialized places:_ Ordinary mutable calls
         taking `ref T` (without `move_from`) keep _definitely initialized_ `x`
         _definitely initialized_. A _definitely initialized_ place `x` demotes
-        to _maybe unformed_ only on `move_from(^A)` overlapping `^x`,
-        transition-to-unformed operations on `Core.MaybeUnformed(U)` (mutable
-        `m as WrapMaybe`, mutable
-        `ref Core.MaybeUnformed(U) -> ref Core.MaybeUnformed(Core.MaybeUnformed(U))`,
-        or overlapping outer-place writes over a deeper tracked
-        `Core.MaybeUnformed(U)`), `Core.ThreadGuard.Unlock()` on tracked
-        `Core.MaybeUnformed(T)` places, or `unsafe as` mutable/partial writes on
-        a place whose declared type implements `Core.UnformedInit`. When
-        `unsafe as` is used on a tracked place whose own declared type does not
-        implement `Core.UnformedInit` (such as a safe adapter with a custom
-        `Core.Destroy`), the place stays _definitely initialized_ and restoring
-        it to a formed value before observation or destruction is part of
-        `unsafe as`'s unchecked contract.
+        to _maybe unformed_ on:
+        -   `move_from(^A)` overlapping `^x`,
+        -   for a tracked `m: Core.MaybeUnformed(U)` (whether top-level,
+            parameter, alias, or deeper `P_inner`), any `invalidate(^A)` that
+            invalidates `^m.Elt` under downward-only invalidation (such as
+            `invalidate(^m.owned.any)` from an untracked `*p = `... write
+            through `&(m as WrapMaybe)` or a method emitting
+            `invalidate(^self.owned.any)` over a `Core.MaybeUnformed` field --
+            whereas Rule 1 formed overwrites emitting
+            `invalidate(^m.Elt.owned.any)` strictly below `^m.Elt` keep `m`
+            _definitely initialized_),
+        -   transition-to-unformed operations on `Core.MaybeUnformed(U)`
+            (mutable `m as WrapMaybe`, mutable
+            `ref Core.MaybeUnformed(U) -> ref Core.MaybeUnformed(Core.MaybeUnformed(U))`,
+            or overlapping outer-place writes over a deeper tracked
+            `Core.MaybeUnformed(U)`),
+        -   `Core.ThreadGuard.Unlock()` on tracked `Core.MaybeUnformed(T)`
+            places, or
+        -   `unsafe as` mutable/partial writes on a place whose declared type
+            implements `Core.UnformedInit`. When `unsafe as` is used on a
+            tracked place whose own declared type does not implement
+            `Core.UnformedInit` (such as a safe adapter with a custom
+            `Core.Destroy`), the place stays _definitely initialized_ and
+            restoring it to a formed value before observation or destruction is
+            part of `unsafe as`'s unchecked contract.
     -   _Lock release:_ `Core.ThreadGuard.Unlock()` (`shared(^Guarded)`) demotes
         tracked `Core.MaybeUnformed(T)` places overlapping `^Guarded` to _maybe
         unformed_, while requiring non-`Core.MaybeUnformed` `T` places in
@@ -546,15 +558,15 @@ invalidate(^self.owned.any);`) and uses three companion interfaces in `Core`
 (using extended-type assignment to support both value and consuming move-only
 `var other` right-hand sides):
 
--   **Safe `Core.AssignUnformedWith(U)`** (`require impls Core.UnformedInit;
-    fn Op(ref self: Core.MaybeUnformed(Self), other: U) init(^self)
-    invalidate(^self.owned.any);`, with `constraint Core.AssignUnformed { extend
-    require impls Core.AssignUnformedWith(Self); }`): Uniform assignment valid
-    on both unformed and formed targets. After stripping any leading `partial`
-    qualifier, the evaluated type structure of `Self` must have a concrete
-    non-`Core.MaybeUnformed` root type (rejecting a type parameter, associated
-    type, or `Core.MaybeUnformed(`...`)` at its declaration).
-    Non-`final` `match_first` blankets in `Core` supply formed
+-   **Safe `Core.AssignUnformedWith(U)`**
+    (`require impls Core.UnformedInit; fn Op(ref self: Core.MaybeUnformed(Self), other: U) init(^self) invalidate(^self.Elt.owned.any);`,
+    with
+    `constraint Core.AssignUnformed { extend require impls Core.AssignUnformedWith(Self); }`):
+    Uniform assignment valid on both unformed and formed targets. After
+    stripping any leading `partial` qualifier, the evaluated type structure of
+    `Self` must have a concrete non-`Core.MaybeUnformed` root type (rejecting a
+    type parameter, associated type, or `Core.MaybeUnformed(`...`)` at its
+    declaration). Non-`final` `match_first` blankets in `Core` supply formed
     `T as Core.AssignWith(U)` from `Core.AssignUnformedWith(U)` and
     `(T: Core.AssignUnformed, U: Core.ImplicitAs(T))`. To keep those blankets
     sound on arbitrary formed `ref self: Self` (including untracked container
@@ -575,7 +587,7 @@ invalidate(^self.owned.any);`) and uses three companion interfaces in `Core`
 -   **Compiler-sealed `Core.AssignToUnformedWith(U)`** (`require impls
     Core.UnformedInit & Core.AssignWith(U); fn Op(ref self:
     Core.MaybeUnformed(Self), other: U) init(^self)
-    invalidate(^self.owned.any);`): Four `final match_first` arms in `Core`
+    invalidate(^self.Elt.owned.any);`): Four `final match_first` arms in `Core`
     (where `U impls Core.ImplicitAs(.Self)` denotes an initializing conversion
     supporting move-only `T` with `U == T`):
     1.  `T: Core.AssignUnformedWith(U)` calls `AssignUnformedWith(U).Op`.
@@ -697,8 +709,10 @@ two passes without reading flow state in the typecheck pass:
         / copy constructor), and non-initializing `U`. Rule 3 verifies the
         typecheck-pass `Core.AssignToUnformedWith(U)` (or
         `Core.AssignDefaultOrUnformedWith(U)` for _uninitialized_) witness
-        exists and emits `invalidate(^lhs.owned.any)` (which includes
-        `^lhs.Elt.any` for static `Core.MaybeUnformed(T)`).
+        exists and emits `invalidate(^lhs.Elt.owned.any)` for static
+        `Core.MaybeUnformed(T)` (or `invalidate(^lhs.owned.any)` for static
+        `lhs: T`, matching `Core.AssignWith` and still covering any nested
+        `Core.MaybeUnformed.Elt` inside `T`).
 
 > **Open questions:**
 >
@@ -896,7 +910,14 @@ using category-preserving extended-type conversions:
         type, type arguments, erased external place sets, or `call` constraints
         can carry a place set overlapping the argument (preventing escapes
         through returns, wrappers, `Core.Rc`/pointers/slices, or callbacks under
-        separate compilation).
+        separate compilation). Across this conversion on a tracked `b: T` passed
+        as `ref m: Core.MaybeUnformed(T)`, the callee's payload place set
+        `^m.Elt` maps to `^b` and `^m.Elt.owned.any` maps to `^b.owned.any` (so
+        `Core.AssignUnformedWith`'s `invalidate(^self.Elt.owned.any)` matches
+        `Core.AssignWith`'s `invalidate(^self.owned.any)` in `Core`'s forwarding
+        blanket without invalidating `^b` itself), while `^m.owned.any`
+        (`^m.Elt.any`) maps to `^b.any` (paired with `move_from(^m)` on
+        transitions to unformed such as `Core.MakeUnformed`).
     -   Operating on a _maybe unformed_ object requires converting it to
         `Core.MaybeUnformed(T)`. Forming a mutable `Core.MaybeUnformed(T)*` from
         `T*` (or a `T` local) or converting an untracked or escaping mutable
@@ -946,16 +967,21 @@ using category-preserving extended-type conversions:
     `Core.MaybeUnformed(Core.MaybeUnformed(U))`.
     -   Any overwrite or unforming operation on `Core.MaybeUnformed(T)` or on an
         enclosing adapter, composite, or outer `Core.MaybeUnformed` --
-        `Core.MakeUnformed`, `~`, `Core.AssignWith`,
-        `Core.AssignToUnformedWith`, `Core.Destroy`, `move_from` calls, mutable
-        views/writes through `m as WrapMaybe`, or mutable
+        `Core.MakeUnformed`, `~`, `Core.AssignWith`, `Core.Destroy`, `move_from`
+        calls, mutable views/writes through `m as WrapMaybe`, or mutable
         `ref Core.MaybeUnformed(T) -> ref Core.MaybeUnformed(Core.MaybeUnformed(T))` --
-        emits `invalidate(^self.owned.any)` (covering `^Elt.any`), which
-        invalidates all overlapping `^Elt` pointers, references, non-copying
-        values, and external-place-set wrappers across function and
-        checked-generic boundaries while leaving shell pointers
-        `^m Core.MaybeUnformed(T)*` and `Core.MaybeUnformed(T)` references
-        valid. (For a non-`Core.MaybeUnformed` tracked place `^P: T` temporarily
+        emits `invalidate(^self.owned.any)` (covering `^Elt.any`), while
+        `Core.AssignToUnformedWith` / `Core.AssignUnformedWith` on
+        `ref self: Core.MaybeUnformed(T)` emit `invalidate(^self.Elt.owned.any)`
+        (covering all owned descendants of `T`, including nested
+        `Core.MaybeUnformed.Elt` inside `T`). Whenever an operation emits
+        `invalidate` covering `^m.Elt`, it both invalidates all overlapping
+        `^m.Elt` pointers, references, non-copying values, and
+        external-place-set wrappers across function and checked-generic
+        boundaries (leaving shell pointers `^m Core.MaybeUnformed(T)*` and
+        `Core.MaybeUnformed(T)` references valid) and demotes any tracked
+        _definitely initialized_ `m: Core.MaybeUnformed(T)` to _maybe unformed_.
+        (For a non-`Core.MaybeUnformed` tracked place `^P: T` temporarily
         unformed by `~` or `move_from`, `move_from(^P)` directly invalidates
         overlapping `^P` pointers, references, non-copying values, and
         external-place-set wrappers.)
@@ -966,11 +992,12 @@ using category-preserving extended-type conversions:
         `ref Core.MaybeUnformed(T) -> ref Core.MaybeUnformed(Core.MaybeUnformed(T))`),
         the function must expose `move_from` covering `^P` in its signature --
         even if it re-initializes `^P` before returning -- to demote the
-        caller's flow state. Resetting a private `Core.MaybeUnformed` field of
-        `self` (or overwriting a `WrapMaybe` / composite / nested
+        caller's flow state. Resetting a `Core.MaybeUnformed` field of `self`
+        (private or public, or overwriting a `WrapMaybe` / composite / nested
         `Core.MaybeUnformed` value) emits `invalidate(^self.owned.any)` (which
-        covers the field's `may_overlap owned ^Elt.any`), discharging handle
-        invalidation without forcing `move_from(^self)` onto the enclosing
+        covers the field's `may_overlap owned ^Elt.any`), both discharging
+        handle invalidation and demoting any tracked _definitely initialized_
+        view of that field without forcing `move_from(^self)` onto the enclosing
         formed owner (just as `Core.Optional.Reset` emits `invalidate(^Elt.any)`
         and `RingBuffer` emits `invalidate(^alloc.Elts)`; see
         [relocation, destruction, and ownership transfers](temporal_safety.md#relocation-destruction-and-ownership-transfers)).
@@ -1125,7 +1152,8 @@ For a direct singleton move `~x`:
     destruction unconditionally at scope exit) whenever `x` is never observed
     through a live `Core.MaybeUnformed(T)*` pointer or reference and every
     subsequent path either leaves `x` genuinely _definitely unformed_ until
-    scope exit or directly re-initializes `x` with an initializing `rhs` that
+    `x`'s own scope exit (for a local variable) or directly re-initializes `x`
+    with an initializing `rhs` that
     directly produces `T` without any user conversion or user-defined
     `Core.Copy.Op` capable of mutating `^x` (and without observing
     `Core.MaybeUnformed(T)`); on a safe-adapter projection `~(b as T)`,

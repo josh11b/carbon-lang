@@ -649,11 +649,20 @@ these rules:
     nested `Core.MaybeUnformed(Core.MaybeUnformed(U))` -- automatically emits
     `invalidate(^self.owned.any)` (covering `^Elt.any`), closing cross-function
     and checked-generic dangling-handle exploits (including on `^x i32*`
-    payloads with empty `^U.owned.any`) while leaving
-    `^m Core.MaybeUnformed(T)*` shell pointers valid and letting classes reset
-    private `Core.MaybeUnformed` fields with `invalidate(^self.owned.any)`
-    instead of `move_from(^self)`. Direct caller-reachable transitions to
-    unformed (`~`, `Core.MakeUnformed`, mutable `m as WrapMaybe`, or mutable
+    payloads with empty `^U.owned.any`), demoting any tracked _definitely
+    initialized_ `Core.MaybeUnformed(U)` whose `^Elt` is invalidated (closing
+    untracked `&(m as WrapMaybe)` and same-class/public-field `OkClear`
+    exploits), leaving `^m Core.MaybeUnformed(T)*` shell pointers valid, and
+    letting classes reset `Core.MaybeUnformed` fields with
+    `invalidate(^self.owned.any)` instead of `move_from(^self)`. Across safe
+    non-escaping `ref b: T -> ref m: Core.MaybeUnformed(T)`, `^m.Elt` maps to
+    `^b` and `^m.Elt.owned.any` maps to `^b.owned.any`, so
+    `Core.AssignUnformedWith` / `Core.AssignToUnformedWith` declare
+    `invalidate(^self.Elt.owned.any)` (matching `Core.AssignWith`'s
+    `invalidate(^self.owned.any)` in `Core`'s forwarding blankets while still
+    covering nested `Core.MaybeUnformed.Elt` inside `T`). Direct
+    caller-reachable transitions to unformed (`~`, `Core.MakeUnformed`, mutable
+    `m as WrapMaybe`, or mutable
     `ref Core.MaybeUnformed(U) -> ref Core.MaybeUnformed(Core.MaybeUnformed(U))`)
     still require `move_from` to demote the caller's flow state (and directly
     invalidate `^P` handles on non-`Core.MaybeUnformed` `T` places).

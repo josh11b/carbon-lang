@@ -1146,11 +1146,13 @@ fn Core.MakeUnformed[T: Core.UnformedInit & Core.Destroy](
 //   `Core.MaybeUnformed(U)` demote rather than prove formed `U`), and requires
 //   `unsafe as T` otherwise (including all pointer conversions). Overwriting or
 //   unforming `m` (or an enclosing adapter/composite/outer `Core.MaybeUnformed`)
-//   emits `invalidate(^self.owned.any)` (covering `^Elt.any`), invalidating
-//   live `^Elt` pointers, references, non-copying values, and wrappers across
-//   functions and checked generics while leaving `^m Core.MaybeUnformed(T)*`
-//   shell pointers valid; direct caller-reachable transitions to unformed also
-//   require `move_from` to demote the caller's flow state.
+//   emits `invalidate(^self.owned.any)` (covering `^Elt.any`; `AssignUnformedWith`
+//   / `AssignToUnformedWith` emit `invalidate(^self.Elt.owned.any)` matching
+//   `AssignWith` across `ref T -> ref Core.MaybeUnformed(T)`). Any `invalidate`
+//   covering `^m.Elt` invalidates live `^m.Elt` handles across functions and
+//   checked generics and demotes tracked definitely initialized `m` to maybe
+//   unformed while leaving `^m Core.MaybeUnformed(T)*` shell pointers valid;
+//   direct caller-reachable transitions to unformed also require `move_from`.
 ```
 
 ### `Core.Storage`

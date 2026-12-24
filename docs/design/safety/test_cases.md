@@ -1843,7 +1843,7 @@ fn SafeAdapterUnformedGuard() {
 
 fn OverwriteUnformed[U: Core.UnformedInit & Core.Copy & Core.Destroy](
     ref m: Core.MaybeUnformed(U), ^ new_val: U)
-    init(^m) invalidate(^m.owned.any) {
+    init(^m) invalidate(^m.Elt.owned.any) {
   m = new_val;
 }
 
@@ -2034,7 +2034,7 @@ class EscapeSlot(^S mutable) {
 }
 impl forall [^S mutable] box(i32) as Core.AssignUnformedWith(EscapeSlot(^S)) {
   fn Op(ref self: Core.MaybeUnformed(Self), other: EscapeSlot(^S))
-      init(^self) invalidate(^self.owned.any) {
+      init(^self) invalidate(^self.Elt.owned.any) {
     *other.slot = &self;  // ❌ Error: `^self` cannot widen into `Op`'s `^any`.
     self = box(i32).Make(0);
   }
@@ -2105,7 +2105,7 @@ fn ForwardMaybeUnformedAssign(ref valid: i32) {
 // `Core.MaybeUnformed` fields, safe-adapter casts in both directions,
 // `may_overlap owned ^Elt` live-handle invalidation, and `move_from`):
 class WrapMaybeBox {
-  adapt Core.MaybeUnformed(box(i32));
+  extend adapt Core.MaybeUnformed(box(i32));
   fn Empty() -> Self {
     return box(i32).impl(Core.UnformedInit.Op)() as Self;
   }
@@ -2113,13 +2113,23 @@ class WrapMaybeBox {
     fn Op(ref self, var other: Self) invalidate(^self.owned.any);
   }
 }
+class WrapMaybePtr(^A of i32) {
+  extend adapt Core.MaybeUnformed(^A i32*);
+  fn Empty() -> Self {
+    return (^A i32*).impl(Core.UnformedInit.Op)() as Self;
+  }
+  impl as Core.AssignUnformedWith(Self) {
+    fn Op(ref self: Core.MaybeUnformed(Self), other: Self)
+        init(^self) invalidate(^self.Elt.owned.any);
+  }
+}
 class StructWithMaybe {
   var slot: Core.MaybeUnformed(i32);
 }
 fn InitWrapMaybe(ref w: Core.MaybeUnformed(WrapMaybeBox))
-    init(^w) invalidate(^w.owned.any);
+    init(^w) invalidate(^w.Elt.owned.any);
 fn InitNestedMaybe(ref m: Core.MaybeUnformed(Core.MaybeUnformed(box(i32))))
-    init(^m) invalidate(^m.owned.any);
+    init(^m) invalidate(^m.Elt.owned.any);
 
 // ❌ Error: mutating caller-reachable `m` through `m as WrapMaybeBox` acts as
 // a transition-to-unformed operation on `m` and requires `move_from(^m)`.
@@ -2132,12 +2142,12 @@ fn BadMissingMoveFrom(ref m: Core.MaybeUnformed(box(i32)))
 interface BadNoInvalidateIniter {
   fn DoInit(ref self: Core.MaybeUnformed(Self)) init(^self);
 }
-// ❌ Error: `Core.MaybeUnformed(^A i32*)` has `may_overlap owned ^Elt`, so
-// `Core.MaybeUnformed(Self)` assignment emits non-empty `invalidate(^self.owned.any)`.
-impl forall [^A] Core.MaybeUnformed(^A i32*) as BadNoInvalidateIniter {
+// ❌ Error: `WrapMaybePtr(^A)` adapts `Core.MaybeUnformed(^A i32*)` (with
+// `may_overlap owned ^Elt`), so `self = WrapMaybePtr(^A).Empty()` emits
+// non-empty `invalidate(^self.Elt.owned.any)` (covering `^self.Elt.Elt`).
+impl forall [^A] WrapMaybePtr(^A) as BadNoInvalidateIniter {
   fn DoInit(ref self: Core.MaybeUnformed(Self)) init(^self) {
-    var empty: Core.MaybeUnformed(^A i32*);
-    self = empty;
+    self = WrapMaybePtr(^A).Empty();
   }
 }
 
@@ -2189,6 +2199,14 @@ fn SingleLayerProofs() {
   // ❌ Error: `m` was demoted and `p_live` (`^m.Elt`) was invalidated.
   let bad3: box(i32) = m as box(i32);
   Core.Print(**p_live);
+
+  // Untracked pointer write through `&(m as WrapMaybeBox)` emits
+  // `invalidate(^m.owned.any)` (invalidating `^m.Elt`), demoting `m`:
+  let pw_alias: ^m WrapMaybeBox* = &(m as WrapMaybeBox);
+  m = box(i32).Make(2);
+  *pw_alias = WrapMaybeBox.Empty();
+  // ❌ Error: `invalidate(^m.owned.any)` invalidated `^m.Elt` and demoted `m`.
+  let bad4: box(i32) = m as box(i32);
 }
 
 // Rule 2 never elides a user-defined `Core.AssignUnformedWith` (routes through
@@ -2198,7 +2216,7 @@ class CustomAssignInt {
   final unsafe impl as Core.UnformedNoop { where StructT = {}; where Value = {}; }
   impl as Core.AssignUnformedWith(Self) {
     fn Op(ref self: Core.MaybeUnformed(Self), other: Self)
-        init(^self) invalidate(^self.owned.any);
+        init(^self) invalidate(^self.Elt.owned.any);
   }
 }
 fn Rule2RespectsCustomAssignUnformed(src: CustomAssignInt) {
@@ -2229,7 +2247,7 @@ covariant-`init` exclusion close nested `Core.MaybeUnformed` and
 unformed-minting bypasses. Post-`rhs` 3-state `=` dispatch lets
 `PostRhsAndRule2Dispatch` skip `invalidate` on genuinely _definitely unformed_
 eligible targets (while never eliding a user-defined `Core.AssignUnformedWith`
-such as `CustomAssignBox` or an opaque generic witness) and routes
+such as `CustomAssignInt` or an opaque generic witness) and routes
 `b = TakeAndMake(ref b)` safely through `Core.AssignToUnformedWith`. Keeping
 `Core.IsUnformed` off `Core.MaybeUnformed(T)` avoids conflating
 `.Some(unformed)` with `.None` in `Core.Optional(Core.MaybeUnformed(T))`.
