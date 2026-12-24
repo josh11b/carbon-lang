@@ -921,7 +921,7 @@ and value accessors (`Val`/`At`) cannot produce a `shared ref` for `Lock` or
 
 ```carbon
 var g_atomics: array(Core.AtomicInt(32), 16) = ...;
-// ❌ Fails: `Core.Array.IndexWith.Ref` takes non-`shared` `const ref self`.
+// ❌ Fails: `Core.Array`'s `Core.IndexRefWith.Ref` takes non-`shared` `const ref self`.
 g_atomics[0].FetchAdd(1);
 
 fn LockEntry(counters: Core.Arc(Core.Buf(Counter))) {
@@ -957,7 +957,7 @@ two-pass `impl` selection, or erasure.
         non-`shared` `Core.Deref` in Pass 1 and fail Pass 2. Dedicated
         `.SharedRef()` methods work as explicit calls, while `*`/`->`/`[]`
         syntax on flow-sensitively `shared` containers needs
-        qualifier-preserving `Core.Deref`/`Core.IndexWith`.
+        qualifier-preserving `Core.Deref`/`Core.IndexWith`/`Core.MemberBind`.
 -   **Open choices:** Exact syntax and rules for qualifier-preserving accessors,
     coordinated with Gap #14 (including `danakj`'s `2026-12-17`
     [Unit 56](https://docs.google.com/document/d/1j1DvXHBo32YJlV1o2Y8HTVkkwPfxDFB9wH7ouOGQ6wM/edit?disco=doco.AYjjDXjpvgKD-t1aF1eNhQ)

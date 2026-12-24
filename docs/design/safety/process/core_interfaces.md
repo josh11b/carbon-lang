@@ -20,6 +20,7 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 -   [`Core.ImplicitAs` and `Core.AssignWith`](#coreimplicitas-and-coreassignwith)
 -   [`Core.Call`, `Core.ExtReturn`, and `Core.Effect`](#corecall-coreextreturn-and-coreeffect)
 -   [Operator interfaces](#operator-interfaces)
+-   [Member binding, common types, custom value representations, and markers](#member-binding-common-types-custom-value-representations-and-markers)
 -   [Future work](#future-work)
 -   [Alternatives considered](#alternatives-considered)
 -   [References](#references)
@@ -34,8 +35,9 @@ Carbon's standard `Core` interfaces that will land directly in the existing
 non-safety design documents under `/docs/design/` (see
 [the proposal roadmap](proposal_roadmap.md#non-safety-docsdesign-updates)). It
 tracks how dereferencing, indexing, destruction, initialization, copying,
-moving, iteration, conversions, assignment, calls, and arithmetic, bitwise,
-comparison, and compound-assignment operators interact with
+moving, iteration, conversions, assignment, calls, arithmetic/bitwise/comparison
+and compound-assignment operators, member binding, common types, custom value
+representations, and standard marker/helper constraints interact with
 [place sets](../places.md), [mutability](../mutability.md),
 [safety effects](../safety_effects.md), and
 [initialization safety](../initialization.md). Full declarations of standard
@@ -46,9 +48,15 @@ for which interface names and annotations are provisional.
 
 ## `Core.Deref`
 
-`Core.Deref` implements `*` and `->`. The `const ref self` receiver below is a
-provisional const-preserving safety update to `Core.Deref`: built-in pointers
-preserve their place set and mutability, single owners such as
+`Core.Deref` implements `*` and `->`. Existing
+[dereferencing customization](/docs/design/values.md#dereferencing-customization)
+still sketches a stale `interface Pointer` (while
+`core/prelude/operators/deref.carbon` defines `Core.CppUnsafeDeref`), and
+pending proposal `#5389` did not migrate `Core.Deref` onto `Core.ExtType`, so
+safety updates to `Core.Deref` land in both `/docs/design/values.md` and
+`/docs/design/expressions/pointer_operators.md`. The `const ref self` receiver
+below is a provisional const-preserving safety update to `Core.Deref`: built-in
+pointers preserve their place set and mutability, single owners such as
 [`Core.Box`](../library_examples.md#corebox) implement
 `Op(const ref self) -> ^Elt ref T`, and multiple owners implement
 `Op(self) -> ^Q ref T` ([`Core.Rc`](../library_examples.md#corerc)) or
@@ -71,29 +79,72 @@ final impl forall [^A, T: type] ^A T* as Core.Deref where .Result = T {
 
 ## `Core.IndexWith` and `Core.IndirectIndexWith`
 
-Subscripting `a[i]` lowers to the extended-type interface
+Subscripting `a[i]` lowers in `#5389` to the extended-type interface
 `Core.IndexWithPrimitive(implicit_into anchor Self: Core.ExtType, implicit_into
-Subscript: Core.ExtType)` outputting
-`let implicit_from ResultExtType: Core.ExtType;` (carrying place sets and
-mutability/`shared` qualifiers on `Self` and `ResultExtType`). Owners such as
-`Core.Buf`, `Core.HeapArray`, and `Core.Array` implement `Core.IndexWith`
-(`At(self, i) -> ^Elts val T` and provisional const-preserving
-`Ref(const ref self, i) -> ^Elts ref T`, matching the `IndexValWith` +
-`IndexRefWith` named constraints), while non-owning views such as `Core.Str`,
-`Core.Slice`, and `Core.View` implement `Core.IndirectIndexWith`
-(`Ref(self, i) -> ^Elt ref T`, supplying `IndexWith` through interface
-variance).
+Subscript: Core.ExtType)` outputting `let implicit_from ResultExtType:
+Core.ExtType;` (extended by safety to carry place sets and mutability/`shared`
+qualifiers on `Self` and `ResultExtType`). Owners such as `Core.Buf`,
+`Core.HeapArray`, and `Core.Array` implement `Core.IndexValWith` (`At(self, i)
+-> ^Elts val T`) and `Core.IndexRefWith` (provisional const-preserving
+`Ref(const ref self, i) -> ^Elts ref T`), together satisfying the
+`Core.IndexWith` named constraint, while non-owning views such as `Core.Str`,
+`Core.Slice`, and `Core.View` implement `Core.IndirectIndexWith` (`Ref(self, i)
+-> ^Elt ref T`, supplying `Core.IndexValWith`, `Core.IndexRefWith`, and
+`Core.IndexWith` through interface variance). Note that `#5389`'s `IndexRefWith`
+hardcodes mutable, non-`shared` `ref` on both input (`require exttype(ref
+Self)`) and output (`where .ResultExtType = exttype(ref ElementType)`),
+`IndirectIndexWith` hardcodes mutable, non-`shared` `where .ResultExtType =
+exttype(ref ElementType)`, and `IndexValWith` hardcodes unannotated `exttype(val
+ElementType)` without place sets; safety must generalize both receiver
+qualifiers and return place sets / qualifiers so `const`, `shared`, and element
+place sets are preserved rather than stripped (Gaps `#14` and `#66`).
 
 ```carbon
-interface Core.IndexWith(SubscriptType: type) {
-  let ElementType: type;
-  fn At(self, subscript: SubscriptType) -> val ElementType;
-  fn Ref(const ref self, subscript: SubscriptType) -> ref ElementType;
+// `#5389` extended-type indexing primitive and named constraints (safety must
+// generalize receiver qualifiers on `IndexRefWith` and return place sets /
+// qualifiers on `IndexValWith`, `IndexRefWith`, and `IndirectIndexWith`):
+interface Core.IndexWithPrimitive(
+    implicit_into anchor Self: Core.ExtType,
+    implicit_into Subscript: Core.ExtType) {
+  let implicit_from ResultExtType: Core.ExtType;
+  fn Op(fwd self: Self, fwd subscript: Subscript) -> fwd ResultExtType;
 }
 
-interface Core.IndirectIndexWith(SubscriptType: type) {
+constraint Core.IndexValWith(SubscriptType: type) {
   let ElementType: type;
-  fn Ref(self, subscript: SubscriptType) -> ref ElementType;
+  require exttype(val Self) impls
+      Core.IndexWithPrimitive(exttype(val SubscriptType))
+      where .ResultExtType = exttype(val ElementType);
+  alias At = Core.ValSelf(Core.IndexWithPrimitive(
+      exttype(val SubscriptType))).Op;
+}
+
+constraint Core.IndexRefWith(SubscriptType: type) {
+  let ElementType: type;
+  require exttype(ref Self) impls
+      Core.IndexWithPrimitive(exttype(val SubscriptType))
+      where .ResultExtType = exttype(ref ElementType);
+  alias Ref = Core.RefSelf(Core.IndexWithPrimitive(
+      exttype(val SubscriptType))).Op;
+}
+
+constraint Core.IndexWith(SubscriptType: type) {
+  let ElementType: type;
+  match_first {
+    extend require impls Core.IndexRefWith(SubscriptType)
+        where .ElementType = ElementType;
+    extend require impls Core.IndexValWith(SubscriptType)
+        where .ElementType = ElementType;
+  }
+}
+
+constraint Core.IndirectIndexWith(SubscriptType: type) {
+  let ElementType: type;
+  require exttype(val Self) impls
+      Core.IndexWithPrimitive(exttype(val SubscriptType))
+      where .ResultExtType = exttype(ref ElementType);
+  alias Ref = Core.ValSelf(Core.IndexWithPrimitive(
+      exttype(val SubscriptType))).Op;
 }
 ```
 
@@ -123,7 +174,8 @@ double-free (Gap `#57`).
 ```carbon
 // Accepted `#7362` destructor family with provisional safety effects:
 private interface Core.SubobjectDestroy {
-  private final fn Op(ref self: partial Self) = "destroy.subobjects";
+  private final fn Op(ref self: partial Self)
+      invalidate(^self.owned.any) = "destroy.subobjects";
   friend Destroy;
 }
 
@@ -271,10 +323,16 @@ interface Core.Iterate {
 
 ## `Core.ImplicitAs` and `Core.AssignWith`
 
-`Core.ImplicitAsPrimitive`, `Core.AsPrimitive`, and `Core.UnsafeAsPrimitive`
-take `Dest: type` as input and produce `ResultExtType: Core.ExtType` (carrying
-place sets) as an associated output for both explicit and flow-sensitive
-conversions (see
+Pending proposal `#5389` defines `Core.ImplicitAsPrimitive` and
+`Core.AsPrimitive` (with named constraints `Core.ImplicitAs` and `Core.As`),
+while pending proposal `#7640` defines `Core.UnsafeAs` on `type` and leaves
+`Core.UnsafeAsPrimitive` as future work (requiring `Core.Copy` on synthesized
+`Core.UnsafeAs` implementations for `unsafe adapt` and `Core.MaybeUnformed(T)`
+until reconciled). Reconciling them into
+`Core.ImplicitAsPrimitive -> Core.AsPrimitive -> Core.UnsafeAsPrimitive` lets
+all three take `Dest: type` as input and produce `ResultExtType: Core.ExtType`
+(carrying place sets) as an associated output for both explicit and
+flow-sensitive conversions (see
 [`impl` selection and `Core.ImplicitAs`](../alias_tracking.md#impl-selection-and-coreimplicitas)),
 while `Core.ImplicitAs(Dest)` is the `exttype(val Self) -> exttype(var Dest)`
 named constraint. Likewise, `Core.AssignWithPrimitive(implicit_into U:
@@ -416,7 +474,7 @@ are needed.
 // Extended-type call interface, with `ResultExtReturn` carrying the return
 // `Core.ExtType` and `Core.Effect` (and future alternative return paths;
 // simplified signature):
-interface Core.CallPrimitive(implicit_into Self: Core.ExtType,
+interface Core.CallPrimitive(implicit_into anchor Self: Core.ExtType,
                              ... implicit_into each Arg: Core.ExtType) {
   let implicit_from ResultExtReturn: Core.ExtReturn;
   fn Op(fwd self: Self, ... fwd each arg: each Arg) -> fwd ResultExtReturn;
@@ -436,66 +494,163 @@ class Core.Effect;
 
 ## Operator interfaces
 
-Carbon's standard operator interfaces fall into three groups whose safety
+Pending proposal `#5389` already generalizes arithmetic, bitwise, comparison,
+and compound-assignment operators onto two tiers: `*Primitive` interfaces over
+`Core.ExtType` (targeted by operator rewrites) paired with type-level named
+constraints (leaving `Core.Inc` and `Core.Dec` unchanged). Their safety
 signatures must align with `Core.ExtType`, `Core.Effect`, and `Core.ExtReturn`:
 
 -   **Arithmetic and bitwise value operators**
     ([arithmetic extensibility](/docs/design/expressions/arithmetic.md#extensibility),
     [bitwise extensibility](/docs/design/expressions/bitwise.md#extensibility)):
-    `Core.Negate`, `Core.AddWith`, `Core.SubWith`, `Core.MulWith`,
-    `Core.DivWith`, `Core.ModWith`, `Core.BitComplement`, `Core.BitAndWith`,
-    `Core.BitOrWith`, `Core.BitXorWith`, `Core.LeftShiftWith`, and
-    `Core.RightShiftWith` (plus their single-type constraints `Core.Add`,
-    `Core.Sub`, `Core.Mul`, `Core.Div`, `Core.Mod`, `Core.BitAnd`,
-    `Core.BitOr`, `Core.BitXor`, `Core.LeftShift`, and `Core.RightShift`). Each
-    currently takes `self` (and `other: Other`) by value and returns an
-    associated `Result: type`.
+    `#5389` defines `Core.NegatePrimitive` (`anchor` on `Self`),
+    `Core.AddWithPrimitive`, `Core.SubWithPrimitive`, `Core.MulWithPrimitive`,
+    `Core.DivWithPrimitive`, `Core.ModWithPrimitive`,
+    `Core.BitComplementPrimitive` (`anchor`), `Core.BitAndWithPrimitive`,
+    `Core.BitOrWithPrimitive`, `Core.BitXorWithPrimitive`,
+    `Core.LeftShiftWithPrimitive` (`anchor`), and
+    `Core.RightShiftWithPrimitive` (`anchor`), each taking `fwd` `Core.ExtType`
+    operands (including `ref` operands such as `(ref out_stream) << x;`) and
+    outputting `default let implicit_from ResultExtType: Core.ExtType =
+    exttype(var Self.type)`. The type-level named constraints `Core.Negate`,
+    `Core.AddWith`..`Core.ModWith`, `Core.BitComplement`, and
+    `Core.BitAndWith`..`Core.RightShiftWith` (plus `Core.Add`..`Core.Mod` and
+    `Core.BitAnd`..`Core.RightShift`) pin `exttype(val Self)`,
+    `exttype(val U)`, and `exttype(var Result)`.
 -   **Comparison operators**
     ([comparison extensibility](/docs/design/expressions/comparison_operators.md#extensibility)):
-    `Core.EqWith` (`Equal`, `NotEqual`) and `Core.OrderedWith` (`Less`,
-    `LessOrEquivalent`, `Greater`, `GreaterOrEquivalent`, and `Compare`), plus
-    `Core.Eq` and `Core.Ordered`. Each currently takes `self` and `other: Other`
-    by value and returns `bool`.
+    `#5389` defines multi-method `Core.EqWithPrimitive` (`Equal`, `NotEqual`)
+    and `Core.OrderedWithPrimitive` (`Compare`, `Less`, `LessOrEquivalent`,
+    `Greater`, `GreaterOrEquivalent`) taking `fwd` `Core.ExtType` operands and
+    returning fixed `bool` / `Ordering`, paired with type-level named
+    constraints `Core.EqWith`, `Core.Eq`, `Core.OrderedWith`, and
+    `Core.Ordered`.
 -   **Compound-assignment, increment, and decrement operators**
     ([assignment extensibility](/docs/design/assignment.md#extensibility)):
-    `Core.AddAssignWith`, `Core.SubAssignWith`, `Core.MulAssignWith`,
-    `Core.DivAssignWith`, `Core.ModAssignWith`, `Core.BitAndAssignWith`,
-    `Core.BitOrAssignWith`, `Core.BitXorAssignWith`, `Core.LeftShiftAssignWith`,
-    `Core.RightShiftAssignWith`, `Core.Inc`, and `Core.Dec` (plus their
-    single-type constraints). Each takes `ref self` (and `other: Other` by value
-    for compound assignment). Because Carbon's
+    `#5389` defines `Core.AddAssignWithPrimitive`..`Core.ModAssignWithPrimitive`
+    and `Core.BitAndAssignWithPrimitive`..`Core.RightShiftAssignWithPrimitive`
+    taking `(ref self, fwd other: U)` (`implicit_into U: Core.ExtType`), paired
+    with type-level named constraints
+    `Core.AddAssignWith`..`Core.RightShiftAssignWith` and their single-type
+    constraints; `Core.Inc` and `Core.Dec` remain plain `fn Op(ref self)`
+    interfaces. Because Carbon's
     [default compound-assignment blanket](/docs/design/assignment.md#defaults)
-    lowers `a $= b;` to `*self = *self $ other;` through `Core.AssignWith`, and
-    in-place mutating implementations such as string append (`+=`) can
-    reallocate owned storage, compound-assignment interfaces cannot remain
-    effect-free once `Core.AssignWith` carries `invalidate(^self.owned.any)` or
-    an associated `Core.Effect`.
+    lowers `a $= b;` to `self = self $ other;` through `val`-only
+    `Core.AssignWith` (requiring copyable `Result` even when `self $ other`
+    produces a move-only `var Result` and dropping assignment invalidation
+    effects), and in-place mutating implementations such as string append (`+=`)
+    can reallocate owned storage, both the compound-assignment interfaces and
+    the default blanket need safety updates once `Core.AssignWithPrimitive`
+    carries `invalidate(^self.owned.any)` or an associated `Core.Effect`.
 
-> **Open question:** Across both the operator interfaces above and the
-> conversion, assignment, destruction, copying, moving, dereferencing,
-> subscripting, default-initialization, and iteration interfaces in this
-> document, which interfaces should:
+> **Open question:** Across both the operator interfaces above (now split by
+> `#5389` into `*Primitive` `Core.ExtType` interfaces and type-level named
+> constraints) and the conversion, assignment, destruction, copying, moving,
+> dereferencing, subscripting, default-initialization, and iteration interfaces
+> in this document, which interfaces should:
 >
 > 1.  Stay effect-free with plain `type` parameters and results,
 > 2.  Carry a fixed safety effect (such as `invalidate(^self.owned.any)` on
->     compound-assignment operators to match `Core.AssignWith`),
+>     compound-assignment operators to match `Core.AssignWith`, or
+>     `move_from(^self) move(^self, ^return)` on destructive `Core.Move`),
 > 3.  Expose a defaulted associated `Core.Effect` constant (for example,
->     defaulting to empty on pure operators while permitting external-owner
->     invalidation, `move`, pointer `[[overwrites]]`, or imported C++ `unknown`
->     effects on `Core.Destroy`, `Core.AssignWithPrimitive`, `Core.Move`,
->     compound assignment, or C++ overloaded operators), or
+>     defaulting to empty on pure `*Primitive` operators while permitting
+>     external-owner invalidation, `move`, pointer `[[overwrites]]`, or imported
+>     C++ `unknown` effects on `Core.Destroy`, `Core.Assign*WithPrimitive`,
+>     `Core.Inc`/`Core.Dec`, `Core.Iterate`, or C++ overloaded operators, while
+>     named constraints pin or bound `.Effect` for checked-generic ergonomics),
+>     or
 > 4.  Generalize onto `Core.ExtType` / `Core.ExtReturn` (for example, to return
 >     views or expression templates carrying place sets, accept consuming
->     `var other` operands, or pair return `Core.ExtType` with `Core.Effect`)?
+>     `var other` operands, or pair return `Core.ExtType` with `Core.Effect` on
+>     single-method value-returning `*Primitive` interfaces)?
 >
 > See
 > [extension: interface effects and associated effects](../higher_order_functions.md#extension-interface-effects-and-associated-effects).
+
+## Member binding, common types, custom value representations, and markers
+
+Four additional standard `Core` interface groups live in `/docs/design/` and
+`core/prelude/`:
+
+-   **`Core.MemberBind`, `Core.BindToVal`, and `Core.BindToRef`**
+    ([member binding interfaces](/docs/design/expressions/member_access.md#member-binding-interfaces)):
+    Pending proposal `#5389` replaces `Bind`, `BindToValue`, and `BindToRef`
+    with `Core.MemberBind(implicit_into LHS: Core.ExtType)` outputting
+    `let implicit_from ResultExtType: Core.ExtType;` plus the `Core.BindToVal`
+    and `Core.BindToRef` named constraints. Bound-method safety effects live on
+    `Core.CallPrimitive`, while `Core.MemberBind` itself must preserve `^lhs`
+    place sets and `const`/`shared` qualifiers on `ResultExtType` (`#5389`'s
+    `Core.BindToRef` currently hardcodes mutable non-`shared` `ref` on both
+    input `Core.MemberBind(exttype(ref T))` and output
+    `where .ResultExtType = exttype(ref Result)`, and `Core.BindToVal` hardcodes
+    unannotated `exttype(val Result)` without place sets, paralleling
+    `Core.IndexRefWith` and `Core.IndexValWith` in Gaps `#14` and `#66`).
+
+    ```carbon
+    // `#5389` member-binding baseline (safety must generalize `BindToRef`'s
+    // `ref` input/output qualifiers and `BindToVal`/`BindToRef` return place
+    // sets):
+    interface Core.MemberBind(implicit_into LHS: Core.ExtType) {
+      let implicit_from ResultExtType: Core.ExtType;
+      fn Op(self, fwd lhs: LHS) -> fwd ResultExtType;
+    }
+
+    constraint Core.BindToVal(T: type) {
+      let Result: type;
+      extend require impls Core.MemberBind(exttype(val T))
+          where .ResultExtType = exttype(val Result);
+    }
+
+    constraint Core.BindToRef(T: type) {
+      let Result: type;
+      extend require impls Core.MemberBind(exttype(ref T))
+          where .ResultExtType = exttype(ref Result);
+    }
+    ```
+
+-   **`Core.CommonType`, `Core.CommonTypeWith`, and
+    `Core.SymmetricCommonTypeWith`**
+    ([finding a common type](/docs/design/expressions/if.md#finding-a-common-type)):
+    Compile-time-only type unification (`Core.CommonType` is a named
+    `constraint`, `Core.CommonTypeWith` is the customizable `interface`, and
+    `Core.SymmetricCommonTypeWith` is a non-exported implementation-detail
+    `interface`, all with no runtime methods and unchanged in `#5389`). Safety
+    requires built-in pointer-union `Core.CommonTypeWith` implementations for
+    `^A T*` / `^B T*` (including `const` promotion) so conditional expressions
+    such as `if cond then &a else &b` compute `^(a, b) T*` when neither pointer
+    converts implicitly to the other.
+
+-   **`Core.ReferenceImplicitAs`**
+    ([value representation and customization](/docs/design/values.md#value-representation-and-customization)):
+    Customizes `value_rep = T;` by converting a reference to a custom value
+    representation (`fn Convert(ref self: const Self) -> T;`). Under memory
+    safety, the returned view type must tie its place set and `const`/`shared`
+    qualifiers to `^self` (for example, `String` -> `Core.Str(^self.Elts)`),
+    requiring `Core.ExtType` or place-set parameterization on the conversion
+    output.
+
+-   **Pure type markers and `#5389` `Core.ExtType` helper constraints:**
+    Compile-time marker interfaces with no methods (`Core.IntFitsIn`,
+    `Core.FloatFitsIn`, `Core.Data`, and `Core.CompatibleWith` -- the last
+    already excluding `unsafe adapt` chains in `#7640`) require no safety-effect
+    changes. `#5389`'s `Core.ExtType` helper constraints (`Core.ConvertsInto`,
+    `Core.ConvertsFrom`, `Core.NoValExtType`, `Core.NoRefExtType`,
+    `Core.NoVarExtType`, `Core.NoCompileTimeExtType`, `Core.NoRunTimeExtType`,
+    `Core.ValSelf`, `Core.RefSelf`, and `Core.VarSelf`) extend to account for
+    erased place-set, `const`, and `shared` qualifiers carried by
+    `Core.ExtType`.
 
 ## Future work
 
 -   _By-reference and non-copyable iteration._ Extending `Core.Iterate` (or
     adding companion interfaces) to yield `ref` elements with place-set tracking
     over views and non-copyable containers.
+-   _User-defined sum types (`Core.Match`)._ Extending the unimplemented
+    [user-defined sum types](/docs/design/sum_types.md#user-defined-sum-types)
+    sketch (`Core.Match`, `BaseContinuation`, `Continuation`) to support
+    `Self: Core.ExtType` and effect-parameterized continuations returning
+    `Core.ExtReturn` (`choice` itself remains a built-in language construct).
 -   _Alternative return paths in `Core.ExtReturn`._ Generalizing
     `Core.ExtReturn` from a single `(Core.ExtType, Core.Effect)` pair to sums of
     `(ExtType_i, Effect_i)` return alternatives (see
@@ -517,6 +672,8 @@ TODO: Add links to alternatives considered.
 -   Proposal
     [#702: Comparison operators](https://github.com/carbon-language/carbon-lang/pull/702)
 -   Proposal
+    [#911: Conditional expressions](https://github.com/carbon-language/carbon-lang/pull/911)
+-   Proposal
     [#1083: Arithmetic](https://github.com/carbon-language/carbon-lang/pull/1083)
 -   Proposal
     [#1178: Rework operator interfaces](https://github.com/carbon-language/carbon-lang/pull/1178)
@@ -526,6 +683,8 @@ TODO: Add links to alternatives considered.
     [#2274: Subscript syntax and semantics](https://github.com/carbon-language/carbon-lang/pull/2274)
 -   Proposal
     [#2511: Assignment statements](https://github.com/carbon-language/carbon-lang/pull/2511)
+-   Proposal
+    [#3720: Member binding operators](https://github.com/carbon-language/carbon-lang/pull/3720)
 -   (Pending) proposal
     [#5389: Generic across extended types](https://github.com/carbon-language/carbon-lang/pull/5389)
 -   Proposal
@@ -536,6 +695,8 @@ TODO: Add links to alternatives considered.
     [#7381: Adopt `ref` in `Core.Iterate.Next`](https://github.com/carbon-language/carbon-lang/pull/7381)
 -   (Pending) proposal
     [#7640: Reworking unformed state](https://github.com/carbon-language/carbon-lang/pull/7640)
+-   Proposal
+    [#7697: Updates to member access](https://github.com/carbon-language/carbon-lang/pull/7697)
 -   Proposal
     [#8110: Remove `bound`](https://github.com/carbon-language/carbon-lang/pull/8110)
 -   Proposal

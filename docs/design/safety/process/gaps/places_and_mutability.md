@@ -67,8 +67,11 @@ var m: Core.Arc(SyncState) = ...; BypassLock(ref m);    // Bypasses mutex.
 ```
 
 Separately, `Core.Deref.Op` declares `const ref self` while `^A T*`, `Core.Rc`,
-and `Core.Arc` implement value `self`, and `shared ^A T*` lacks a `Core.Deref`
-implementation.
+and `Core.Arc` implement value `self`, `shared ^A T*` lacks a `Core.Deref`
+implementation, and pending proposal `#5389`'s `Core.IndexRefWith`,
+`Core.IndirectIndexWith`, and `Core.MemberBind` / `Core.BindToRef` hardcode
+mutable non-`shared` `ref` qualifiers (and unannotated return extended types
+without place sets).
 
 **What to resolve:** Specify interface/`impl` matching rules for return
 mutability and `shared`, define how `self`'s erased external place sets carry

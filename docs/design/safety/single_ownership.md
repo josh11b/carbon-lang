@@ -507,6 +507,8 @@ TODO: Add links to alternatives considered.
 ## References
 
 -   Proposal
+    [#7362: Regularise Carbon destructors](https://github.com/carbon-language/carbon-lang/pull/7362)
+-   Proposal
     [#8118: Memory safety intro](https://github.com/carbon-language/carbon-lang/pull/8118)
 -   (Pending) proposal
     [#8336: `Core` library keyword aliases](https://github.com/carbon-language/carbon-lang/pull/8336)

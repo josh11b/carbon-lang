@@ -70,7 +70,7 @@ annotations and several library types remain provisional:
 | Category | Accepted or existing Carbon | Provisional safety or library spellings |
 | :-- | :-- | :-- |
 | Types and aliases | `Core.Str` (`str`), `Core.Optional`, `Core.MaybeUnformed`, `Core.Array` (`array(T, N)`), `Core.Int`, `Core.IntLiteral`, `Core.CppCompat.VoidBase`, `Core.CppCompat.NullptrT` | `Core.StrBuf` (`strbuf`), `Core.Buf` (`buf`), `Core.Box` (`box`), `Core.Map` (`map`), `Core.Set` (`set`), `Core.Slice`, `Core.View`, `Core.RelBuf`, `Core.BufWriter`, `DefaultBoxDeallocate`, `DefaultHasher`, `Core.UnsafeHeapArray`, `Core.HeapArray`, `Matrix`, `RingBuffer`, `RingQueue`, `BumpArenaAllocatorTrivialDestroy`, `BumpArenaAllocator`, `Core.Rc`, `Core.Arc`, `Core.Storage`, `Core.Mutex`, `Core.Atomic`, `Core.AtomicInt`, `OnceCell`, `Core.ThreadLocal`, `Core.CppCompat.Const` |
-| Interfaces and helpers | `Core.Deref`, `Core.IndexWith`, `Core.IndirectIndexWith`, `Core.Copy`, `Core.Default`, `Core.UnformedInit`, `Core.Iterate`, `Core.ImplicitAs`, `Core.AssignWith`, `Core.Call`, `Core.Destroy`, `Core.SubobjectDestroy`, `Core.StaticDestroy`, `Core.TrivialDestroy`, `Core.DynamicDestroy` | `Core.ExtType`, `Core.AsPrimitive`, `Core.ImplicitAsPrimitive`, `Core.UnsafeAsPrimitive`, `Core.AssignWithPrimitive`, `Core.IndexWithPrimitive`, `Core.IndexValWith`, `Core.IndexRefWith`, `Core.CallPrimitive`, `Core.DefaultOrUnformed`, `Core.UnformedInvalid`, `Core.UnformedNoop`, `Core.IsUnformed`, `Core.UnformedHardenInit`, `Core.UnformedHarden`, `Core.AssignUnformedWith`, `Core.AssignUnformedWithPrimitive`, `Core.AssignUnformed`, `Core.AssignToUnformedWith`, `Core.AssignToUnformedWithPrimitive`, `Core.AssignDefaultOrUnformedWith`, `Core.AssignDefaultOrUnformedWithPrimitive`, `Core.MakeUnformed`, `Core.MakeUnformedHeapArray`, `Core.MakeUnformedUnsafeHeapArray`, `Core.Destroy` trailing safety effects, `unsafe Core.StaticDestroy`, `Core.Move`, `Core.ExtReturn`, `Core.Effect`, `Core.ThreadGuard`, `BoxDeallocate`, `Allocator.Delete`, `CreateThread`, `Callback(`...`)`, `Core.CppCompat.NonConst` |
+| Interfaces and helpers | `Core.IndexWith`, `Core.IndirectIndexWith`, `Core.Copy`, `Core.Default`, `Core.UnformedInit`, `Core.Iterate`, `Core.ImplicitAs`, `Core.AssignWith`, `Core.Call`, `Core.Destroy`, `Core.SubobjectDestroy`, `Core.StaticDestroy`, `Core.TrivialDestroy`, `Core.DynamicDestroy` | `Core.Deref`, `Core.ExtType`, `Core.AsPrimitive`, `Core.ImplicitAsPrimitive`, `Core.UnsafeAsPrimitive`, `Core.AssignWithPrimitive`, `Core.IndexWithPrimitive`, `Core.IndexValWith`, `Core.IndexRefWith`, `Core.CallPrimitive`, `Core.DefaultOrUnformed`, `Core.UnformedInvalid`, `Core.UnformedNoop`, `Core.IsUnformed`, `Core.UnformedHardenInit`, `Core.UnformedHarden`, `Core.AssignUnformedWith`, `Core.AssignUnformedWithPrimitive`, `Core.AssignUnformed`, `Core.AssignToUnformedWith`, `Core.AssignToUnformedWithPrimitive`, `Core.AssignDefaultOrUnformedWith`, `Core.AssignDefaultOrUnformedWithPrimitive`, `Core.MakeUnformed`, `Core.MakeUnformedHeapArray`, `Core.MakeUnformedUnsafeHeapArray`, `Core.Destroy` trailing safety effects, `unsafe Core.StaticDestroy`, `Core.Move`, `Core.ExtReturn`, `Core.Effect`, `Core.ThreadGuard`, `BoxDeallocate`, `Allocator.Delete`, `CreateThread`, `Callback(`...`)`, `Core.CppCompat.NonConst` |
 | Syntax and annotations | `ref`, `val`, `var`, `choice`, `adapt`, conditional methods | `fwd`, `exttype(`...`)`, `exttypeof(`...`)`, `implicit_into`, `implicit_from`, `call(`...`)` / `call[val/ref/var](`...`)`, `unsafe as`, `unsafe adapt`, `unsafe interface`, `unsafe impl`, `private` interface members, place-set `const` / `mutable` / `of`, `^A`, `^unsafe`, `^return`, `alias ^X =` ..., `^A.(as T)`, `disjoint owned`, `may_overlap owned`, `unsafe disjoint owned`, `abstract`, `shared`, `guarded ^Guarded;`, `guarded(`...`)`, `~`, `unsafe fn`, prefix `unsafe`, `unsafe=`, `init(ref storage) =` ..., trailing `invalidate(`...`)` / `move(`...`)` / `mix(`...`)` / `shared(`...`)`, `E(^y)`, `effect(E)`, `- invalidate(`...`)`, `^F f: FT`, `[[overwrites]]`, `[[ignores]]`, `[[disjoint]]`, `where locked(`...`)` / `where readlocked(`...`)`, `if let`, leading-dot `.Make(`...`)` / `.Unset`, class-parameter defaults |
 
 The declarations follow three simplifying conventions:
@@ -369,8 +369,8 @@ class Core.Box(T: Core.Destroy,
     fn Op(const ref self) -> ^Elt ref T;
   }
 
-  // Provisional move-only `var other: Self` extension of `Core.AssignWith`:
-  impl as Core.AssignWith(Self) {
+  // Move-only `var other: Self` assignment:
+  impl as Core.AssignWithPrimitive(exttype(var Self)) {
     fn Op(ref self, var other: Self) invalidate(^Elt.any);
   }
 
@@ -520,8 +520,10 @@ class Core.HeapArray(T: Core.Destroy) {
 
   fn AsSlice(const ref self) -> Core.Slice(^Elts T);
 
-  impl as Core.IndexWith(i32) where .ElementType = T {
+  impl as Core.IndexValWith(i32) where .ElementType = T {
     fn At(self, subscript: i32) -> ^Elts val T { return self.Val(subscript); }
+  }
+  impl as Core.IndexRefWith(i32) where .ElementType = T {
     fn Ref(const ref self, subscript: i32) -> ^Elts ref T {
       return self.Ref(subscript);
     }
@@ -636,8 +638,10 @@ class Core.Buf(T: Core.Move) {
       (^S ref self, ^COMPARE compare: FT)
       effect(E) invalidate(^S.Elts.any);
 
-  impl as Core.IndexWith(i32) where .ElementType = T {
+  impl as Core.IndexValWith(i32) where .ElementType = T {
     fn At(self, subscript: i32) -> ^Elts val T { return self.Val(subscript); }
+  }
+  impl as Core.IndexRefWith(i32) where .ElementType = T {
     fn Ref(const ref self, subscript: i32) -> ^Elts ref T {
       return self.Ref(subscript);
     }
@@ -1054,8 +1058,8 @@ class Core.Optional(T: Core.Destroy) {
   // Destroys any active value and sets `self` to `.None`.
   fn Reset(ref self) invalidate(^Elt.any);
 
-  // Provisional move-only `var other: Self` extension of `Core.AssignWith`:
-  impl as Core.AssignWith(Self) {
+  // Move-only `var other: Self` assignment:
+  impl as Core.AssignWithPrimitive(exttype(var Self)) {
     fn Op(ref self, var other: Self) invalidate(^Elt.any);
   }
 
@@ -1174,8 +1178,8 @@ class Core.Storage(T: type) {
   // Initialized directly through the placeholder raw-storage operator:
   //   `init(ref storage) = <initializing expression>;`
   // Converted to `ref T` by way of `storage unsafe as T`.
-  // Destroyed explicitly through `Core.Destroy` (or
-  // `unsafe Core.StaticDestroy(ref (storage unsafe as T))`).
+  // Destroyed explicitly through
+  // `unsafe Core.StaticDestroy(ref (storage unsafe as T))`.
 }
 ```
 
@@ -1193,8 +1197,10 @@ class Core.Array(T: type, N: Core.IntLiteral) {
   // Member place set covering inline element subobjects:
   let ^Elts of T;
 
-  impl as Core.IndexWith(i64) where .ElementType = T {
+  impl as Core.IndexValWith(i64) where .ElementType = T {
     fn At(self, subscript: i64) -> ^Elts val T;
+  }
+  impl as Core.IndexRefWith(i64) where .ElementType = T {
     fn Ref(const ref self, subscript: i64) -> ^Elts ref T;
   }
 

@@ -476,7 +476,10 @@ Three contradictions break explicit and polymorphic destruction:
 
 2.  **`abstract` base classes cannot be boxed:**
     [Issue #6161](https://github.com/carbon-language/carbon-lang/issues/6161)
-    omits `Core.Destroy` on `abstract` non-`partial` classes, yet `Core.Box`
+    and accepted
+    [proposal #7362](https://github.com/carbon-language/carbon-lang/pull/7362)
+    (`docs/design/values.md#coresubobjectdestroy` on `trunk`) omit
+    `Core.Destroy` on `abstract` non-`partial` classes, yet `Core.Box`
     constrains `T: Core.Destroy`, breaking `Core.Box(BaseTask(^context.count))`
     in [inheritance.md](../../inheritance.md#the-type-erasure-problem).
 

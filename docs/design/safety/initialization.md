@@ -1126,8 +1126,9 @@ fn Emplace(ref storage: Core.Storage(box(i32))) {
 }
 ```
 
-Destroying raw storage uses the `Core.Destroy` interface, and converting
-`ref Core.Storage(T)` to `ref T` requires `unsafe as`.
+Explicitly destroying an initialized object in raw storage uses
+`unsafe Core.StaticDestroy` after converting `ref Core.Storage(T)` to `ref T`
+with `unsafe as`.
 
 > **Open questions:**
 >
@@ -1191,6 +1192,8 @@ TODO: Add links to additional alternatives considered.
     [#257: Initialization of memory and variables](https://github.com/carbon-language/carbon-lang/pull/257)
 -   (Pending) proposal
     [#5389: Generic across extended types](https://github.com/carbon-language/carbon-lang/pull/5389)
+-   Proposal
+    [#7362: Regularise Carbon destructors](https://github.com/carbon-language/carbon-lang/pull/7362)
 -   (Pending) proposal
     [#7640: Reworking unformed state](https://github.com/carbon-language/carbon-lang/pull/7640)
 -   Proposal

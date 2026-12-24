@@ -850,12 +850,12 @@ fn TypeConfusionUb() {
 
 Separately,
 [initialization.md](../../initialization.md#double-initialization-and-raw-storage-initialization)
-and [library_examples.md](../../library_examples.md#corestorage) state that raw
-storage is destroyed with `Core.Destroy`, contradicting
-[library_examples.md](../../library_examples.md#corestorage)'s own comment that
-`Core.Storage(T)` does not automatically run `T`'s destructor (trivial
-`Core.Destroy`, while explicit payload teardown requires
-`unsafe Core.StaticDestroy` or `unsafe Core.DynamicDestroy`).
+and [library_examples.md](../../library_examples.md#corestorage) describe
+destroying raw storage explicitly through
+`unsafe Core.StaticDestroy(ref (storage unsafe as T))` (while `Core.Storage(T)`
+itself has trivial `Core.Destroy`), which still emits only
+`invalidate(^x.owned.any)` rather than invalidating `^storage.Elt` itself (and
+omits `Core.DynamicDestroy` for polymorphic payloads).
 
 **What to resolve:** Add owned place-set tracking and invalidation to
 `Core.Storage(T)` (including `storage unsafe as T`), clarify explicit payload
