@@ -76,8 +76,8 @@ a design rule, library signature, or gap fix:
     polarity, and `Core.DynamicDestroy`.
 8.  **Flow sensitivity and two-pass checking:** Take the address (`&p`) of a
     local pointer with an omitted place set, test loop back-edges and
-    control-flow joins, and check that pass-1 `impl` selection and templates
-    rely only on static types.
+    control-flow joins, and check that typecheck-pass `impl` selection and
+    templates rely only on static types.
 9.  **Initialization, unformed state, and leaks:** Test `~` / `move_from` on
     locals, fields, and non-singleton `ref`s; `Core.MaybeUnformed(T)` adapter
     conversions; `Core.Destroy` and `Core.AssignWith` on unformed or
@@ -165,12 +165,16 @@ a design rule, library signature, or gap fix:
     check scoped to that mechanism and its interactions before closing. Run
     `./scripts/jj_prek.sh --files <modified files>` while iterating per
     [the prek skill](/.agents/skills/prek/SKILL.md) until clean (wrapping
-    Markdown lines to 80 characters when editing to avoid `rumdl` re-runs).
+    Markdown lines to `<= 78` characters on initial edits, never starting a
+    wrapped continuation line with `+` or `-`, avoiding prepositions rewritten
+    by `check-google-doc-style`, and avoiding wrapped `||` lines to prevent
+    `rumdl` re-runs).
 
 ## Workflow 2: Audit cross-document consistency and soundness
 
-1.  **Shard by orthogonal invariant, not only by file:** Assign separate passes
-    for:
+1.  **Shard by orthogonal invariant, not only by file:** Delegate broad
+    read-only inventory passes to read-only subagents so raw file reads do not
+    fill the main conversation's context, assigning separate passes for:
     -   Syntax and grammar versus `toolchain/lex/` and `toolchain/parse/`.
     -   [core_interfaces.md](core_interfaces.md) and
         [library_examples.md](../library_examples.md) declarations versus topic
@@ -247,11 +251,14 @@ constraints:
     [soundness_gaps.md](soundness_gaps.md) with the proposal it blocks, or mark
     it explicitly as a documented open question deferred past that proposal.
 
-Adversarially check the DAG in a fresh context for cycles, unintroduced
-normative forward concepts or links, parallel-branch file conflicts, orphan
-`decisions/` packets, incoherent grab-bag slices or decision-density spikes
-(`>= 7` new decisions or multiple orthogonal topics in one PR), and late-stage
-gaps that retroactively invalidate early mechanism proposals.
+Run `python3 docs/design/safety/process/validate_roadmap.py` first to verify
+mechanical invariants (DAG acyclicity, transitive reduction, prerequisite
+alignment, `decisions/` coverage, soundness-gap symmetry, and card/table
+arithmetic), then adversarially check the DAG in a fresh context for
+unintroduced normative forward concepts or links, parallel-branch file
+conflicts, incoherent grab-bag slices or decision-density spikes (`>= 7` new
+decisions or multiple orthogonal topics in one PR), and late-stage gaps that
+retroactively invalidate early mechanism proposals.
 
 ## Workflow 4: Draft and verify an incremental proposal
 

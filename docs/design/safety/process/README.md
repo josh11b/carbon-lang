@@ -86,8 +86,11 @@ Work proceeds in three stages:
 
 Scope each conversation to a single gap cluster, proposal, or external PR
 review; checkpoint [trajectories.md](trajectories.md) and start a fresh session
-when switching workstreams so context stays small. Load context in this order
-to stay grounded without exhausting context:
+when switching workstreams so context stays small. Delegate broad initial
+multi-file read-only audits or cross-document searches to a read-only subagent
+so raw file reads do not exhaust the main conversation's context, and spell out
+session-local shorthand and planned proposal IDs on first mention in a fresh
+session. Load context in this order to stay grounded without exhausting context:
 
 1.  This document ([README.md](README.md)) for directory roles, authority rules,
     and sync obligations.
@@ -110,7 +113,7 @@ document. Every subdirectory holds working or historical material.
 | :--- | :--- | :--- | :--- |
 | `docs/design/safety/*.md` except `test_cases.md` (21 files) | Landing-target specification docs (`README.md`, `terminology.md`, mechanisms, categories, interop, `library_examples.md`) | Yes | Yes, when already on `trunk` or introduced by the proposal or its prerequisites (plus `/docs/design/`, `/docs/project/`, accepted proposals, and public specs) |
 | `docs/design/safety/test_cases.md` | Landing-target regression and implementation test suite (lands last as a plain non-proposal PR; currently holds temporary links into `process/`, `decisions/`, and `units/` that must be stripped before landing) | Yes | **No** from earlier specification docs or earlier proposals |
-| `docs/design/safety/process/` | Working process docs, invariants, playbooks, [soundness_gaps.md](soundness_gaps.md) (index) + `gaps/` (per-topic files and [gaps/resolved.md](gaps/resolved.md)), [core_interfaces.md](core_interfaces.md) (staging manifest for non-safety `/docs/design/` interface updates), [trajectories.md](trajectories.md) + `trajectories/` (historical archives), [proposal_roadmap.md](proposal_roadmap.md) | Yes | **No** |
+| `docs/design/safety/process/` | Working process docs, invariants, playbooks, [soundness_gaps.md](soundness_gaps.md) (index) + `gaps/` (per-topic files and [gaps/resolved.md](gaps/resolved.md)), [core_interfaces.md](core_interfaces.md) (staging manifest for non-safety `/docs/design/` interface updates), [trajectories.md](trajectories.md) + `trajectories/` (historical archives), [proposal_roadmap.md](proposal_roadmap.md) + [validate_roadmap.py](validate_roadmap.py) | Yes | **No** |
 | `docs/design/safety/decisions/` | Decision and provenance ledger staging proposal `Alternatives considered` sections (see [decisions/README.md](../decisions/README.md)) | Yes | **No** |
 | `docs/design/safety/units/` | Frozen historical safety units and Google Doc provenance index (see [units/index.md](../units/index.md)) | **Frozen** | **No** — link public Google Doc URLs instead |
 | `docs/design/safety/presentation/`, `model_1_ante/`, `model_2_effects/` | Superseded models and talk slides | Read-only | **No** |
