@@ -666,18 +666,35 @@ these rules:
     `ref Core.MaybeUnformed(U) -> ref Core.MaybeUnformed(Core.MaybeUnformed(U))`)
     still require `move_from` to demote the caller's flow state (and directly
     invalidate `^P` handles on non-`Core.MaybeUnformed` `T` places).
--   **Single-layer `F(P)` safe-adapter equivalence and deeper `P_inner`
-    tracking (`2026-12-24`):** Defining _safe-adapter equivalence_ as same type
-    or connected solely by safe `adapt`/`extend adapt` chains (excluding
-    `unsafe adapt` and base/derived inheritance) ensures `=` and singleton typed
-    `init(^param)` proving formed `X` mark tracked target place `P` _definitely
-    initialized_ iff `X` is safe-adapter equivalent to `F(P)`, while inner
-    `Core.MaybeUnformed(U)` views (`w as Core.MaybeUnformed(U)`,
-    `outer as Core.MaybeUnformed(U)`) are tracked as distinct deeper places
-    `P_inner` with `F(P_inner) = U` (starting _maybe unformed_). Reverse
-    safe-adapter writes `(m as WrapMaybe) = `... dispatch `=` at formed
-    `WrapMaybe` (Rule 1, emitting `invalidate(^m.owned.any)`) while demoting `m`
-    and requiring `move_from(^m)` when caller-reachable.
+-   **Single-layer `F(P)` compatibility, exact-unformed-state check, and
+    forward/reverse adapter tracking (`2026-12-24`, updated `2026-12-25` to
+    align with PR `#7640` `8969604e`):** Replacing narrow safe-adapter
+    equivalence with _same-layer compatibility_ (requiring identical place sets
+    and qualifiers on pointers and external place-set parameters, crossing no
+    `unsafe adapt` or base/derived) paired with the _exact-unformed-state check_
+    (requiring `T` to share an exact unformed state with `P`'s declared type or
+    `F(P)` across mutable and non-_definitely initialized_ read-only
+    `T -> Core.MaybeUnformed(T)` conversions without `Core.Copy`/`ImplicitAs`,
+    non-`Core.MaybeUnformed` unformed/maybe-unformed `=` exempting Rule 2
+    destructive-move dead storage and reverse casts, non-destructive `~`, and
+    non-`Core.MaybeUnformed` `move_from`, while stopping `P`
+    resolution at the innermost tracked `Core.MaybeUnformed` place `P_inner` so
+    adapter unwraps like `((w as Core.MaybeUnformed(U)) as U)` and
+    triple-nested `Core.MaybeUnformed` keep working) closes cross-instantiation
+    `C(A)`/`C(B)` unformed-read exploits and cross-place-set/qualifier pointer
+    cast exploits (`(p as const ^c i32*) = &c`) while allowing same-place-set
+    compatible pointer init (`(p as ^a AliasInt*) =` ...). On forward adapter
+    views `w as Core.MaybeUnformed(U)` (permitted on non-dead-storage
+    delegating adapters and _uninitialized_ `Core.DefaultOrUnformed &
+    Core.CompatibleWith(Core.MaybeUnformed(U))` generics), mutable operations
+    transition `w` to _definitely initialized_ (preventing destructor skip on
+    previously _definitely unformed_ `w`), force reachable preceding `~w` and
+    any `~P_inner` to be non-destructive (preventing double-free), and
+    translate `move_from(^P_inner)` into `invalidate(^w.owned.any)` (keeping
+    `w` formed while invalidating inner handles). Reverse safe-adapter writes
+    `(m as WrapMaybe) = `... dispatch `=` at formed `WrapMaybe` (Rule 1,
+    emitting `invalidate(^m.owned.any)`) while transitioning `m` to _maybe
+    unformed_ and requiring `move_from(^m)` when caller-reachable.
 -   **Built-in only (not `Core.ImplicitAs(T)`):** Keeping
     `Core.MaybeUnformed(T)` from implementing `Core.ImplicitAs(T)` prevents
     checked generics (`fn G[U: Core.ImplicitAs(T)](u: U) -> T`) from bypassing
@@ -823,13 +840,31 @@ packets above):
     (remaining mandatory for built-in, trivial, transitively synthesized
     composite, and Arm 3/4 `Core.IsUnformed`/`Core.UnformedNoop` + `Core.Move`
     targets such as `Core.Box` and `PairOfBoxes`).
--   **Byte-complete hardening fill inside `StructT` and synthesis coherence:**
+-   **Byte-complete hardening fill inside `StructT`, all-or-nothing
+    `Core.IsUnformed` synthesis, delegating types, and atomic exclusions
+    (`2026-12-24`, updated `2026-12-25` to align with PR `#7640` `8969604e`):**
     Strengthened automatic hardening fill to cover indeterminate bytes inside
-    `StructT` fields as well as padding and non-`StructT` bytes; aligned
-    `Core.UnformedHarden` forward-decl / `match_first` synthesis (requiring
-    all-synthesized or all-custom `Core.IsUnformed` per `match_first` block) and
-    absent-result coherence poisoning on guard queries and optional pre-flow
-    lookups.
+    `StructT` fields as well as padding and non-`StructT` bytes (using hardened
+    lowering for Carbon-defined runtime `Op`, witness-carried hardened entry
+    points for checked generics, and equivalent guarantees from opaque C++
+    TUs); switched `Core.IsUnformed` synthesis to all-or-nothing per root type
+    with same-file root anchoring for all six unformed-state interfaces,
+    enclosing/redeclaring `[final] match_first` arm-position placement, banned
+    overlapping `Core.UnformedNoop` with `Core.UnformedInvalid`/`IsUnformed`
+    (even within one `match_first`), and completion-time verification; added
+    `StructT = {}` on `Core.MaybeUnformed(T)`, _delegating types_ (eligible as
+    `Core.UnformedNoop` participating fields and composite no-op members, never
+    non-participating/`unsafe adapt` targets), `Core.DestroyPrimitive`-gated
+    no-op `Core.SubobjectDestroy`, checked-generic `Core.TrivialDestroy`
+    (requiring `Core.Destroy`), and `Effect(^self) = invalidate(^self.Elt.any)`
+    on `Core.MaybeUnformed(T)`'s `"no_op"` `Core.TrivialDestroy` arm; added
+    unconditional pre-flow `Core.UnformedHardenInit` (and `~x`
+    `Core.UnformedInit`/`Core.UnformedHardenInit`) lookups with concrete and
+    symbolic present-and-absent poisoning; and excluded `Core.Atomic`,
+    `Core.AtomicInt`, `Core.Mutex`, C++ atomics (`std::atomic<T>`,
+    `std::atomic_flag`, `_Atomic`, `atomic_flag`), C++ reference types, and C++
+    classes/unions with transitive atomic/`const`/reference subobjects from
+    `Core.UnformedInit` synthesis and `StructT`.
 
 ### Agent analysis
 
@@ -839,17 +874,19 @@ soundness and checked-generics refinements folded into
 [core_interfaces.md](../process/core_interfaces.md), and
 [library_examples.md](../library_examples.md):
 
--   **Typed singleton `init(^param)`, single-layer `F(P)` safe-adapter
-    equivalence, and two-type `impl` lookup guard:** Restricting `init(^param)`
-    to parameters syntactically typed `Core.MaybeUnformed(X)`, requiring `X` to
-    be safe-adapter equivalent to `P`'s target formed type `F(P)` across `=` and
-    singleton `init(^param)` (with transition-to-unformed demotion, live-handle
-    invalidation, and `move_from` on mutable `m as WrapMaybe`, nested
+-   **Typed singleton `init(^param)`, single-layer `F(P)` same-layer
+    compatibility, and two-type `impl` lookup guard:** Restricting
+    `init(^param)` to parameters syntactically typed `Core.MaybeUnformed(X)`,
+    requiring `X` to be same-layer compatible with `P`'s target formed type
+    `F(P)` across `=` and singleton `init(^param)` (with transition-to-unformed
+    demotion, live-handle invalidation, and `move_from` on mutable
+    `m as WrapMaybe`, nested
     `ref Core.MaybeUnformed(Core.MaybeUnformed(U))`, and overlapping outer-place
-    writes), and excluding interfaces with covariant `Self` outputs (including
-    `init(^param)` on `Core.MaybeUnformed(Self)`) from restrictive-to-uncertain
-    two-type `impl` lookup closes nested `Core.MaybeUnformed` and safe-adapter
-    unformed-minting bypasses.
+    writes, plus the exact-unformed-state check on unformed/maybe-unformed
+    operations), and excluding interfaces with covariant `Self` outputs
+    (including `init(^param)` on `Core.MaybeUnformed(Self)`) from
+    restrictive-to-uncertain two-type `impl` lookup closes nested
+    `Core.MaybeUnformed` and safe-adapter unformed-minting bypasses.
 -   **Non-escaping `ref self` on `Core.AssignUnformedWith(U).Op`:** Requiring
     unannotated `ref self` and function-scoped non-escaping `^self` (cannot
     widen into `Op`'s `^default`/`^any` or any place set surviving `Op`) makes
@@ -989,10 +1026,19 @@ folded into
     overlapping untracked/escaped storage), and function-exit escape covers all
     caller-reachable places (including `guarded` fields modified under
     `where locked(`...`)`).
--   **Sink check before definite-init kill and value-return fill contract:**
-    Rule 3 `=` and singleton `init(^p)` evaluate `rhs` and check Sink 4 before
-    clearing `reaching_unformed(p)`, and the byte-initialization contract covers
-    value/copy-returning `Op()` (not only caller-side pre-fill).
+-   **Sink check before definite-init kill, Branch 2 reaching-set transfer, and
+    value-return fill contract (`2026-12-23`, updated `2026-12-25`):** Rule 3
+    `=` and singleton `init(^p)` evaluate `rhs` and check Sink 4 before
+    clearing `reaching_unformed(p)`; forward adapter views
+    `P_inner = (w as Core.MaybeUnformed(U))` on _definitely unformed_, _maybe
+    unformed_, or _uninitialized_ `w` absorb `reaching_unformed(w)` (retaining
+    those sites on `P_inner` across non-initializing mutable views even as `w`
+    transitions to _definitely initialized_, and exempting delegating-type
+    subobjects/inner views from sibling-field clears); and the
+    byte-initialization contract uses hardened lowering across value/register
+    returns (carried in `Core.UnformedInit`/`Core.DefaultOrUnformed` witnesses
+    for checked generics) with an equivalent guarantee required inside opaque
+    C++ constructors.
 -   **Heap unformed factories and explicit `Core.UnformedInit.Op()`:**
     `Core.MakeUnformedHeapArray` / `Core.MakeUnformedUnsafeHeapArray` always
     harden when hardening is enabled; whether runtime explicit

@@ -1104,22 +1104,31 @@ fn Core.MakeUnformed[T: Core.UnformedInit & Core.DestroyPrimitive](
     move_from(^m) invalidate(^m.owned.any) effect(T.TotalEffect(^m.Elt));
 
 // Built-in conversions and interface rules on `Core.MaybeUnformed(T)`:
-// - Delegates `Core.UnformedInit` (and `Core.UnformedHardenInit` when `T` does)
-//   to `T`. `Core.SubobjectDestroy.Op` is a no-op, and `Core` provides
-//   `Core.DestroyPrimitive` through a `final match_first` block with a `"no_op"`
-//   arm (`Effect = ()`) for `T: Core.UnformedInit & Core.TrivialDestroy` ahead
+// - Provides `final` `Core.UnformedInit` and `Core.UnformedHardenInit` (when
+//   `T` does) with `StructT = {}` by delegating to `T`. `Core.SubobjectDestroy.Op`
+//   is a no-op gated on `T: Core.UnformedInit & Core.DestroyPrimitive`, and
+//   `Core` provides `Core.DestroyPrimitive` through a `final match_first` block
+//   with a `"no_op"` runtime body (emitting `Effect = invalidate(^self.Elt.any)`
+//   so `Core.StaticDestroy` and `Core.DynamicDestroyPrimitive` invalidate live
+//   `^self.Elt` handles) for `T: Core.UnformedInit & Core.TrivialDestroy` ahead
 //   of `T: Core.UnformedInit & Core.DestroyPrimitive` (emitting
 //   `invalidate(^self.Elt.any)` composed with `T.TotalEffect(^self.Elt)`, so
 //   `Core.MaybeUnformed(T)` invalidates live `^self.Elt` handles, propagates
-//   `T`'s destruction effects, and satisfies `Core.Destroy` whenever `T` does),
-//   preserving `Core.TrivialDestroy` while gating subobject destruction on
-//   `T: Core.DestroyPrimitive`, and preserving `T`'s `[[ignores]]` contracts
-//   and unformed-safe destruction.
+//   `T`'s destruction effects, and satisfies `Core.Destroy` whenever `T` does).
+//   Explicitly implements `Core.TrivialDestroy` whenever
+//   `T: Core.UnformedInit & Core.TrivialDestroy` (including in checked
+//   generics) and preserves `T`'s `[[ignores]]` contracts and unformed-safe
+//   destruction.
 //   Provides a standalone `final impl forall [T: Core.Copy & Core.UnformedInit]
 //   T as Core.ImplicitAs(Core.MaybeUnformed(T))` (leaving identity
 //   `T as Core.ImplicitAs(T)` non-`final`). Does NOT implement
 //   `Core.IsUnformed`, `Core.UnformedInvalid`, or `Core.UnformedNoop` (callers
 //   invoke `value.(T.impl(Core.IsUnformed.Op))()`).
+//   Two `Core.MaybeUnformed` types `Core.MaybeUnformed(X)` and
+//   `Core.MaybeUnformed(Y)` are compatible only when `X` and `Y` share an exact
+//   unformed state (identical types, custom-destructor-free `final` safe
+//   adapters, same-place-set/same-qualifier pointers to compatible types, and
+//   compatible `Core.MaybeUnformed` types).
 // - On member-wise composites, `Core.MaybeUnformed(Composite)` exposes
 //   read-only `Core.MaybeUnformed(M)` uniformly for every member `M` (nominal
 //   classes wanting unnested `Core.MaybeUnformed(U)` access declare an explicit
@@ -1139,31 +1148,40 @@ fn Core.MakeUnformed[T: Core.UnformedInit & Core.DestroyPrimitive](
 //   blanket, or a tracked definitely initialized `Core.MaybeUnformed(T)`
 //   transferred without user `Core.Copy`/`ImplicitAs`.
 // - `T -> Core.MaybeUnformed(T)` is safe (implicit, category-preserving) for
-//   initializing expressions, `const` refs/pointers, tracked non-escaping
-//   mutable reference call arguments (whose underlying tracked place's own
-//   declared type implements `Core.UnformedInit` -- blocking custom-`Destroy`
-//   safe-adapter projections and `let ref` aliases -- with no local `let ref`
-//   bindings or escaping returns/parameters), and bit-preserving or
-//   copyable values; mutable `T* -> Core.MaybeUnformed(T)*` and untracked or
-//   escaping mutable refs require `unsafe as`.
+//   initializing expressions, `const` refs/pointers (subject to the
+//   exact-unformed-state check when tracked and not definitely initialized,
+//   never invoking `Core.Copy.Op` or `Core.ImplicitAs`), tracked non-escaping
+//   mutable reference call arguments (subject to the exact-unformed-state check,
+//   stopping `P` resolution at the innermost tracked `Core.MaybeUnformed` place
+//   `P_inner`, blocking custom-`DestroyPrimitive` safe-adapter projections,
+//   cross-instantiation `C(A)` vs `C(B)` casts, cross-place-set/qualifier
+//   pointer casts, local `let ref` bindings, and escaping returns/parameters),
+//   and bit-preserving or copyable formed values; mutable
+//   `T* -> Core.MaybeUnformed(T)*` and untracked or escaping mutable refs
+//   require `unsafe as`.
 // - `Core.MaybeUnformed(T) -> T` is a built-in (non-`ImplicitAs`/`As`)
 //   conversion stripping only one outer `Core.MaybeUnformed` layer, available
 //   implicitly or with `as T` when flow state proves a tracked place `m` is
 //   definitely initialized (yielding a place in `^m.Elt`; inner
 //   `Core.MaybeUnformed(U)` views are distinct deeper tracked places starting
-//   maybe unformed, and mutable casts to safe adapters of
-//   `Core.MaybeUnformed(U)` demote rather than prove formed `U`), and requires
-//   `unsafe as T` otherwise (including all pointer conversions). Overwriting or
-//   unforming `m` (or an enclosing adapter/composite/outer `Core.MaybeUnformed`)
-//   emits `invalidate(^self.owned.any)` (covering `^Elt.any`, plus any
-//   additional associated `Effect`/`TotalEffect`;
-//   `AssignUnformedWithPrimitive` / `AssignToUnformedWithPrimitive` emit their
-//   associated `Effect`, defaulting to `invalidate(^self.Elt.owned.any)`
-//   matching `AssignWithPrimitive` across `ref T -> ref Core.MaybeUnformed(T)`). Any `invalidate`
-//   covering `^m.Elt` invalidates live `^m.Elt` handles across functions and
-//   checked generics and demotes tracked definitely initialized `m` to maybe
-//   unformed while leaving `^m Core.MaybeUnformed(T)*` shell pointers valid;
-//   direct caller-reachable transitions to unformed also require `move_from`.
+//   maybe unformed, mutable forward views `w as Core.MaybeUnformed(U)` on an
+//   unformed delegating adapter or uninitialized `Core.DefaultOrUnformed &
+//   Core.CompatibleWith(Core.MaybeUnformed(U))` generic transition `w` to
+//   definitely initialized while translating `move_from(^P_inner)` into
+//   `invalidate(^w.owned.any)`, and mutable casts to safe adapters of
+//   `Core.MaybeUnformed(U)` transition `m` to maybe unformed rather than prove
+//   formed `U`), and requires `unsafe as T` otherwise (including all pointer
+//   conversions). Overwriting or unforming `m` (or an enclosing
+//   adapter/composite/outer `Core.MaybeUnformed`) emits
+//   `invalidate(^self.owned.any)` (covering `^Elt.any`, plus any additional
+//   associated `Effect`/`TotalEffect`; `AssignUnformedWithPrimitive` /
+//   `AssignToUnformedWithPrimitive` emit their associated `Effect`, defaulting
+//   to `invalidate(^self.Elt.owned.any)` matching `AssignWithPrimitive` across
+//   `ref T -> ref Core.MaybeUnformed(T)`). Any `invalidate` covering `^m.Elt`
+//   invalidates live `^m.Elt` handles across functions and checked generics and
+//   demotes tracked definitely initialized `m` to maybe unformed while leaving
+//   `^m Core.MaybeUnformed(T)*` shell pointers valid; direct caller-reachable
+//   transitions to unformed also require `move_from`.
 ```
 
 ### `Core.Storage`
@@ -1230,10 +1248,11 @@ methods while keeping unguarded `shared` data deeply `const` (see
 and `Unlock` to enforce mutual exclusion. Any type that implements
 `Core.ThreadGuard` (including `Core.Mutex` and imported C++ mutexes) works in
 `guarded(<path>) var`. `Core.Mutex` is non-reentrant, implements `Core.Default`
-and `Core.ThreadGuard`, and exposes safe `Lock` and `Unlock` methods on
-`shared ref self` (assuming relocking a held non-reentrant mutex traps or
-deadlocks rather than causing undefined behavior). Reader-writer locks follow
-the same pattern with a provisional `where readlocked(`...`)` precondition.
+and `Core.ThreadGuard` (never `Core.UnformedInit`), and exposes safe `Lock` and
+`Unlock` methods on `shared ref self` (assuming relocking a held non-reentrant
+mutex traps or deadlocks rather than causing undefined behavior). Reader-writer
+locks follow the same pattern with a provisional `where readlocked(`...`)`
+precondition.
 
 ```carbon
 unsafe interface Core.ThreadGuard {
@@ -1274,9 +1293,9 @@ class Core.Mutex {
 
 Atomic types provide synchronized reads, writes, and read-modify-write
 operations through `shared ref self` (method names and memory-ordering APIs
-below are provisional). `Core.Atomic(T)` requires a trivially bitwise-copyable,
-trivially destructible `T` -- not arbitrary user-defined `Core.Copy` types such
-as `Core.Buf`.
+below are provisional) and do not implement `Core.UnformedInit`.
+`Core.Atomic(T)` requires a trivially bitwise-copyable, trivially destructible
+`T` -- not arbitrary user-defined `Core.Copy` types such as `Core.Buf`.
 
 ```carbon
 // Provisional constraint: `T` must be trivially bitwise-copyable and

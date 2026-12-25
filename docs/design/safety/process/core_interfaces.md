@@ -183,9 +183,11 @@ Accepted object destruction on `trunk` (proposal
 [#7362: Regularise Carbon destructors](https://github.com/carbon-language/carbon-lang/pull/7362),
 in `/docs/design/values.md#object-destruction`) splits class-local teardown
 (`Core.Destroy`) from compiler-implemented subobject teardown
-(`private interface Core.SubobjectDestroy`, no-op for `Core.MaybeUnformed(T)`
-per `#7640`), combined by `Core.StaticDestroy`, plus compiler-implemented
-`Core.TrivialDestroy` and `Core.DynamicDestroy`.
+(`private interface Core.SubobjectDestroy`, no-op gated on
+`T: Core.UnformedInit & Core.DestroyPrimitive` for `Core.MaybeUnformed(T)` per
+`#7640`), combined by `Core.StaticDestroy`, plus compiler-implemented
+`Core.TrivialDestroy` (explicitly implemented for `Core.MaybeUnformed(T)` when
+`T: Core.UnformedInit & Core.TrivialDestroy`) and `Core.DynamicDestroy`.
 
 Under the settled two-tier safety design
 ([decisions/erasure_and_polymorphism.md](../decisions/erasure_and_polymorphism.md#standard-core-interface-safety-design-coreextreturn-associated-coreeffect-and-two-tier-constraints)),
@@ -266,8 +268,11 @@ unsafe fn Core.StaticDestroy[T: Core.DestroyPrimitive](ref x: T)
   x.(Core.SubobjectDestroy.Op)();
 }
 
-// Compiler-implemented marker interface for trivially destructible types:
-interface Core.TrivialDestroy {}
+// Compiler-implemented marker interface for trivially destructible types
+// (requiring `Core.Destroy`, matching `core/prelude/destroy.carbon`):
+interface Core.TrivialDestroy {
+  require impls Core.Destroy;
+}
 
 // Note: `trunk` `values.md` currently declares `Op` safe (see Gap #57).
 // For `final` types, `TotalEffect` copies `Core.DestroyPrimitive.TotalEffect`;
@@ -296,9 +301,9 @@ unformed_ for concrete `T`, or _maybe unformed_ for generic
 and
 [flow-sensitive tracking and uninitialized declarations](../initialization.md#flow-sensitive-tracking-and-uninitialized-declarations)).
 All six unformed-state interfaces below are `unsafe interface`s (with `private`
-interface members), sealed to the defining library of `Self`'s root or `Core`.
-Built-in non-null pointer `^A T*` implements `Core.IsUnformed` with a null
-sentinel.
+interface members), anchored by the root of `Self` in its declaring file (never
+only by a type argument; single `Core` file for built-in root types). Built-in
+non-null pointer `^A T*` implements `Core.IsUnformed` with a null sentinel.
 
 ```carbon
 interface Core.Default {

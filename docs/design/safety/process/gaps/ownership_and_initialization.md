@@ -543,10 +543,11 @@ fn ReadUninit() -> i32 {
 }
 ```
 
-**Progress (`2026-12-19`, updated `2026-12-24`):** Caller-side singleton
-checking (`^param` must substitute to singleton `^P` with `X` safe-adapter
-equivalent to `P`'s target formed type `F(P)`; multi-place substitutions do not
-mark places _definitely initialized_, and non-equivalent `X` acts as a
+**Progress (`2026-12-19`, updated `2026-12-25`):** Caller-side singleton
+checking (`^param` must substitute to singleton `^P` with `X` same-layer
+compatible with `P`'s target formed type `F(P)`, paired with the
+exact-unformed-state check; multi-place substitutions do not mark places
+_definitely initialized_, and non-compatible `X` acts as a
 transition-to-unformed operation) is now specified in
 [initialization.md](../../initialization.md#initialization-and-move-from-effects).
 Remaining open: callee-side verification of `init(^*p)` (rejecting `init(^A)` on

@@ -1971,10 +1971,11 @@ non-`Core.MaybeUnformed` root type on `Self` after stripping any leading
 `partial` qualifier (while `Core.AssignWith`, `Core.ImplicitAs`, and `Core.As`
 remain open, with `Core`'s `final match_first` forwarding block on
 `Core.AssignWithPrimitive` aligning generic and concrete `=` without minting
-_definitely initialized_ state), single-layer _definitely initialized_ proofs
-and `F(P)` safe-adapter equivalence block nested `Core.MaybeUnformed`,
-safe-adapter (`m as WrapMaybe` and `w as Core.MaybeUnformed(U)`), and
-covariant-`init` bypasses, `Core.AssignUnformedWith` enforces unannotated
+_definitely initialized_ state), single-layer _definitely initialized_ proofs,
+`F(P)` same-layer compatibility, and the exact-unformed-state check block
+nested `Core.MaybeUnformed`, safe-adapter (`m as WrapMaybe` and
+`w as Core.MaybeUnformed(U)`), cross-instantiation, cross-place-set pointer,
+and covariant-`init` bypasses, `Core.AssignUnformedWith` enforces unannotated
 non-escaping `ref self`, simple assignment selects formed versus direct-init
 (excluding user-defined `Core.AssignUnformedWith` and opaque generic witnesses)
 versus `Core.AssignToUnformedWith` using `lhs`'s post-`rhs` flow state, broad
@@ -2019,7 +2020,7 @@ fn RejectUserImplicitAsInit() {
 
 // ❌ Error: `init(^param)` requires a parameter syntactically typed
 // `Core.MaybeUnformed(X)` (checked at call sites for singleton `^param`
-// with selected `impl`'s `X` safe-adapter equivalent to `F(P)`, excluding
+// with selected `impl`'s `X` same-layer compatible with `F(P)`, excluding
 // covariant `init` from two-type `impl` lookup).
 fn BadGenericInit[U: type](ref x: U) init(^x) {}
 
@@ -2118,6 +2119,9 @@ class WrapMaybeBox {
   fn Empty() -> Self {
     return box(i32).impl(Core.UnformedInit.Op)() as Self;
   }
+  impl as Core.Move {
+    fn Op(ref self) -> Self move_from(^self) move(^self, ^return);
+  }
   impl as Core.AssignWith(Self) {
     fn Op(ref self, var other: Self) invalidate(^self.owned.any);
   }
@@ -2196,9 +2200,9 @@ fn SingleLayerProofs() {
   let bad1: box(i32) = m as box(i32);
 
   // Reverse safe-adapter cast `m as WrapMaybeBox`: `WrapMaybeBox` is
-  // safe-adapter equivalent to `Core.MaybeUnformed(box(i32))`, not
-  // `F(m) = box(i32)`, so `init` and `=` through `m as WrapMaybeBox` demote `m`
-  // and emit `invalidate(^m.owned.any)`, invalidating `^m.Elt` handles.
+  // compatible with `Core.MaybeUnformed(box(i32))`, not `F(m) = box(i32)`,
+  // so `init` and `=` through `m as WrapMaybeBox` transition `m` to maybe
+  // unformed and emit `invalidate(^m.owned.any)`, invalidating `^m.Elt` handles.
   InitWrapMaybe(ref (m as WrapMaybeBox));
   // ❌ Error: `m` remains maybe unformed.
   let bad2: box(i32) = m as box(i32);
@@ -2216,6 +2220,75 @@ fn SingleLayerProofs() {
   *pw_alias = WrapMaybeBox.Empty();
   // ❌ Error: `invalidate(^m.owned.any)` invalidated `^m.Elt` and demoted `m`.
   let bad4: box(i32) = m as box(i32);
+
+  // Branch 2 on definitely unformed `var wu: WrapMaybeBox;`: mutating the
+  // forward view transitions `wu` to definitely initialized (preventing
+  // destructor skip) and initializes `P_inner`; unwrapping `P_inner` stops `P`
+  // resolution at `P_inner`, so `MoveFromBox` succeeds while translating
+  // `move_from(^P_inner)` into `invalidate(^wu.owned.any)`:
+  var wu: WrapMaybeBox;
+  (wu as Core.MaybeUnformed(box(i32))) = box(i32).Make(5);
+  MoveFromBox(ref ((wu as Core.MaybeUnformed(box(i32))) as box(i32)));
+  // ✅ Allowed: formed use of `wu` confirms `wu` stayed definitely initialized.
+  let const ref wu_formed: WrapMaybeBox = wu;
+
+  // Reachable Branch 2 view forces preceding `~wu2` to be non-destructive
+  // (writing `box(i32)`'s unformed state rather than leaving dead storage):
+  var wu2: WrapMaybeBox = WrapMaybeBox.Empty();
+  (wu2 as Core.MaybeUnformed(box(i32))) = box(i32).Make(6);
+  var wu2_moved: WrapMaybeBox = ~wu2;  // Non-destructive move.
+  let p_wu2: ^wu2 Core.MaybeUnformed(box(i32))* =
+      &(wu2 as Core.MaybeUnformed(box(i32)));
+}
+
+// Adapter-to-`Core.MaybeUnformed` translates `move_from(^P_inner)` into
+// `invalidate(^w.owned.any)` rather than dropping it or requiring `move_from(^w)`:
+fn BadHideMoveFrom(ref w: WrapMaybeBox) invalidate(^w.Elt.owned.any) {
+  // ❌ Error: `w.Elt.owned.any` covers the inner `=` and `MoveFromBox`'s
+  // `^b.owned.any`, so translating `move_from(^P_inner)` into
+  // `invalidate(^w.owned.any)` (covering `^w.Elt` itself) is the sole missing effect.
+  (w as Core.MaybeUnformed(box(i32))) = box(i32).Make(1);
+  MoveFromBox(ref ((w as Core.MaybeUnformed(box(i32))) as box(i32)));
+}
+
+// Exact-unformed-state check blocks compatible casts across distinct
+// parameterized unformed states and cross-place-set/qualifier pointer casts:
+class Song { var x: i32; }
+class SongByTitle { adapt Song; }
+class BoxWrap(T: type) {
+  fn Make(var s: T) -> Self;
+  private var tag: i32;
+  private var s: T;
+}
+unsafe impl BoxWrap(Song) as Core.UnformedInvalid {
+  where StructT = {.tag: i32};
+  where Value = {.tag = -1};
+}
+unsafe impl BoxWrap(SongByTitle) as Core.UnformedInvalid {
+  where StructT = {.tag: i32};
+  where Value = {.tag = -2};
+}
+impl BoxWrap(SongByTitle) as Core.AssignUnformedWith(BoxWrap(SongByTitle)) {
+  fn Op(ref self: Core.MaybeUnformed(Self), other: Self)
+      init(^self) invalidate(^self.Elt.owned.any);
+}
+fn ReadMaybeTitle(m: Core.MaybeUnformed(BoxWrap(SongByTitle))) -> bool {
+  return m.(BoxWrap(SongByTitle).impl(Core.IsUnformed.Op))();
+}
+class AliasInt { adapt i32; }
+fn ExactUnformedStateChecks(const ref c: i32, ref m: i32) {
+  var bw: BoxWrap(Song);  // definitely unformed (sentinel tag = -1)
+  // ❌ Error: `BoxWrap(SongByTitle)` (sentinel -2) does not share an exact
+  // unformed state with `BoxWrap(Song)` (blocks read-only unformed cast and `=`).
+  let _: bool = ReadMaybeTitle(bw as BoxWrap(SongByTitle));
+  (bw as BoxWrap(SongByTitle)) =
+      BoxWrap(SongByTitle).Make(({.x = 1} as Song) as SongByTitle);
+
+  var p: ^m i32*;  // definitely unformed
+  // ❌ Error: `const ^c i32*` differs in place set and mutability from `^m i32*`.
+  (p as const ^c i32*) = &c;
+  // ✅ Allowed: same place set and qualifier (`^m`), compatible pointee `AliasInt`.
+  (p as ^m AliasInt*) = (&m as ^m AliasInt*);
 }
 
 // Rule 2 never elides a user-defined `Core.AssignUnformedWith` (routes through
@@ -2241,25 +2314,28 @@ fn CheckUnformedExplicit(v: Core.MaybeUnformed(box(i32))) -> bool {
 }
 ```
 
-**Explanation:** Constraining non-idempotent
-`class Core.MaybeUnformed(T: Core.UnformedInit)` to `T: Core.UnformedInit`
-closes the non-trivial destruction hole on arbitrary types (`NoUnformedHandle`)
-while preserving checked-generic substitution and moving container backing
-storage (`OnceCell`, `Core.Buf`) to `Core.Storage(T)`. Requiring a concrete
-non-`Core.MaybeUnformed` root type on `Self` for `Core.Default` and
-`Core.AssignUnformedWith`, keeping user `Core.ImplicitAs` results
-_maybe unformed_ (so open-world `AssignWith`/`ImplicitAs`/`As` blankets remain
-legal), and enforcing single-layer `F(P)` safe-adapter equivalence on `=`, `as`,
-fields (`StructWithMaybe`), safe adapters in both directions (`WrapMaybeBox`),
-typed `init`, live-handle invalidation, `move_from`, and the two-type
-covariant-`init` exclusion close nested `Core.MaybeUnformed` and
-unformed-minting bypasses. Post-`rhs` 3-state `=` dispatch lets
-`PostRhsAndRule2Dispatch` skip `invalidate` on genuinely _definitely unformed_
-eligible targets (while never eliding a user-defined `Core.AssignUnformedWith`
-such as `CustomAssignInt` or an opaque generic witness) and routes
-`b = TakeAndMake(ref b)` safely through `Core.AssignToUnformedWith`. Keeping
-`Core.IsUnformed` off `Core.MaybeUnformed(T)` avoids conflating
-`.Some(unformed)` with `.None` in `Core.Optional(Core.MaybeUnformed(T))`.
+**Explanation:** Constraining non-idempotent `class Core.MaybeUnformed(T:
+Core.UnformedInit)` to `T: Core.UnformedInit` closes the non-trivial destruction
+hole on arbitrary types (`NoUnformedHandle`) while preserving checked-generic
+substitution and moving container backing storage (`OnceCell`, `Core.Buf`) to
+`Core.Storage(T)`. Requiring a concrete non-`Core.MaybeUnformed` root type on
+`Self` for `Core.Default` and `Core.AssignUnformedWith`, keeping user
+`Core.ImplicitAs` results _maybe unformed_ (so open-world
+`AssignWith`/`ImplicitAs`/`As` blankets remain legal), and enforcing
+single-layer `F(P)` same-layer compatibility and the exact-unformed-state check
+on `=`, `as`, fields (`StructWithMaybe`), safe adapters in both directions
+(`WrapMaybeBox`, including Branch 2 on unformed adapters and
+`move_from(^P_inner) -> invalidate(^w.owned.any)`), cross-type casts (`BoxWrap(Song)`
+versus `BoxWrap(SongByTitle)` and cross-place-set pointers), typed `init`,
+live-handle invalidation, `move_from`, and the two-type covariant-`init`
+exclusion close nested `Core.MaybeUnformed` and unformed-minting bypasses. Post-`rhs`
+3-state `=` dispatch lets `PostRhsAndRule2Dispatch` skip `invalidate` on
+genuinely _definitely unformed_ eligible targets (while never eliding a
+user-defined `Core.AssignUnformedWith` such as `CustomAssignInt` or an opaque
+generic witness) and routes `b = TakeAndMake(ref b)` safely through
+`Core.AssignToUnformedWith`. Keeping `Core.IsUnformed` off
+`Core.MaybeUnformed(T)` avoids conflating `.Some(unformed)` with `.None` in
+`Core.Optional(Core.MaybeUnformed(T))`.
 
 ## Terse `=>` returns
 

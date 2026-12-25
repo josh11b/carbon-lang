@@ -194,25 +194,33 @@ leaking no resources). Every other operation on an unformed object is an error.
 Because safe code relies on a type's unformed-state invariants for sound
 destruction, assignment, and field access, Carbon defines six
 `unsafe interface`s in `Core`. Implementations use `unsafe impl` (with
-modifiers ordered `extend final unsafe impl`), are restricted to the defining
-library of `Self`'s root or `Core`, and initially apply only to `final` classes
-without a vtable:
+modifiers ordered `extend final unsafe impl`) and initially apply only to
+`final` classes without a vtable. Each implementation's first declaration must
+be anchored by the root of `Self` in its declaring file, never only by a type
+argument (or, for a built-in root type, declared in a single `Core` file).
+Out-of-line `fn Op` bodies for custom `Core.UnformedInit`, `Core.IsUnformed`,
+or `Core.UnformedHardenInit` may still appear in `.impl.carbon` unless relying
+on synthesized `Core.IsUnformed`. Aside from _delegating types_ --
+`Core.MaybeUnformed(T)` and `final`, non-vtable, custom-destructor-free safe
+adapters inheriting its state, which delegate unformed representation and
+destruction to `T` -- unformed states fall into invalid, no-op, or member-wise
+composite categories:
 
 -   **`Core.UnformedInit`** (`private let StructT: type; fn Op() ->
     Core.MaybeUnformed(Self);`): Declares an unformed representation whose
-    participating fields are given by `StructT`.
+    participating fields are given by `StructT` (which may not contain
+    `Core.Atomic`, `Core.AtomicInt`, `Core.Mutex`, or imported C++ atomic
+    types).
 
 -   **`Core.UnformedInvalid`** (requires `Core.IsUnformed`; compiler-bridged to
-    `Core.UnformedInit` per implementing type): Declares an invalid sentinel
-    representation.
-    -   _Requirements:_ `StructT` must be non-empty with non-zero size; constant
-        non-`MaybeUnformed` participating fields in `StructT` (and in
-        `Core.UnformedHarden.StructT`) must have trivial destructors; and
-        compatible participating fields must be `private`. (Having
-        `Core.MaybeUnformed(`...`)` fields in `StructT` or declared on `Self`
-        already disables `Core.IsUnformed` synthesis, requiring an explicit
-        `unsafe impl as Core.IsUnformed` whose safety contract requires
-        distinguishing every unformed representation from all formed values.)
+    `Core.UnformedInit` per implementing type, joining any enclosing or
+    later-redeclaring `[final] match_first` block at the triggering arm's
+    position): Declares an invalid sentinel representation.
+    -   _Requirements:_ `StructT` must be non-empty with non-zero size and
+        contain no atomic or mutex fields; constant non-delegating
+        participating fields in `StructT` (and in `Core.UnformedHarden.StructT`)
+        must have trivial destructors; and compatible participating fields must
+        be `private`.
     -   _Destruction:_ For a _maybe unformed_ or static `Core.MaybeUnformed(T)`
         object, generated destruction guards both the custom `destroy` body and
         subobject destruction (non-participating fields and non-polymorphic
@@ -220,17 +228,25 @@ without a vtable:
         genuinely _definitely unformed_ object, destruction is skipped
         unconditionally.
 
--   **`Core.UnformedNoop`** (mutually exclusive with `Core.UnformedInvalid` and
-    `Core.IsUnformed`; compiler-bridged to `Core.UnformedInit` per implementing
-    type): Declares an unformed representation whose destruction is a no-op.
+-   **`Core.UnformedNoop`** (compiler-bridged to `Core.UnformedInit` per
+    implementing type, joining any enclosing or later-redeclaring
+    `[final] match_first` block at the triggering arm's position; types may not
+    mix overlapping `Core.UnformedNoop` type structures with
+    `Core.UnformedInvalid` or `Core.IsUnformed`, even within the same
+    `[final] match_first` block): Declares an unformed representation whose
+    destruction is a no-op (excluding delegating types from the no-op category
+    itself).
     -   _Requirements:_ Every non-participating field, non-polymorphic base, and
-        `unsafe adapt T;` target must have a trivial destructor. Every
-        participating field's declared type on `Self` must be
-        `Core.MaybeUnformed(`...`)`, implement `Core.UnformedNoop` or direct
-        no-op `Core.UnformedInit` without `Core.IsUnformed` (excluding
-        member-wise composites containing non-trivial `Core.IsUnformed`
-        members), or have a trivial destructor. With `StructT = {}`, `Self` must
-        have a trivial destructor and no custom `destroy`.
+        `unsafe adapt T;` target must have a trivial destructor (a delegating
+        type with a non-trivial destructor never qualifies as a
+        non-participating field or `unsafe adapt T;` target). Every
+        participating field's declared type on `Self` must be a delegating
+        type, implement `Core.UnformedNoop` or direct no-op
+        `Core.UnformedInit` without `Core.IsUnformed` (excluding member-wise
+        composites containing non-trivial `Core.IsUnformed` members), or have a
+        trivial destructor (excluding `Core.Atomic`, `Core.AtomicInt`,
+        `Core.Mutex`, and imported C++ atomic types). With `StructT = {}`,
+        `Self` must have a trivial destructor and no custom `destroy`.
     -   _Destruction:_ Runs unconditionally when _maybe unformed_, and may run
         or be skipped when genuinely _definitely unformed_.
 
@@ -244,55 +260,72 @@ without a vtable:
     `.Some(unformed)` with `.None`); callers invoke
     `value.(T.impl(Core.IsUnformed.Op))()`.
 
-    The compiler synthesizes `Core.IsUnformed` from `Core.UnformedInvalid` when
-    no covering prior custom `Core.IsUnformed` exists (otherwise the type must
-    forward-declare and implement `Core.IsUnformed` directly with
-    `unsafe impl`). Synthesis declares `Core.IsUnformed` at
-    `Core.UnformedInvalid`'s first declaration, inheriting `final` and `forall`
-    and joining a parallel synthesized `[final] match_first` block at any
-    `match_first` block. Every `[final] match_first` block of
-    `Core.UnformedInvalid` must be all-synthesized or all-custom for
-    `Core.IsUnformed`, and custom `Core.IsUnformed` matching compares
-    `Core.UnformedInvalid`'s full header before `as` (normalizing inline `Self`
-    to the enclosing class and its generic parameters). Synthesis succeeds only
-    when all three conditions hold:
+    Synthesis of `Core.IsUnformed` is **all-or-nothing per root type** (the
+    class or built-in type constructor at the root of `Self`):
+    -   If any prior visible custom `Core.IsUnformed` `impl` exists for that
+        root type, synthesis is suppressed for the entire root type (every
+        `Core.UnformedInvalid` `impl` on it must satisfy
+        `require impls Core.IsUnformed` through custom `impl`s whose
+        `unsafe impl` contract includes matching `Core.UnformedInit`'s priority
+        across overlapping `impl`s).
+    -   Otherwise, at the first declaration of each `Core.UnformedInvalid`
+        `impl`, the compiler declares a synthesized `Core.IsUnformed` `impl`
+        with the same `final` modifier and `forall` clause, joining any
+        enclosing or later-redeclaring `[final] match_first` block at the
+        triggering arm's position (paralleling synthesized `Core.UnformedInit`).
+        Declaring any custom `Core.IsUnformed` `impl` for that root type later
+        in the file, or having any direct `Core.UnformedInit` `impl` that
+        overlaps a `Core.UnformedInvalid` `impl` with synthesized
+        `Core.IsUnformed`, is a compile-time error.
+
+    Synthesis eligibility is verified when the `Core.UnformedInvalid` and any
+    hardening `impl`s complete (diagnosing a compile-time error if ineligible,
+    requiring a custom `Core.IsUnformed` forward-declared before the root
+    type's first `Core.UnformedInvalid`), and succeeds only when all three
+    conditions hold:
     1.  `Core.UnformedInvalid.StructT` is non-empty with non-zero size.
-    2.  Every field of `StructT` has a unique object representation (no padding
-        bits and bit-exact value equivalence), uses built-in or
-        compiler-synthesized `Core.Eq` (no user-defined `Core.Eq` on the field
-        or transitively on its members), and has neither a `StructT` type nor a
-        declared field type on `Self` of `Core.MaybeUnformed(`...`)` or
-        `Core.Storage(`...`)`.
-    3.  All `Core.UnformedHarden` / `Core.UnformedHardenInit` `impl`s for a type
-        declared in an API file (public or `private`) are declared and defined
-        in that same file, rejecting `.impl.carbon` or later declarations unless
-        custom `Core.IsUnformed` is provided. Forward-declaring
-        `Core.UnformedHarden` earlier in the same file is permitted (declaring
-        its synthesized `Core.UnformedHardenInit` there and defining it at
-        `Core.UnformedHarden`'s definition). Every `Core.UnformedHarden`
-        definition must appear after `Core.UnformedInvalid`'s first declaration
-        and, together with `Core.UnformedInvalid`'s definition, before
-        `Core.IsUnformed` synthesis completes (the earlier of the first point
-        where `Core.IsUnformed.Op`'s definition is required and the end of the
-        declaring file, for both inline and out-of-line `Core.UnformedInvalid`
-        `impl`s). At most one overlapping `Core.UnformedHarden` `impl` is
-        allowed (matching `Core.UnformedInvalid`'s full header before `as`, with
-        no overlapping direct `Core.UnformedHardenInit`), and its `StructT`
+    2.  Every field of `StructT` is statically known to have a unique object
+        representation (no padding bits and bit-exact value equivalence), uses
+        built-in or compiler-synthesized `Core.Eq` (no user-defined `Core.Eq` on
+        the field or transitively on its members), and has neither a `StructT`
+        type nor a declared field type on `Self` of `Core.MaybeUnformed(`...`)`
+        or `Core.Storage(`...`)`.
+    3.  The `Core.UnformedInvalid` definition and all `Core.UnformedHarden` /
+        `Core.UnformedHardenInit` definitions appear in the root type's
+        declaring file (never deferred to `.impl.carbon`). Forward-declaring
+        `Core.UnformedHarden` earlier in the same file is permitted, and all
+        definitions must complete after `Core.UnformedInvalid`'s first
+        declaration and before `Core.IsUnformed` synthesis completes (the
+        earlier of the first point where `Core.IsUnformed.Op`'s definition is
+        required and the end of the declaring file). At most one overlapping
+        `Core.UnformedHarden` `impl` is allowed (matching
+        `Core.UnformedInvalid`'s normalized header before `as`, including
+        enclosing generic class parameters and equivalent `forall` constraints,
+        with no overlapping direct `Core.UnformedHardenInit`), and its `StructT`
         fields must satisfy condition 2. The synthesized check evaluates
         `Core.UnformedInvalid.StructT` fields strictly before hardened-only
         fields with short-circuiting `and`, and the normal check strictly before
         the hardened check with mandatory short-circuiting `or`.
 
--   **`Core.UnformedHardenInit` and `Core.UnformedHarden`** (compiler-bridged to
-    `Core.UnformedHardenInit` per implementing type, inheriting `final`,
-    `forall`, and `match_first` block membership/order, with hardened `StructT`
-    a superset of `UnformedInit.StructT`): Customize hardening initialization.
-    Hardening guarantees every byte of the resulting unformed object storage is
+-   **`Core.UnformedHardenInit` and `Core.UnformedHarden`:** Customize
+    hardening initialization. Each `Core.UnformedHarden` `impl` bridges to a
+    synthesized `Core.UnformedHardenInit` `impl` using the same timing, `final`,
+    `forall`, and `[final] match_first` arm-position rules as synthesized
+    `Core.UnformedInit`. Once both `impl`s are complete, hardened `StructT`
+    must be a superset of `UnformedInit.StructT` for every overlapping same-file
+    `Core.UnformedInit` selectable on a shared instantiation. Hardening
+    guarantees every byte of the resulting unformed object storage is
     deterministically initialized -- including padding and any bytes inside
-    `StructT` fields that `Value` or `Op` leaves indeterminate (such as an
-    uninitialized `Core.MaybeUnformed` subobject or a trivially
-    default-constructed C++ member) -- and never overwrites any byte initialized
-    by `Value` or `Op`, regardless of how `Op`'s result is returned.
+    `StructT` fields that `Value` or `Op` leaves indeterminate -- without
+    overwriting any byte initialized by `Value` or `Op`. For Carbon-defined
+    runtime `Op` (including synthesized C++ `UnformedInit.Op`), hardened
+    initialization invokes a hardened entry point or lowering that pre-fills
+    construction storage and preserves pre-filled bytes across indeterminate
+    stores, copies, and value or register returns. `Core.UnformedInit` and
+    `Core.DefaultOrUnformed` witnesses carry that hardened entry point so
+    checked generics dispatch concrete `Core.UnformedHardenInit` per
+    instantiation. Bytes written inside a separately compiled opaque C++
+    constructor require an equivalent guarantee from that C++ translation unit.
 
 Safe automatic unformed-state synthesis (requiring no `unsafe impl`) applies to:
 
@@ -304,8 +337,12 @@ Safe automatic unformed-state synthesis (requiring no `unsafe impl`) applies to:
     `Core.UnformedHardenInit`):
     -   Empty structs, empty tuples, and `array(T, 0)` synthesize
         `Core.UnformedNoop` and `Core.AssignUnformedWith`.
-    -   All-no-op members synthesize `Core.UnformedNoop` (when
-        constant-evaluable) or direct no-op `Core.UnformedInit`.
+    -   All-no-op members (implementing `Core.UnformedNoop`, delegating types,
+        trivially destructible types, or direct no-op `Core.UnformedInit`
+        without `Core.IsUnformed`) synthesize `Core.UnformedNoop` when every
+        member's unformed value is a compile-time constant (including
+        delegating types whose underlying `UnformedInit.Op` is constant), and
+        direct no-op `Core.UnformedInit` otherwise.
     -   Composites with at least one non-trivial `Core.IsUnformed`-checked
         member synthesize member-wise `Core.UnformedInit` without whole-object
         `Core.IsUnformed`, destroying each member per its own rule.
@@ -323,6 +360,16 @@ Safe automatic unformed-state synthesis (requiring no `unsafe impl`) applies to:
     adapter requires `unsafe adapt T;` with direct `unsafe impl` of
     `Core.UnformedInit` / `Core.IsUnformed` (since adapters declare no `var`
     fields).
+-   **Excluded concurrency and C++ types:** `Core.Atomic`, `Core.AtomicInt`,
+    `Core.Mutex`, imported C++ atomic types (`std::atomic<T>`,
+    `std::atomic_flag`, `_Atomic`, `atomic_flag`), C++ reference types (`T&`,
+    `T&&`), and C++ classes or unions with any transitive atomic,
+    `const`-qualified, or reference subobject (base class, non-static data
+    member, union alternative, or array element) do not implement or synthesize
+    `Core.UnformedInit`. All interface queries performed by structural checks,
+    composite synthesis, safe-adapter inheritance, and `Core.IsUnformed`
+    synthesis poison later same-file `impl`s on both present and absent results
+    (concrete and symbolic, including present-to-absent transitions).
 
 Carbon permits passing a maybe-unformed or unformed object when the parameter
 type is `Core.MaybeUnformed(T)`, while still rejecting unformed arguments to `T`
@@ -372,11 +419,19 @@ primary states (_definitely initialized_, _definitely unformed_, _maybe
 unformed_) plus static-only _uninitialized_. Define each tracked place `P`'s
 _target formed type_ `F(P)` as `U` when `P`'s declared type (after stripping any
 leading `partial` qualifier) is `Core.MaybeUnformed(U)`, and `P`'s declared type
-otherwise. Two types are _safe-adapter equivalent_ when they are the same type
-or connected solely by safe `adapt` / `extend adapt` chains (crossing no
-`unsafe adapt` and no base/derived inheritance). The _definitely initialized_
-state proves at most **one outer `Core.MaybeUnformed` layer**: `P` holds a
-formed value of `F(P)`.
+otherwise. Two types _share an exact unformed state_ when related by the
+equivalence relation generated by identical types, `final` safe adapters
+without a vtable or custom `Core.DestroyPrimitive` (inheriting the same
+unformed and hardened state), built-in pointers to compatible types with
+**identical place sets and qualifiers** (`^A == ^B`, matching mutability,
+`shared`, and `^unsafe`), and compatible `Core.MaybeUnformed` types (where
+`Core.MaybeUnformed(X)` and `Core.MaybeUnformed(Y)` are compatible only when
+`X` and `Y` share an exact unformed state). Two types are _same-layer
+compatible_ when compatible under Carbon's type-compatibility rules (crossing
+no `unsafe adapt` or base/derived inheritance, and requiring identical place
+sets and qualifiers on pointers and external place-set parameters). The
+_definitely initialized_ state proves at most **one outer `Core.MaybeUnformed`
+layer**: `P` holds a formed value of `F(P)`.
 
 -   **Initial states of `Core.MaybeUnformed(T)` and single-layer proofs:**
     -   `var y: Core.MaybeUnformed(T);` (including after stripping any leading
@@ -398,7 +453,7 @@ formed value of `F(P)`.
         unformed_.
     -   Any `Core.MaybeUnformed(U)` place reached through another place --
         including a field or element declared `Core.MaybeUnformed(U)` on a
-        formed object, a forward safe-adapter cast `w as Core.MaybeUnformed(U)`
+        formed object, a forward compatible cast `w as Core.MaybeUnformed(U)`
         from an adapter `WrapMaybe` of `Core.MaybeUnformed(U)`, or safe `as
         Core.MaybeUnformed(U)` (or implicit conversion) on a _definitely
         initialized_ `Core.MaybeUnformed(Core.MaybeUnformed(U))` -- is tracked
@@ -412,14 +467,58 @@ formed value of `F(P)`.
         outer write's `invalidate(^outer.owned.any)`; see
         [invalidation and `move_from` on transitions to unformed](#coremaybeunformedt-and-adapter-conversions)).
     -   Conversely, casting a tracked `m: Core.MaybeUnformed(U)` to a safe
-        adapter `WrapMaybe` safe-adapter equivalent to `Core.MaybeUnformed(U)`
-        rather than `U` resolves to `P = m` (`F(m) = U`) and never proves a
-        formed `U`: any mutable view, `let ref` alias, `&` pointer, `ref` call,
-        assignment `=`, or `init` through `m as WrapMaybe` acts as a
-        transition-to-unformed operation on `m` (demoting `m` to _maybe
-        unformed_, emitting `invalidate(^m.owned.any)` which invalidates
-        overlapping `^m.Elt` handles, and requiring `move_from(^m)` when `m` is
-        caller-reachable).
+        adapter `WrapMaybe` compatible with `Core.MaybeUnformed(U)` rather than
+        `U` resolves to `P = m` (`F(m) = U`) and never proves a formed `U`: any
+        mutable view, `let ref` alias, `&` pointer, `ref` call, assignment `=`,
+        or `init` through `m as WrapMaybe` acts as a transition-to-unformed
+        operation on `m` (transitioning `m` to _maybe unformed_, emitting
+        `invalidate(^m.owned.any)` which invalidates overlapping `^m.Elt`
+        handles, and requiring `move_from(^m)` when `m` is caller-reachable).
+-   **Exact-unformed-state check and compatible casts while unformed:**
+    -   The exact-unformed-state check applies to every safe operation on a
+        reference expression of static type `T` that can read an unformed place
+        as `T` or leave one unformed as `T`:
+        -   converting `T` to `Core.MaybeUnformed(T)` as a non-escaping mutable
+            `ref` call argument (for all `T`, including
+            `Core.MaybeUnformed(U)`), or as a read-only built-in reference
+            conversion when the place is tracked and not _definitely
+            initialized_ (never invoking `Core.Copy.Op` or `Core.ImplicitAs`,
+            and never marking a destination _definitely initialized_);
+        -   assigning to a non-`Core.MaybeUnformed` `T` target whose post-`rhs`
+            flow state at static type `T` is _definitely unformed_ or _maybe
+            unformed_ (exempting Rule 2 destructive-move dead-storage
+            direct-init on `P`'s declared type, and reverse compatible casts
+            such as `m as WrapMaybe` which are formed at static type
+            `WrapMaybe`);
+        -   non-destructive `~`; and
+        -   passing a non-`Core.MaybeUnformed` `ref T` argument to a callee
+            declaring `move_from` (untracked static `Core.MaybeUnformed(T)`
+            targets such as `*pub =` ... and `Core.MakeUnformed(ref *p)` remain
+            permitted).
+    -   Each checked operation requires a tracked underlying place `P` whose own
+        declared type implements `Core.UnformedInit`, and requires `T` to share
+        an exact unformed state with `P`'s declared type or `F(P)`. Resolution
+        of `P` follows local `let ref` aliases, same-layer compatible casts, and
+        at most a single safe `as V` unwrap to the `Core.MaybeUnformed(V)`
+        tracked place being unwrapped -- stopping at the innermost tracked
+        `Core.MaybeUnformed` place `P_inner` and never stepping past an outer
+        `as` unwrap or an adapter-to-`Core.MaybeUnformed` cast. This excludes
+        untracked places, distinct parameterized instantiations such as `C(A)`
+        versus `C(B)`, cross-place-set or cross-qualifier pointer casts, and
+        safe adapters with custom `Core.DestroyPrimitive`.
+    -   While a non-`Core.MaybeUnformed` place `P` is _definitely unformed_ or
+        _maybe unformed_, the only permitted compatible casts are: (1) a
+        compatible cast to a type sharing an exact unformed state with `P`,
+        solely as the operand of an unformed assignment or `Core.MaybeUnformed`
+        conversion (never `&` or formed reads); and (2) a forward compatible
+        cast `w as Core.MaybeUnformed(U)` from a delegating safe adapter `w` (or
+        generic
+        `T: Core.UnformedInit & Core.CompatibleWith(Core.MaybeUnformed(U))`)
+        when `w` is not destructive-move dead storage. For checked-generic
+        `T: Core.DefaultOrUnformed & Core.CompatibleWith(Core.MaybeUnformed(U))`
+        (without `T: Core.UnformedInit`), `w as Core.MaybeUnformed(U)` is
+        permitted only when `w` is in state _uninitialized_ (never after
+        destructive `~w`).
 -   **Formed reads in strict and permissive modes:**
     -   _Strict mode:_ Directly using a _definitely unformed_, _maybe unformed_,
         or _uninitialized_ place of static type `T` as a formed `T` is a
@@ -451,52 +550,68 @@ formed value of `F(P)`.
 -   **Transitions:**
     -   Simple assignment `=` proving a formed value of type `X` transitions a
         tracked target place `P` (resolving `let ref` aliases and same-layer
-        safe-adapter casts, while keeping deeper inner `Core.MaybeUnformed(U)`
-        views such as `w as Core.MaybeUnformed(U)` or
-        `outer as Core.MaybeUnformed(U)` as distinct deeper places `P_inner`
-        with `F(P_inner) = U`) to _definitely initialized_ (demoting any deeper
-        per-place proofs on inner `Core.MaybeUnformed` layers) if and only if
-        `X` is safe-adapter equivalent to `F(P)`. Otherwise (for example,
-        assigning through `m as WrapMaybe` on `m: Core.MaybeUnformed(U)`), the
-        write acts as a transition-to-unformed operation on `P` (demoting `P` to
-        _maybe unformed_, emitting `invalidate(^P.owned.any)` to invalidate live
-        `^P.Elt` handles, and requiring `move_from(^P)` when caller-reachable;
-        see
+        compatible casts while stopping at any inner `Core.MaybeUnformed(U)`
+        view `P_inner` with `F(P_inner) = U`) to _definitely initialized_
+        (demoting any deeper per-place proofs on inner `Core.MaybeUnformed`
+        layers) if and only if `X` is same-layer compatible with `F(P)`.
+        Otherwise (for example, assigning through `m as WrapMaybe` on
+        `m: Core.MaybeUnformed(U)`), the write acts as a transition-to-unformed
+        operation on `P` (transitioning `P` to _maybe unformed_, emitting
+        `invalidate(^P.owned.any)` to invalidate live `^P.Elt` handles, and
+        requiring `move_from(^P)` when caller-reachable; see
         [assignment to unformed and maybe-unformed targets](#assignment-to-unformed-and-maybe-unformed-targets)).
-        On a formed `w: WrapMaybe` or _definitely initialized_
-        `outer: Core.MaybeUnformed(Core.MaybeUnformed(U))`, assigning to the
-        inner view `(w as Core.MaybeUnformed(U)) = u;` targets `P_inner`
-        (`F(P_inner) = U`), transitioning `P_inner` to _definitely initialized_
-        while leaving `w`/`outer` _definitely initialized_.
+    -   On a forward compatible view `w as Core.MaybeUnformed(U)` whose outer
+        `F(w)` is compatible with `Core.MaybeUnformed(U)` -- a _definitely
+        unformed_ or _maybe unformed_ delegating adapter `w: WrapMaybe`, an
+        _uninitialized_ `T: Core.DefaultOrUnformed &
+        Core.CompatibleWith(Core.MaybeUnformed(U))` generic, a formed adapter,
+        or a _definitely initialized_
+        `outer: Core.MaybeUnformed(Core.MaybeUnformed(U))` -- read-only uses
+        leave `w`'s flow state unchanged. Any mutable operation (`=`, singleton
+        typed `init`, non-`init` mutable `ref Core.MaybeUnformed(U)` call,
+        mutable `let ref`, or mutable `&`) transitions `w` to _definitely
+        initialized_ (so a previously _definitely unformed_ adapter's
+        destructor is not skipped). It simultaneously updates `P_inner`
+        (`F(P_inner) = U`) to _definitely initialized_ (for `=` or singleton
+        `init` proving a type same-layer compatible with `U`) or _maybe
+        unformed_ (for non-`init` mutable calls or aliases). Across the
+        adapter-to-`Core.MaybeUnformed` boundary `w as Core.MaybeUnformed(U)`,
+        `move_from(^P_inner)` and `~` on `P_inner` or `P_inner as U` do not
+        apply `move_from` to outer `w` (keeping `w` _definitely initialized_
+        without forcing `move_from(^w)`) and instead translate into
+        `invalidate(^w.owned.any)` (covering the inner view's `^Elt.any`,
+        demoting `P_inner`, and invalidating live inner handles).
     -   Typed `init(^param)` on `Core.MaybeUnformed(X)` proves only a formed `X`
         (one outer `Core.MaybeUnformed` layer): it transitions a tracked target
-        place `P` (with the same `P_inner` resolution as `=`, so
-        `InitU(ref (w as Core.MaybeUnformed(U)))` targets `P_inner` with
-        `F(P_inner) = U`) to _definitely initialized_ (demoting deeper per-place
+        place `P` (with the same `P_inner` resolution and forward-adapter
+        handling as `=`) to _definitely initialized_ (demoting deeper per-place
         proofs on inner `Core.MaybeUnformed` layers) only when `^param`
         substitutes to singleton `^P` and the selected `impl`'s `X` is
-        safe-adapter equivalent to `F(P)`. When `^param` is non-singleton,
-        _definitely unformed_ `P` demotes to _maybe unformed_; when `X` is not
-        safe-adapter equivalent to `F(P)` (such as passing
+        same-layer compatible with `F(P)`. When `^param` is non-singleton,
+        _definitely unformed_ `P` transitions to _maybe unformed_; when `X` is
+        not same-layer compatible with `F(P)` (such as passing
         `m: Core.MaybeUnformed(U)` converted to
         `ref Core.MaybeUnformed(Core.MaybeUnformed(U))`, or passing
         `m as WrapMaybe` converted to `ref Core.MaybeUnformed(WrapMaybe)`), the
-        call acts as a transition-to-unformed operation on `P` (demoting `P` to
-        _maybe unformed_, invalidating `^P.owned.any` including `^P.Elt`, and
-        requiring `move_from(^P)` when caller-reachable).
+        call acts as a transition-to-unformed operation on `P` (transitioning
+        `P` to _maybe unformed_, invalidating `^P.owned.any` including `^P.Elt`,
+        and requiring `move_from(^P)` when caller-reachable).
     -   Direct singleton `~x` transitions `x` to _definitely unformed_ (see
         [destructive and non-destructive moves](#destructive-and-non-destructive-moves)).
     -   A call with `move_from(^A)` overlapping `^x` transitions `x` to _maybe
-        unformed_.
+        unformed_ (except across an adapter-to-`Core.MaybeUnformed` boundary
+        `w as Core.MaybeUnformed(U)`, which translates into
+        `invalidate(^w.owned.any)` on `w` and demotes `P_inner`).
     -   _Broad demotion of definitely unformed places:_ Any call or write
         that passes or writes through a mutable place set overlapping a
         _definitely unformed_ place `^x` (wrappers, closures, checked-generic
         erased external place sets, mutable pointers or references,
         non-singleton `init` calls, or `unsafe as` mutable/partial writes on a
-        place whose declared type implements `Core.UnformedInit`) demotes
+        place whose declared type implements `Core.UnformedInit`) transitions
         _definitely unformed_ `x` to _maybe unformed_, unless it transitions `x`
-        to _definitely initialized_ through direct assignment or singleton
-        typed `init` safe-adapter equivalent to `F(x)`.
+        to _definitely initialized_ through direct assignment, singleton typed
+        `init` same-layer compatible with `F(x)`, or a mutable
+        `w as Core.MaybeUnformed(U)` adapter view.
     -   _Demotion of definitely initialized places:_ Ordinary mutable calls
         taking `ref T` (without `move_from`) keep _definitely initialized_ `x`
         _definitely initialized_. A _definitely initialized_ place `x` demotes
@@ -654,10 +769,10 @@ defaulted associated `Effect`):
 
 Unformed-preserving `=` assignment (leaving `lhs` unformed at its own type `T`)
 is not supported; every valid `lhs = rhs;` produces a formed `T` (which leaves
-an underlying tracked place `P` _definitely initialized_ when `T` is
-safe-adapter equivalent to `F(P)`, and otherwise acts as a
-transition-to-unformed demotion on `P`). Simple assignment resolves witnesses in
-two passes without reading flow state in the typecheck pass:
+an underlying tracked place `P` _definitely initialized_ when `T` is same-layer
+compatible with `F(P)`, and otherwise acts as a transition-to-unformed demotion
+on `P`). Simple assignment resolves witnesses in two passes without reading flow
+state in the typecheck pass:
 
 1.  **Typecheck pass:** For any non-`Core.MaybeUnformed` `lhs: T` (tracked or
     untracked), resolves `T as Core.AssignWithPrimitive(U)` (fixing types and
@@ -667,26 +782,38 @@ two passes without reading flow state in the typecheck pass:
     `T: Core.DefaultOrUnformed` without statically satisfying `Core.Default` or
     `Core.UnformedInit`) without failing the typecheck pass if absent (skipping
     this lookup on untracked non-`Core.MaybeUnformed` targets such as
-    `*p = rhs;` or container elements, which are always formed). Both the guard
-    queries (`Core.Default`, `Core.UnformedInit`, `Core.DefaultOrUnformed`) and
-    the optional pre-flow lookups (`AssignToUnformedWithPrimitive`,
-    `AssignDefaultOrUnformedWithPrimitive`, `IsUnformed`) poison later `impl`s
-    in the same file on both present and absent results under Carbon's `impl`
-    declaration coherence rules. For static `Core.MaybeUnformed(T)` (tracked or
-    untracked), resolves `T as Core.AssignToUnformedWithPrimitive(U)` directly
-    (never `Core.MaybeUnformed(T)`), and for tracked
-    `lhs: Core.MaybeUnformed(T)` also records `T as Core.AssignWithPrimitive(U)`
-    (implied by `AssignToUnformedWithPrimitive(U)`) for Rule 1 formed
-    overwrites.
+    `*p = rhs;` or container elements, which are always formed). Likewise,
+    compiler unformed-initialization sites unconditionally perform an optional
+    pre-flow lookup of `Core.UnformedHardenInit` regardless of build mode (so
+    hardened and unhardened builds accept and reject the same files), and every
+    `~x` site unconditionally performs optional pre-flow lookups of both
+    `Core.UnformedInit` and `Core.UnformedHardenInit` before the flow-check
+    pass determines whether `~x` is destructive. Both the guard queries
+    (`Core.Default`, `Core.UnformedInit`, `Core.DefaultOrUnformed`) and these
+    optional pre-flow lookups (`AssignToUnformedWithPrimitive`,
+    `AssignDefaultOrUnformedWithPrimitive`, `IsUnformed`, `UnformedInit`,
+    `UnformedHardenInit`) poison overlapping later same-file `impl`s on both
+    present and absent results (for concrete and symbolic queries, including
+    present-to-absent transitions, without an unconstrained bare type parameter
+    `T` poisoning unrelated concrete classes) under Carbon's `impl` declaration
+    coherence rules. For static `Core.MaybeUnformed(T)` (tracked or untracked),
+    resolves `T as Core.AssignToUnformedWithPrimitive(U)` directly (never
+    `Core.MaybeUnformed(T)`), and for tracked `lhs: Core.MaybeUnformed(T)` also
+    records `T as Core.AssignWithPrimitive(U)` (implied by
+    `AssignToUnformedWithPrimitive(U)`) for Rule 1 formed overwrites.
 2.  **Flow-check pass:** Evaluates `lhs`'s place and evaluates `rhs` strictly
     before dispatching `=`, selects the assignment rule from `lhs`'s
     **post-`rhs`** flow state at `lhs`'s static type (for a reverse safe-adapter
     target such as `(m as WrapMaybe) = `..., `lhs` is formed at `WrapMaybe` and
     uses Rule 1 `WrapMaybe as Core.AssignWithPrimitive(U)` while `m` is
-    demoted), and updates the tracked target place `P` (using `P_inner` for
-    inner `Core.MaybeUnformed(U)` views) uniformly across all three rules
+    demoted), enforces the exact-unformed-state check on
+    non-`Core.MaybeUnformed` unformed/maybe-unformed targets (exempting Rule 2
+    destructive-move dead storage on `P`'s declared type), and updates the
+    tracked target place `P` (using `P_inner` for inner `Core.MaybeUnformed(U)`
+    views, plus updating outer `w` to _definitely initialized_ on forward
+    adapter views `w as Core.MaybeUnformed(U)`) uniformly across all three rules
     (transitioning `P` to _definitely initialized_ when `lhs`'s formed type is
-    safe-adapter equivalent to `F(P)`, and otherwise applying
+    same-layer compatible with `F(P)`, and otherwise applying
     transition-to-unformed demotion and `move_from` checking on `P`):
     -   _Rule 1 (untracked non-`Core.MaybeUnformed` `lhs: T`, or tracked
         _definitely initialized_ `lhs`):_ Calls
@@ -783,7 +910,15 @@ effects to function signatures:
         the compiler evaluates `rhs` and checks Sink 4 on any non-exempt Rule 3
         witness or `init(^p)` callee strictly **before** clearing
         `reaching_unformed(p)` to empty. Initializing sibling fields never
-        clears a `Core.MaybeUnformed` subobject's reaching set.
+        clears a `Core.MaybeUnformed` or delegating-type subobject's (or inner
+        `P_inner` view's) reaching set.
+    -   On a forward compatible view `P_inner = (w as Core.MaybeUnformed(U))`
+        of a _definitely unformed_, _maybe unformed_, or _uninitialized_
+        adapter `w`, `reaching_unformed(P_inner)` absorbs `reaching_unformed(w)`
+        (checking sinks on `w` and `P_inner` before any definite-init kill;
+        non-initializing mutable views such as `&`, `let ref`, or non-`init`
+        calls retain those sites on `P_inner` even as `w` transitions to
+        _definitely initialized_).
     -   CFG joins union incoming sets. Overlapping mutable calls, `move_from`,
         and broad demotion that do not definitely initialize `q` preserve
         `reaching_unformed(q)`. Direct or indirect (`*p`) local copies of
@@ -853,21 +988,31 @@ backing storage (such as `Core.Buf`, `Core.Optional` default storage, and
     declares `may_overlap owned ^Elt of T;` (matching `Core.Optional(T)` and
     `Core.Storage(T)`): `^m` denotes the `Core.MaybeUnformed(T)` shell while
     `^m.Elt` (included in `^m.owned.any`) denotes the inline formed `T` payload.
-    It delegates `Core.UnformedInit` (and `Core.UnformedHardenInit` when `T`
-    does) to `T`, and does **not** implement `Core.IsUnformed`,
-    `Core.UnformedInvalid`, or `Core.UnformedNoop`.
-    -   _Destruction:_ `Core.SubobjectDestroy.Op` is a no-op for
-        `Core.MaybeUnformed(T)`, and `Core` provides `Core.DestroyPrimitive`
-        through a `final match_first` block with a `"no_op"` arm
-        (`Effect(^self) = ()`) for `T: Core.UnformedInit & Core.TrivialDestroy`
-        ahead of `T: Core.UnformedInit & Core.DestroyPrimitive` (emitting
-        `invalidate(^self.Elt.any)` composed with `T.TotalEffect(^self.Elt)`,
-        so `Core.MaybeUnformed(T)` invalidates live `^self.Elt` handles,
-        propagates `T`'s destruction effects, and still satisfies `Core.Destroy`
-        whenever `T` does because `^self.Elt.any <= ^self.owned.any`),
-        preserving `Core.TrivialDestroy` while gating subobject destruction on
-        `T: Core.DestroyPrimitive` and preserving `T`'s `[[ignores]]` contracts
-        and unformed-safe destruction rule.
+    It provides `final` implementations of `Core.UnformedInit` (with
+    `StructT = {}`, exposing no fields directly on
+    `Core.MaybeUnformed(Core.MaybeUnformed(T))`) and `Core.UnformedHardenInit`
+    (when `T` does, also with `StructT = {}`) by delegating to `T`, and does
+    **not** implement `Core.IsUnformed`, `Core.UnformedInvalid`, or
+    `Core.UnformedNoop`.
+    -   _Destruction:_ `Core.SubobjectDestroy.Op` is a no-op gated on
+        `T: Core.UnformedInit & Core.DestroyPrimitive`, so
+        `Core.MaybeUnformed(T)` does not acquire `Core.DestroyPrimitive` for
+        non-destructible `T`. `Core` provides `Core.DestroyPrimitive` through
+        a `final match_first` block:
+        -   For `T: Core.UnformedInit & Core.TrivialDestroy`, the first arm has
+            a `"no_op"` runtime body while still emitting
+            `Effect(^self) = invalidate(^self.Elt.any)` so explicit
+            `Core.StaticDestroy` and `Core.DynamicDestroyPrimitive` invalidate
+            live `^self.Elt` handles.
+        -   For `T: Core.UnformedInit & Core.DestroyPrimitive`, the fallback arm
+            emits `invalidate(^self.Elt.any)` composed with
+            `T.TotalEffect(^self.Elt)`, propagating `T`'s destruction effects
+            while satisfying `Core.Destroy` whenever `T` does because
+            `^self.Elt.any <= ^self.owned.any`.
+        -   `Core.MaybeUnformed(T)` explicitly implements `Core.TrivialDestroy`
+            whenever `T: Core.UnformedInit & Core.TrivialDestroy` (including in
+            checked generics) and preserves `T`'s `[[ignores]]` contracts and
+            unformed-safe destruction rule.
     -   _Implicit conversion:_ `Core` provides a standalone
         `final impl forall [T: Core.Copy & Core.UnformedInit] T as Core.ImplicitAs(Core.MaybeUnformed(T))`,
         leaving identity `T as Core.ImplicitAs(T)` non-`final` because
@@ -910,25 +1055,25 @@ Directional, mutability-aware conversions govern `T` and `Core.MaybeUnformed(T)`
 using category-preserving extended-type conversions:
 
 -   **`T -> Core.MaybeUnformed(T)`:** Safe (implicit and category-preserving)
-    for initializing expressions, `const` references and `const` pointers,
-    copyable or bit-preserving value expressions, and **tracked, non-escaping
-    mutable reference call arguments** (locals and temporarily unformed fields
-    whose underlying tracked place's own declared type implements
-    `Core.UnformedInit` -- containing no transitive `Core.CppCompat.Const`
-    subobjects -- never untracked mutable references such as `*p` or container
-    elements such as `items.Ref(0)`).
-    -   Every operation that can transition a tracked place `p` to unformed or
-        _maybe unformed_ -- safe mutable `ref T -> ref Core.MaybeUnformed(T)`,
-        non-destructive `~`, and any call whose `move_from(^A)` overlaps `^p`,
-        resolved through `let ref` aliases and safe-adapter casts (`b as T`) --
-        requires `p`'s own declared type to implement `Core.UnformedInit`. In
-        particular, a safe adapter declaring a custom `Core.DestroyPrimitive`
+    for initializing expressions, `const` references and `const` pointers
+    (subject to the exact-unformed-state check when the place is tracked and
+    not _definitely initialized_, without invoking `Core.Copy.Op` or
+    `Core.ImplicitAs`), copyable or bit-preserving value expressions (only when
+    formed), and **tracked, non-escaping mutable reference call arguments**
+    (subject to the exact-unformed-state check, excluding untracked mutable
+    references such as `*p` or container elements such as `items.Ref(0)`).
+    -   Under the
+        [exact-unformed-state check](#flow-sensitive-tracking-and-uninitialized-declarations)
+        above, a safe adapter declaring a custom `Core.DestroyPrimitive`
         (including chained safe adapters inheriting its lack of
         `Core.UnformedInit`) cannot be unformed through `b as T` without
-        `unsafe as`, whereas a custom-destructor-free safe adapter inherits
-        `T`'s `Core.UnformedInit` and remains eligible, and an individual
-        `Core.UnformedInit` field of a safe-adapted composite may still be
-        temporarily unformed and restored within the function body.
+        `unsafe as`, distinct compatible instantiations such as `C(A)` versus
+        `C(B)` with different unformed states cannot be read or written while
+        unformed, and cross-place-set or cross-qualifier pointer casts are
+        rejected. By contrast, a custom-destructor-free safe adapter inherits
+        `T`'s exact unformed state, and an individual `Core.UnformedInit` field
+        of a safe-adapted composite may still be temporarily unformed and
+        restored within the function body.
     -   Safe mutable `ref T -> ref Core.MaybeUnformed(T)` applies strictly to
         direct function-call arguments (forbidding local `let ref` bindings) and
         is rejected whenever the callee's return type or any other parameter's
@@ -1022,13 +1167,17 @@ using category-preserving extended-type conversions:
         the function must expose `move_from` covering `^P` in its signature --
         even if it re-initializes `^P` before returning -- to demote the
         caller's flow state. Resetting a `Core.MaybeUnformed` field of `self`
-        (private or public, or overwriting a `WrapMaybe` / composite / nested
-        `Core.MaybeUnformed` value) emits `invalidate(^self.owned.any)` (which
-        covers the field's `may_overlap owned ^Elt.any`), both discharging
+        (private or public), resetting the inner view
+        `w as Core.MaybeUnformed(U)` of a `WrapMaybe` adapter (translating
+        `move_from(^P_inner)` into `invalidate(^w.owned.any)` without forcing
+        `move_from(^w)`), or overwriting a `WrapMaybe` / composite / nested
+        `Core.MaybeUnformed` value emits `invalidate(^self.owned.any)` (which
+        covers the inner `may_overlap owned ^Elt.any` even when plain `adapt`
+        does not expose the `^Elt` member name directly), both discharging
         handle invalidation and demoting any tracked _definitely initialized_
-        view of that field without forcing `move_from(^self)` onto the enclosing
-        formed owner (just as `Core.Optional.Reset` emits `invalidate(^Elt.any)`
-        and `RingBuffer` emits `invalidate(^alloc.Elts)`; see
+        inner view without forcing `move_from(^self)` onto the enclosing formed
+        owner (just as `Core.Optional.Reset` emits `invalidate(^Elt.any)` and
+        `RingBuffer` emits `invalidate(^alloc.Elts)`; see
         [relocation, destruction, and ownership transfers](temporal_safety.md#relocation-destruction-and-ownership-transfers)).
 
 `impl` lookup follows Carbon's
@@ -1070,20 +1219,19 @@ function signatures explicit about which places become formed or unformed:
     entry place is initialized to a formed `X` (proving only one outer
     `Core.MaybeUnformed` layer). At a call site, `init(^param)` transitions a
     tracked target place `P` (resolving `let ref` aliases and same-layer
-    safe-adapter casts, while keeping deeper inner `Core.MaybeUnformed(U)` views
-    such as `w as Core.MaybeUnformed(U)` or `outer as Core.MaybeUnformed(U)` as
-    distinct deeper places `P_inner` with `F(P_inner) = U`) to _definitely
-    initialized_ (demoting deeper per-place proofs on inner
-    `Core.MaybeUnformed` layers) only when `^param` substitutes to singleton
-    `^P` and the selected `impl`'s substituted `X` is safe-adapter equivalent to
-    `P`'s target formed type `F(P)`. When `^param` is non-singleton,
-    _definitely unformed_ `P` demotes to _maybe unformed_; when `X` is not
-    safe-adapter equivalent to `F(P)` (including passing
-    `m: Core.MaybeUnformed(U)` converted to
+    compatible casts while stopping at any inner `Core.MaybeUnformed(U)` view
+    `P_inner` with `F(P_inner) = U`, and transitioning any enclosing forward
+    adapter `w` to _definitely initialized_) to _definitely initialized_
+    (demoting deeper per-place proofs on inner `Core.MaybeUnformed` layers)
+    only when `^param` substitutes to singleton `^P` and the selected `impl`'s
+    substituted `X` is same-layer compatible with `P`'s target formed type
+    `F(P)`. When `^param` is non-singleton, _definitely unformed_ `P`
+    transitions to _maybe unformed_; when `X` is not same-layer compatible with
+    `F(P)` (including passing `m: Core.MaybeUnformed(U)` converted to
     `ref Core.MaybeUnformed(Core.MaybeUnformed(U))`, or passing `m as WrapMaybe`
     where `WrapMaybe` adapts `Core.MaybeUnformed(U)`), the call acts as a
-    transition-to-unformed operation on `P` (demoting `P` to _maybe unformed_,
-    invalidating `^P.owned.any` including `^P.Elt`, and requiring
+    transition-to-unformed operation on `P` (transitioning `P` to _maybe
+    unformed_, invalidating `^P.owned.any` including `^P.Elt`, and requiring
     `move_from(^P)` when caller-reachable). As a
     [guarantee effect](safety_effects.md#interface-and-implementation-matching),
     implementations must match any `init` on an interface method and may add
@@ -1179,24 +1327,31 @@ For a direct singleton move `~x`:
 
 -   `~x` acts as a **destructive move** (requiring `T: Core.Move` without
     requiring `T: Core.UnformedInit`, leaving dead storage and skipping
-    destruction unconditionally at scope exit) whenever `x` is never observed
-    through a live `Core.MaybeUnformed(T)*` pointer or reference and every
-    subsequent path either leaves `x` genuinely _definitely unformed_ until
-    `x`'s own scope exit (for a local variable) or directly re-initializes `x`
-    with an initializing `rhs` that
-    directly produces `T` without any user conversion or user-defined
-    `Core.Copy.Op` capable of mutating `^x` (and without observing
-    `Core.MaybeUnformed(T)`); on a safe-adapter projection `~(b as T)`,
-    destructive move additionally requires `b`'s underlying type to permit the
-    move without bypassing a custom `Core.DestroyPrimitive`.
--   Whenever `x` can be observed as `Core.MaybeUnformed(T)` or enter
-    _maybe unformed_ (across a control-flow join, `Core.MaybeUnformed(T)`
+    destruction unconditionally at scope exit) whenever `x` is a root local or
+    temporarily unformed field (never an inner `Core.MaybeUnformed` view
+    `P_inner` or `P_inner as U`, whose formed enclosing owner destroys it at
+    scope exit), `x` is never observed through a live `Core.MaybeUnformed(T)*`
+    pointer or reference or a forward adapter cast `x as Core.MaybeUnformed(U)`,
+    and every subsequent path either leaves `x` genuinely _definitely unformed_
+    until `x`'s own scope exit (for a local variable) or directly re-initializes
+    `x` at `P`'s declared type with an initializing `rhs` that directly produces
+    `T` without any user conversion or user-defined `Core.Copy.Op` capable of
+    mutating `^x` (and without observing `Core.MaybeUnformed(T)`); on a
+    safe-adapter projection `~(b as T)`, destructive move additionally requires
+    `b`'s underlying type to permit the move without bypassing a custom
+    `Core.DestroyPrimitive`.
+-   Whenever `x` is an inner `Core.MaybeUnformed` view (`P_inner` or
+    `P_inner as U`), can be observed as `Core.MaybeUnformed(T)` or through a
+    forward adapter cast `x as Core.MaybeUnformed(U)` (read-only or mutable),
+    reaches a compatible-cast assignment (not at `P`'s declared type), or can
+    enter _maybe unformed_ (across a control-flow join, `Core.MaybeUnformed(T)`
     conversion/call/live pointer, broad demotion, `Core.MakeUnformed`,
     `move_from`, or partial member re-initialization followed by whole-object
-    assignment or unformed-safe destruction), the underlying tracked place's own
-    declared type must implement `Core.UnformedInit` and `~x` must write
-    `T.impl(Core.UnformedInit.Op)()` (plus hardening when enabled) into `x`
-    before any such observation or transition.
+    assignment or unformed-safe destruction), `~x` must be **non-destructive**:
+    it must satisfy the exact-unformed-state check (so `P`'s own declared type
+    implements `Core.UnformedInit`) and write `T.impl(Core.UnformedInit.Op)()`
+    (plus hardening when enabled) into `x` before any such observation or
+    transition.
 
 A non-destructive move across a call is tracked by flow sensitivity and the
 `move_from` effect.
