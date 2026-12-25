@@ -645,7 +645,7 @@ class Core.Effect;
 Pending proposal `#5389` generalizes arithmetic, bitwise, comparison, and
 compound-assignment operators onto two tiers (`*Primitive` interfaces over
 `Core.ExtType` paired with type-level named constraints), leaving `Core.Inc` and
-`Core.Dec` unchanged. Under the settled `P21a` safety design
+`Core.Dec` unchanged. Under the settled standard-`Core`-interface safety design
 ([decisions/erasure_and_polymorphism.md](../decisions/erasure_and_polymorphism.md#standard-core-interface-safety-design-coreextreturn-associated-coreeffect-and-two-tier-constraints)),
 each group extends that two-tier split to safety effects:
 

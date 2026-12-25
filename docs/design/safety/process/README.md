@@ -67,7 +67,9 @@ Work proceeds in three stages:
     docs, `decisions/` packets, non-safety `/docs/design/` updates, and open
     gaps into coherent single-topic proposals. Cross-cutting docs such as
     `safety_effects.md`'s effect catalog grow incrementally as safety categories
-    land, safety updates to standard `Core` interfaces (staged in
+    land, mechanism-defining `Core` interface updates land directly in their
+    introducing proposals while safety updates to the remaining standard
+    operator and control-flow interfaces (all staged in
     [core_interfaces.md](core_interfaces.md) for non-safety `/docs/design/`
     docs) land in their own dedicated proposal separate from the zero-decision
     class catalog

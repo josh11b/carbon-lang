@@ -221,11 +221,12 @@ constraints:
     genuinely multi-part docs (`places.md`, `mutability.md`,
     `alias_tracking.md`, `flow_sensitivity.md`, `data_race_safety.md`) along
     natural conceptual seams, build thin cross-cutting catalogs (`README.md`,
-    `mechanisms.md`, `safety_effects.md`) incrementally, keep safety updates to
-    standard `Core` interfaces (staged in
-    [core_interfaces.md](core_interfaces.md) for non-safety `/docs/design/`
-    docs) in their own dedicated proposal separate from the zero-decision class
-    catalog
+    `mechanisms.md`, `safety_effects.md`) incrementally, land mechanism-defining
+    `Core` interface updates directly in their introducing proposals while
+    keeping safety updates to the remaining standard operator and control-flow
+    interfaces (all staged in [core_interfaces.md](core_interfaces.md) for
+    non-safety `/docs/design/` docs) in their own dedicated proposal separate
+    from the zero-decision class catalog
     ([library_examples.md](../library_examples.md), which lands whole after the
     language specifications), and land [test_cases.md](../test_cases.md) last as
     a **plain non-proposal PR** (stripping all `process/`, `decisions/`, and
