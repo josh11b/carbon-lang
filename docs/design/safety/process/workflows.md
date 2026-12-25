@@ -116,21 +116,33 @@ a design rule, library signature, or gap fix:
     [vision_and_invariants.md](vision_and_invariants.md). Separate
     already-settled doc-drift or test cleanups from open design questions. For
     any semantic change not already settled by a human decision in
-    `decisions/`, wait for human approval before editing landing-target design
-    docs:
-    -   When a cluster has multiple open items, give at most a one-line agenda
-        of the items, then walk through **one item at a time** in full (waiting
-        for a decision before presenting the next) unless the human explicitly
-        asks for all items in one turn.
-    -   Make each item self-contained: state the settled baseline rules, the
+    `decisions/`:
+    -   **One item at a time:** When a cluster has multiple open items, give at
+        most a one-line agenda of the items, then walk through **one item at a
+        time** in full (waiting for a decision before presenting the next)
+        unless the human explicitly asks for all items in one turn.
+    -   **Self-contained explanation:** State the settled baseline rules, the
         exact problem or tension, each option in plain English with concrete
-        caller and callee behavior (not only formal desugarings or coded
-        option IDs), side-by-side examples showing where options diverge, and
-        honest downsides.
-    -   Inline the substance of every referenced rule, invariant, or example
-        snippet instead of citing bare invariant numbers (such as "Invariant
-        #6"), file/line pointers, historical model names, or unquoted example
-        identifiers.
+        caller and callee behavior (not only formal desugarings or coded option
+        IDs), side-by-side examples showing where options diverge, and honest
+        downsides. Inline the substance of every referenced rule, invariant, or
+        example snippet instead of citing bare invariant numbers (such as
+        "Invariant #6"), file/line pointers, historical model names, or
+        unquoted example identifiers.
+    -   **When to stage a proposed change in `@` versus wait first:** When the
+        item has a **single clearly preferred recommendation** (no genuinely
+        competing mutually exclusive tradeoffs), the edit is localized enough
+        to review cleanly in a fresh uncommitted `@` change, `@` is empty and
+        undescribed, and the human did not ask not to edit yet, you may stage
+        the proposed recommendation directly in `@` (running Step 4's soundness
+        check and `prek` first, and explicitly flagging `@` in chat as a
+        proposed change awaiting human ratification) alongside the full
+        self-contained explanation so the human can review explanation and
+        `jj diff` in one round trip. Wait for human approval before editing
+        landing-target design docs whenever multiple genuinely competing
+        tradeoffs remain open, a settled invariant would be relaxed, or the fix
+        requires a large multi-layer stack whose direction should be settled on
+        a compact rule sketch first.
 4.  **Adversarially attack the approved rule sketch before full propagation:**
     Before editing all coupled design docs, `decisions/`,
     [test_cases.md](../test_cases.md), and
