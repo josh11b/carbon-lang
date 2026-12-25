@@ -111,12 +111,26 @@ a design rule, library signature, or gap fix:
 2.  **Build a minimal counterexample:** Write the smallest Carbon snippet
     demonstrating the contradiction or memory-safety failure, citing the exact
     rules involved.
-3.  **Evaluate options against invariants:** Check every candidate fix against
-    all ten invariants in
-    [vision_and_invariants.md](vision_and_invariants.md). For any semantic
-    change not already settled by a human decision in `decisions/`, present the
-    counterexample and options to a human and wait for approval before editing
-    landing-target design docs.
+3.  **Evaluate options against invariants and present one decision at a time:**
+    Check every candidate fix against all ten invariants in
+    [vision_and_invariants.md](vision_and_invariants.md). Separate
+    already-settled doc-drift or test cleanups from open design questions. For
+    any semantic change not already settled by a human decision in
+    `decisions/`, wait for human approval before editing landing-target design
+    docs:
+    -   When a cluster has multiple open items, give at most a one-line agenda
+        of the items, then walk through **one item at a time** in full (waiting
+        for a decision before presenting the next) unless the human explicitly
+        asks for all items in one turn.
+    -   Make each item self-contained: state the settled baseline rules, the
+        exact problem or tension, each option in plain English with concrete
+        caller and callee behavior (not only formal desugarings or coded
+        option IDs), side-by-side examples showing where options diverge, and
+        honest downsides.
+    -   Inline the substance of every referenced rule, invariant, or example
+        snippet instead of citing bare invariant numbers (such as "Invariant
+        #6"), file/line pointers, historical model names, or unquoted example
+        identifiers.
 4.  **Adversarially attack the approved rule sketch before full propagation:**
     Before editing all coupled design docs, `decisions/`,
     [test_cases.md](../test_cases.md), and
