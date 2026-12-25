@@ -73,8 +73,11 @@ place sets and safety effects from the selected `impl`'s parameters and
 associated `ResultExtType` / `ResultExtReturn`.
 
 > **Open question:** Should a function be able to opt into specialization on
-> whether a particular place set is `const`? Unlike `disjoint` or `shared`,
-> `const` is visible across C++ calls and has only two states.
+> whether a const-preserving place-set parameter is instantiated as mutable or
+> always-const? Although place-set mutability has three signature-level states
+> (mutable, always-const, and const-preserving), every concrete call site --
+> including C++ calls -- supplies one of two concrete states (mutable or
+> always-const), unlike `disjoint` or `shared`.
 
 ## Separate compilation and invalidation
 

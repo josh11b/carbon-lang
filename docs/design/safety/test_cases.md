@@ -2037,15 +2037,28 @@ fn RejectCovariantTwoTypeInit() {
   box(i32).(Initer.DoInit)(ref b);
 }
 
-// ❌ Error: `Core.AssignUnformedWith.Op` forbids escaping `^self` into `^any`
-// or strengthening `ref self` to tie `^self` into `other`.
-class EscapeSlot(^S mutable) {
-  var slot: ^S (^any Core.MaybeUnformed(box(i32))*)*;
+// ❌ Error (Rule 1): `Core.AssignUnformedWith.Op` forbids strengthening
+// `ref self` (`^T ref self`) to tie `^self` into `other` (body does not escape
+// `^self`, isolating Rule 1 from Rule 2).
+class EscapeSlot(^S mutable, ^T mutable) {
+  var slot: ^S (^T Core.MaybeUnformed(box(i32))*)*;
 }
-impl forall [^S mutable] box(i32) as Core.AssignUnformedWith(EscapeSlot(^S)) {
-  fn Op(ref self: Core.MaybeUnformed(Self), other: EscapeSlot(^S))
+impl forall [^S mutable, ^T mutable] box(i32)
+    as Core.AssignUnformedWith(EscapeSlot(^S, ^T)) {
+  fn Op(^T ref self: Core.MaybeUnformed(Self), unused other: EscapeSlot(^S, ^T))
       init(^self) invalidate(^self.Elt.owned.any) {
-    *other.slot = &self;  // ❌ Error: `^self` cannot widen into `Op`'s `^any`.
+    self = box(i32).Make(0);
+  }
+}
+
+// ❌ Error (Rule 2): `^self` is function-scoped non-escaping while typed
+// `Core.MaybeUnformed(Self)` and cannot widen into `Op`'s `^default` (or
+// `^default.any`).
+class DummyRhs {}
+impl box(i32) as Core.AssignUnformedWith(DummyRhs) {
+  fn Op(ref self: Core.MaybeUnformed(Self), unused other: DummyRhs)
+      init(^self) invalidate(^self.Elt.owned.any) {
+    let _: ^default.any Core.MaybeUnformed(box(i32))* = &self;
     self = box(i32).Make(0);
   }
 }
@@ -2916,6 +2929,14 @@ fn IdFn(cb: fn() -> Core.Slice(const ^A i32))
   return cb;  // ✅ `fn(...)` types start writable for both params and returns.
 }
 
+// Always-const `ref` (`[^B const]`) starts non-writable (matching always-const
+// pointer parameters `[^B const](p: ^B ...*)`), so inner implicit `const ^A`
+// is const-preserving:
+fn ReadFromAlwaysConstRef[^B const](^B ref s: Core.Slice(const ^A i32))
+    -> ^A ref i32 {
+  return s.Ref(0);  // ✅ `^B` is always-const; `^A` preserves caller's mutability.
+}
+
 // Single-pass resolution: direct mutable-constrained return puts implicit `^A`
 // in Rule 1 (`[^A mutable]`) without running a second promotion pass after
 // `const`-stripping:
@@ -3003,9 +3024,10 @@ type-expression rules (`Push2c`, `Set2c`, `SliceDemo.FromRawParts`,
 const-preserving `^A` to always-const during immutable borrows blocks
 `BadBorrowAcrossForwardingCallback`. Implicit `^A` in `fn` parameter lists
 mirrors omitted defaults cleanly for `Median*`, `SetConst2c`, `SwapConst2c`,
-and `SameStr2c`, while excluding `const ref`, `shared ref`, `fn(`...`)` types,
-and non-always-const indirections from non-writable positions keeps
-`IdSliceRef`/`IdSharedSlice`/`IdPtrRef`/`IdSlicePtr`/`IdFn` valid without
+and `SameStr2c`, keeping always-const `ref` non-writable enables
+`ReadFromAlwaysConstRef`, while excluding `const ref`, `shared ref`,
+`fn(`...`)` types, and non-always-const indirections from non-writable positions
+keeps `IdSliceRef`/`IdSharedSlice`/`IdPtrRef`/`IdSlicePtr`/`IdFn` valid without
 exposing Gap #29, order-independent covariant `const ^A` deduction preserves
 `G2Forward`/`G2Reverse`/`Pick2`/`TwoConst` without stripping `const`, and `impl`
 headers stay on explicit `[^A]` rules (covered by `TestGetIntConst` in test 23).

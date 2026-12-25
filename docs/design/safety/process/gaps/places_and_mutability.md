@@ -287,7 +287,11 @@ between `self` and `init_with` on container resizing methods.
 treats `const ref p: ^A i32*` (`F2`) and `p: const (^A i32*)*` (`F3`) as
 covariant in `^A`, assuming `const` prevents writing through `p`. Under
 [mutability.md](../../mutability.md#mutability-on-place-sets), however, `const
-ref` and `const ^B T*` parameters are const-preserving rather than always-const.
+ref`, `const ^B ref` (when `^B` is not declared `const`), omitted
+`const (`...`*)*`, and implicitly introduced `const ^B (`...`*)*` parameters
+are const-preserving rather than always-const (while `[^B const]`, enclosing
+`^B const`, and pointer `const ^B (`...`*)*` for an explicitly declared `[^B]`
+are always-const under Design 2c).
 Returning `p` without `const` preserves the caller's mutability on the widened
 type, letting the caller store an out-of-scope pointer into a narrower variable:
 
@@ -325,8 +329,12 @@ mutable.
 -   **Restrict inner-pointer covariance to always-const outer layers:** Allow
     covariance in an inner pointer place set `^A` if and only if **every**
     enclosing pointer or `ref` layer is either a value position or an
-    **always-const** place set (`[^M const]`, never const-preserving `const ref`
-    or `const ^M`, never mutable, and keeping `shared` invariant). This keeps
+    **always-const** place set (`[^M const]`, enclosing `^M const`, or pointer
+    `const ^M (`...`*)*` for an explicitly declared `[^M]`, never
+    const-preserving `const ref`, `const ^M ref` for non-`const` `^M`, omitted
+    `const (`...`*)*`, implicit `const ^M (`...`*)*`, or explicit
+    const-preserving `^M (`...`*)*`, never mutable, and keeping `shared`
+    invariant). This keeps
     covariance working on true read-only parameters while closing
     const-preserving widening leaks at any nesting depth.
 
@@ -788,19 +796,25 @@ single-ownership member/prefix projection closure eliminates the
     callee. However, it still lacks a rule keeping mutable `p: ^any Big*`
     disjoint from immutably borrowed value parameters
     (`fn BreakValBorrow(v: Big, p: ^any Big*)`), and leaves desugaring,
-    const-preserving versus mutable in `Work(^C, ^any)`, `shared` rejection, and
+    mutability under Design 2c (such as `Work(^C, ^any)` versus
+    `Core.Slice(^any i32)`), `shared` rejection on non-`shared` `^any` alongside
+    `shared ^any`
+    ([test_cases.md](../../test_cases.md#16-shared-place-sets-versus-the-unstructured-shared-effect)
+    test 16), `^any` inside disjoint-parameter classes (`Pair(^C, ^any)`), and
     return `^default` membership unspecified.
 
 3.  **Const-preserving C++ reverse interop:**
-    [erasure.md](../../erasure.md#overloading-and-impl-selection) claims
-    "`const` has only two states" and
-    [cpp_interop.md](../../cpp_interop.md#calling-carbon-from-c) assumes one C++
-    signature per erased Carbon function, overlooking 3-state const-preserving
-    accessors (`Core.Box.Ref`, `Row.Cell(const ref self) -> ref i32`). Exposing
-    only `const -> const int&` blocks mutable C++ callers; exposing
-    `const -> int&` strips `const`; exposing only `() -> int&` blocks `const`
-    C++ callers; and opting into `const` specialization produces two specifics,
-    contradicting [cpp_interop.md](../../cpp_interop.md#calling-carbon-from-c).
+    [cpp_interop.md](../../cpp_interop.md#calling-carbon-from-c) assumes one
+    C++ signature per erased Carbon function, overlooking 3-state
+    const-preserving accessors (`Core.Box.Ref`,
+    `Row.Cell(const ref self) -> ref i32`). Exposing only
+    `const -> const int&` blocks mutable C++ callers; exposing `const -> int&`
+    strips `const`; exposing only `() -> int&` blocks `const` C++ callers; and
+    opting into `const` specialization produces two specifics, contradicting
+    [cpp_interop.md](../../cpp_interop.md#calling-carbon-from-c).
+    ([erasure.md](../../erasure.md#overloading-and-impl-selection)'s earlier
+    two-state wording has been clarified to distinguish 3 signature-level
+    states from 2 concrete call-site states.)
 
 **What to resolve:** Fix the remaining place-set mutability contradiction,
 formalize parameter `^any` desugaring (including value-borrow non-overlap and
@@ -831,30 +845,41 @@ project to C++ (including multi-parameter, virtual, and function-pointer cases).
         i32)`, `const ref p: const i32*`, `pp: (const i32*)*`,
         `s: Core.Slice(const i32*)`, `r: Core.Rc(const i32*)`).
 -   **Desugar parameter `^any` to a fresh overlapping parameter (clear solution
-    modulo return `^default` and class preconditions):** Desugar each parameter
-    `^any` to a fresh non-`shared` deduced parameter `^_i` (with mutability from
-    its context: mutable on `^any ref`, `^any T*`, and mutable class
-    parameters such as `RingQueue(^any u8)`; const-preserving on `const ^any
-    ref`, `const ^any T*`, and const-preserving class parameters; always-const
-    on `const` class parameters) with symmetric deep `[[may_overlap(^_i, ^P)]]`
-    against every other parameter (including `^`-marked parameters, so the
-    callee never assumes `^` is disjoint from `^any`), while keeping a mutable
-    `^_i` disjoint from immutably borrowed value parameters. Decide explicitly
-    whether `^_i` enters `^default` for default returns, and whether writing
-    `^any` inside a class with disjoint parameters such as `Pair(^C, ^any)` is
-    ill-formed or intersects `^_i`'s generated `[[may_overlap]]` constraints
-    with the enclosing class's preconditions.
--   **Project const-preserving APIs to C++ overloads/thunks (open choices):**
-    Synthesizing `const` and non-`const` C++ forwarding overloads to the single
-    erased Carbon symbol handles single-parameter const-preserving non-virtual
-    functions (even `Pick(const ref a, const ref b) -> ref i32` needs only two
-    overloads because mixed calls convert to `const`). Open choices remain for:
-    `k` independent const-preserving parameters (`2^k` overloads versus C++
-    templates / deducing `this`), virtual const-preserving methods (non-virtual
-    forwarding overloads delegating to one virtual thunk, since virtual methods
-    cannot be templates), overload ambiguity on `&Pick` function pointers, and
-    updating [erasure.md](../../erasure.md#overloading-and-impl-selection)'s
-    two-state claim. Related to Gaps #1(1), #2, #14, #17, #28, #29, and #78.
+    modulo mutability alignment with Design 2c, return `^default`, and class
+    preconditions):** Desugar each parameter `^any` (and explicit `shared ^any`
+    as `[shared ^_i]`, rejecting `shared` on non-`shared` `^any` / `const ^any`
+    and forbidding `^any` in class fields/locals) to a fresh deduced parameter
+    `^_i` with symmetric deep `[[may_overlap(^_i, ^P)]]` against every other
+    parameter (including `^`-marked parameters, so the callee never assumes `^`
+    is disjoint from `^any`), while keeping a mutable `^_i` disjoint from
+    immutably borrowed value parameters. Decide explicitly whether `^_i`'s
+    mutability mirrors Design 2c's implicit-`^A` parameter rules (bare `^any`
+    mutable outside `const`-declared class parameters, `const ^any`
+    const-preserving in non-writable positions and always-const in writable
+    positions) or keeps const-preserving class
+    arguments like `Work(^C, ^any)` const-preserving, whether `^_i` enters
+    `^default` for default returns, and whether writing `^any` inside a class
+    with disjoint parameters such as `Pair(^C, ^any)` is ill-formed or
+    intersects `^_i`'s generated `[[may_overlap]]` constraints with the
+    enclosing class's preconditions.
+-   **Project const-preserving APIs to C++17 overloads/thunks (open choices):**
+    Let `k_eff` be the number of independent const-preserving parameter groups
+    returned without `const`: read-only covariant inputs with `k_eff = 0` need
+    only one C++ signature, and synthesizing `const` and non-`const` C++17
+    inline forwarding overloads to the single erased Carbon symbol handles
+    single-group (`k_eff = 1`) const-preserving non-virtual functions (even
+    `Pick(const ref a, const ref b) -> ref i32` needs only two overloads
+    because mixed calls convert to `const`). Open choices remain for:
+    `k_eff >= 2` independent const-preserving parameter groups (`2^(k_eff)`
+    overloads up to a small cap with bridge or C++17 forwarding-template
+    fallback; C++23 deducing `this` is excluded by Carbon's C++17 interop
+    target in
+    [philosophy_and_goals.md](/docs/design/interoperability/philosophy_and_goals.md#interoperability-with-and-migration-from-existing-c-code)),
+    virtual const-preserving methods (non-virtual forwarding overloads
+    delegating to one virtual vtable slot, and whether direct C++ subclass
+    overrides are disallowed for `k_eff >= 1`), and overload ambiguity on
+    untyped `&Pick` function pointers. Related to Gaps #1(1), #2, #14, #17,
+    #28, #29, and #78.
 
 ## 69. Two-pass deduction omits subset constraints (`<=`)
 

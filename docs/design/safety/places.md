@@ -669,12 +669,16 @@ place set:
 
 -   _Non-writable parameter positions_ are defined recursively from the
     parameter binding's signature alone (without inspecting private fields):
-    -   Value parameters (`x: T`) start non-writable. `ref x: T`,
-        `const ref x: T` (whose outer binding is const-preserving and may be
+    -   Value parameters (`x: T`) and always-const `ref` parameters (whose
+        place set is always-const, such as `^B ref x: T` or `const ^B ref x: T`
+        where `^B` is explicitly declared `const` in `[^B const]` or an
+        enclosing `^B const` parameter) start non-writable. Mutable `ref x: T` /
+        `^B ref x: T` (where `^B` is not declared `const`), const-preserving
+        `const ref x: T` / `const ^B ref x: T` (whose outer binding is
+        const-preserving per [`ref` parameters](#ref-parameters) and may be
         returned as a writable reference), `shared ref x: T` (which may be
         returned as `shared ref` or allow interior mutation), and `var x: T`
-        start writable (though `const [^A] ref x: T`'s own `ref` binding is
-        const-preserving per [`ref` parameters](#ref-parameters)).
+        start writable.
     -   Inside a non-writable context:
         -   Tuples, structs, and `array(T, N)` keep their member types
             non-writable.
@@ -1264,9 +1268,9 @@ always-const `const ^A`; write `impl forall [^A const] Core.Str(^A) as I` if the
     and `Core.Rc`'s `^Q` contribute mutable; `const ref x: T` and omitted
     `const` in non-writable parameter positions (`p: const T*`,
     `Core.Slice(const T)`, `Core.Optional(const T*)`) contribute
-    const-preserving; `Core.Str()` and omitted `const` in writable parameter
-    positions contribute always-const (not blocking promotion); and a value or
-    `var` parameter's own place `^x` (and a symbolic value parameter's erased
+    const-preserving; `Core.Str()` and other `const`-declared class parameters
+    contribute always-const (not blocking promotion); and a value or `var`
+    parameter's own place `^x` (and a symbolic value parameter's erased
     external place sets) counts as neither mutable nor const-preserving (while
     explicit external place sets in `x`'s type contribute according to their
     own mutability). Having at least one mutable contributor and zero
