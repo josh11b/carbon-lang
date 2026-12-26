@@ -154,7 +154,8 @@ Landing-target specification docs (`docs/design/safety/*.md`, excluding
     [core_interfaces.md](core_interfaces.md)); topic docs elide everything
     unrelated to the point being made. Keep examples simple and minimal,
     preferring multiple small focused examples over one crowded multi-concept
-    example.
+    example, while keeping cases bundled when side-by-side layout clarifies
+    parallels, contrasts, or linear progressions.
 -   **Style precedent, language-level wording, and conciseness:** Verify
     formatting, tone, and reference conventions against `/docs/design/` on
     `trunk` and this checklist rather than mirroring recent working-branch
