@@ -2608,7 +2608,7 @@ wrappers (`ConstUnformedReader`), formed `Core.MaybeUnformed` aggregates
 [alias_tracking.md](alias_tracking.md#variance-and-implicit-conversions),
 [cpp_interop.md](cpp_interop.md#returns),
 [library_examples.md](library_examples.md#coreslice),
-[process/gaps/places_and_mutability.md](process/gaps/places_and_mutability.md#67-place-set-mutability-const-preserving-c-reverse-interop-and-parameter-any-contradictions),
+[process/gaps/resolved.md](process/gaps/resolved.md#67-place-set-mutability-const-preserving-c-reverse-interop-and-parameter-any-contradictions),
 [process/gaps/places_and_mutability.md](process/gaps/places_and_mutability.md#78-any-unions-const-and-shared-owned-or-external-place-sets-into-mutable-places).
 
 These tests exercise:
@@ -2809,7 +2809,7 @@ class covariance.
 [alias_tracking.md](alias_tracking.md#variance-and-implicit-conversions),
 [library_examples.md](library_examples.md#coreslice),
 [process/gaps/resolved.md](process/gaps/resolved.md#28-pointer-parameters-naming-an-enclosing-const-preserving-class-parameter),
-[process/gaps/places_and_mutability.md](process/gaps/places_and_mutability.md#67-place-set-mutability-const-preserving-c-reverse-interop-and-parameter-any-contradictions).
+[process/gaps/resolved.md](process/gaps/resolved.md#67-place-set-mutability-const-preserving-c-reverse-interop-and-parameter-any-contradictions).
 
 These tests exercise Design 2c's two regimes (uniform type-expression rules on
 explicitly declared `[^A]` / `class C(^Elt)` / `impl` headers; omitted-default
@@ -3138,7 +3138,9 @@ projection, and always-const inner-pointer covariance
 [cpp_interop.md](cpp_interop.md#calling-carbon-from-c),
 [decisions/places_and_place_sets.md](decisions/places_and_place_sets.md#promoting-deduced-const-preserving-parameters-and-omitted-const-class-arguments),
 [decisions/alias_tracking.md](decisions/alias_tracking.md#restricting-inner-pointer-covariance-to-always-const-outer-indirections),
-[decisions/cpp_interop_and_permissive_mode.md](decisions/cpp_interop_and_permissive_mode.md#projecting-const-preserving-carbon-apis-to-c17)):
+[decisions/cpp_interop_and_permissive_mode.md](decisions/cpp_interop_and_permissive_mode.md#projecting-const-preserving-carbon-apis-to-c17),
+[process/gaps/resolved.md](process/gaps/resolved.md#29-const-preserving-parameters-break-covariant-const-ref-and-const--parameters),
+[process/gaps/resolved.md](process/gaps/resolved.md#67-place-set-mutability-const-preserving-c-reverse-interop-and-parameter-any-contradictions)):
 
 1.  **Omitted `const` in writable parameter positions** introduces fresh
     always-const `^_1 const <= ^default` (not blocking `^default` promotion to

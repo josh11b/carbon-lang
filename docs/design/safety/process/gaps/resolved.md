@@ -12,6 +12,8 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
 -   [19. Mutable adapter place-set compatibility strips `Core.MaybeUnformed` and C++ `const`](#19-mutable-adapter-place-set-compatibility-strips-coremaybeunformed-and-c-const)
 -   [28. Pointer parameters naming an enclosing const-preserving class parameter](#28-pointer-parameters-naming-an-enclosing-const-preserving-class-parameter)
+-   [29. Const-preserving parameters break covariant `const ref` and `const (`...`*)*` parameters](#29-const-preserving-parameters-break-covariant-const-ref-and-const--parameters)
+-   [67. Place-set mutability, const-preserving C++ reverse interop, and parameter `^any` contradictions](#67-place-set-mutability-const-preserving-c-reverse-interop-and-parameter-any-contradictions)
 -   [68. Uninitialized non-local `var` declarations fall back to `Core.UnformedInit`](#68-uninitialized-non-local-var-declarations-fall-back-to-coreunformedinit)
 
 <!-- tocstop -->
@@ -200,6 +202,94 @@ separate valid `^B <= ^A` so `other` does not inherit `^A`'s invalidation.
     const-preserving mutability (`^B <= ^A` allows `const_ptr = const_ptr` and
     `const_ptr = mut_ptr` while rejecting `mut_ptr = const_ptr`) and keeps
     `other` free of `^A`'s invalidation under `[[overwrites(^self, ^A)]]`.
+
+## 29. Const-preserving parameters break covariant `const ref` and `const (`...`*)*` parameters
+
+**Status:** Resolved (`2026-12-26` -- Option 4A) -- recorded in
+[alias_tracking.md](../../alias_tracking.md#variance-and-implicit-conversions),
+[cpp_interop.md](../../cpp_interop.md#translating-c-types-and-signatures),
+[decisions/alias_tracking.md](../../decisions/alias_tracking.md#restricting-inner-pointer-covariance-to-always-const-outer-indirections),
+and
+[test_cases.md](../../test_cases.md#26-omitted-const-in-writable-positions-parameter-any-desugaring-c17-projection-and-always-const-covariance).
+
+**Affected docs:**
+[alias_tracking.md](../../alias_tracking.md#variance-and-implicit-conversions),
+[mutability.md](../../mutability.md#mutability-on-place-sets),
+[places.md](../../places.md#always-const-and-preserving-const),
+[cpp_interop.md](../../cpp_interop.md#translating-c-types-and-signatures).
+
+**Resolution (`2026-12-26`):** Restricted inner-pointer covariance strictly to
+target types and parameter positions where every enclosing layer at every
+nesting depth is either a by-value context (value expression, value parameter,
+`var` parameter, or tuple/struct/`array` member with legal component-wise
+conversion) or an **always-const** pointer or `ref` indirection (`[^M const]`,
+enclosing `^M const`, pointer `const ^M (`...`*)*` for explicit `[^M]`, or
+always-const local/return pointer `const ^x (`...`)*`). Mutable,
+const-preserving (`const ref`, `const ^M ref` for non-`const` `^M`, omitted
+`const (`...`*)*`, implicit `const ^M (`...`*)*`, `const ^any (`...`*)*`,
+explicit const-preserving `^M (`...`*)*`), `shared`, `fn(`...`)`, and
+non-pointer parameterized classes keep inner pointer place sets invariant (so
+`F2` and `F3` in `alias_tracking.md` are now invariant, expanding mutable
+flow-sensitive locals in Pass 2 and rejecting always-const expansion, while
+always-const `F2c`/`F3c`/`F3d`, one-step `p2 as const ^p1 (^(a, b) i32*)*`,
+and non-null imported C++ `const T* _Nonnull const* _Nonnull` stay covariant).
+
+## 67. Place-set mutability, const-preserving C++ reverse interop, and parameter `^any` contradictions
+
+**Status:** Resolved (`2026-12-23` to `2026-12-26`) -- recorded in
+[places.md](../../places.md#explicit-place-set-parameters-and-arguments),
+[places.md](../../places.md#disjoint--and-overlapping-any-in-parameters),
+[mutability.md](../../mutability.md#mutability-on-place-sets),
+[alias_tracking.md](../../alias_tracking.md#variance-and-implicit-conversions),
+[cpp_interop.md](../../cpp_interop.md#calling-carbon-from-c),
+[inheritance.md](../../inheritance.md#virtual-method-safety-effects),
+[erasure.md](../../erasure.md#overloading-and-impl-selection),
+[decisions/places_and_place_sets.md](../../decisions/places_and_place_sets.md#promoting-deduced-const-preserving-parameters-and-omitted-const-class-arguments),
+[decisions/places_and_place_sets.md](../../decisions/places_and_place_sets.md#place-set-shortcuts-implicit-introduction-disjoint-caret-any-member-shorthand),
+[decisions/cpp_interop_and_permissive_mode.md](../../decisions/cpp_interop_and_permissive_mode.md#projecting-const-preserving-carbon-apis-to-c17),
+and
+[test_cases.md](../../test_cases.md#26-omitted-const-in-writable-positions-parameter-any-desugaring-c17-projection-and-always-const-covariance).
+
+**Resolution (`2026-12-23` to `2026-12-26`):**
+
+1.  **Place-set mutability (`2026-12-23` Unified B2 + qualifier-only `.any`;
+    `2026-12-24` Design 2c; `2026-12-26` Blocker 3B(b) Option 1A):** Settled
+    full-signature-and-body Unified B2 promotion on explicit `[^A]` / `impl`
+    headers, per-constituent qualifier-only `.any` / `^default` narrowing,
+    non-pointer class invariance with explicit `.Widen(`...`)`, Design 2c's
+    explicit versus implicit named place-set mutability regimes (resolving Gap
+    `#28`), always-const `ref` starting non-writable, and omitted `const` in
+    writable parameter positions introducing fresh always-const
+    `^_1 const <= ^default` (keeping `var x: T` writable for mutability while
+    preserving top-level pointer covariance at call sites, and scoping omitted
+    place sets inside `fn(`...`)` / `call(`...`)` to the inner callable).
+2.  **Parameter `^any` desugaring (`2026-12-26` Options A1, B1, C1, D1 +
+    soundness hardenings):** Standalone `[const | shared] ^any` in function
+    parameter lists (forbidden in class fields, locals, `impl` headers,
+    `[`...`]` outside `call(`...`)` constraints, `abstract ^any`, unions,
+    projections, subsets, and `[[`...`]]` constraints) desugars to a fresh
+    anonymous deduced parameter `^_i` mirroring parameter-default mutability
+    (`shared ^any` -> `[shared ^_i]`, non-`shared` rejecting `shared` and
+    `^unsafe`), excluded from `^default` while included in return `^any`, with
+    symmetric deep `[[may_overlap(^_i, ^P)]]` intersecting enclosing class
+    non-overlap preconditions (preserving `Pair(^C, ^any)` and
+    `Pair(^any, ^any)`), honoring value-parameter immutable borrows, allowing
+    overlap with moved-in `var` `disjoint owned` storage in `^v.owned.any`
+    (excluding only `^v`, direct fields, and inline `may_overlap owned`), and
+    respecting `shared` exclusivity. Updated
+    `Work(^C of Context, ^S const of Scope)` in `places.md` and `test_cases.md`.
+3.  **Const-preserving C++17 reverse interop (`2026-12-26` Option 3A + monotone
+    lattice hardening):** Clarified `erasure.md`'s 3 signature-level versus 2
+    concrete call-site states, and specified monotone {mutable, always-const}
+    C++17 inline forwarding overload projection (respecting `<=` constraints,
+    capped at 8 overloads with a C++ export/import diagnostic above the cap,
+    using `const_cast` on C++-similar pointer/reference types delegating to the
+    single erased Carbon symbol, exposing non-virtual forwarding overloads over
+    one virtual vtable slot while disallowing direct C++ subclass overrides for
+    multi-overload `virtual`/`abstract` methods, using standard C++ overload
+    resolution for `&Func`, staying forward-compatible with opt-in `const`
+    specialization, and tracking parameterized Carbon classes and function
+    pointers in the open `P19` C++ type-mapping ABI scope).
 
 ## 68. Uninitialized non-local `var` declarations fall back to `Core.UnformedInit`
 
