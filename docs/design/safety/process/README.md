@@ -86,11 +86,13 @@ Work proceeds in three stages:
 
 Scope each conversation to a single gap cluster, proposal, or external PR
 review; checkpoint [trajectories.md](trajectories.md) and start a fresh session
-when switching workstreams so context stays small. Delegate broad initial
-multi-file read-only audits or cross-document searches to a read-only subagent
-so raw file reads do not exhaust the main conversation's context, and spell out
-session-local shorthand and planned proposal IDs on first mention in a fresh
-session. Load context in this order to stay grounded without exhausting context:
+when switching workstreams so context stays small (explicitly flag when a
+completed workstream is a natural checkpoint boundary rather than silently
+rolling into an unrelated audit). Delegate broad initial multi-file read-only
+audits or cross-document searches to a read-only subagent so raw file reads do
+not exhaust the main conversation's context, and spell out session-local
+shorthand and planned proposal IDs on first mention in a fresh session. Load
+context in this order to stay grounded without exhausting context:
 
 1.  This document ([README.md](README.md)) for directory roles, authority rules,
     and sync obligations.

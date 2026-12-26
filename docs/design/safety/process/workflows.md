@@ -28,11 +28,15 @@ before starting any workflow below.
 
 ## Core rule: separate authoring from adversarial verification
 
-Every substantive design edit, leads-question draft, and proposal draft must
-pass an adversarial review run in a **fresh context** (a separate subagent that
-did not author the change). The reviewer tries to break the change --
-constructing counterexamples, checking invariants, and auditing provenance --
-rather than summarizing what reads well.
+Every substantive design edit, syntax or semantic rule change, multi-file spec
+example rewrite, large [test_cases.md](../test_cases.md) rewrite,
+leads-question draft, and proposal draft must pass an adversarial review run in
+a **fresh context** (a separate subagent that did not author the change). The
+reviewer tries to break the change -- constructing counterexamples, checking
+invariants, verifying that example splits or elisions did not drop load-bearing
+exposition or alter semantics, verifying that test rewrites kept every `❌`
+case failing for its intended reason, and auditing provenance -- rather than
+summarizing what reads well.
 
 Whenever an edit addresses adversarial findings, re-run every gate affected by
 that edit before finishing. Never claim a verification you did not run directly;
@@ -125,24 +129,28 @@ a design rule, library signature, or gap fix:
         exact problem or tension, each option in plain English with concrete
         caller and callee behavior (not only formal desugarings or coded option
         IDs), side-by-side examples showing where options diverge, and honest
-        downsides. Inline the substance of every referenced rule, invariant, or
-        example snippet instead of citing bare invariant numbers (such as
-        "Invariant #6"), file/line pointers, historical model names, or
-        unquoted example identifiers.
+        downsides. Aim for explicit connections between baseline, tension, and
+        options without verbose padding, and apply this same compact format
+        when a semantic open question surfaces inside a larger audit report
+        rather than compressing it into a brief bullet. Inline the substance of
+        every referenced rule, invariant, or example snippet instead of citing
+        bare invariant numbers (such as "Invariant #6"), file/line pointers,
+        historical model names, or unquoted example identifiers.
     -   **When to stage a proposed change in `@` versus wait first:** When the
         item has a **single clearly preferred recommendation** (no genuinely
-        competing mutually exclusive tradeoffs), the edit is localized enough
-        to review cleanly in a fresh uncommitted `@` change, `@` is empty and
-        undescribed, and the human did not ask not to edit yet, you may stage
-        the proposed recommendation directly in `@` (running Step 4's soundness
-        check and `prek` first, and explicitly flagging `@` in chat as a
-        proposed change awaiting human ratification) alongside the full
-        self-contained explanation so the human can review explanation and
-        `jj diff` in one round trip. Wait for human approval before editing
-        landing-target design docs whenever multiple genuinely competing
-        tradeoffs remain open, a settled invariant would be relaxed, or the fix
-        requires a large multi-layer stack whose direction should be settled on
-        a compact rule sketch first.
+        competing mutually exclusive tradeoffs), you have verified that the
+        change is a net improvement (checking the status quo and completing
+        Step 4's fresh-context soundness or syntax check and `prek` first), the
+        edit is localized enough to review cleanly in a fresh uncommitted `@`
+        change, `@` is empty and undescribed, and the human did not ask not to
+        edit yet, you may stage the proposed recommendation directly in `@`
+        (explicitly flagging `@` in chat as a proposed change awaiting human
+        ratification) alongside the full self-contained explanation so the
+        human can review explanation and `jj diff` in one round trip. Wait for
+        human approval before editing landing-target design docs whenever
+        multiple genuinely competing tradeoffs remain open, a settled
+        invariant would be relaxed, or the fix requires a large multi-layer
+        stack whose direction should be settled on a compact rule sketch first.
 4.  **Adversarially attack the approved rule sketch before full propagation:**
     Before editing all coupled design docs, `decisions/`,
     [test_cases.md](../test_cases.md), and
@@ -167,7 +175,10 @@ a design rule, library signature, or gap fix:
     [test_cases.md](../test_cases.md), and `process/`, split the result upfront
     into a layered stack of reviewable commits (`spec -> library -> decisions ->
     tests -> process`, ordered so every intermediate commit keeps valid internal
-    links) rather than one monolithic `@` commit.
+    links) rather than one monolithic `@` commit. When a reorganization both
+    moves or reorders substantial blocks of content and edits their prose, code,
+    or identifiers, put the pure move or reorder in its own commit separate
+    from the content edits so diffs stay reviewable.
 6.  **Run hygiene checks, fresh-context review, and `prek`:** Run a mechanical
     hygiene scan (shell `grep` or a fast lightweight reviewer) on modified
     `docs/design/safety/*.md` (excluding [test_cases.md](../test_cases.md))
@@ -209,14 +220,22 @@ a design rule, library signature, or gap fix:
     -   One safety category (ownership, mutability, initialization, threads,
         interop) checked against all core mechanisms using the
         [Soundness attack checklist](#soundness-attack-checklist).
-2.  **Require concrete evidence per finding:** Cite exact file paths and lines,
-    quote the conflicting rules or supply a minimal counterexample, and separate
-    confirmed contradictions from intentional provisional spellings or style
-    nits.
+2.  **Require concrete evidence and defend the status quo:** Cite exact file
+    paths and lines, quote the conflicting rules or supply a minimal
+    counterexample, and separate **defects** (incorrect, broken, stale, or
+    contradictory) from **judgment-call improvements** (splitting, reordering,
+    rewording, or provisional-spelling preferences). For every judgment-call
+    candidate -- including in audit subagent prompts -- explicitly argue the
+    case for keeping the status quo (what side-by-side contrast, state
+    progression, shared context, or diff stability would be lost?) and drop
+    changes that only satisfy a local heuristic without a clear net gain for
+    the reader.
 3.  **Do not alter specification semantics during an audit:** Record unreviewed
     findings in [soundness_gaps.md](soundness_gaps.md) only. Never rewrite
     design-doc semantics during a read-only audit without explicit human
-    approval.
+    approval. If an audit uncovers a semantic open question, present it using
+    Workflow 1 Step 3's compact self-contained format rather than burying it as
+    a compressed bullet.
 
 ## Workflow 3: Design the proposal dependency DAG
 
