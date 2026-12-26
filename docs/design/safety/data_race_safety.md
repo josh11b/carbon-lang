@@ -133,10 +133,11 @@ fn UpdateState(shared ref s: SyncState) -> i32 {
 ### Sending owned values and sharing references across threads
 
 `CreateThread` starts an independent thread that runs until its callable
-returns. Moving a `Core.Box` across threads applies `Core.Box`'s `Core.Destroy`
-effects on the origin thread so origin-thread references to its payload become
-invalid. Capturing an unowned `shared ref` into `CreateThread` marks the
-captured place `shared`, so ending its lifetime is an error:
+returns. Moving a `Core.Box` across threads applies `Core.Box`'s
+`Core.DestroyPrimitive` effects on the origin thread so origin-thread
+references to its payload become invalid. Capturing an unowned `shared ref`
+into `CreateThread` marks the captured place `shared`, so ending its lifetime
+is an error:
 
 ```carbon
 class Counter {
@@ -260,7 +261,7 @@ returned by `Core.Arc`'s `Core.Deref`) does not make the underlying place a
 
 -   Passing `shared ^Q ref T` to an ordinary function that does not spawn an
     unstructured thread leaves the underlying place destroyable, so `Core.Arc`'s
-    `Core.Destroy` succeeds afterward.
+    `Core.DestroyPrimitive` succeeds afterward.
 -   Capturing any unowned pointer or reference -- or a type carrying an unowned
     `shared` place-set parameter, such as `^A` inside `Core.Arc(C(shared ^A))`
     -- into `CreateThread` emits `shared(^`...`)` on that place _even when its
@@ -434,20 +435,20 @@ passed to `CreateThread`. To preserve
 [separate compilation](erasure.md#separate-compilation-and-invalidation), the
 compiler checks the send against the place-set parameters of the object's type
 rather than its private fields. It then applies the effects of the object's
-`Core.Destroy` implementation on the origin thread as though the object had been
-destroyed there. Applying `Core.Destroy`'s effects on send is essential even
-when an origin-thread pointer already has a `shared` place set: once an owner
-moves to another thread, the receiving thread can destroy it at any time, so
-every origin-thread pointer to its owned data must be invalidated.
+`Core.DestroyPrimitive` implementation on the origin thread as though the object
+had been destroyed there. Applying `Core.DestroyPrimitive`'s effects on send is
+essential even when an origin-thread pointer already has a `shared` place set:
+once an owner moves to another thread, the receiving thread can destroy it at
+any time, so every origin-thread pointer to its owned data must be invalidated.
 
 These rules apply to each kind of object as follows:
 
 -   Moving an allocated single-owning object such as `Core.Box` or `Core.Buf`
-    across threads applies its `Core.Destroy` invalidation
-    (`invalidate(^b.owned.any)`) on the origin thread, invalidating all
-    overlapping references including `shared` references. The owned place itself
-    does _not_ become `shared`, so the receiving thread gets non-`shared`,
-    mutable access.
+    across threads applies its `Core.DestroyPrimitive` invalidation
+    (`invalidate(^b.owned.any)` composed with any element `TotalEffect`) on the
+    origin thread, invalidating all overlapping references including `shared`
+    references. The owned place itself does _not_ become `shared`, so the
+    receiving thread gets non-`shared`, mutable access.
 -   Moving an unallocated owned object or plain `var` (such as
     `Core.Optional(i32)`) across threads adds no extra invalidation beyond
     single-thread move or copy semantics.
@@ -468,8 +469,8 @@ These rules apply to each kind of object as follows:
 >     builtin? It
 >     must reject non-`shared` unowned external place sets, permit non-`shared
 >     owned` parameters such as `Core.Rc`'s while applying `shared` and
->     `Core.Destroy` effects, and emit `shared` on unowned `shared` captures
->     without marking `shared owned` parameters permanently `shared`.
+>     `Core.DestroyPrimitive` effects, and emit `shared` on unowned `shared`
+>     captures without marking `shared owned` parameters permanently `shared`.
 > 2.  Should passing a mutable unowned pointer across threads always be
 >     diagnosed as an error, or convert implicitly to `const` (and then
 >     `shared`)?
@@ -480,11 +481,11 @@ A self-contained class that groups a `disjoint owned` allocation with an
 internal pointer into it -- such as `BoxAndPtr` below or
 [`DataAndCursor`](single_ownership.md#self-referential-owning-types) -- can move
 across threads with no special rules. It has no external place-set parameters,
-`disjoint owned` storage survives relocation, and applying `Core.Destroy`'s
-effects on send invalidates origin-thread aliases (and rejects the send if
-`^grouped.b.Elt` is already a `shared` place). By contrast, capturing `~b` and
-an unowned `ref p` separately into a lambda is rejected because `ref p` captures
-a non-`shared` external place set:
+`disjoint owned` storage survives relocation, and applying
+`Core.DestroyPrimitive`'s effects on send invalidates origin-thread aliases
+(and rejects the send if `^grouped.b.Elt` is already a `shared` place). By
+contrast, capturing `~b` and an unowned `ref p` separately into a lambda is
+rejected because `ref p` captures a non-`shared` external place set:
 
 ```carbon
 class BoxAndPtr {
@@ -504,8 +505,9 @@ fn SendSeparate(var b: box(i32)) {
 fn SendGrouped(var b: box(i32)) {
   let ref p: i32 = b.Ref();
   var grouped: BoxAndPtr = {.b = ~b, .p = &p};
-  // ✅ `grouped` has no external place-set parameters; applying `Core.Destroy`
-  // effects on send invalidates `p` and any other origin-thread aliases.
+  // ✅ `grouped` has no external place-set parameters; applying
+  // `Core.DestroyPrimitive` effects on send invalidates `p` and any other
+  // origin-thread aliases.
   CreateThread(fn [~grouped] => WorkGrouped(~grouped));
 }
 ```
@@ -513,8 +515,8 @@ fn SendGrouped(var b: box(i32)) {
 ## Multiple ownership across threads (`Core.Rc` and `Core.Arc`)
 
 Carbon enforces thread safety for [multiple ownership](multiple_ownership.md)
-using the same `shared` place-set and `Core.Destroy`-effect mechanisms rather
-than separate type-level thread-safety traits.
+using the same `shared` place-set and `Core.DestroyPrimitive`-effect mechanisms
+rather than separate type-level thread-safety traits.
 
 ### Preventing data races on `Core.Rc`
 
@@ -532,9 +534,9 @@ sending a `Core.Rc` across threads has two effects on the origin thread:
     default `Core.Rc` objects, sending one invalidates every other
     `^DefaultRcPlaceSet` object on that thread, so any subsequent use or
     destruction of a surviving `Core.Rc` sharing `^Q` is rejected.
--   It applies `Core.Rc`'s `Core.Destroy` effect (`invalidate(^Q.any)`),
-    invalidating every unowned pointer and non-copying value overlapping
-    `^Q.any`.
+-   It applies `Core.Rc`'s `Core.DestroyPrimitive` effect
+    (`invalidate(^Q.any)`), invalidating every unowned pointer and non-copying
+    value overlapping `^Q.any`.
 
 ```carbon
 fn WorkOnRc[abstract ^Q](var r: Core.Rc(i32, abstract ^Q));
@@ -574,21 +576,22 @@ fn MoveSoleRc() {
 private abstract ^DefaultArcPlaceSet;
 
 class Core.Arc(
-    T: Core.Destroy,
+    T: Core.DestroyPrimitive,
     abstract shared unsafe disjoint owned ^Q = abstract ^DefaultArcPlaceSet) {
   private class Data {
     var t: T;
     var refs: Core.AtomicInt(32);
   }
   private var data: shared ^Q Data*;
-  // `Make`, `Core.Destroy` (`invalidate(^Q.any)`), `Core.Deref`
+  // `Make`, `Core.DestroyPrimitive` (`invalidate(^Q.any)`), `Core.Deref`
   // (`-> shared ^Q ref T`), and `Core.Copy` (atomic increment) mirror
   // `Core.Rc`.
 }
 ```
 
-Moving a `Core.Arc` across threads applies `Core.Arc`'s `Core.Destroy` effect
-(`invalidate(^Q.any)`) on the origin thread, invalidating unowned pointers and
+Moving a `Core.Arc` across threads applies `Core.Arc`'s `Core.DestroyPrimitive`
+effect (`invalidate(^Q.any)`) on the origin thread, invalidating unowned
+pointers and
 non-copying values overlapping `^Q.any` while leaving surviving `Core.Arc`
 handles valid and destroyable. Capturing an unowned reference from `Core.Arc`'s
 `Core.Deref` or an unowned `shared` parameter inside the payload still emits

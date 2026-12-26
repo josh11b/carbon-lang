@@ -98,14 +98,14 @@ on the smart pointer type rather than coupling thread-sharing capability into
 The place-set parameter `^Q` is untyped and separate from `T` because `Core.Rc`
 uses `^Q` for both `Data*` and `T` references. In the excerpt below (see
 [standard library API examples](library_examples.md#corerc) for the full
-implementation alongside `Core.Arc`), `Core.Destroy`'s trailing safety effect is
-placeholder syntax:
+implementation alongside `Core.Arc`), `Core.DestroyPrimitive`'s associated
+safety effect is placeholder syntax:
 
 ```carbon
 private abstract ^DefaultRcPlaceSet;
 
 class Core.Rc(
-    T: Core.Destroy,
+    T: Core.DestroyPrimitive,
     abstract unsafe disjoint owned ^Q = abstract ^DefaultRcPlaceSet) {
   private class Data {
     var t: T;
@@ -115,11 +115,12 @@ class Core.Rc(
 
   fn Make(var t: T) -> Self;
 
-  impl as Core.Destroy {
+  impl as Core.DestroyPrimitive {
+    where Effect(^self) = invalidate(^Q.any);
     // Invalidates unowned references returned by `Deref` and anything `T`
     // transitively owns, but not `self.data` in surviving `Core.Rc` objects
     // because `^Q` is `owned`.
-    fn Op(ref self) invalidate(^Q.any);
+    private fn Op(ref self: partial Self) invalidate(^Q.any);
   }
 
   impl as Core.Deref where .Result = T {
@@ -173,8 +174,9 @@ needed.
 Marking a class place-set parameter `unsafe disjoint owned` grants two
 capabilities:
 
--   The class treats the parameter place set as owned, allowing `Core.Destroy`
-    to emit `invalidate(^Q.any)` so destroying `T` also invalidates
+-   The class treats the parameter place set as owned, allowing
+    `Core.DestroyPrimitive` to emit `invalidate(^Q.any)` so destroying `T` also
+    invalidates
     `disjoint owned` storage owned by `T` and external owners mutated by `T`'s
     destructor (through `^Q`'s
     [erased external place sets](places.md#erased-external-place-sets-and-xany)).

@@ -90,13 +90,13 @@ the full declarations of
 states whether the owned place set may include subobjects of `self`:
 
 ```carbon
-class Core.Box(T: Core.Destroy) {
+class Core.Box(T: Core.DestroyPrimitive) {
   // Heap-allocated storage, disjoint from `^self` and its fields:
   disjoint owned ^Elt of T;
   // ...
 }
 
-class Core.Optional(T: Core.Destroy) {
+class Core.Optional(T: Core.DestroyPrimitive) {
   // Inline active alternative, overlapping `^self` and its fields:
   may_overlap owned ^Elt of T;
   // ...

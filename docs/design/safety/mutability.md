@@ -666,8 +666,9 @@ collapses C++ `const (const T)` during C++ template instantiation before Carbon
 sees the instantiated type):
 
 -   **Interfaces on `Core.CppCompat.Const(T)`:** Implements `Core.Copy` when
-    `T: Core.Copy` and `Core.Destroy` when `T: Core.Destroy` (matching C++,
-    where `const` objects can be copied and destroyed). Provides no
+    `T: Core.Copy` and `Core.DestroyPrimitive` when `T: Core.DestroyPrimitive`
+    (satisfying `Core.Destroy` when `T: Core.Destroy`, matching C++, where
+    `const` objects can be copied and destroyed). Provides no
     `Core.AssignWith`, no other mutating `ref self` methods, and no `Core.Move`
     or `Core.UnformedInit`.
 

@@ -237,8 +237,9 @@ Different mutations invalidate different scopes of owned data (see
     `Core.Buf.PushBack` emits `invalidate(^Elts)` rather than
     `invalidate(^Elts.any)`.
 -   _Destroying_ elements (as in `Core.Buf.Clear`, `Core.HeapArray.Realloc`, or
-    leaving a local scope) invalidates `^Elts.any` or `^x.any`, invalidating
-    both the objects and everything they transitively own.
+    leaving a local scope) invalidates `^Elts.any` or `^x.any` and propagates
+    the elements' `Core.DestroyPrimitive.TotalEffect`, invalidating both the
+    objects and everything they transitively own or mutate on destruction.
 -   _Switching alternatives_ of a sum type such as `Core.Optional(T)` or making
     a
     [`Core.MaybeUnformed(T)`](initialization.md#coremaybeunformedt-and-adapter-conversions)

@@ -267,7 +267,8 @@ destroying them and emits `invalidate(^Elts)` (leaving `disjoint owned` data
 owned by elements valid), popping an element transfers its ownership out with
 `invalidate(^Elts) mix(^Elts.owned, ^return.owned)`, and operations that destroy
 elements (such as clearing or shrinking by reallocation) emit
-`invalidate(^Elts.any)`.
+`invalidate(^Elts.any)` composed with the elements'
+`Core.DestroyPrimitive.TotalEffect` (`+` effect composition is provisional).
 
 ### `Core.UnsafeHeapArray` and `Core.HeapArray`
 
@@ -280,17 +281,18 @@ resizing and indexing methods are `unsafe` because the caller must pass the
 matching allocation size:
 
 ```carbon
-class Core.UnsafeHeapArray(T: Core.Destroy) {
+class Core.UnsafeHeapArray(T: Core.DestroyPrimitive) {
   disjoint owned ^Elts of T;
 
-  // May shrink and destroy elements: invalidates `^Elts.any`.
-  unsafe fn Realloc[U: Core.Copy & Core.Move](
+  // May shrink and destroy elements: invalidates `^Elts.any` and propagates
+  // `U.TotalEffect`.
+  unsafe fn Realloc[U: Core.Copy & Core.Move & Core.DestroyPrimitive](
       ref self: Core.UnsafeHeapArray(U), old_size: i32, new_size: i32,
-      init_with: U) invalidate(^Elts.any);
+      init_with: U) effect(invalidate(^Elts.any) + U.TotalEffect(^Elts));
 
   // Only grows, moving elements without destroying them: invalidates `^Elts`
   // while leaving disjoint data owned by elements (`^Elts.owned`) valid.
-  unsafe fn Grow[U: Core.Copy & Core.Move](
+  unsafe fn Grow[U: Core.Copy & Core.Move & Core.DestroyPrimitive](
       ref self: Core.UnsafeHeapArray(U), old_size: i32, new_size: i32,
       init_with: U) invalidate(^Elts);
 
@@ -302,7 +304,7 @@ class Core.UnsafeHeapArray(T: Core.Destroy) {
 > **Open questions:** How should `Core.UnsafeHeapArray` initialize elements of
 > non-copyable types (for example, through a generator callback)? Because
 > `Core.UnsafeHeapArray` omits an inline size field, should allocator metadata
-> record the element count for `Core.Destroy`, or should non-trivially
+> record the element count for `Core.DestroyPrimitive`, or should non-trivially
 > destructible instantiations require an explicit unsafe teardown taking `size`?
 
 [`Core.HeapArray(T)`](library_examples.md#coreheaparray) wraps
@@ -313,20 +315,20 @@ declaring a new `owned` place set, and discharges `Core.UnsafeHeapArray`'s
 containers, and raw-storage backing by way of `MakeRawStorage`):
 
 ```carbon
-class Core.HeapArray(T: Core.Destroy) {
+class Core.HeapArray(T: Core.DestroyPrimitive) {
   private var alloc: Core.UnsafeHeapArray(T);
   private var size: i32;
   alias ^Elts = ^alloc.Elts;
 
-  fn Realloc[U: Core.Copy & Core.Move](
+  fn Realloc[U: Core.Copy & Core.Move & Core.DestroyPrimitive](
       ref self: Core.HeapArray(U), new_size: i32, init_with: U)
-      invalidate(^Elts.any) {
+      effect(invalidate(^Elts.any) + U.TotalEffect(^Elts)) {
     Core.Assert(new_size >= 0);
     unsafe self.alloc.Realloc(self.size, new_size, init_with);
     self.size = new_size;
   }
 
-  fn Grow[U: Core.Copy & Core.Move](
+  fn Grow[U: Core.Copy & Core.Move & Core.DestroyPrimitive](
       ref self: Core.HeapArray(U), new_size: i32, init_with: U)
       invalidate(^Elts) {
     Core.Assert(new_size >= self.size);
@@ -355,7 +357,7 @@ small-buffer optimization, `^Elts` would combine inline storage with
 owned`.
 
 ```carbon
-class Core.Buf(T: Core.Move) {
+class Core.Buf(T: Core.Move & Core.DestroyPrimitive) {
   private var alloc: Core.HeapArray(Core.Storage(T));
   private var size: i32;
   alias ^Elts = ^alloc.Elts.(as T);
@@ -370,7 +372,7 @@ class Core.Buf(T: Core.Move) {
   fn PopBack(ref self) -> T
       invalidate(^Elts) mix(^Elts.owned, ^return.owned);
 
-  fn Clear(ref self) invalidate(^Elts.any);
+  fn Clear(ref self) effect(invalidate(^Elts.any) + T.TotalEffect(^Elts));
   fn Swap(ref self, ^ ref other: Self) move(^self, ^other) move(^other, ^self);
   // ...
 }
@@ -394,21 +396,22 @@ every cell initialized (`alloc.Size() == rows * cols`), exposes
 pointers to nested owned data (`^Elts.owned`) survive adding rows:
 
 ```carbon
-class Matrix(T: Core.Move) {
+class Matrix(T: Core.Move & Core.DestroyPrimitive) {
   private var alloc: Core.HeapArray(T);
   private var rows: i32;
   private var cols: i32;
   alias ^Elts = ^alloc.Elts;
 
-  fn GrowRows[U: Core.Copy & Core.Move](
+  fn GrowRows[U: Core.Copy & Core.Move & Core.DestroyPrimitive](
       ref self: Matrix(U), new_rows: i32, init_with: U) invalidate(^Elts) {
     // ... validate `new_rows >= self.rows` and compute `count` ...
     self.alloc.Grow(count, init_with);
     self.rows = new_rows;
   }
 
-  fn ResizeRows[U: Core.Copy & Core.Move](
-      ref self: Matrix(U), new_rows: i32, init_with: U) invalidate(^Elts.any);
+  fn ResizeRows[U: Core.Copy & Core.Move & Core.DestroyPrimitive](
+      ref self: Matrix(U), new_rows: i32, init_with: U)
+      effect(invalidate(^Elts.any) + U.TotalEffect(^Elts));
   // ...
 }
 ```
@@ -416,14 +419,14 @@ class Matrix(T: Core.Move) {
 [`RingBuffer(T)`](library_examples.md#ringbuffer) is a fixed-capacity circular
 buffer built on `Core.HeapArray(Core.MaybeUnformed(T))` (using
 [`Core.MaybeUnformed(T)`](initialization.md#coremaybeunformedt-and-adapter-conversions)
-with `T: Core.UnformedInit & Core.Move`, discharging its formed-range invariant
-internally with `unsafe as T`). Unlike `Core.Buf`'s uninitialized growth tail,
-upfront initialization to unformed is acceptable for a bounded ring buffer, and
-`alias ^Elts = ^alloc.Elts.(as T);` narrows the public place set to `T`
-without declaring a new `owned` place set. Because `RingBuffer` never
-reallocates, `PushBack` causes no invalidation; `PopFront` emits
-`invalidate(^Elts) mix(^Elts.owned, ^return.owned)` and `Clear` emits
-`invalidate(^Elts.any)`.
+with `T: Core.UnformedInit & Core.Move & Core.DestroyPrimitive`, discharging its
+formed-range invariant internally with `unsafe as T`). Unlike `Core.Buf`'s
+uninitialized growth tail, upfront initialization to unformed is acceptable for
+a bounded ring buffer, and `alias ^Elts = ^alloc.Elts.(as T);` narrows the
+public place set to `T` without declaring a new `owned` place set. Because
+`RingBuffer` never reallocates, `PushBack` causes no invalidation; `PopFront`
+emits `invalidate(^Elts) mix(^Elts.owned, ^return.owned)` and `Clear` emits
+`invalidate(^Elts.any)` composed with `T.TotalEffect(^Elts)`.
 
 ## Arenas
 
@@ -461,10 +464,11 @@ carries `^Elts` as an unowned external place-set argument (using a provisional
 
 ```carbon
 interface BoxDeallocate {
-  unsafe fn Op[T: Core.Destroy](p: T*) invalidate(^p->any);
+  unsafe fn Op[T: Core.DestroyPrimitive](p: T*)
+      effect(invalidate(^p->any) + T.TotalEffect(^*p));
 }
 
-class Core.Box(T: Core.Destroy,
+class Core.Box(T: Core.DestroyPrimitive,
                Dealloc: BoxDeallocate = DefaultBoxDeallocate) {
   disjoint owned ^Elt of T;
   // ...
@@ -476,13 +480,14 @@ class BumpArenaAllocator {
 
   class Deallocator(^A) {
     impl as BoxDeallocate {
-      unsafe fn Op[T: Core.Destroy](p: T*) invalidate(^p->any) {
+      unsafe fn Op[T: Core.DestroyPrimitive](p: T*)
+          effect(invalidate(^p->any) + T.TotalEffect(^*p)) {
         unsafe Core.StaticDestroy(ref *p);
       }
     }
   }
 
-  fn Allocate[T: Core.Destroy](ref self, var x: T)
+  fn Allocate[T: Core.DestroyPrimitive](ref self, var x: T)
       -> box(T, Deallocator(^Elts));
   fn Reset(ref self) invalidate(^Elts);
   // ...
