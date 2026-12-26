@@ -323,11 +323,11 @@ fn DefaultRcInvalidationError() {
 ```
 
 **Explanation:** Allowing a concrete local place `^x` as `Core.Rc`'s `unsafe
-owned` parameter would let `Core.Rc.Destroy` treat `^x` as owned and silently
-suppress invalidation on fields pointing to `^x`. Requiring `abstract` (and
-keeping `abstract` closed only under unions of `abstract` sets) enforces that
-`Core.Rc` manages only isolated heap groups while letting callers partition
-unrelated groups onto distinct `abstract` place sets.
+owned` parameter would let `Core.Rc`'s `Core.DestroyPrimitive` treat `^x` as
+owned and silently suppress invalidation on fields pointing to `^x`. Requiring
+`abstract` (and keeping `abstract` closed only under unions of `abstract` sets)
+enforces that `Core.Rc` manages only isolated heap groups while letting callers
+partition unrelated groups onto distinct `abstract` place sets.
 
 ### 3. Returning pointers into `var` versus `const ref` owning-container parameters
 
@@ -2872,8 +2872,9 @@ fn ArcCaptureRefError() {
   // Emits `shared(^DefaultArcPlaceSet)` even though `r`'s place set is already
   // `shared`.
   CreateThread(fn [shared ref r] => ReadShared(shared ref r));
-  // ❌ Error at scope exit: `Core.Arc.Destroy` (`invalidate(^Q.any)`) fails
-  // because `^DefaultArcPlaceSet` is now a `shared` place.
+  // ❌ Error at scope exit: `Core.Arc`'s `Core.DestroyPrimitive`
+  // (`invalidate(^Q.any)`) fails because `^DefaultArcPlaceSet` is now a
+  // `shared` place.
 }
 
 fn ArcSendSiblingDestroyOk() {
@@ -2900,10 +2901,11 @@ fn ArcUnownedSharedParamError() {
 ```
 
 **Explanation:** Treating `shared ^Q ref` as a view lets ordinary functions read
-`Core.Arc` values without blocking `Core.Arc.Destroy` (`ArcReadSharedOk`), while
-emitting `shared(`...`)` on every unowned pointer or unowned `shared` parameter
-crossing `CreateThread` prevents dangling worker-thread reads in both
-`ArcCaptureRefError` and `ArcUnownedSharedParamError`.
+`Core.Arc` values without blocking `Core.Arc`'s `Core.DestroyPrimitive`
+(`ArcReadSharedOk`), while emitting `shared(`...`)` on every unowned pointer or
+unowned `shared` parameter crossing `CreateThread` prevents dangling
+worker-thread reads in both `ArcCaptureRefError` and
+`ArcUnownedSharedParamError`.
 
 ### 24. `Core.DestroyPrimitive`-on-send invalidating already-`shared` origin-thread references
 

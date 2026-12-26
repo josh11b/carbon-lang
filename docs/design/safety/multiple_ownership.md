@@ -176,9 +176,8 @@ capabilities:
 
 -   The class treats the parameter place set as owned, allowing
     `Core.DestroyPrimitive` to emit `invalidate(^Q.any)` so destroying `T` also
-    invalidates
-    `disjoint owned` storage owned by `T` and external owners mutated by `T`'s
-    destructor (through `^Q`'s
+    invalidates `disjoint owned` storage owned by `T` and external owners
+    mutated by `T`'s destructor (through `^Q`'s
     [erased external place sets](places.md#erased-external-place-sets-and-xany)).
 -   Invalidating `^Q` (including through `invalidate(^Q.any)`) leaves class
     fields typed with `^Q` valid. When every field in a class uses only `owned`

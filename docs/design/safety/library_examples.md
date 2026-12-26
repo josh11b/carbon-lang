@@ -75,11 +75,11 @@ annotations and several library types remain provisional:
 
 The declarations follow three simplifying conventions:
 
--   Generic containers write `T: Core.Move` when they relocate elements on
-    growth or move elements out of storage, and `T: type` when they only hold
-    or view `T` (omitting `Core.DestroyPrimitive` except where destruction is
-    the
-    specific constraint under discussion).
+-   Owning generic containers constrain `T: Core.DestroyPrimitive` (or
+    `T: Core.Destroy` where bounded to owned invalidation, such as `OnceCell`),
+    adding `Core.Move` when they relocate elements on growth or move elements
+    out of storage; non-owning views and `Core.Storage` / `Core.Array` write
+    `T: type`.
 -   Methods that require extra constraints on `self`'s type arguments (such as
     `T: Core.Copy` on `Get` or `DefaultBoxDeallocate` on `Core.Box.Leak`) use
     Carbon's
@@ -680,7 +680,7 @@ pointers into nested `Core.RelBuf` storage across moves and outer growth (see
 [self-referential owning types](single_ownership.md#self-referential-owning-types)).
 
 ```carbon
-class Core.RelBuf(T: Core.Move) {
+class Core.RelBuf(T: Core.Move & Core.DestroyPrimitive) {
   private var alloc: Core.HeapArray(Core.Storage(T));
   private var size: i32;
   alias ^Elts = ^alloc.Elts.(as T);
@@ -1476,14 +1476,14 @@ C++ `const` class fields and `const` template arguments (see
 reference type constructors (for C++ `T&` and `T&&` template arguments and
 fields). It is an ordinary, non-idempotent, injective, deducible generic class
 in `Core` with `unsafe adapt` semantics (paralleling `Core.MaybeUnformed(T)`),
-implementing `Core.Copy` and `Core.DestroyPrimitive` (satisfying
-`Core.Destroy`) when `T` does, with no
-`Core.AssignWith`, `Core.Move`, or `Core.UnformedInit` (suppressing synthesized
-`Core.AssignWith` and safe `Core.UnformedInit` synthesis on enclosing
-composites/adapters, rejecting `Core.MaybeUnformed` directly, and requiring
-every field, base, alternative, and adapted subobject to satisfy `Core.Move` for
-safe `Core.Move` implementations), and forcing reference, pointer, and
-member accesses to `T` to always-const place sets.
+implementing `Core.Copy` when `T: Core.Copy` and `Core.DestroyPrimitive` when
+`T: Core.DestroyPrimitive` (satisfying `Core.Destroy` when `T: Core.Destroy`),
+with no `Core.AssignWith`, `Core.Move`, or `Core.UnformedInit` (suppressing
+synthesized `Core.AssignWith` and safe `Core.UnformedInit` synthesis on
+enclosing composites/adapters, rejecting `Core.MaybeUnformed` directly, and
+requiring every field, base, alternative, and adapted subobject to satisfy
+`Core.Move` for safe `Core.Move` implementations), and forcing reference,
+pointer, and member accesses to `T` to always-const place sets.
 
 ```carbon
 // Compiler-synthesized (sealed) structural marker constraint satisfied by every

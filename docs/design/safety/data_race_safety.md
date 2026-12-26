@@ -591,11 +591,10 @@ class Core.Arc(
 
 Moving a `Core.Arc` across threads applies `Core.Arc`'s `Core.DestroyPrimitive`
 effect (`invalidate(^Q.any)`) on the origin thread, invalidating unowned
-pointers and
-non-copying values overlapping `^Q.any` while leaving surviving `Core.Arc`
-handles valid and destroyable. Capturing an unowned reference from `Core.Arc`'s
-`Core.Deref` or an unowned `shared` parameter inside the payload still emits
-`shared` as described in
+pointers and non-copying values overlapping `^Q.any` while leaving surviving
+`Core.Arc` handles valid and destroyable. Capturing an unowned reference from
+`Core.Arc`'s `Core.Deref` or an unowned `shared` parameter inside the payload
+still emits `shared` as described in
 [`shared` place sets versus the `shared` effect](#shared-place-sets-versus-the-shared-effect).
 Because `Core.Arc`'s `Core.Deref` returns `shared ref T`, `Core.Arc(i32)` allows
 concurrent reads while mutation requires interior mutability such as a

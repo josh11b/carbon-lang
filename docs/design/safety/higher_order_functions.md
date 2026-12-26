@@ -59,7 +59,7 @@ element (extended with effect propagation below and in the full `Core.Buf`
 reference):
 
 ```carbon
-class Core.Buf(T: Core.Move) {
+class Core.Buf(T: Core.Move & Core.DestroyPrimitive) {
   fn Map[FT: call(x: T)](self, f: FT) {
     let s: auto = self.ValueSpan();
     for (const ref y: T in s) {
@@ -153,7 +153,7 @@ effect `invalidate(^any)` to `FT` allows such callbacks, but forces
 `f(y)`, `^any` refers to `f` and `y`, and `y` is in `^self.Elts`):
 
 ```carbon
-class Core.Buf(T: Core.Move) {
+class Core.Buf(T: Core.Move & Core.DestroyPrimitive) {
   fn MapWithBroadEffect
       [FT: call(x: T) invalidate(^any)]
       (self, f: FT)
@@ -192,7 +192,7 @@ expressivity (accepting callbacks with diverse effects) and precision (emitting
 no unnecessary invalidations when a callback has empty or narrower effects):
 
 ```carbon
-class Core.Buf(T: Core.Move) {
+class Core.Buf(T: Core.Move & Core.DestroyPrimitive) {
   // Incomplete: see Excluded effects and repeated-call safety for body checks.
   fn MapWithEffects[E: Core.Effect, FT: call(x: T) effect(E)](self, f: FT)
       effect(E);
@@ -265,7 +265,7 @@ site any callback whose effects could invalidate a place `f` can reach. (Here
 named place sets on value bindings.)
 
 ```carbon
-class Core.Buf(T: Core.Move) {
+class Core.Buf(T: Core.Move & Core.DestroyPrimitive) {
   fn MapWithEffectsFixed
       [^F,
        E: Core.Effect - invalidate(^F.any),
@@ -325,7 +325,7 @@ emits `invalidate(^self.Elts.any)` while passing `compare` to both `Sort` and
 `Unique`:
 
 ```carbon
-class Core.Buf(T: Core.Move) {
+class Core.Buf(T: Core.Move & Core.DestroyPrimitive) {
   fn DeduplicateInvalid
       [^S mutable of Self, ^COMPARE,
        E: Core.Effect - invalidate(^COMPARE.any),
@@ -350,9 +350,11 @@ fn UseAfterInvalidate() {
 ```
 
 Omitting `[[may_overlap(`...`)]]` so distinct `^S` and `^COMPARE` remain deeply
-disjoint (and excluding `invalidate(^(S, S.Elts.any, COMPARE.any))`, as shown
-in [`Core.Buf.Deduplicate`](library_examples.md#corebuf)) fixes `Deduplicate`
-and rejects `UseAfterInvalidate` at the call site.
+disjoint, constraining `U: Core.Destroy` so destroying duplicates cannot
+invalidate `^COMPARE.any` through an external-owner destructor, and excluding
+`invalidate(^(S, S.Elts.any, COMPARE.any))` (as shown in
+[`Core.Buf.Deduplicate`](library_examples.md#corebuf)) fixes `Deduplicate` and
+rejects `UseAfterInvalidate` at the call site.
 
 > **Open question:** How should signatures name a value parameter's place set
 > for effect exclusion (such as `^F` in `MapWithEffectsFixed` and `^COMPARE` in
@@ -380,7 +382,7 @@ rather than one fixed caller-visible place) and supports invoking callbacks on
 unnamable local variables with `E(^none)`:
 
 ```carbon
-class Core.Buf(T: Core.Move) {
+class Core.Buf(T: Core.Move & Core.DestroyPrimitive) {
   fn Transform
       [^S mutable of Self, ^F,
        E(^y): Core.Effect - invalidate(^(S, S.Elts, F.any)),
