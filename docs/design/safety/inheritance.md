@@ -229,7 +229,11 @@ derived class's `TotalEffect` (defaulting to `invalidate(^self.owned.any)` so
 ordinary polymorphic bases satisfy `Core.DynamicDestroy`, with wider bounds such
 as `unknown` requiring an explicit declaration on the base class) so destroying
 a base-class or `dyn` handle conservatively covers every derived destructor's
-invalidations.
+invalidations. When a `virtual` or `abstract` const-preserving method that
+projects to two or more C++ overloads is exported to C++, C++ exposes
+non-virtual inline forwarding overloads over the single erased virtual vtable
+slot and disallows direct C++ subclass overrides (see
+[calling Carbon from C++](cpp_interop.md#calling-carbon-from-c)).
 
 > **Open question:** What are the exact override checking rules for virtual
 > method parameter place sets, return place sets, and mutability, and what

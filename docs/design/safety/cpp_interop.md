@@ -223,9 +223,18 @@ Every type in an imported C++ signature maps to a Carbon type:
 -   _Pointers._ Unannotated `T*` and `const T*` map to `Core.Optional(T*)` and
     `Core.Optional(const T*)`, while `T* _Nonnull`, `const T* _Nonnull`, and
     parameters or returns annotated with `__attribute__((nonnull))` or
-    `__attribute__((returns_nonnull))` map to `T*` and `const T*`. Likewise,
-    `void*` maps to `Core.Optional(Core.CppCompat.VoidBase*)` and
-    `void* _Nonnull` maps to `Core.CppCompat.VoidBase*`.
+    `__attribute__((returns_nonnull))` map to `T*` and `const T*`. Because
+    imported C++ functions are never const-preserving, a non-null C++
+    pointer-to-pointer parameter whose outer pointer is `const` (such as
+    `const T* _Nonnull const* _Nonnull`) maps its outer `const*` to an
+    always-const place-set parameter
+    (`[^M const, ^_1 const](pp: ^M (^_1 T*)*)`), preserving C++ qualification
+    conversions (`T** -> const T* const*`) under
+    [inner-pointer covariance](alias_tracking.md#variance-and-implicit-conversions)
+    while unannotated nullable `const T* const*` maps through invariant
+    `Core.Optional`. Likewise, `void*` maps to
+    `Core.Optional(Core.CppCompat.VoidBase*)` and `void* _Nonnull` maps to
+    `Core.CppCompat.VoidBase*`.
 -   _References and `this`._ C++ lvalue references map to Carbon `ref`
     [extended types](/docs/design/values.md#extended-types) (subject to the
     `const&` parameter rule below). The implicit `this` pointer of a C++ method
@@ -579,8 +588,105 @@ function's safety constraints, because C++ carries no place-set arguments for
 types holding unowned pointers (only `const` is visible across the boundary).
 Because Carbon erases all safety annotations before lowering (see
 [erasure](erasure.md#erasing-safety-annotations-before-lowering)), each Carbon
-function lowers to a single ABI-compatible specific that C++ calls directly
+function or method lowers to a single ABI-compatible symbol that C++ calls
 without instantiating place-set parameters.
+
+Because C++17 has only two mutability states (`T` and `const T`) and no
+const-preserving qualifier, Carbon projects const-preserving Carbon functions
+and methods to C++17 inline forwarding overloads delegating to that single
+erased Carbon symbol:
+
+-   **Monotone overload projection:** After resolving implicit `^A`, parameter
+    `^any`, omitted `const`, place-set promotion, and `^default`
+    target-qualifier selection, the compiler enumerates every _monotone_
+    {mutable, always-const} assignment to the signature's const-preserving
+    place-set variables (including explicit `[^A]`, implicit `^A`,
+    parameter-named singletons such as `^a`, `^*p`, and `^self`, `^default`, and
+    `const ^any`) that respects all `<=` subset constraints (mutable `<=`
+    always-const, so whenever `^X <= ^Y` and `^X` is always-const, `^Y` must be
+    always-const). It emits one C++17 overload per distinct (C++ return
+    mutability, invariant C++ parameter mutability) tuple (treating `val`
+    returns as always-const), selecting the unique most-`const` valid assignment
+    for each tuple.
+-   **Single-signature and multi-overload cases:**
+    -   When all const-preserving inputs are covariant read-only and never flow
+        without `const` into the return or into an invariant parameter position
+        (for example, `fn Read(p: const i32*) -> i32` or
+        `fn CachedSum(const ref self) -> const ^self.Sum ref i32`), the
+        projection emits **1** C++ signature (`const` on those inputs).
+    -   When 2 to 8 distinct overloads result (covering `1 <= k <= 3`
+        unconstrained independent const-preserving groups, as well as
+        `<=`-constrained functions such as `Widen[^A, ^B]` with `[[^A <= ^B]]`
+        which emits 3 overloads rather than an unsound `(const int*, int*)`
+        fourth overload), both the Carbon toolchain and generated C++17 headers
+        emit inline forwarding overloads calling the single erased Carbon
+        symbol. Explicitly mutable parameters stay non-`const` and explicitly
+        always-const parameters stay `const` in every overload.
+    -   When a signature would require more than 8 overloads, C++ export/import
+        diagnoses an error requiring a narrower C++ bridge or simpler signature
+        (pure Carbon callers are unaffected).
+-   **Soundness of `const_cast` in forwarding thunks:** On C++-similar pointer
+    and reference types (`int*` / `const int*`, `int&` / `const int&`,
+    `int*&` / `const int*&`, plus by-value tuples or structs reconstructed
+    component-wise), the `const` forwarding overloads use `const_cast` to call
+    the single erased Carbon symbol and immediately restore `const` on outputs.
+    This avoids C++ undefined behavior because Carbon statically verified that
+    the callee body never writes through a const-preserving place set.
+-   **Virtual const-preserving methods:** When a `virtual` (or `abstract`)
+    const-preserving method projects to 2 or more C++ overloads, C++ exposes
+    those overloads as **non-virtual** inline forwarding methods delegating to
+    the single erased virtual vtable slot, and disallows direct C++ subclass
+    overrides (including concretizing an `abstract` const-preserving method from
+    C++). Virtual methods projecting to 1 C++ signature remain directly
+    overridable in C++.
+-   **Function pointers and opt-in `const` specialization:** Taking the address
+    of a projected const-preserving function (`&Pick`) follows standard C++
+    overload resolution (a target function-pointer type selects the matching
+    overload; untyped `auto fp = &Pick;` is ambiguous). If Carbon later adds
+    opt-in `const` specialization (see
+    [overloading and `impl` selection](erasure.md#overloading-and-impl-selection)),
+    synthesized C++ overloads can dispatch directly to the specialized symbols
+    without breaking C++ callers.
+
+```carbon
+// Carbon:
+class Row {
+  fn Cell(const ref self, i: i32) -> ref i32;
+}
+fn Pick(b: bool, x: const ^A i32*, y: const ^A i32*) -> ^A i32*;
+fn Widen[^A, ^B](a: ^A i32*, b: ^B i32*) [[^A <= ^B]] -> (^A i32*, ^B i32*);
+```
+
+```cpp
+// Projected C++17 interface (all overloads forward to one erased Carbon symbol):
+class Row {
+ public:
+  auto Cell(int i) -> int& { return __carbon_Row_Cell(this, i); }
+  auto Cell(int i) const -> const int& {
+    return __carbon_Row_Cell(const_cast<Row*>(this), i);
+  }
+};
+
+inline auto Pick(bool b, int* x, int* y) -> int* {
+  return __carbon_Pick(b, x, y);
+}
+inline auto Pick(bool b, const int* x, const int* y) -> const int* {
+  return __carbon_Pick(b, const_cast<int*>(x), const_cast<int*>(y));
+}
+
+// 3 monotone overloads (no `(const int*, int*) -> (const int*, int*)`):
+inline auto Widen(int* a, int* b) -> std::pair<int*, int*>;
+inline auto Widen(int* a, const int* b) -> std::pair<int*, const int*>;
+inline auto Widen(const int* a, const int* b)
+    -> std::pair<const int*, const int*>;
+```
+
+> **Open question:** How parameterized Carbon classes carrying const-preserving
+> place sets (such as `Core.Slice(^Elt of T)` -> `Slice<T>` / `Slice<const T>`,
+> `Core.Buf(^X i32*)`, or `Core.Optional(^X i32*)`, where C++ instantiations
+> are distinct class types that cannot use `const_cast` or `reinterpret_cast`)
+> and C++ function-pointer parameters carrying const-preserving place sets
+> should map across the C++ ABI remains part of C++ type-mapping design.
 
 ## Migrating C++ callback and observer patterns
 

@@ -661,11 +661,12 @@ named place-set argument in any type expression -- top-level pointer parameters
 returns -- follows one uniform rule: bare `^A` carries `^A`'s own mutability,
 and `const ^A` is always-const.
 
-For **omitted** place sets and **implicitly introduced** place-set parameters
-in function parameter lists (see
-[implicit introduction on first use](#implicit-introduction-on-first-use)),
-`const` in a _non-writable parameter position_ produces a const-preserving
-place set:
+For **omitted** place sets, **implicitly introduced** place-set parameters
+([implicit introduction on first use](#implicit-introduction-on-first-use)), and
+parameter [`^any`](#disjoint--and-overlapping-any-in-parameters) in function
+parameter lists, `const` in a _non-writable parameter position_ produces a
+const-preserving place set, whereas `const` in a _writable parameter position_
+produces an always-const place set:
 
 -   _Non-writable parameter positions_ are defined recursively from the
     parameter binding's signature alone (without inspecting private fields):
@@ -685,28 +686,44 @@ place set:
         -   A pointer's own place-set position is non-writable; its pointee `T`
             stays non-writable only when the pointer's place set is always-const
             (explicit `[^B const]`, or `const ^B` for an explicitly declared
-            `[^B]` -- never omitted `const` or implicit `const ^B`, which may be
-            const-preserving).
+            `[^B]` -- never omitted `const`, implicit `const ^B`, or
+            `const ^any`, which may be const-preserving).
         -   A parameterized class `C(`...`)`'s own external place-set arguments
             are non-writable (unless declared `const` or `mutable`); its type
             arguments stay non-writable only when `C` declares no `unsafe owned`
             parameter (`Core.Rc`, `Core.Arc`) and every external place-set
             argument of `C` is always-const (explicit `[^B const]`, `const ^B`
             for an explicitly declared `[^B]`, or a `const`-declared class
-            parameter -- never omitted `const` or implicit `const ^B`, which may
-            be const-preserving; vacuously true for `Core.Optional` and
-            `Core.Box`, true for `Core.View` and `Core.Slice(const ^B T)` with
-            explicit `[^B]`, and false for mutable or const-preserving `^Elt`
-            such as `Core.Slice(T)`, `Core.Slice(const T)`, `Core.Slice(^B T)`,
-            implicit `Core.Slice(const ^B T)`, or `RingQueue`).
-        -   Function types (`fn(`...`)`) start a writable context for both their
-            parameter types and their return type.
+            parameter -- never omitted `const`, implicit `const ^B`, or
+            `const ^any`, which may be const-preserving; vacuously true for
+            `Core.Optional` and `Core.Box`, true for `Core.View` and
+            `Core.Slice(const ^B T)` with explicit `[^B]`, and false for mutable
+            or const-preserving `^Elt` such as `Core.Slice(T)`,
+            `Core.Slice(const T)`, `Core.Slice(^B T)`, implicit
+            `Core.Slice(const ^B T)`, `Core.Slice(const ^any T)`, or
+            `RingQueue`).
+        -   Function types (`fn(`...`)`) and `call(`...`)` constraints start a
+            writable context for any outer implicit `^A`, while omitted place
+            sets and parameter `^any` inside them scope freshly to the inner
+            callable's own parameter list and return.
     -   Inside a writable context, every nested position stays writable.
 -   In a non-writable parameter position, an omitted place set written with
     `const` (`p: const i32*`, `s: Core.Slice(const i32)`,
     `opt: Core.Optional(const i32*)`) introduces a fresh const-preserving
     `^_1 <= ^default` so callees accept both mutable and always-const arguments
     and preserve mutability on returns.
+-   In a writable parameter position (`ref a: const i32*`,
+    `ref s: Core.Slice(const i32)`, `ref o: Core.Optional(const i32*)`,
+    `var a: const i32*`, `const ref p: const i32*`,
+    `shared ref s: Core.Slice(const i32)`, `pp: (const i32*)*`,
+    `pp: const (const i32*)*`, `s: Core.Slice(const i32*)`,
+    `r: Core.Rc(const i32*)`), an omitted place set written with `const`
+    introduces a fresh always-const `^_1 const <= ^default` (for
+    `ref a: const i32*`, `const ref a: const i32*`, and `var a: const i32*`,
+    `^*a` is always-const `<= ^default`). This matches C++ qualification
+    conversions and implicit `const ^A` in writable parameter positions;
+    functions that mutate a const-polymorphic handle declare explicit `[^A]`
+    (such as `fn Advance[^A](ref s: Core.Slice(^A i32))`).
 
 ```carbon
 // `T` deduced as `i32`; for explicit `[^A]`, `^Elt` is always-const `const ^A.(as i32)`.
@@ -715,8 +732,9 @@ Core.Slice(const ^A i32)
 // In a parameter or local, uses contextual default; `T` is `i32`; `^Elt` is mutable.
 Core.Slice(i32)
 
-// In a by-value parameter, introduces fresh const-preserving `^_1 <= ^default`;
-// in a return or local, `^Elt` is always-const.
+// In a non-writable parameter, introduces fresh const-preserving `^_1 <= ^default`;
+// in a writable parameter (`ref s: Core.Slice(const i32)`), introduces fresh
+// always-const `^_1 const <= ^default`; in a return or local, `^Elt` is always-const.
 Core.Slice(const i32)
 
 // ❌ Error: cannot deduce `T`.
@@ -726,14 +744,6 @@ Core.Slice()
 // introduces a fresh `^_1 const <= ^default` (in a return, `const ^default.any`).
 Core.Str()
 ```
-
-> **Open question:** When an omitted `const` place set appears in a writable
-> parameter position (such as `ref a: const i32*`, `ref s: Core.Slice(const
-> i32)`, `const ref p: const i32*`, `pp: (const i32*)*`,
-> `s: Core.Slice(const i32*)`, or `r: Core.Rc(const i32*)`), should it be
-> always-const (`^_1 const <= ^default`, matching C++ qualification conversions
-> so `const`-correct C++ functions can overwrite the handle with a `const`
-> pointer) or const-preserving?
 
 ### Parameter binding categories
 
@@ -803,10 +813,10 @@ keeping `x`'s external place sets, erased external place sets,
 multiple-ownership (`Core.Rc`) owned place sets, and any transferred owned
 places.
 
-For a pointer parameter (`p: T*` or `ref p: T*`), `^*p` names the place set
-`p` points to on entry, with `^*p <= ^default` when unannotated. That lets
-signatures write effects such as `init(^*p)` and precise returns such as
-`-> ^*p T*`.
+For a pointer parameter (`p: T*`, `ref p: T*`, `const ref p: T*`, or
+`var p: T*`), `^*p` names the place set `p` points to on entry, with
+`^*p <= ^default` when unannotated. That lets signatures write effects such as
+`init(^*p)` and precise returns such as `-> ^*p T*`.
 
 ## Place sets in returns
 
@@ -1008,6 +1018,13 @@ let ref bad4: i32 = F4(ref c, ref i);
 // Always mutable return from `y` even when `x` is always-const:
 fn F5(const ref x: i32, ref y: i32) -> ^y ref i32;
 let ref r5: i32 = F5(ref c, ref i);  // ✅
+
+// Per-slot `const`: `const` on return element `.1` makes only that element
+// always-const without affecting element `.0`, `^point`, or `^point.any`:
+fn SplitPoint(const ref point: {.x: i32, .y: i32})
+    -> (ref i32, const ref i32) {
+  return (point.x, point.y);
+}
 ```
 
 ### Value returns
@@ -1268,16 +1285,19 @@ always-const `const ^A`; write `impl forall [^A const] Core.Str(^A) as I` if the
     and `Core.Rc`'s `^Q` contribute mutable; `const ref x: T` and omitted
     `const` in non-writable parameter positions (`p: const T*`,
     `Core.Slice(const T)`, `Core.Optional(const T*)`) contribute
-    const-preserving; `Core.Str()` and other `const`-declared class parameters
-    contribute always-const (not blocking promotion); and a value or `var`
-    parameter's own place `^x` (and a symbolic value parameter's erased
-    external place sets) counts as neither mutable nor const-preserving (while
-    explicit external place sets in `x`'s type contribute according to their
-    own mutability). Having at least one mutable contributor and zero
-    const-preserving contributors selects target qualifier _mutable_ for
-    unannotated non-`const`, non-`val` uses of `^default.any`, while explicit
-    `const` uses, `const` class parameters (`Core.Str()`), and `val` returns
-    still select _always-const_ and retain always-const and value constituents.
+    const-preserving; `Core.Str()`, other `const`-declared class parameters,
+    and omitted `const` in writable parameter positions contribute always-const
+    (not blocking promotion); and a value or `var` parameter's own place `^x`
+    (and a symbolic value parameter's erased external place sets) counts as
+    neither mutable nor const-preserving (while explicit external place sets in
+    `x`'s type contribute according to their own mutability). Parameter
+    `^any` is excluded from `^default` (see
+    [disjoint `^` and overlapping `^any` in parameters](#disjoint--and-overlapping-any-in-parameters)).
+    Having at least one mutable contributor and zero const-preserving
+    contributors selects target qualifier _mutable_ for unannotated non-`const`,
+    non-`val` uses of `^default.any`, while explicit `const` uses, `const` class
+    parameters (`Core.Str()`), and `val` returns still select _always-const_ and
+    retain always-const and value constituents.
 -   **Type and member access:** An implicitly introduced `^A` is typed if every
     use gives the same type, and untyped if uses give different types (such as
     `^X ref a: C, ^X ref b: D`). Simple member access (`^X.y`) requires `^X` to
@@ -1301,20 +1321,87 @@ Two anonymous forms adjust parameter aliasing without introducing a name:
     repeats. The space disambiguates `p: ^ C*` (disjoint pointer to `C`) from
     `p: ^C*` (pointer with named place set `^C`). Bare `^` may also appear on
     value parameters for deep non-overlap.
+
 -   `^any` accepts any place set with compatible mutability, overlapping even
     parameters marked `^` both at the call site and inside the callee. Excluding
     `^` would compromise the accuracy of the name "any" and yield confusing
-    returns. On a `ref` binding, `^any` excludes value places just as other
-    `ref` bindings do. It is useful when a parameter holds an unowned pointer
-    that the function does not restrict.
+    returns. It is useful when a parameter holds an unowned pointer that the
+    function does not use or restrict.
+
+    Parameter `^any` is valid only as a standalone `[const | shared] ^any`
+    place-set argument or `ref`-binding place set in a function parameter list
+    (including inside `fn(`...`)` types and `call(`...`)` constraints, where it
+    scopes to that inner callable's parameters). It is forbidden in class field
+    declarations, local variable declarations, `impl` headers, `[`...`]` deduced
+    parameter lists (outside `call(`...`)` constraints), `abstract ^any`
+    (`abstract` requires an explicit `[abstract ^Q]`), unions (`^(any, A)`),
+    projections (`^any.f`), subsets (`^any.(as T)`), and `[[`...`]]`
+    constraints.
+
+    Each syntactic occurrence of `[const | shared] ^any` in a function parameter
+    list desugars to a distinct fresh anonymous deduced place-set parameter
+    `^_i`:
+    -   **Mutability and `shared`:** Mirrors omitted place-set and implicit `^A`
+        parameter rules. `shared ^any` desugars to `[shared ^_i]` (cannot
+        combine with `const`), while non-`shared` `^any` / `const ^any` reject
+        `shared` (and every `^any` form rejects `^unsafe`). Bare `^any` is
+        always-const (`[^_i const]`) inside a `const`-declared class parameter
+        (`Core.Str(^any)`) and mutable (`[^_i mutable]`) elsewhere (`p: ^any
+        T*`, `^any ref x: T`, `Core.Slice(^any T)`, `RingQueue(^any u8)`).
+        `const ^any` is const-preserving (`[^_i]`) in a
+        [non-writable parameter position](#explicit-place-set-parameters-and-arguments)
+        (`p: const ^any T*`, `Core.Slice(const ^any T)`,
+        `Core.Optional(const ^any T*)`) or on a `ref` binding (`const ^any ref
+        x: T`), always-const (`[^_i const]`) in a writable parameter position or
+        `const`-declared class parameter, and ill-formed on a `mutable`-declared
+        class parameter (`RingQueue(const ^any u8)`).
+    -   **Overlap constraints:** Generates symmetric deep `[[may_overlap(^_i,
+        ^P)]]` (`^_i.any` may overlap `^P.any`) against every other parameter
+        place set `^P` in the signature (including bare `^`, named `^A`,
+        `^default`, and other `^any` occurrences), respecting four boundaries:
+        1.  _Enclosing class preconditions:_ Suppresses `[[may_overlap(^_i,
+            ^P)]]` whenever `^P` is an aliasing-excluded partner `^E` of `^_i`
+            under an enclosing parameterized type's declared preconditions, a
+            constituent of such a union `^E`, or a subset `^P <= ^E` (or equal
+            to `^E`). For example, `Pair(^C, ^any)` and `Pair(^any, ^any)` stay
+            valid while honoring `Pair`'s non-overlap invariant.
+        2.  _Value-parameter immutable borrows:_ Never permits any mutable place
+            set reachable through `^_i` (mutable `^_i` itself, mutable external
+            or erased external place sets, or `Core.Rc`'s mutable `^Q`) to
+            overlap an immutably borrowed non-copying or unconstrained-generic
+            value parameter's copy-depth places (`^v` and single-owned
+            `^v.owned.any`), both at call sites and inside the callee, while
+            read-only parts of `^_i` may overlap `^v` and mutable `^_i` may
+            still overlap `v`'s external or `Core.Rc` place sets. On a `ref`
+            binding, `^any` excludes value places just as other `ref` bindings
+            do.
+        3.  _`var` parameters:_ `^_i` does not overlap a `var` parameter's fresh
+            local storage `^v`, direct fields, or `^v`'s own inline
+            `may_overlap owned` places (before any `disjoint owned` hop), while
+            it _may_ overlap `disjoint owned` storage (and its subobjects or
+            `.any`) transitively in `^v.owned.any` (transferred in by
+            `Core.Move`, such as `Core.Box.Elt`, `Core.Buf.Elts`, or symbolic
+            `var v: T`'s `^v.owned.any`) as well as `v`'s external, erased
+            external, and `Core.Rc` place sets.
+        4.  _`shared` exclusivity:_ `shared ^_i` overlaps a non-`shared`
+            parameter `^P.any` only at `shared` constituents (`Core.Arc` owned
+            sets, `shared` external sets, or symbolic `T`'s `.any`), and a
+            non-`shared` `^_i` overlaps `shared ^P.any` only at non-`shared`
+            locked `guarded` places.
+    -   **`^default` versus return `^any`:** `^_i` (and `^x` on
+        `[const | shared] ^any ref x: T`) is excluded from `^default` so an
+        unused `^any` parameter neither leaks into unannotated `^default.any`
+        returns nor blocks `^default` promotion to mutable, while `^_i` remains
+        included in explicit return `-> ^any` under standard qualifier
+        narrowing.
 
 ```carbon
 // `^y` is deeply disjoint from `^x` and `^z`, yet included in `^default`.
 fn F(ref x: C, ^ ref y: C, ref z: C);
 
-class Work(^C of Context, ^S of Scope) [[may_overlap(^C, ^S)]] {
+class Work(^C of Context, ^S const of Scope) [[may_overlap(^C, ^S)]] {
   var context: ^C Context*;
-  var scope: const ^S Scope*;
+  var scope: ^S Scope*;
 }
 
 class PendingWork(^C of Context) {
@@ -1322,10 +1409,25 @@ class PendingWork(^C of Context) {
   var scope_id: i32;
 }
 
-// `FromWork` reads `scope->id` and drops the pointer, so `^any` places no
-// aliasing constraint on `work.scope`.
+// `FromWork` reads `scope->id` and drops the pointer, so `^any` (`^_1 const`,
+// matching `^S const`) places no aliasing constraint on `work.scope`.
 fn FromWork[^C](work: Work(^C, ^any)) -> PendingWork(^C) {
   return {.context = work.context, .scope_id = work.scope->id};
+}
+
+// `^any` mirrors parameter-default mutability (`^any` mutable, `const ^any`
+// const-preserving in non-writable positions) and is excluded from `^default`:
+fn ZeroSlice(s: Core.Slice(^any i32)) { s.Ref(0) = 0; }
+fn LogAndKeep(ref ctx: Context, s: Core.Slice(const ^any i32)) -> ref Context {
+  Core.Print(s.Ref(0));
+  return ctx;  // ✅ `^default` contains only `^ctx` (mutable).
+}
+
+// `Pair` requires deeply disjoint parameters; `Pair(^C, ^any)` preserves
+// `^_1` disjoint from `^C` while allowing overlap with `^z` and `^w`:
+class Pair(^A of i32, ^B of i32) { var a: ^A i32*; var b: ^B i32*; }
+fn FirstOfPair[^C](p: Pair(^C, ^any), ref z: i32, ^ ref w: i32) -> ^C i32* {
+  return p.a;
 }
 ```
 

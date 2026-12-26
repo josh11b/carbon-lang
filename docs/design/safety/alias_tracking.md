@@ -181,33 +181,62 @@ p1 as ^(a, b) T*;
 // ❌ Error: widening the inner place set would let code write `&b` into `p1`,
 // violating `p1`'s static type `^a T*`.
 p2 as ^p1 (^(a, b) T*)*;
+
+// ✅ Allowed: target outer pointer `const ^p1` is always-const.
+p2 as const ^p1 (^(a, b) T*)*;
 ```
 
 For now, only pointer types are _variant_ (covariant) in their place-set
-parameter, and only where an implicit cast on the pointer type is legal. Mutable
-`ref` parameters, inner place sets of mutable pointer-to-pointer types, and
-non-pointer parameterized types (`C(^A)`) are _invariant_. Starting with
-invariance
-guarantees soundness from the outset while leaving user-defined variance open to
-add later where expressivity warrants it; grounding place sets in sets with
-explicit subset relationships keeps variance rules straightforward to reason
-about.
+parameter, and only in a _covariant pointer position_ checked recursively on the
+target type or parameter binding at every nesting depth:
+
+-   A pointer's place set `^A` is covariant if and only if every enclosing layer
+    is either a by-value context (a value expression, value parameter, `var`
+    parameter, or member of a tuple, struct, or `array(T, N)` where
+    component-wise implicit conversion is legal) or an **always-const** pointer
+    or `ref` indirection (`[^M const]`, an enclosing `^M const` parameter,
+    pointer `const ^M (`...`*)*` for an explicitly declared `[^M]`, or an
+    always-const local or return pointer `const ^x (`...`)*`).
+-   Whenever any enclosing layer is mutable, **const-preserving** (`const ref`,
+    `const ^M ref` for non-`const` `^M`, omitted `const (`...`*)*`, implicit
+    `const ^M (`...`*)*`, `const ^any (`...`*)*`, or explicit const-preserving
+    `^M (`...`*)*`), `shared`, a function type (`fn(`...`)`), or a non-pointer
+    parameterized class (`C(^A)`, `Core.Optional(^A T*)`, `Core.Slice(^A T*)`,
+    `Core.Rc(^A T*)`), inner pointer place sets are **invariant**.
+
+Forbidding covariance behind const-preserving outer indirections prevents a
+const-preserving return from handing back a mutable reference or pointer to a
+widened inner pointer type (which would let callers store an out-of-scope or
+always-const pointer into a narrower mutable variable). Starting with
+invariance on non-pointer parameterized types likewise guarantees soundness from
+the outset while leaving opt-in variance open to add later where expressivity
+warrants it.
 
 ```carbon
-fn F1(p: ^A i32*);             // variant
-fn F2(const ref p: ^A i32*);   // variant
-fn F3(p: const (^A i32*)*);    // variant
-fn F4(ref p: ^A i32*);         // invariant
-fn F5(p: (^A i32*)*);          // invariant
-fn F6(x: C(^A));               // invariant
+fn F1(p: ^A i32*);                              // variant (`p` by value)
+fn F1v(var p: ^A i32*);                         // variant (`var p` copies pointer by value)
+fn F2(const ref p: ^A i32*);                    // invariant (`const ref` is const-preserving)
+fn F2c[^M const, ^A](^M ref p: ^A i32*);        // variant (`^M` is always-const)
+fn F3(p: const (^A i32*)*);                     // invariant (omitted `const*` is const-preserving)
+fn F3c[^M, ^A](p: const ^M (^A i32*)*);         // variant (explicit `const ^M` is always-const)
+fn F3d[^M const, ^A](p: ^M (^A i32*)*);         // variant (`^M` is always-const)
+fn F4(ref p: ^A i32*);                          // invariant (mutable `ref`)
+fn F5(p: (^A i32*)*);                           // invariant (mutable outer `*`)
+fn F6(x: C(^A));                                // invariant (non-pointer parameterized class)
 ```
 
 In a variant parameter position, an explicit `^A` or omitted `^default` requires
-the argument's place set `^B` to satisfy `^B <= ^A` (or `^B <= ^default`). In an
-invariant position, an explicit `^A` requires `^B == ^A`; omitting the place set
-introduces a fresh parameter bounded by `^default` (`^*p <= ^default` for
-`ref p: i32*`, or `^_1 <= ^default` for `ref s: Core.Slice(i32)`) and equates it
-to `^B`.
+the argument's place set `^B` to satisfy `^B <= ^A` (or `^B <= ^default`;
+omitting the place set on a top-level pointer parameter such as `p: i32*`,
+`p: const i32*`, `var p: i32*`, or `var p: const i32*` introduces
+`^*p <= ^default` -- always-const for writable `var p: const i32*`,
+const-preserving for non-writable `p: const i32*`, and mutable for bare
+`i32*` -- and requires `^B <= ^*p`). In an invariant position, an explicit `^A`
+requires `^B == ^A`; omitting the place set introduces a fresh parameter bounded
+by `^default` (`^*p <= ^default` for `ref p: i32*` or `const ref p: i32*`, or
+`^_1 <= ^default` for `ref s: Core.Slice(i32)` or `var s: Core.Slice(const
+i32)`, always-const when omitted `const` appears in a writable parameter
+position) and equates it to `^B`.
 
 An always-const place-set parameter cannot satisfy a mutable type-parameter
 constraint. For example, given
@@ -390,9 +419,12 @@ var p2: i32* = &b;  // flow-sensitive, initially `^b`
 TwoRef(ref p1, ref p2);
 ```
 
--   When a flow-sensitive place set appears in an invariant position (such as
-    `ref p2`), the local's flow-sensitive place set expands to match the deduced
-    parameter value:
+-   When a flow-sensitive place set appears in an invariant position (including
+    `ref p2`, const-preserving `const ref p2`, and const-preserving
+    `const (`...`*)*`), the local's flow-sensitive place set expands to match
+    the deduced parameter value (and rejects always-const expansion when the
+    local pointer is statically mutable), whereas always-const covariant
+    positions (`F2c`, `F3c`) widen the argument without expanding the local:
 
 ```carbon
 fn Assign[^X](y: ^X i32*, ref z: ^X i32*) {

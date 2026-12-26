@@ -303,14 +303,19 @@ and
     -   Otherwise (every parameter use is always-const), `^A` is always-const.
 -   For **omitted** place sets, non-return bare uses (`p: T*`,
     `Core.Slice(T)`, `Core.Optional(T*)`) default to mutable unless the class
-    parameter is declared `const` (`Core.Str()`), while omitted `const` in a
+    parameter is declared `const` (`Core.Str()`), omitted `const` in a
     non-writable parameter position (`p: const T*`, `s: Core.Slice(const T)`,
     `opt: Core.Optional(const T*)`) introduces a fresh const-preserving
-    `^_1 <= ^default`. When `^default` has at least one mutable contributor and
-    no const-preserving contributor (excluding value and `var` parameters' own
-    places and erased external sets), unannotated non-`const`, non-`val` uses
-    of `^default.any` select target qualifier _mutable_ and drop statically
-    always-const and `shared` constituents.
+    `^_1 <= ^default`, and omitted `const` in a writable parameter position
+    (`ref a: const T*`, `ref s: Core.Slice(const T)`, `var a: const T*`,
+    `const ref p: const T*`, `pp: (const T*)*`, `s: Core.Slice(const T*)`,
+    `r: Core.Rc(const T*)`) introduces a fresh always-const
+    `^_1 const <= ^default` (not blocking promotion). When `^default` has at
+    least one mutable contributor and no const-preserving contributor (excluding
+    value and `var` parameters' own places, erased external sets, and parameter
+    `^any`), unannotated non-`const`, non-`val` uses of `^default.any` select
+    target qualifier _mutable_ and drop statically always-const and `shared`
+    constituents.
 -   On returns, writing `const` (or targeting a class parameter declared
     `const` such as `Core.Str()`) yields an always-const place set, while
     omitting `const` preserves the caller's mutability (or stays mutable when
@@ -350,8 +355,11 @@ class Wrapper {
 Const-preserving functions avoid C++-style `const` overloading -- which
 duplicates method bodies and interacts poorly with static `impl` selection --
 and scale to fine-grained field mutability without multiplying overloads across
-fields. At C++ boundaries, unannotated `const&` parameters on functions not
-returning `const&` or `const*` translate to Carbon value parameters, while
+fields (when exported to C++, Carbon synthesizes inline C++17 forwarding
+overloads delegating to the single erased Carbon symbol; see
+[calling Carbon from C++](cpp_interop.md#calling-carbon-from-c)). At C++
+boundaries, unannotated `const&` parameters on functions not returning `const&`
+or `const*` translate to Carbon value parameters, while
 `[[clang::lifetimebound]]` `const&` parameters translate to `const ref` (mapping
 C++ `const` methods and `const&`-returning functions remains open; see
 [C++ interoperability and permissive mode](cpp_interop.md#translating-c-types-and-signatures)).
