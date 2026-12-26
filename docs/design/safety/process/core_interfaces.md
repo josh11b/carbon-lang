@@ -93,8 +93,8 @@ constraint Core.IndirectDeref {
 }
 
 // Built-in pointer dereference (`^A` stays non-`maybe_unsafe` so dereferencing
-// `^unsafe T*` requires `unsafe`, while allowing `shared` by way of `maybe_shared`
-// alongside `const`/mutable qualifiers):
+// `^unsafe T*` requires `unsafe`; `shared` pointer generalization is tracked
+// in Gaps #14 and #66):
 final impl forall [^A, T: type]
     exttype(val ^A T*) as Core.DerefPrimitive
     where .ResultExtReturn = exttype(^A ref T) {
@@ -555,8 +555,9 @@ constraint Core.AssignDefaultOrUnformedWith(U: type) {
 // `final match_first` forwarding `Core.MaybeUnformed(T)` assignment on
 // `Core.AssignWithPrimitive(U)` (covering both `val U` and move-only `var U`,
 // with invalidated-pointer `[[overwrites]]` prioritized first; `^A`/`^B` also
-// accept `maybe_unsafe` per Gap #27 and `shared` by way of `maybe_shared`) without
-// adding `init(^self)` to `Core.AssignWithPrimitive.Op`:
+// accept `maybe_unsafe` per Gap #27, and `shared` pointer support is tracked
+// for `P17` alongside Cluster 4 Gaps #14 and #66) without adding `init(^self)`
+// to `Core.AssignWithPrimitive.Op`:
 final match_first {
   impl forall [^A, ^B <= ^A, T: type]
       Core.MaybeUnformed(^A T*) as Core.AssignWithPrimitive(exttype(val ^B T*)) {
@@ -581,8 +582,9 @@ final match_first {
 
 // Built-in pointer `^A T*` assignment and destruction opt into running after
 // `^A` is invalidated (provisional contract syntax; `^A` accepts `maybe_unsafe`
-// per Gap #27 and `shared` by way of `maybe_shared`; taking `other: ^B T*` with
-// `^B <= ^A` avoids reading `other` in an invalidated `^A`, and dedicated
+// per Gap #27, and `shared` pointer support is tracked for `P17` alongside
+// Cluster 4 Gaps #14 and #66; taking `other: ^B T*` with `^B <= ^A` avoids
+// reading `other` in an invalidated `^A`, and dedicated
 // `[[overwrites(^self, ^A)]]` arms cover `AssignWithPrimitive`,
 // `AssignUnformedWithPrimitive`, and `AssignToUnformedWithPrimitive`):
 final impl forall [^A, ^B <= ^A, T: type]

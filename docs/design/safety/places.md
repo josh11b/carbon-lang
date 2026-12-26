@@ -1547,15 +1547,17 @@ For checked generics to remain sound, every `impl` must bind an associated place
 set within `^self.any` or within the arguments to the interface itself,
 preserving qualifier containment: an `impl` may bind a const-preserving
 associated place set `let ^B` only to a place set whose mutability is at least
-as permissive as `^self.any`'s public mutability. Binding a const-preserving
-`let ^B` to an always-const place set not visible as `const` in `Self`'s public
+as permissive as `^self.any`'s public mutability, and must not bind a non-`shared`
+associated place set (mutable, const-preserving, or always-const) to a `shared`
+place set (such as `Core.Arc`'s `shared ^Q`). Binding a const-preserving `let
+^B` to an always-const place set not visible as `const` in `Self`'s public
 signature (such as `const ^self.Sum`, a `Core.CppCompat.Const(T)` field, or a
 private `^eternal` field) is rejected and requires `let ^B const`; binding to a
 const-preserving external parameter of `Self` (such as `Core.Slice(^A i32)`'s
 `^A`) remains valid because `^A` is visible in `Self`'s public signature and
 included in `^self.any` at instantiation. A class can expose private fields or
-owned place sets to satisfy an associated place set using a public `alias` or
-a forward-declared member place set.
+owned place sets to satisfy an associated place set using a public `alias` or a
+forward-declared member place set.
 
 > **Open questions:**
 >

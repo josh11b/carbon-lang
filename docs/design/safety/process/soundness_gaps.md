@@ -76,8 +76,8 @@ Seven cross-cutting changes resolve clusters of gaps together:
     `Core.DeepShared` and `Core.TrivialCopy`), making interior mutability
     type-visible, propagating `unsafe owned` across erasure, and adding
     intersection-checked `maybe_const_or_shared` container accessors resolve
-    Gaps #8, #15, #16, #65, and #66 (and unblock Gaps #7, #9, #40, #46, #49, and
-    #59).
+    Gaps #8, #15, #16, #65, #66, and #78 (`shared` target narrowing) (and
+    unblock Gaps #7, #9, #40, #46, #49, and #59).
 5.  **Commuting erased external place sets, qualifier-only `^default`/`.any`
     narrowing, `^X.deps`, `repeat(E)`, `E(^ret)`, and scoped `[[ignores]]`:**
     Preserving explicit external place sets at generic call sites, giving
@@ -85,9 +85,10 @@ Seven cross-cutting changes resolve clusters of gaps together:
     type-based filtering (`2026-12-21` decision), tracking transitive unowned
     dependencies, closing higher-order effects under `0..N` repetition and
     `^return` parameterization, and checking parameter-scoped `[[ignores]]` by
-    entry invalidation resolve Gaps #17, #20, #39, #40, #55, #64, and #78 (and
-    close or simplify parts of Gaps #1(2), #2, #3, #4(1), #12, #44, #46(2), and
-    #56).
+    entry invalidation resolve Gaps #17, #20, #39, #40, #55, and #64 (with #78's
+    non-`shared` core landed and its remaining `shared` target narrowing tracked
+    in Cluster 4; also closes or simplifies parts of Gaps #1(2), #2, #3, #4(1),
+    #12, #44, #46(2), and #56).
 6.  **Opaque `^unsafe T*`, directional adapter/variance/mutability rules, and
     restricted inner flow-sensitive place sets:** Requiring `unsafe` to
     dereference `^unsafe T*` directly (with `maybe_unsafe` opt-in rather than

@@ -363,15 +363,17 @@ separate `SharedDeref` interface.
 
 ### Agent analysis
 
-Agent consistency review (`2026-12-13`) provisionally updated `Core.Deref.Op`
-and `Core.IndexWith.Ref` in [core_interfaces.md](../process/core_interfaces.md)
-(originally in `library_examples.md`)
-from `ref self` to `const ref self` so single-owning containers (`Core.Box`,
-`Core.Buf`, `Core.HeapArray`, `Core.Array`, `Core.Optional`, `Matrix`,
-`RingBuffer`) act as const-preserving. That review flagged
-reconciling value `self` receivers (`Core.Rc`, `Core.Arc`, built-in pointers)
-with `const ref self` as open, and `process/soundness_gaps.md` gap 14 tracks
-remaining mismatches for `const` and `shared` returns.
+On `2026-12-24`, [core_interfaces.md](../process/core_interfaces.md) moved `*` /
+`->` and `a[i]` onto `Core.DerefPrimitive` (following `#5389`'s `*Primitive`
+pattern) and `#5389`'s `Core.IndexWithPrimitive`, both outputting
+`ResultExtReturn: Core.ExtReturn`, and split value-`self` `Core.IndirectDeref`
+(`Core.Rc`, `Core.Arc`, built-in pointers) from `ref`-`self` `Core.Deref`
+(superseding the earlier `2026-12-13` provisional `const ref self` edit on
+`Core.Deref.Op` and `Core.IndexWith.Ref`). Gap `#14` tracks generalizing
+receiver and return place sets and qualifiers on the named constraints
+(`Core.Deref`, `Core.IndirectDeref`, `Core.IndexRefWith`,
+`Core.IndirectIndexWith`, `Core.IndexValWith`, and `Core.MemberBind`), keeping
+the `const` + place-set half separate from the `danakj`-owned `shared` half.
 
 ## Not extending value acquisitions into non-value returns
 

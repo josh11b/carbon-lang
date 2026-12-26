@@ -45,20 +45,23 @@ moved `*` / `->` and `a[i]` onto `Core.DerefPrimitive` and
 `Core.IndexWithPrimitive` outputting `ResultExtReturn: Core.ExtReturn`, split
 value-`self` `Core.IndirectDeref` (now used by `Core.Rc` and `Core.Arc`) from
 `ref`-`self` `Core.Deref`, and gave built-in `^A T*` a `Core.DerefPrimitive`
-`impl` supporting `shared` by way of `maybe_shared`; `const` erased-external
-mutability is also now specified (`2026-12-21`/`2026-12-26`). However, the
-named constraints `Core.Deref`, `Core.IndirectDeref`, `Core.IndexRefWith`,
-`Core.IndirectIndexWith`, and `Core.MemberBind` / `Core.BindToRef` still
-hardcode mutable non-`shared` `ref` qualifiers (and unannotated return extended
-types without place sets), and no rule yet enforces return `const`/`shared`
-compatibility between an interface and its `impl`s or defines `shared`
-propagation on erased external place sets:
+`impl` (`shared` pointer generalization remains tracked here and in Gap `#66`);
+`const` erased-external mutability is also now specified
+(`2026-12-21`/`2026-12-26`). However, the named constraints `Core.Deref`,
+`Core.IndirectDeref`, `Core.IndexRefWith`, `Core.IndirectIndexWith`, and
+`Core.MemberBind` / `Core.BindToRef` still hardcode mutable non-`shared` `ref`
+qualifiers (and unannotated return extended types without place sets), and no
+rule yet enforces return `const`/`shared` compatibility between an interface
+and its `impl`s or defines `shared` propagation on erased external place sets:
 
 ```carbon
 fn ClobberIndirect[P: Core.IndirectDeref where .Result = i32](p: P) {
   *p = 999;
 }
-fn ClobberIdx[C: Core.IndexWith(i64) where .ElementType = char](ref c: C) {
+// `Core.Str`'s `Core.IndirectIndexWith` satisfies `Core.IndexRefWith` through
+// `#5389` interface variance (`Core.IndexWith` allows a `val`-returning
+// fallback and would not typecheck `c[0] = 'X'`).
+fn ClobberIdx[C: Core.IndexRefWith(i64) where .ElementType = char](ref c: C) {
   c[0] = 'X';
 }
 fn BypassLock[P: Core.IndirectDeref where .Result = SyncState](p: P) {
@@ -92,8 +95,8 @@ and return qualifiers/place sets on `Core.Deref`, `Core.IndirectDeref`,
     Gap #66's **`maybe_const_or_shared`** qualifier for `Core.Deref.^Target`
     and `Core.IndexWith.^Element` (checked under the intersection of `const` and
     `shared` permissions) rather than adding a separate `Core.SharedDeref`:
-    Gap #66(2) shows a separate `Core.SharedDeref` breaks Pass-1 lookup on
-    flow-sensitively `shared` `Core.Box`, and a `const ref p: P` generic
+    Gap #66(2) shows a separate `Core.SharedDeref` breaks typecheck-pass lookup
+    on flow-sensitively `shared` `Core.Box`, and a `const ref p: P` generic
     (`fn ReadSync[P: Core.Deref where .Result = SyncState](const ref p: P)`)
     would otherwise treat `Core.Arc`'s `^Target` as non-`shared` `const` and
     read `guarded` fields unlocked. Couple value-`self` `Core.IndirectDeref` and
@@ -125,8 +128,8 @@ and return qualifiers/place sets on `Core.Deref`, `Core.IndirectDeref`,
     `shared ref` from `Core.Deref`. Follow-up open question: ensuring that
     returned extended-type parameterization can also preserve `self`'s qualifier
     on flow-sensitively `shared` owning containers (such as `Core.Box`) without
-    requiring Pass-1 `impl` selection to choose between separate `impl`s (see
-    Gap #66(2)). Related to Gaps #15 and #66.
+    requiring typecheck-pass `impl` selection to choose between separate `impl`s
+    (see Gap #66(2)). Related to Gaps #15 and #66.
 
 ## 17. Concrete `^x.any` excludes explicit external place sets during destruction and generic returns
 
@@ -134,8 +137,12 @@ and return qualifiers/place sets on `Core.Deref`, `Core.IndirectDeref`,
 [places.md](../../places.md#erased-external-place-sets-and-xany),
 [type_erasure.md](../../type_erasure.md#checked-generic-bodies),
 [alias_tracking.md](../../alias_tracking.md#deep-versus-shallow-non-overlap),
+[temporal_safety.md](../../temporal_safety.md#relocation-destruction-and-ownership-transfers),
+[initialization.md](../../initialization.md#coremaybeunformedt-and-adapter-conversions),
+[single_ownership.md](../../single_ownership.md#heap-allocation-primitives-and-containers),
 [multiple_ownership.md](../../multiple_ownership.md#unsafe-owned-place-set-parameters),
 [higher_order_functions.md](../../higher_order_functions.md#effect-propagation-with-coreeffect),
+[data_race_safety.md](../../data_race_safety.md#sending-values-across-threads),
 [library_examples.md](../../library_examples.md#corebox),
 [library_examples.md](../../library_examples.md#corebuf),
 [core_interfaces.md](../core_interfaces.md#coredestroyprimitive-coredestroy-coresubobjectdestroy-corestaticdestroy-coretrivialdestroy-and-coredynamicdestroyprimitive).
@@ -172,17 +179,43 @@ and synced; remaining edge cases are listed below):
     conjure caller-scoped external place sets from a phantom `T` without a field
     or `owned` place set.)
 
-    **Remaining open sub-items:**
-    -   _Associated `let ^B` `shared` containment:_
-        [places.md](../../places.md#associated-place-set-constants) enforces
-        mutability containment on `let ^B` but does not yet forbid binding a
-        non-`shared` associated place set to a `shared` place set (such as a
-        `Core.Arc`-backed implementer), coupled to Gap `#14`.
-    -   _Container `Clear`/`Reset` precision under `^Elts` substitution
-        (optional ergonomics choice):_ Evaluating whether element-destroying
-        container methods drop `.any` (`invalidate(^Elts) +
-        T.TotalEffect(^Elts)`) so clearing `Core.Buf(^items Core.Buf(i32)*)`
-        does not invalidate `^items.Elts`.
+    (`2026-12-26` also synced
+    [places.md](../../places.md#associated-place-set-constants) and
+    [test_cases.md](../../test_cases.md#16-deduced-place-set-promotion-omitted-const-in-non-writable-parameters-and-qualifier-only-any-narrowing)
+    to forbid binding any non-`shared` associated `let ^B` to a `shared` place
+    set such as `Core.Arc`'s `shared ^Q`, leaving any opt-in `shared`
+    associated place-set form to `P17` alongside Gaps `#14` and `#66`.)
+
+    **Remaining open sub-item (Layer 2, `P13` / `P12a` — does not block
+    `P3`):**
+    -   _Typed single-owning container and wrapper `invalidate(^Elts.any)` /
+        `invalidate(^Elt.any)` breaks `Core.Destroy`, `Core.TrivialDestroy`,
+        `Core.AssignWith`, and pointer containers:_ Generic single-owning
+        containers and wrappers (`Core.Box`, `BoxDeallocate`,
+        `Core.UnsafeHeapArray`, `Core.HeapArray`, `Core.Buf`, `Core.Map`,
+        `Core.Set`, `Matrix`, `RingBuffer`, `Core.Optional`,
+        `Core.MaybeUnformed(T)`, `Core.MakeUnformed`, and `OnceCell`) still
+        emit `invalidate(^Elts.any)` / `invalidate(^Elt.any)` /
+        `invalidate(^self.owned.any)` alongside `T.TotalEffect` across
+        `Core.DestroyPrimitive`, `Core.AssignWithPrimitive`, and
+        element-destroying methods (inherited from `safety_39` before two-tier
+        `Core.DestroyPrimitive` and `#17` call-site substitution landed). Under
+        `#17` substitution, instantiating `T = ^items Core.Buf(i32)*`
+        substitutes `^items.any` into `^Elts.any` / `^Elt.any`, so destroying,
+        assigning, resetting, or clearing `Core.Box(^items Core.Buf(i32)*)`,
+        `Core.Buf(^items Core.Buf(i32)*)`, or
+        `Core.MaybeUnformed(^items Core.Buf(i32)*)` (including uninitialized
+        local pointers) spuriously invalidates `^items.Elts` and fails
+        `Core.Destroy` (`<= invalidate(^self.owned.any)`, where concrete
+        `^self.owned.any` excludes explicitly named `^items`),
+        `Core.TrivialDestroy`, and `Core.AssignWith`. Dropping `.any` to
+        `invalidate(^Elts) + T.TotalEffect(^Elts)` (and `invalidate(^Elt)` on
+        `Core.MaybeUnformed(T)` / `Core.MakeUnformed`) on typed single-owning
+        containers and wrappers (while keeping `invalidate(^Q.any)` on untyped
+        `Core.Rc`/`Core.Arc` and coordinating `Core.Buf.Deduplicate`,
+        `temporal_safety.md`, `initialization.md`, `single_ownership.md`,
+        `higher_order_functions.md`, `data_race_safety.md`, and Gaps
+        `#60`/`#63`) fixes these defects.
 
 2.  **Generic container destruction and `Core.Destroy` bound (resolved
     `2026-12-24` / synced across containers):**
@@ -201,27 +234,44 @@ and synced; remaining edge cases are listed below):
     and `Core.Rc`/`Core.Arc` local-temporary `Core.Destroy` suppression tracked
     in Gap `#79`).
 
-**What to resolve:** Settle the remaining open sub-items above: `shared`
-containment on associated `let ^B` and the optional container `Clear`/`Reset`
-`invalidate(^Elts)` precision choice.
+**What to resolve:** Drop `.any` from `invalidate(^Elts.any)` /
+`invalidate(^Elt.any)` across typed single-owning container and wrapper
+destructors, `Core.AssignWithPrimitive` `impl`s, and element-destroying methods
+(`Core.Box`, `Core.Buf`, `Core.HeapArray`, `Core.UnsafeHeapArray`, `Core.Map`,
+`Core.Set`, `Matrix`, `RingBuffer`, `Core.Optional`, `Core.MaybeUnformed(T)`,
+`Core.MakeUnformed`, `OnceCell`, `BoxDeallocate`, plus `Core.Buf.Deduplicate`,
+`temporal_safety.md`, `initialization.md`, `single_ownership.md`,
+`higher_order_functions.md`, and `data_race_safety.md`) so pointer containers
+and `Core.MaybeUnformed(T)` satisfy `Core.Destroy`, `Core.TrivialDestroy`, and
+`Core.AssignWith` without spuriously invalidating external targets (coordinated
+with Gaps `#60` and `#63` in Layer 2).
 
 **Possible solution(s) [Clear direction with open choices]:**
 
--   **Core substitution, container propagation, and `Swap` (restored / synced
-    `2026-12-24`–`2026-12-26`):** Keeping concrete `^x.any` excluding
-    explicitly named external place sets in non-generic signatures (preserving
+-   **Core substitution, `let ^B` `shared` containment, container propagation,
+    and `Swap` (restored / synced `2026-12-24`–`2026-12-26`):** Keeping
+    concrete `^x.any` excluding explicitly named external place sets in
+    non-generic signatures (preserving
     `fn Rebind[^P, ^T](^P ref p: ^T i32*, ^T ref target: i32)`, const-preserving
     concrete getters, and concrete getter invalidation precision) while
     substituting concrete external place sets into generic `^x.any` at
     instantiation (preserving exact `(mutability, shared)` qualifiers under
-    `2026-12-21` per-constituent narrowing) is now landed, alongside two-tier
-    `Core.DestroyPrimitive` / `T.TotalEffect` across containers and
-    `safety_39`'s non-disjoint container `.Swap` signatures.
--   **Remaining follow-ups:** Forbid binding non-`shared` associated `let ^B`
-    to `shared` place sets, and decide whether element-destroying container
-    methods drop `.any` (`invalidate(^Elts) + T.TotalEffect(^Elts)`). (For the
-    remaining `shared` target narrowing piece of per-constituent `.any`, see
-    Gap `#78`.)
+    `2026-12-21` per-constituent narrowing) is now landed, alongside `let ^B`
+    `shared` containment, two-tier `Core.DestroyPrimitive` / `T.TotalEffect`
+    across containers, and `safety_39`'s non-disjoint container `.Swap`
+    signatures.
+-   **Remaining Layer 2 follow-up (`P13` / `P12a`):** Change typed
+    single-owning container and wrapper destruction, assignment, resetting, and
+    clearing from `invalidate(^Elts.any) + T.TotalEffect(^Elts)` (and
+    `invalidate(^Elt.any)` on `Core.MaybeUnformed(T)` / `Core.MakeUnformed`) to
+    `invalidate(^Elts) + T.TotalEffect(^Elts)` (with `invalidate(^Elts)`
+    covering fields and `may_overlap owned` subobjects and
+    `T.TotalEffect(^Elts)` covering `disjoint owned` subobjects and destructor
+    effects, while untyped `Core.Rc`/`Core.Arc` keep `invalidate(^Q.any)`), and
+    align `initialization.md`, `single_ownership.md`, `temporal_safety.md`,
+    `higher_order_functions.md`, `data_race_safety.md`, and
+    `Core.Buf.Deduplicate`. (For the remaining `shared` target narrowing piece
+    of per-constituent `.any`, see Gap `#78`.)
 
 ## 23. Immutable borrows on `disjoint owned` storage do not block owner mutation
 
@@ -774,19 +824,21 @@ union rule, causing inner always-const or `shared` constituents to poison or
 reject mutable default returns (`Identity`, `IdArc`, `ConcreteStr`,
 `MakeQueue`) or strip `const` on generic getters (`GetInt`).
 
-**Progress (`2026-12-21`–`2026-12-26`):** The non-`shared` core is now resolved
-by per-constituent qualifier-only narrowing on `^default`, `.any`, and return
-`^any` (paired with Gap `#17`'s call-site substitution of erased external place
-sets): `Identity(ref s)`, `Identity(ref a)`, `IdArc(ref a)`, `ConcreteStr`,
-`MakeQueue`, and `GetInt` all preserve per-constituent `(mutability, shared)`
-qualifiers without type-based filtering. What remains open is **`shared` target
-narrowing**: when a return or parameter target position is `shared` (such as
-`-> shared ^default.any ref T` or a `shared ref self` container accessor),
-[places.md](../../places.md#erased-external-place-sets-and-xany) and
+**Progress (`2026-12-21`–`2026-12-26`):** The entire non-`shared` core (which
+blocks `P3`) is resolved by per-constituent qualifier-only narrowing on
+`^default`, `.any`, and return `^any` (paired with Gap `#17`'s call-site
+substitution of erased external place sets): `Identity(ref s)`,
+`Identity(ref a)`, `IdArc(ref a)`, `ConcreteStr`, `MakeQueue`, and `GetInt` all
+preserve per-constituent `(mutability, shared)` qualifiers without type-based
+filtering. What remains open is **`shared` target narrowing** (Cluster 4,
+`danakj`-owned, `P17`): when a return or parameter target position is `shared`
+(such as `-> shared ^default.any ref T` or a `shared ref self` container
+accessor), [places.md](../../places.md#erased-external-place-sets-and-xany) and
 [data_race_safety.md](../../data_race_safety.md#shared-place-sets-and-the-shared-effect)
-do not yet specify which non-`shared` or `shared` constituents of `^default`
-and `.any` are retained, excluded, or promoted (coupled to Gaps `#14`, `#59`,
-and `#66`).
+do not yet specify which non-`shared` or `shared` constituents of `^default` and
+`.any` are retained, excluded, or promoted (coupled to Gaps `#14`, `#59`, and
+`#66`, and
+[decisions/threads.md](../../decisions/threads.md#default-unnamed-place-set-for-shared-place-sets)).
 
 **What to resolve:** Specify `shared` target narrowing on `^default`, `.any`,
 and return `^any` so `shared`-returning APIs interact soundly with `shared`

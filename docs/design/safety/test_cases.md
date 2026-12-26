@@ -1990,13 +1990,35 @@ fn TestSwapSameContainerElementsOk(ref rows: Core.Buf(Core.Buf(i32))) {
 }
 
 // Associated place-set qualifier containment: `Core.CppCompat.Const(i32)` stays
-// always-const in `.any` and cannot bind a const-preserving `let ^B`.
+// always-const in `.any` and cannot bind a const-preserving `let ^B`, and
+// `Core.Arc`'s `shared ^Q` cannot bind any non-`shared` associated place set.
 class HasConstField { var k: Core.CppCompat.Const(i32); }
 // ❌ Error: `const ^self.k` is always-const and not visible in `Self`'s
 // public signature, so it cannot bind const-preserving `I.B`.
 impl HasConstField as I {
   where ^B = const ^self.k;
   fn Get(const ref self) -> ^self.B i32* { return &self.k; }
+}
+
+interface IConst {
+  let ^B const of i32;
+  fn Get(const ref self) -> const ^self.B i32*;
+}
+
+class WrapArc { var a: Core.Arc(i32); }
+// ❌ Error: `^self.a.owned` is `shared` and cannot bind non-`shared` `let ^B`
+// (const-preserving, mutable, or always-const).
+impl WrapArc as I {
+  where ^B = ^self.a.owned;
+  fn Get(const ref self) -> ^self.B i32*;
+}
+impl WrapArc as IMut {
+  where ^B = ^self.a.owned;
+  fn Get(self) -> ^self.B i32*;
+}
+impl WrapArc as IConst {
+  where ^B = ^self.a.owned;
+  fn Get(const ref self) -> const ^self.B i32*;
 }
 
 // Value parameter retains `Core.Rc.owned` in non-`val` returns (preventing UAF).
@@ -2048,10 +2070,10 @@ at const-preserving instantiation (`TestGetIntConst`), substituting concrete
 external place sets into erased external sets across generic returns
 (`TestGetIntSubstituteInvalidationUaf`) and deep non-overlap
 (`TestMutateWhileBorrowedOverlapError`), enforcing associated place-set
-qualifier containment (`HasConstField`), and retaining `Core.Rc.owned` on value
-parameters (`TestExtractRc`). Omitted `const` in non-writable
-parameters plus explicit `.Widen(`...`)` keeps `SubSlice` and `Frob`
-implementable in safe Carbon without class covariance.
+qualifier containment (`HasConstField`, `WrapArc`), and retaining
+`Core.Rc.owned` on value parameters (`TestExtractRc`). Omitted `const` in
+non-writable parameters plus explicit `.Widen(`...`)` keeps `SubSlice` and
+`Frob` implementable in safe Carbon without class covariance.
 
 ### 17. Explicit versus implicit named place-set mutability
 

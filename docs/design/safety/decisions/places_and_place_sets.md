@@ -656,6 +656,15 @@ questions remain open in
     placeholder shorthand that must remain instance-scoped, pending the open
     choice between place-parameterized associated types and interface place-set
     parameters.
+-   **`shared` containment on non-`shared` associated place sets
+    (`2026-12-26`):** Synced
+    [places.md](../places.md#associated-place-set-constants) and
+    [test_cases.md](../test_cases.md#16-deduced-place-set-promotion-omitted-const-in-non-writable-parameters-and-qualifier-only-any-narrowing)
+    with `shared` / non-`shared` mutual exclusivity so an `impl` cannot bind a
+    non-`shared` associated place set (mutable, const-preserving, or
+    always-const) to a `shared` place set such as `Core.Arc`'s `shared ^Q`
+    (any opt-in `shared` associated place-set form stays deferred to `P17`
+    alongside Gaps `#14` and `#66`).
 
 ## Const-West syntax and tuple unions versus pipes and plus
 
