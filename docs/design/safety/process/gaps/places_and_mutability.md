@@ -156,80 +156,87 @@ creating two soundness gaps and a direct rule contradiction:
     `GetInt(ref cs)` yields a mutable `^cs.any i32*` (stripping `const`), and
     passing a `Core.Arc`-backed implementer strips `shared`.
 
-2.  **Generic container destruction and `Core.Destroy` bound (partially resolved
-    `2026-12-24`):**
+2.  **Generic container destruction and `Core.Destroy` bound (resolved
+    `2026-12-24` / synced across containers):**
     [places.md](../../places.md#erased-external-place-sets-and-xany) and
     [multiple_ownership.md](../../multiple_ownership.md#unsafe-owned-place-set-parameters)
     permit destructors to mutate and invalidate external owners. On
     `2026-12-24`, Carbon adopted two-tier `Core.DestroyPrimitive` (associated
-    `Effect(^self) <= unknown`, composed with `Core.SubobjectDestroy` into
+    `Effect(^self) <= unknown = ()`, composed with `Core.SubobjectDestroy` into
     `TotalEffect`) + `Core.Destroy` (`<= invalidate(^self.owned.any)`) in
     [core_interfaces.md](../core_interfaces.md#coredestroyprimitive-coredestroy-coresubobjectdestroy-corestaticdestroy-coretrivialdestroy-and-coredynamicdestroyprimitive)
     and
     [decisions/erasure_and_polymorphism.md](../../decisions/erasure_and_polymorphism.md#standard-core-interface-safety-design-coreextreturn-associated-coreeffect-and-two-tier-constraints),
-    resolving the interface-matching conflict so generic containers constraining
-    `Core.DestroyPrimitive` / `Core.DynamicDestroyPrimitive` propagate
-    `T.TotalEffect`. Concrete `^g.Elt.any` in `Core.Box(ClearOnDrop(^items))`
-    still needs the generic-substitution fix below (and updating container
-    declarations in `library_examples.md` to propagate `T.TotalEffect`):
+    and generic containers across `library_examples.md` and the design docs now
+    constrain `Core.DestroyPrimitive` and propagate `T.TotalEffect` (with
+    polymorphic `Core.Box` `Core.DynamicDestroyPrimitive` tracked in Gap `#57`
+    and `Core.Rc`/`Core.Arc` local-temporary `Core.Destroy` suppression tracked
+    in Gap `#79`). Sub-item 1 (`^x.any` concrete substitution, plus checking
+    whether element-destroying container methods drop `.any` in favor of
+    `invalidate(^Elts) + T.TotalEffect(^Elts)` once commuting substitution
+    applies) remains open:
 
     ```carbon
     class ClearOnDrop(^A mutable of Core.Buf(i32)) {
       var target: ^A Core.Buf(i32)*;
-      impl as Core.Destroy {
-        fn Op(ref self) invalidate(^A.Elts.any) { self.target->Clear(); }
+      impl as Core.DestroyPrimitive {
+        where Effect(^self) = invalidate(^A.Elts.any);
+        private fn Op(ref self: partial Self) invalidate(^A.Elts.any) {
+          self.target->Clear();
+        }
       }
     }
 
     var items: Core.Buf(i32) = (1, 2, 3);
     var p: ^items.Elts i32* = &items.Ref(0);
     if (true) {
-      // Destroying `g` clears `items`, yet `^g.Elt.any` excludes explicit `^items`.
+      // With `Core.DestroyPrimitive`, `Core.Box` propagates
+      // `ClearOnDrop(^items).TotalEffect`, emitting `invalidate(^items.Elts.any)`.
       var g: Core.Box(ClearOnDrop(^items)) = .Make({.target = &items});
     }
-    Core.Print(*p);  // Zero-`unsafe` use-after-free.
+    Core.Print(*p);  // Rejected once `T.TotalEffect` propagates.
     ```
 
-    The same gap lets a `ResetOnDrop(^arena)` stored inside `BumpArenaAllocator`
-    call `arena.Reset()` on destruction without invalidating sibling arena
-    boxes.
+    The same `T.TotalEffect` propagation ensures a `ResetOnDrop(^arena)` stored
+    inside `BumpArenaAllocator` propagates `arena.Reset()` on destruction.
 
 **What to resolve:** Include explicit external place sets in `^x.any` wherever
 `x`'s erased external place sets are substituted at concrete call sites
-(preserving their `const` and `shared` qualifiers), and update generic container
-declarations in `library_examples.md` to constrain `Core.DestroyPrimitive` /
-`Core.DynamicDestroyPrimitive` and propagate `T.TotalEffect` (following the
-`2026-12-24` two-tier `Core.DestroyPrimitive` / `Core.Destroy` decision).
+(preserving their `const` and `shared` qualifiers across returns, deep
+non-overlap, nested generic wrappers, and `invalidate`), and decide whether
+element-destroying container methods drop `.any` (`invalidate(^Elts) +
+T.TotalEffect(^Elts)`) once commuting substitution applies.
 
 **Possible solution(s) [Clear direction with open choices]:**
 
 -   **Make generic substitution commute with erasure (do not expand concrete
-    `^x.any` globally):** Adding `^x.external.any` to concrete `^x.any`
-    everywhere would `const`-poison mutable getters on any class holding a
-    `Core.Str` and cause dropping a local `var bp: Core.Buf(i32)* = &items` to
-    invalidate `^items.Elts`. Instead, keep concrete `^x.any` unchanged in
-    non-generic code, substitute a concrete argument's explicit external place
-    sets (preserving `const` and `shared`) wherever a generic signature reaches
-    `x`'s erased external place sets (such as through `^x.any`), treat erased
-    external place sets as **const-preserving** (not always-const, which under
-    [places.md](../../places.md#single-namespace-and-unions)'s union rule would
-    turn every generic `^x.any` and `^default.any` return such as
-    `Identity(ref x)` and `First(ref items)` always-const) inside checked
-    generic bodies, and forbid binding non-`shared` associated place sets to
-    `shared` place sets. (For the coupled concrete and generic `const`/`shared`
-    qualifier-poisoning issue when `.any` unions `const` or `shared` owned and
-    external place sets into mutable places — affecting
-    `fn Identity[T: type](ref x: T) -> ref T`, `Core.Arc`, untyped
-    `^default.any`, and `^A.any` — see Gap `#78`.)
--   **`Core.Destroy` bound (resolved `2026-12-24`):** Adopted Option B in
-    two-tier form (`Core.DestroyPrimitive` with `default Effect(^self) <=
-    unknown = ()` composed with `Core.SubobjectDestroy` into `TotalEffect`,
-    paired with `Core.Destroy` bounding `TotalEffect <=
-    invalidate(^self.owned.any)` so everyday generics stay boilerplate-free
-    while containers propagate `T.TotalEffect`; see
-    [decisions/erasure_and_polymorphism.md](../../decisions/erasure_and_polymorphism.md#standard-core-interface-safety-design-coreextreturn-associated-coreeffect-and-two-tier-constraints)).
-    Sub-item 1 (`^x.any` concrete substitution) and updating container
-    declarations remain open.
+    `^x.any` globally):** Adding explicit external place sets to concrete
+    `^x.any` everywhere would make concrete pointer-and-pointee deep
+    non-overlap unsatisfiable
+    (`fn Rebind[^P, ^T](^P ref p: ^T i32*, ^T ref target: i32)` would expand
+    `disjoint(^P.any, ^T.any)` to `disjoint(^T, ^T)`), `const`-poison
+    const-preserving getters on concrete structs with const-preserving external
+    parameters, and cause spurious invalidation of concrete getters. Instead,
+    keep concrete `^x.any` unchanged in non-generic code, substitute a concrete
+    argument's explicit external place sets (preserving exact `(mutability,
+    shared)` qualifiers under the `2026-12-21` per-constituent qualifier-only
+    narrowing rules) wherever a generic signature reaches `x`'s erased external
+    place sets (such as through `^x.any`, deep non-overlap, or nested generic
+    wrappers), forbid binding non-`shared` associated place sets to `shared`
+    place sets, and emit `invalidate(^Elts) + T.TotalEffect(^Elts)` on
+    element-destroying container methods so clearing
+    `Core.Buf(^items Core.Buf(i32)*)` does not spuriously invalidate
+    `^items.Elts`. (For the remaining `shared` target narrowing piece of
+    per-constituent `.any`, see Gap `#78`.)
+-   **`Core.Destroy` bound and container propagation (resolved `2026-12-24` /
+    synced):** Adopted Option B in two-tier form (`Core.DestroyPrimitive` with
+    `default Effect(^self) <= unknown = ()` composed with
+    `Core.SubobjectDestroy` into `TotalEffect`, paired with `Core.Destroy`
+    bounding `TotalEffect <= invalidate(^self.owned.any)` so everyday generics
+    stay boilerplate-free while containers propagate `T.TotalEffect`; see
+    [decisions/erasure_and_polymorphism.md](../../decisions/erasure_and_polymorphism.md#standard-core-interface-safety-design-coreextreturn-associated-coreeffect-and-two-tier-constraints))
+    and updated container declarations in `library_examples.md` and the design
+    docs. Sub-item 1 (`^x.any` concrete substitution) remains open.
 
 ## 23. Immutable borrows on `disjoint owned` storage do not block owner mutation
 

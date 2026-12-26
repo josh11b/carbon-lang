@@ -492,10 +492,10 @@ example upgrades (all strictly from descendants of each seeding proposal):
 | [alias_tracking.md](../alias_tracking.md) | `P4` (split) | `P5` (two-pass sentence in `Overview`, L42-44); `P6` (`Variance`, `Two-pass place-set deduction`, `impl selection and Core.ImplicitAs` directly on `ResultExtReturn` single-branch `.type = Dest`, `Assignment rules`, `Future work`); `P7` (`owned` overlap); `P8` (`Acyclicity` bullet); `P9` (`Infinite regular place sets` link); `P10` (`Two-type checking` link); `P11a` (`safety_effects.md` link, `[[overwrites]]`, `temporal_safety.md` link); `P13` (`move`/`mix` flow-sensitive acyclicity rewrites at L335, 343); `P14` (`Core.Rc` invariance and acyclicity); `P17` (`shared` invariance); `P19` (C++ heuristic/permissive links); `P20` (Tree Borrows link). |
 | [flow_sensitivity.md](../flow_sensitivity.md) | `P5` (split) | `P6` (`alias_tracking.md#two-pass-place-set-deduction` link, L87); `P10` (`Conversion between two types` and `impl lookup rules` grounded in `const`/mutable); `P11a` (`safety_effects.md` and `mechanisms.md` links, L48, 73); `P12a` (`Methods with weaker parameter types` `Process`/`MyProcess`, `Core.MaybeUnformed` examples, and `initialization.md#initialization-hardening-sites` link); `P12b` (`AssignWith` two-type exclusion). |
 | [erasure.md](../erasure.md) | `P5` (whole) | Lands with `Core.ExtReturn` / `ResultExtReturn` typecheck-pass versus flow-check-pass erasure directly from `ExtRet`; `P11a` (`safety_effects.md` links in `Overview` and `Overloading and impl selection`, `Core.Box`/`invalidate` walkthrough, and `temporal_safety.md` link at L88); `P11b` (`Core.Effect` inside `Core.ExtReturn` erasure detail); `P17` (cross-thread send sentence); `P19`/`P20` (C++/Rust interop links). |
-| [ownership.md](../ownership.md) | `P7` (whole) | `P8` (forward-declaration and acyclicity links); `P10` (copy-depth link); `P11a` (`invalidate(^A)` syntax plus `safety_effects.md` and `temporal_safety.md` links); `P12a` (`Core.MaybeUnformed`); `P13` (`single_ownership.md`); `P14` (`multiple_ownership.md`, `Core.Rc`); `P21b` (`library_examples.md` links). |
+| [ownership.md](../ownership.md) | `P7` (whole) | `P8` (forward-declaration and acyclicity links); `P10` (copy-depth link); `P11a` (`invalidate(^A)` syntax plus `safety_effects.md` and `temporal_safety.md` links); `P11b` (upgrade `Core.Box` and `Core.Optional` `T: Core.Destroy` to `T: Core.DestroyPrimitive`); `P12a` (`Core.MaybeUnformed`); `P13` (`single_ownership.md`); `P14` (`multiple_ownership.md`, `Core.Rc`); `P21b` (`library_examples.md` links). |
 | [mechanisms.md](../mechanisms.md) | `P11a` (whole) | Lands with `P1`-`P7`, `P10`, `safety_effects.md`, and `temporal_safety.md` already present. `P12a` (`initialization.md` and `Core.MaybeUnformed` bullets); `P13` (upgrade Overview to `Core.Buf`, add `single_ownership.md` link); `P14`-`P17`, `P19`-`P20` add their own links as docs land. |
 | [safety_effects.md](../safety_effects.md) | `P11a` (split) | Catalog starts with `invalidate(^A)`, `unknown`, and `[[overwrites]]`/`[[ignores]]`. `P11b` wires `Core.Effect` into `Core.ExtReturn` (`Overview`, `Future work`, `effect(E)` catalog row), adds `Effect parameters and associated effects` (`Core.Effect`, `effect(E)`, `E(^y)` before `:` placement, and associated-effects core), and adds the parameterless single-`ref self` `unknown` reduction note; later rows added by `P12a` (`init`, `move_from`, L105-108 examples), `P13` (`mix`, `move`, L50-55 examples, `places.md#return` link [L65-66], subsumption, 'before implied return effects' rule), `P16` (expanding `Effect parameters and associated effects` with HOF `call(`...`)` deduction and `- invalidate(`...`)` exclusions), `P17` (`shared`), `P18` (lock acquire/release, `where locked`, `guarded`, `TryAcquireLock`), and `P19` (`destroy`, `unknown` C++ default, `captures`). |
-| [temporal_safety.md](../temporal_safety.md) | `P11a` (whole) | `P12a` (`Core.MaybeUnformed`); `P13` (`Core.Buf` walkthroughs, `mix`/`move`); `P14` (`Core.Rc`); `P16` (HOF link); `P17` (`shared`); `P19` (C++ link); `P20` (Rust `&mut T` link); `P21b` (`library_examples.md` links). |
+| [temporal_safety.md](../temporal_safety.md) | `P11a` (whole) | `P11b` (`Core.DestroyPrimitive.TotalEffect` note in `Relocation, destruction, and ownership transfers`); `P12a` (`Core.MaybeUnformed`); `P13` (`Core.Buf` walkthroughs, `mix`/`move`); `P14` (`Core.Rc`); `P16` (HOF link); `P17` (`shared`); `P19` (C++ link); `P20` (Rust `&mut T` link); `P21b` (`library_examples.md` links). |
 | [initialization.md](../initialization.md) | `P12a` (split) | Lands directly on `P11b`'s `Core.DestroyPrimitive` and associated `Effect`; `P12b` (`Unformed state and runtime enforcement`, `Assignment to unformed and maybe-unformed targets` on `Core.Assign*WithPrimitive`, `Raw-storage initialization, double-initialization, and moves`, plus `Core.Storage` and `AssignWithPrimitive` forwarding notes in `Core.MaybeUnformed(T)`); `P13` (upgrade `PairOfBoxes.Swap` to `move` and raw-storage to `Core.Buf`); `P14` (`Core.Rc` non-escaping `Core.MaybeUnformed` note); `P16` (`call`-constraint and callback clause in non-escaping `Core.MaybeUnformed`); `P17` (cross-thread link); `P18` (globals link); `P19` (`Core.CppCompat.Const` non-overwritability, permissive-mode `cpp_interop.md` link, and C++ non-destructive moves link); `P21b` (`library_examples.md` links). |
 | [single_ownership.md](../single_ownership.md) | `P13` (whole) | `P14` (arena-backed `Core.Rc` link); `P21b` (`library_examples.md` links). |
 | [multiple_ownership.md](../multiple_ownership.md) | `P14` (split) | `P17` (`Cross-thread safety`, `shared` paragraph [L208-210], and `Core.Arc` links); `P21b` (`library_examples.md` links). |
@@ -967,12 +967,14 @@ updates without repeating every keyword/modifier row.
         touches `P17`). **Retroactive risk.**
     -   **#17 [Blocking]** (Clear direction with open choices): Concrete
         `^x.any` excludes explicit external place sets during destruction and
-        generic returns (sub-item 2 `Core.Destroy` effect model resolved
-        `2026-12-24`; also touches `P7`, `P11a`, `P11b`, `P14`, `P16`, `P21b`).
-        **Retroactive risk.**
+        generic returns (sub-item 2 `Core.DestroyPrimitive` / `T.TotalEffect`
+        propagation resolved and synced across containers; also touches `P7`,
+        `P11a`, `P11b`, `P14`, `P16`, `P21b`). **Retroactive risk.**
     -   **#78 [Blocking]** (Clear direction with open choices): `.any` unions
         `const` and `shared` owned or external place sets into mutable places
-        (also touches `P1`, `P2`, `P7`, `P14`, `P17`, `P21b`). **Retroactive
+        (non-`shared` core resolved `2026-12-21`/`2026-12-23` by per-constituent
+        qualifier-only narrowing; only `shared` target narrowing remains open;
+        also touches `P1`, `P2`, `P7`, `P14`, `P17`, `P21b`). **Retroactive
         risk.**
 -   **Secondary gap touches (owned elsewhere):** #3, #4, #20, #29, #49, #62,
     #64, #67
@@ -1245,7 +1247,9 @@ updates without repeating every keyword/modifier row.
     conceptual invalidation and defers `Forward-declaring owning place sets` and
     `acyclicity` links (L112-114, 179) to `P8`, `mutability.md` copy-depth link
     (L64) to `P10`, trailing `invalidate(^A)` syntax plus `safety_effects.md`
-    and `temporal_safety.md` links (L143-147) to `P11a`, `Core.MaybeUnformed`
+    and `temporal_safety.md` links (L143-147) to `P11a`, upgrading `Core.Box`
+    and `Core.Optional` `T: Core.Destroy` to `T: Core.DestroyPrimitive` to
+    `P11b`, `Core.MaybeUnformed`
     (L57) to `P12a`, `BoxDeallocate` allocator parameterization (L94) and
     `single_ownership.md` to `P13`, `Core.Rc` to `P14`, and
     `library_examples.md` links (L88-89) to `P21b`. Superseded packet
@@ -1490,8 +1494,9 @@ updates without repeating every keyword/modifier row.
     exclusions), `P17` (`shared`), `P18` (lock acquire/release, `where locked`,
     `guarded`, `TryAcquireLock`), and `P19` (`destroy`, `captures`, C++
     `unknown`). `temporal_safety.md` uses `Core.Box` in walkthroughs until
-    `Core.Buf` lands in `P13`, and defers links for `Core.MaybeUnformed`
-    (`P12a`), `mix`/`move` (`P13`), `Core.Rc` (`P14`),
+    `Core.Buf` lands in `P13`, and defers `Core.DestroyPrimitive.TotalEffect`
+    (`P11b`), `Core.MaybeUnformed` (`P12a`), `mix`/`move` (`P13`), `Core.Rc`
+    (`P14`),
     `higher_order_functions.md` (`P16`), `data_race_safety.md` (`P17`),
     `cpp_interop.md` (`P19`), `rust_interop.md` (`P20`), and
     `library_examples.md` (`P21b`).
@@ -1556,7 +1561,10 @@ updates without repeating every keyword/modifier row.
     `safety_effects.md`, land the final two-tier destructor family
     (`Core.DestroyPrimitive` / `Core.Destroy` / `Core.SubobjectDestroy` /
     `Core.StaticDestroy` plus built-in pointer `Core.DestroyPrimitive` with
-    `[[ignores(^A)]]`) in `/docs/design/values.md`, and land defaulted
+    `[[ignores(^A)]]`) in `/docs/design/values.md`, upgrade `ownership.md`
+    (`Core.Box`/`Core.Optional` to `T: Core.DestroyPrimitive`) and
+    `temporal_safety.md` (`Core.DestroyPrimitive.TotalEffect` propagation note),
+    and land defaulted
     associated `Core.Effect <= unknown = invalidate(^self.owned.any)` on
     `Core.AssignWithPrimitive` / `Core.AssignWith` plus built-in pointer
     `[[overwrites(^self, ^A)]]` (`^B <= ^A`) in `/docs/design/assignment.md`.
@@ -2671,7 +2679,7 @@ proposals:
 | #67 (Resolved) | P2 | P3, P4, P5, P6, P10, P19 | Resolved (`2026-12-23` to `2026-12-26`): Unified B2 promotion, qualifier-only `.any`, Design 2c (`#28` resolved), always-const omitted `const` in writable parameter positions, parameter `^any` desugaring (`P4`), and monotone C++17 reverse-interop overload projection (`P5`/`P19`). |
 | #14 | P3 | P17 | Generic `Core.DerefPrimitive` and `Core.IndexWithPrimitive` strip `const` and `shared`. The `const` half blocks `P3`; the `shared` half (awaiting `danakj` feedback on Unit 56) reaches back into `P3` when `P17` lands. |
 | #17 | P3 | P7, P11a, P11b, P14, P16, P21b | Concrete `^x.any` excludes explicit external place sets during destruction and generic returns; also commuting erased external place sets with concrete `const`/`shared`. Settle in `P3` before `P7`/`P11a` (`invalidate`), `P11b` (`Core.DestroyPrimitive` / `Core.Destroy`, where `#17(2)` lands directly without waiting for `P16`), `P14` (`Core.Rc`), and `P16` (`Core.Effect`). |
-| #78 | P3 | P1, P2, P7, P14, P17, P21b | `.any` unions `const` and `shared` owned/external/erased-external place sets into mutable places (`Identity`, `IdArc`, untyped `^default.any`, `^A.any`), colliding with `P1`'s single-qualifier union rule and `P17`'s `shared` exclusivity. Settle in `P3` alongside `#17`. |
+| #78 | P3 | P1, P2, P7, P14, P17, P21b | Non-`shared` core (`Identity`, `IdArc`, `ConcreteStr`, `MakeQueue`/`GetInt`) resolved `2026-12-21`/`2026-12-23` by per-constituent qualifier-only narrowing on `^default`/`.any`; only `shared` target narrowing (`P17`, coupled to `#14`/`#66`) remains open. |
 | #49 | P20 | P3 | Rust `&'static T` interior-mutable returns contradict `^eternal` meaning immutable-forever. Late-stage Rust gap reaching back into `P3`; clarify never-deallocated versus immutable in `P3`. |
 | #29 (Resolved) | P6 | P2, P3 | Resolved (`2026-12-26`): restricted inner-pointer covariance strictly to always-const outer indirections at every nesting depth (`const ref` and omitted `const (`...`*)*` are invariant). |
 | #52, #75 | P6 | P5, P10 | `#52` (flow-sensitive omitted inner place sets in `C()*`) and `#75` (`SwapWith` covariant widening back-propagation touching `P10` `impl` lookup) retroactively constrain `P5`'s two-pass flow-sensitivity rules. |
@@ -2697,7 +2705,7 @@ finalizing Layer 2 proposals:
 | #21, #33, #60 | P13 | P1, P7, P11a, P15, P21b | `#21` introduces `^A.disjoint_owned` (touching `P1` syntax and `P7` `^A.owned`); `#33` (`move(^A, ^B)` binary effect polarity) and `#60` (shallow `invalidate` subsuming `mix`) reach back into `P11a`'s effect-polarity and subsumption rules. |
 | #65 | P14 | P8, P11a, P17 | `private abstract ^DefaultRcPlaceSet` / `^DefaultArcPlaceSet` cross-function effect propagation contradicts `P8`'s rule forbidding private place sets in public signatures and `P11a`'s effect propagation. |
 | #79 | P14 | P11b, P16, P17, P21a, P21b | `Core.Destroy` local-temporary suppression allows zero-`unsafe` heap UAF by way of `Core.Rc` / `Core.Arc` `unsafe owned` `abstract ^Q` (both laundering `ClearOnDrop` and leaking pointer slots); reaches back into `P11b`'s two-tier `Core.Destroy` bound, `P14`'s `Core.Rc`, `P17`'s `Core.Arc`, and `P21a`'s `Core.Iterate.ElementType: Core.Destroy`. |
-| #57 | P15 | P7, P11b, P13, P21b | Retroactively changes `Core.Box` / `BoxDeallocate` (`P7`/`P13`/`P21b`) from `T: Core.Destroy` to `T: Core.DynamicDestroyPrimitive` (`P15`, building on `P11b`) plus vtable size/alignment. |
+| #57 | P15 | P7, P11b, P13, P21b | Retroactively changes `Core.Box` / `BoxDeallocate` (`P7`/`P13`/`P21b`) from `T: Core.DestroyPrimitive` to `T: Core.DynamicDestroyPrimitive` (`P15`, building on `P11b`) plus vtable size/alignment. |
 | #51 | P18 | P7, P14, P21b | Movable destructor-joining scoped threads contradict safe memory leaks in `P7`/`P14` (resolvable with opt-in `noleak` types without reversing `P7`'s default, or scoped out of `P18`). |
 
 ### Tier 3: Layer 3-4 cross-cutting watch list (`P15`-`P20`)
@@ -2742,7 +2750,7 @@ proposal because none of that proposal's own decisions depend on it):
 | #14 | Clear direction with open choices | `P3` | Blocking | `P17` | Yes | Generic `Core.Deref` and `Core.IndexWith` strip `const` and `shared` |
 | #15 | Clear direction with open choices | `P17` | Blocking | `P14`, `P18`, `P21b` | Yes | `shared` to value conversion feeds value-`self` mutators and strips `shared` |
 | #16 | Clear direction with open choices | `P17` | Blocking | `P5`, `P14`, `P15` | Yes | `Core.Rc` hidden behind wrappers or base classes escapes `shared(^Q)` |
-| #17 | Clear direction with open choices | `P3` | Blocking | `P7`, `P11a`, `P11b`, `P14`, `P16`, `P21b` | Yes | Concrete `^x.any` excludes explicit external place sets during destruction and generic returns (sub-item 2 `Core.Destroy` effect model resolved `2026-12-24`) |
+| #17 | Clear direction with open choices | `P3` | Blocking | `P7`, `P11a`, `P11b`, `P14`, `P16`, `P21b` | Yes | Concrete `^x.any` excludes explicit external place sets during destruction and generic returns (sub-item 2 `Core.DestroyPrimitive` / `T.TotalEffect` container propagation resolved and synced) |
 | #18 | Clear solution | `P12a` | Blocking | `P13`, `P21b` | No | Moving (`~` / `move_from`) from non-singleton or container-owned references |
 | #19 | Resolved | `P1` | Resolved | `P2`, `P5`, `P6`, `P10`, `P12a`, `P14`, `P16`, `P17`, `P19`, `P21b` | Yes | Mutable adapter place-set compatibility strips `Core.MaybeUnformed` and C++ `const` (resolved `2026-12-18`) |
 | #20 | Clear direction with open choices | `P16` | Blocking | `P3`, `P7`, `P14`, `P18`, `P21b` | Yes | Higher-order effect exclusions miss cross-element multi-owners, `move`/`mix`, and globals |
@@ -2803,5 +2811,5 @@ proposal because none of that proposal's own decisions depend on it):
 | #75 | Clear solution | `P6` | Blocking | `P5`, `P10` | Yes | `SwapWith` needs covariant widening back-propagation into generic type parameters |
 | #76 | Clear solution | `P7` | Blocking | `P1`, `P11a` | No | Multi-alternative `choice` types need ownership, pattern-binding, and invalidation rules |
 | #77 | Clear direction with open choices | `P15` | Blocking | None | No | `extend unsafe base` declaration-only escape hole and `extend base:` qualifier checking |
-| #78 | Clear direction with open choices | `P3` | Blocking | `P1`, `P2`, `P7`, `P14`, `P17`, `P21b` | Yes | `.any` unions `const` and `shared` owned or external place sets into mutable places |
+| #78 | Clear direction with open choices | `P3` | Blocking | `P1`, `P2`, `P7`, `P14`, `P17`, `P21b` | Yes | `.any` unions `const` and `shared` owned or external place sets into mutable places (non-`shared` core resolved `2026-12-21`/`2026-12-23`; `shared` target narrowing open) |
 | #79 | Clear direction with open choices | `P14` | Blocking | `P11b`, `P16`, `P17`, `P21a`, `P21b` | Yes | `Core.Destroy` local-temporary suppression allows zero-`unsafe` UAF by way of `Core.Rc` and `Core.Arc` `unsafe owned` `abstract ^Q` |

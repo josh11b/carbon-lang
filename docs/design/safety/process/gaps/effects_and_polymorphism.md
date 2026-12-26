@@ -480,9 +480,9 @@ Three contradictions break explicit and polymorphic destruction:
     and accepted
     [proposal #7362](https://github.com/carbon-language/carbon-lang/pull/7362)
     (`docs/design/values.md#coresubobjectdestroy` on `trunk`) omit
-    `Core.Destroy` on `abstract` non-`partial` classes, yet `Core.Box`
-    constrains `T: Core.Destroy`, breaking `Core.Box(BaseTask(^count))` in
-    [inheritance.md](../../inheritance.md#the-type-erasure-problem).
+    `Core.DestroyPrimitive` on `abstract` non-`partial` classes, yet `Core.Box`
+    constrains `T: Core.DestroyPrimitive`, breaking `Core.Box(BaseTask(^count))`
+    in [inheritance.md](../../inheritance.md#the-type-erasure-problem).
 
 3.  **Slicing UB and sized-deallocation UB in `Core.Box` deallocators:**
     Upcasting `Core.Box(Derived, Dealloc)` to `Core.Box(Base, Dealloc)` invokes
