@@ -77,7 +77,8 @@ The declarations follow three simplifying conventions:
 
 -   Generic containers write `T: Core.Move` when they relocate elements on
     growth or move elements out of storage, and `T: type` when they only hold
-    or view `T` (omitting `Core.Destroy` except where destruction is the
+    or view `T` (omitting `Core.DestroyPrimitive` except where destruction is
+    the
     specific constraint under discussion).
 -   Methods that require extra constraints on `self`'s type arguments (such as
     `T: Core.Copy` on `Get` or `DefaultBoxDeallocate` on `Core.Box.Leak`) use
@@ -263,7 +264,7 @@ class RingQueue(^Elt mutable of T: type) {
 
   // Copies the front element out because `self.storage` stores formed `T`
   // rather than `Core.MaybeUnformed(T)`.
-  fn Dequeue[^A mutable of U: Core.Copy & Core.Destroy](
+  fn Dequeue[^A mutable of U: Core.Copy & Core.DestroyPrimitive](
       ref self: RingQueue(^A U)) -> Core.Optional(U);
 
   fn Front(self) -> Core.Optional(^Elt T*);
@@ -307,8 +308,9 @@ class Core.BufWriter(^Elt mutable of u8) {
 
 Single-owning types declare `disjoint owned` place sets for heap allocations so
 relocating the owner handle leaves pointers into heap storage valid, while
-destroying or shrinking emits `invalidate(^Elts.any)` and reallocating without
-destroying emits `invalidate(^Elts)` (see
+destroying or shrinking emits `invalidate(^Elts.any)` composed with
+`T.TotalEffect(^Elts)` (`+` effect composition is provisional), and
+reallocating without destroying emits `invalidate(^Elts)` (see
 [single ownership](single_ownership.md)). Ownership-taking parameters use
 `var x: T` so move-only element types transfer without copying.
 
@@ -332,18 +334,20 @@ allocators construct `Core.Box(T, Dealloc)` through `unsafe FromRaw`.
 
 ```carbon
 interface BoxDeallocate {
-  unsafe fn Op[T: Core.Destroy](p: T*) invalidate(^p->any);
+  unsafe fn Op[T: Core.DestroyPrimitive](p: T*)
+      effect(invalidate(^p->any) + T.TotalEffect(^*p));
 }
 
 class DefaultBoxDeallocate {
   impl as BoxDeallocate {
-    unsafe fn Op[T: Core.Destroy](p: T*) invalidate(^p->any) {
+    unsafe fn Op[T: Core.DestroyPrimitive](p: T*)
+        effect(invalidate(^p->any) + T.TotalEffect(^*p)) {
       unsafe Allocator.Delete(p);
     }
   }
 }
 
-class Core.Box(T: Core.Destroy,
+class Core.Box(T: Core.DestroyPrimitive,
                Dealloc: BoxDeallocate = DefaultBoxDeallocate) {
   disjoint owned ^Elt of T;
 
@@ -355,10 +359,11 @@ class Core.Box(T: Core.Destroy,
   unsafe fn FromRaw(ptr: ^unsafe T*) -> Self;
 
   // Relinquishes ownership without freeing; restricted to heap-owning boxes.
-  fn Leak[U: Core.Destroy](var self: Core.Box(U, DefaultBoxDeallocate))
-      -> ^unsafe U*;
+  fn Leak[U: Core.DestroyPrimitive](
+      var self: Core.Box(U, DefaultBoxDeallocate)) -> ^unsafe U*;
 
-  fn Get[U: Core.Copy & Core.Destroy](self: Core.Box(U, Dealloc)) -> U;
+  fn Get[U: Core.Copy & Core.DestroyPrimitive](
+      self: Core.Box(U, Dealloc)) -> U;
   fn Val(self) -> ^Elt val T;
   fn Ref(const ref self) -> ^Elt ref T;
 
@@ -371,7 +376,9 @@ class Core.Box(T: Core.Destroy,
 
   // Move-only `var other: Self` assignment:
   impl as Core.AssignWithPrimitive(exttype(var Self)) {
-    fn Op(ref self, var other: Self) invalidate(^Elt.any);
+    where Effect(^self, ^other) = invalidate(^Elt.any) + T.TotalEffect(^Elt);
+    fn Op(ref self, var other: Self)
+        effect(invalidate(^Elt.any) + T.TotalEffect(^Elt));
   }
 
   // Delegates unformed representation and `Core.IsUnformed` to built-in
@@ -390,9 +397,11 @@ class Core.Box(T: Core.Destroy,
     }
   }
 
-  impl as Core.Destroy {
+  impl as Core.DestroyPrimitive {
+    where Effect(^self) = invalidate(^Elt.any) + T.TotalEffect(^Elt);
     // Calls `unsafe Dealloc.Op(self.ptr)` when `self` is formed.
-    fn Op(ref self) invalidate(^Elt.any);
+    private fn Op(ref self: partial Self)
+        effect(invalidate(^Elt.any) + T.TotalEffect(^Elt));
   }
 
   private var ptr: ^Elt T*;
@@ -408,7 +417,7 @@ resizing and indexing methods are `unsafe` because callers must supply matching
 non-negative sizes and in-bounds indices.
 
 ```carbon
-class Core.UnsafeHeapArray(T: Core.Destroy) {
+class Core.UnsafeHeapArray(T: Core.DestroyPrimitive) {
   disjoint owned ^Elts of T;
 
   // Requires `T: Core.Copy` and `size >= 0`: initializes `size` elements from
@@ -421,15 +430,16 @@ class Core.UnsafeHeapArray(T: Core.Destroy) {
       -> Core.UnsafeHeapArray(Core.Storage(T));
 
   // Requires `old_size` matching current size and `new_size >= 0`.
-  // May shrink and destroy elements: invalidates `^Elts.any`.
-  unsafe fn Realloc[U: Core.Copy & Core.Move](
+  // May shrink and destroy elements: invalidates `^Elts.any` and propagates
+  // `U.TotalEffect`.
+  unsafe fn Realloc[U: Core.Copy & Core.Move & Core.DestroyPrimitive](
       ref self: Core.UnsafeHeapArray(U), old_size: i32, new_size: i32,
-      init_with: U) invalidate(^Elts.any);
+      init_with: U) effect(invalidate(^Elts.any) + U.TotalEffect(^Elts));
 
   // Requires `old_size` matching current size and `new_size >= old_size`.
   // Moves elements without destroying them: invalidates `^Elts` while keeping
   // disjoint data owned by elements (`^Elts.owned`) valid.
-  unsafe fn Grow[U: Core.Copy & Core.Move](
+  unsafe fn Grow[U: Core.Copy & Core.Move & Core.DestroyPrimitive](
       ref self: Core.UnsafeHeapArray(U), old_size: i32, new_size: i32,
       init_with: U) invalidate(^Elts);
 
@@ -437,13 +447,15 @@ class Core.UnsafeHeapArray(T: Core.Destroy) {
       move(^self, ^other) move(^other, ^self);
 
   // Unchecked indexing:
-  unsafe fn UnsafeGet[U: Core.Copy & Core.Move](
+  unsafe fn UnsafeGet[U: Core.Copy & Core.Move & Core.DestroyPrimitive](
       self: Core.UnsafeHeapArray(U), i: i32) -> U;
   unsafe fn UnsafeVal(self, i: i32) -> ^Elts val T;
   unsafe fn UnsafeRef(const ref self, i: i32) -> ^Elts ref T;
 
-  impl as Core.Destroy {
-    fn Op(ref self) invalidate(^Elts.any);
+  impl as Core.DestroyPrimitive {
+    where Effect(^self) = invalidate(^Elts.any) + T.TotalEffect(^Elts);
+    private fn Op(ref self: partial Self)
+        effect(invalidate(^Elts.any) + T.TotalEffect(^Elts));
   }
 
   private var ptr: ^Elts T*;
@@ -453,7 +465,7 @@ class Core.UnsafeHeapArray(T: Core.Destroy) {
 // `Core.MaybeUnformed(T)` is well-formed (allocates `size >= 0` unformed slots,
 // hardened when initialization hardening is enabled):
 unsafe fn Core.MakeUnformedUnsafeHeapArray(
-    generic T: Core.UnformedInit & Core.Destroy, size: i32)
+    generic T: Core.UnformedInit & Core.DestroyPrimitive, size: i32)
     -> Core.UnsafeHeapArray(Core.MaybeUnformed(T));
 ```
 
@@ -469,7 +481,7 @@ safe code never reads unformed slots as formed `T`; `MakeRawStorage` returns
 spare tail capacity uninitialized on growth.
 
 ```carbon
-class Core.HeapArray(T: Core.Destroy) {
+class Core.HeapArray(T: Core.DestroyPrimitive) {
   private var alloc: Core.UnsafeHeapArray(T);
   private var size: i32;
 
@@ -494,15 +506,15 @@ class Core.HeapArray(T: Core.Destroy) {
 
   fn Size(self) -> i32 { return self.size; }
 
-  fn Realloc[U: Core.Copy & Core.Move](
+  fn Realloc[U: Core.Copy & Core.Move & Core.DestroyPrimitive](
       ref self: Core.HeapArray(U), new_size: i32, init_with: U)
-      invalidate(^Elts.any) {
+      effect(invalidate(^Elts.any) + U.TotalEffect(^Elts)) {
     Core.Assert(new_size >= 0);
     unsafe self.alloc.Realloc(self.size, new_size, init_with);
     self.size = new_size;
   }
 
-  fn Grow[U: Core.Copy & Core.Move](
+  fn Grow[U: Core.Copy & Core.Move & Core.DestroyPrimitive](
       ref self: Core.HeapArray(U), new_size: i32, init_with: U)
       invalidate(^Elts) {
     Core.Assert(new_size >= self.size);
@@ -514,7 +526,8 @@ class Core.HeapArray(T: Core.Destroy) {
       move(^self, ^other) move(^other, ^self);
 
   // Bounds-checked element access:
-  fn Get[U: Core.Copy & Core.Move](self: Core.HeapArray(U), i: i32) -> U;
+  fn Get[U: Core.Copy & Core.Move & Core.DestroyPrimitive](
+      self: Core.HeapArray(U), i: i32) -> U;
   fn Val(self, i: i32) -> ^Elts val T;
   fn Ref(const ref self, i: i32) -> ^Elts ref T;
 
@@ -534,8 +547,8 @@ class Core.HeapArray(T: Core.Destroy) {
 // `Core.MaybeUnformed(T)` is well-formed (validates `size >= 0` and wraps
 // `Core.MakeUnformedUnsafeHeapArray(T, size)`, applying hardening when
 // enabled):
-fn Core.MakeUnformedHeapArray(generic T: Core.UnformedInit & Core.Destroy,
-                              size: i32)
+fn Core.MakeUnformedHeapArray(
+    generic T: Core.UnformedInit & Core.DestroyPrimitive, size: i32)
     -> Core.HeapArray(Core.MaybeUnformed(T));
 ```
 
@@ -558,7 +571,7 @@ owned` to `may_overlap owned`. Higher-order methods (`Map`, `Transform`, and
 [higher-order functions](higher_order_functions.md)).
 
 ```carbon
-class Core.Buf(T: Core.Move) {
+class Core.Buf(T: Core.Move & Core.DestroyPrimitive) {
   // Invariant: `capacity == alloc.Size()`; elements `0..size` are formed `T`
   // values inside `Core.Storage(T)`, and elements `size..capacity` are raw
   // uninitialized storage on growth.
@@ -584,10 +597,11 @@ class Core.Buf(T: Core.Move) {
       invalidate(^Elts) mix(^Elts.owned, ^return.owned);
 
   // Destroys all elements.
-  fn Clear(ref self) invalidate(^Elts.any);
+  fn Clear(ref self) effect(invalidate(^Elts.any) + T.TotalEffect(^Elts));
 
   // Bounds-checked element access:
-  fn Get[U: Core.Copy & Core.Move](self: Core.Buf(U), i: i32) -> U;
+  fn Get[U: Core.Copy & Core.Move & Core.DestroyPrimitive](
+      self: Core.Buf(U), i: i32) -> U;
   fn Val(self, i: i32) -> ^Elts val T;
   fn Ref(const ref self, i: i32) -> ^Elts ref T;
   fn Front(const ref self) -> ^Elts ref T;
@@ -629,13 +643,14 @@ class Core.Buf(T: Core.Move) {
   }
 
   // Deduplicates in place using a comparator deeply disjoint from `^S.Elts.any`
-  // (distinct `^S` and `^COMPARE` enforce deep non-overlap; destroying
-  // duplicates invalidates `^S.Elts.any`):
+  // (distinct `^S` and `^COMPARE` enforce deep non-overlap; constraining
+  // `U: Core.Destroy` ensures destroying duplicates invalidates at most
+  // `^S.Elts.any` without affecting `^COMPARE.any`):
   fn Deduplicate
-      [^S mutable of Self, ^COMPARE,
+      [U: Core.Move & Core.Destroy, ^S mutable of Core.Buf(U), ^COMPARE,
        E: Core.Effect - invalidate(^(S, S.Elts.any, COMPARE.any)),
-       FT: call(x: T, y: T) -> i32 effect(E)]
-      (^S ref self, ^COMPARE compare: FT)
+       FT: call(x: U, y: U) -> i32 effect(E)]
+      (^S ref self: Core.Buf(U), ^COMPARE compare: FT)
       effect(E) invalidate(^S.Elts.any);
 
   impl as Core.IndexValWith(i32) where .ElementType = T {
@@ -647,8 +662,10 @@ class Core.Buf(T: Core.Move) {
     }
   }
 
-  impl as Core.Destroy {
-    fn Op(ref self) invalidate(^Elts.any);
+  impl as Core.DestroyPrimitive {
+    where Effect(^self) = invalidate(^Elts.any) + T.TotalEffect(^Elts);
+    private fn Op(ref self: partial Self)
+        effect(invalidate(^Elts.any) + T.TotalEffect(^Elts));
   }
 }
 ```
@@ -681,7 +698,8 @@ directly to Carbon's invalidation effects:
 -   Any structural mutation (`Reserve`, `Insert`, `Erase`, `Clear`) invalidates
     all existing handles into the container (`invalidate(^(Keys, Vals))` when
     entries may relocate without destruction, and
-    `invalidate(^(Keys, Vals).any)` when entries are destroyed).
+    `invalidate(^(Keys, Vals).any)` composed with key and value `TotalEffect`s
+    when entries are destroyed).
 -   Updating the mapped value of an existing entry in `Core.Map` is not a
     structural mutation and emits no invalidation: `Lookup` returns a
     const-preserving `^Vals` pointer, so mutating `*v` leaves handles to other
@@ -690,7 +708,9 @@ directly to Carbon's invalidation effects:
     return `const ^Keys`); changing a key requires removal and insertion.
 
 ```carbon
-class Core.Map(K: Core.Move, V: Core.Move, Hasher: type = DefaultHasher) {
+class Core.Map(K: Core.Move & Core.DestroyPrimitive,
+               V: Core.Move & Core.DestroyPrimitive,
+               Hasher: type = DefaultHasher) {
   disjoint owned ^Keys of K;
   disjoint owned ^Vals of V;
 
@@ -700,8 +720,12 @@ class Core.Map(K: Core.Move, V: Core.Move, Hasher: type = DefaultHasher) {
   // Structural mutations invalidate all existing handles into the map.
   fn Reserve(ref self, capacity: i32) invalidate(^(Keys, Vals));
   fn Insert(ref self, var key: K, var val: V) -> bool invalidate(^(Keys, Vals));
-  fn Erase(ref self, key: K) -> bool invalidate(^(Keys, Vals).any);
-  fn Clear(ref self) invalidate(^(Keys, Vals).any);
+  fn Erase(ref self, key: K) -> bool
+      effect(invalidate(^(Keys, Vals).any) + K.TotalEffect(^Keys) +
+             V.TotalEffect(^Vals));
+  fn Clear(ref self)
+      effect(invalidate(^(Keys, Vals).any) + K.TotalEffect(^Keys) +
+             V.TotalEffect(^Vals));
 
   // Non-structural lookup: updating an existing mapped value does not
   // invalidate handles, while keys are always-const.
@@ -712,12 +736,17 @@ class Core.Map(K: Core.Move, V: Core.Move, Hasher: type = DefaultHasher) {
   fn Swap(ref self, ^ ref other: Self)
       move(^self, ^other) move(^other, ^self);
 
-  impl as Core.Destroy {
-    fn Op(ref self) invalidate(^(Keys, Vals).any);
+  impl as Core.DestroyPrimitive {
+    where Effect(^self) = invalidate(^(Keys, Vals).any) + K.TotalEffect(^Keys) +
+                          V.TotalEffect(^Vals);
+    private fn Op(ref self: partial Self)
+        effect(invalidate(^(Keys, Vals).any) + K.TotalEffect(^Keys) +
+               V.TotalEffect(^Vals));
   }
 }
 
-class Core.Set(K: Core.Move, Hasher: type = DefaultHasher) {
+class Core.Set(K: Core.Move & Core.DestroyPrimitive,
+               Hasher: type = DefaultHasher) {
   disjoint owned ^Keys of K;
 
   fn Make() -> Self;
@@ -726,8 +755,9 @@ class Core.Set(K: Core.Move, Hasher: type = DefaultHasher) {
   // Structural mutations invalidate all existing handles into the set.
   fn Reserve(ref self, capacity: i32) invalidate(^Keys);
   fn Insert(ref self, var key: K) -> bool invalidate(^Keys);
-  fn Erase(ref self, key: K) -> bool invalidate(^Keys.any);
-  fn Clear(ref self) invalidate(^Keys.any);
+  fn Erase(ref self, key: K) -> bool
+      effect(invalidate(^Keys.any) + K.TotalEffect(^Keys));
+  fn Clear(ref self) effect(invalidate(^Keys.any) + K.TotalEffect(^Keys));
 
   // Keys are always-const and cannot be mutated in place.
   fn Contains(self, key: K) -> bool;
@@ -736,8 +766,10 @@ class Core.Set(K: Core.Move, Hasher: type = DefaultHasher) {
   fn Swap(ref self, ^ ref other: Self)
       move(^self, ^other) move(^other, ^self);
 
-  impl as Core.Destroy {
-    fn Op(ref self) invalidate(^Keys.any);
+  impl as Core.DestroyPrimitive {
+    where Effect(^self) = invalidate(^Keys.any) + K.TotalEffect(^Keys);
+    private fn Op(ref self: partial Self)
+        effect(invalidate(^Keys.any) + K.TotalEffect(^Keys));
   }
 }
 ```
@@ -750,7 +782,7 @@ with no `unsafe` code and no new `owned` declaration, delegating `^Elts` through
 explicit overflow checks maintain the `alloc.Size() == rows * cols` invariant.
 
 ```carbon
-class Matrix(T: Core.Move) {
+class Matrix(T: Core.Move & Core.DestroyPrimitive) {
   // Invariant: `rows >= 0`, `cols >= 0`, and
   // `self.alloc.Size() == self.rows * self.cols`.
   private var alloc: Core.HeapArray(T);
@@ -775,7 +807,7 @@ class Matrix(T: Core.Move) {
   fn Cols(self) -> i32 { return self.cols; }
 
   // Only grows, preserving `^Elts.owned`:
-  fn GrowRows[U: Core.Copy & Core.Move](
+  fn GrowRows[U: Core.Copy & Core.Move & Core.DestroyPrimitive](
       ref self: Matrix(U), new_rows: i32, init_with: U)
       invalidate(^Elts) {
     Core.Assert(new_rows >= self.rows);
@@ -786,9 +818,9 @@ class Matrix(T: Core.Move) {
   }
 
   // May shrink and destroy elements:
-  fn ResizeRows[U: Core.Copy & Core.Move](
+  fn ResizeRows[U: Core.Copy & Core.Move & Core.DestroyPrimitive](
       ref self: Matrix(U), new_rows: i32, init_with: U)
-      invalidate(^Elts.any) {
+      effect(invalidate(^Elts.any) + U.TotalEffect(^Elts)) {
     Core.Assert(new_rows >= 0);
     let count: i64 = (new_rows as i64) * (self.cols as i64);
     Core.Assert(count <= 2147483647);
@@ -797,7 +829,8 @@ class Matrix(T: Core.Move) {
   }
 
   // Bounds-checked cell access:
-  fn Get[U: Core.Copy & Core.Move](self: Matrix(U), row: i32, col: i32) -> U;
+  fn Get[U: Core.Copy & Core.Move & Core.DestroyPrimitive](
+      self: Matrix(U), row: i32, col: i32) -> U;
   fn Val(self, row: i32, col: i32) -> ^Elts val T;
   fn Ref(const ref self, row: i32, col: i32) -> ^Elts ref T;
 
@@ -820,7 +853,7 @@ Because capacity never changes, `PushBack` never invalidates existing element
 pointers.
 
 ```carbon
-class RingBuffer(T: Core.UnformedInit & Core.Move) {
+class RingBuffer(T: Core.UnformedInit & Core.Move & Core.DestroyPrimitive) {
   // Invariant: `capacity == alloc.Size()`; the `size` slots starting at `head`
   // (modulo `alloc.Size()`) are formed, and the remaining slots are unformed.
   private var alloc: Core.HeapArray(Core.MaybeUnformed(T));
@@ -850,11 +883,11 @@ class RingBuffer(T: Core.UnformedInit & Core.Move) {
       invalidate(^Elts) mix(^Elts.owned, ^return.owned);
 
   // Destroys all formed elements and resets their slots to unformed.
-  fn Clear(ref self) invalidate(^Elts.any);
+  fn Clear(ref self) effect(invalidate(^Elts.any) + T.TotalEffect(^Elts));
 
   // Indexed relative to `head`, bounds-checked against `self.size` (uses
   // `unsafe as T` internally on formed slots):
-  fn Get[U: Core.Copy & Core.UnformedInit & Core.Move](
+  fn Get[U: Core.Copy & Core.UnformedInit & Core.Move & Core.DestroyPrimitive](
       self: RingBuffer(U), i: i32) -> U;
   fn Val(self, i: i32) -> ^Elts val T;
   fn Ref(const ref self, i: i32) -> ^Elts ref T;
@@ -862,8 +895,10 @@ class RingBuffer(T: Core.UnformedInit & Core.Move) {
   fn Swap(ref self, ^ ref other: Self)
       move(^self, ^other) move(^other, ^self);
 
-  impl as Core.Destroy {
-    fn Op(ref self) invalidate(^Elts.any);
+  impl as Core.DestroyPrimitive {
+    where Effect(^self) = invalidate(^Elts.any) + T.TotalEffect(^Elts);
+    private fn Op(ref self: partial Self)
+        effect(invalidate(^Elts.any) + T.TotalEffect(^Elts));
   }
 }
 ```
@@ -893,7 +928,8 @@ class BumpArenaAllocator {
 
   class Deallocator(^A) {
     impl as BoxDeallocate {
-      unsafe fn Op[T: Core.Destroy](p: T*) invalidate(^p->any) {
+      unsafe fn Op[T: Core.DestroyPrimitive](p: T*)
+          effect(invalidate(^p->any) + T.TotalEffect(^*p)) {
         unsafe Core.StaticDestroy(ref *p);
       }
     }
@@ -901,7 +937,7 @@ class BumpArenaAllocator {
 
   fn Make() -> Self;
   // Constructs the returned `Core.Box` internally by way of `unsafe Core.Box.FromRaw`.
-  fn Allocate[T: Core.Destroy](ref self, var x: T)
+  fn Allocate[T: Core.DestroyPrimitive](ref self, var x: T)
       -> box(T, Deallocator(^Elts));
   fn Reset(ref self) invalidate(^Elts);
 }
@@ -929,7 +965,7 @@ invalidates every other `Core.Rc` sharing `^Q` on the origin thread (see
 private abstract ^DefaultRcPlaceSet;
 
 class Core.Rc(
-    T: Core.Destroy,
+    T: Core.DestroyPrimitive,
     abstract unsafe disjoint owned ^Q = abstract ^DefaultRcPlaceSet) {
   private class Data {
     var t: T;
@@ -944,9 +980,10 @@ class Core.Rc(
     return {.data = (~db).Leak() unsafe as ^Q Data*};
   }
 
-  impl as Core.Destroy {
+  impl as Core.DestroyPrimitive {
+    where Effect(^self) = invalidate(^Q.any);
     // Under non-destructive moves, checks that `self` is formed first.
-    fn Op(ref self) invalidate(^Q.any) {
+    private fn Op(ref self: partial Self) invalidate(^Q.any) {
       self.data->refs -= 1;
       if (self.data->refs == 0) {
         unsafe Allocator.Delete(self.data);
@@ -980,7 +1017,7 @@ and returning `shared ^Q ref T` from `Core.Deref` (see
 private abstract ^DefaultArcPlaceSet;
 
 class Core.Arc(
-    T: Core.Destroy,
+    T: Core.DestroyPrimitive,
     abstract shared unsafe disjoint owned ^Q = abstract ^DefaultArcPlaceSet) {
   private class Data {
     var t: T;
@@ -994,11 +1031,12 @@ class Core.Arc(
     return {.data = (~db).Leak() unsafe as shared ^Q Data*};
   }
 
-  impl as Core.Destroy {
+  impl as Core.DestroyPrimitive {
+    where Effect(^self) = invalidate(^Q.any);
     // Under non-destructive moves, checks that `self` is formed first.
     // Release-acquire decrement ensures prior writes on other threads happen
     // before deleting `self.data`.
-    fn Op(ref self) invalidate(^Q.any) {
+    private fn Op(ref self: partial Self) invalidate(^Q.any) {
       if (self.data->refs.FetchSubReleaseAcquire(1) == 1) {
         unsafe Allocator.Delete(self.data);
       }
@@ -1037,7 +1075,7 @@ parentheses, alongside sum-type pattern matching (`if let .Some(`...`)`; see
 owned` storage inside `T`.
 
 ```carbon
-class Core.Optional(T: Core.Destroy) {
+class Core.Optional(T: Core.DestroyPrimitive) {
   may_overlap owned ^Elt of T;
 
   let None: Self;
@@ -1046,7 +1084,7 @@ class Core.Optional(T: Core.Destroy) {
 
   // Crash if `.None`; prefer pattern matching (`if let .Some(...)`) when the
   // state is unknown.
-  fn Get[U: Core.Copy & Core.Destroy](self: Core.Optional(U)) -> U;
+  fn Get[U: Core.Copy & Core.DestroyPrimitive](self: Core.Optional(U)) -> U;
   fn Val(self) -> ^Elt val T;
   fn Ref(const ref self) -> ^Elt ref T;
 
@@ -1056,21 +1094,25 @@ class Core.Optional(T: Core.Destroy) {
       invalidate(^Elt) mix(^Elt.owned, ^return.Elt.owned);
 
   // Destroys any active value and sets `self` to `.None`.
-  fn Reset(ref self) invalidate(^Elt.any);
+  fn Reset(ref self) effect(invalidate(^Elt.any) + T.TotalEffect(^Elt));
 
   // Move-only `var other: Self` assignment:
   impl as Core.AssignWithPrimitive(exttype(var Self)) {
-    fn Op(ref self, var other: Self) invalidate(^Elt.any);
+    where Effect(^self, ^other) = invalidate(^Elt.any) + T.TotalEffect(^Elt);
+    fn Op(ref self, var other: Self)
+        effect(invalidate(^Elt.any) + T.TotalEffect(^Elt));
   }
 
-  impl as Core.Destroy {
-    fn Op(ref self) invalidate(^Elt.any);
+  impl as Core.DestroyPrimitive {
+    where Effect(^self) = invalidate(^Elt.any) + T.TotalEffect(^Elt);
+    private fn Op(ref self: partial Self)
+        effect(invalidate(^Elt.any) + T.TotalEffect(^Elt));
   }
 }
 
 // Implicit conversion from copyable `T` to `Core.Optional(T).Some(t)`
 // (move-only `T` depends on extended-type conversion interfaces):
-impl forall [T: Core.Copy & Core.Destroy]
+impl forall [T: Core.Copy & Core.DestroyPrimitive]
     T as Core.ImplicitAs(Core.Optional(T));
 ```
 
@@ -1350,10 +1392,11 @@ class OnceCell(T: Core.Copy & Core.Destroy) {
     return self.value unsafe as T;
   }
 
-  impl as Core.Destroy {
+  impl as Core.DestroyPrimitive {
+    where Effect(^self) = invalidate(^self.owned.any);
     // On non-`shared` local `OnceCell`s, explicitly destroys `self.value` as
     // `T` if `.Set`.
-    fn Op(ref self) invalidate(^self.owned.any);
+    private fn Op(ref self: partial Self) invalidate(^self.owned.any);
   }
 
   private choice State { Unset, Writing, Set }
@@ -1373,8 +1416,8 @@ class OnceCell(T: Core.Copy & Core.Destroy) {
 // place sets is open. Calling `CreateThread` rejects non-`shared` unowned
 // external captures,
 // emits `shared` on unowned `shared` captures and non-`shared owned` parameters
-// (such as `Core.Rc`'s `^Q`), and applies `Core.Destroy` effects on moved
-// owning captures on the origin thread (`call()` also stands in for a
+// (such as `Core.Rc`'s `^Q`), and applies `Core.DestroyPrimitive` effects on
+// moved owning captures on the origin thread (`call()` also stands in for a
 // move-once `var self` callable).
 fn CreateThread[FT: call()](var f: FT);
 ```
@@ -1433,7 +1476,8 @@ C++ `const` class fields and `const` template arguments (see
 reference type constructors (for C++ `T&` and `T&&` template arguments and
 fields). It is an ordinary, non-idempotent, injective, deducible generic class
 in `Core` with `unsafe adapt` semantics (paralleling `Core.MaybeUnformed(T)`),
-implementing `Core.Copy` and `Core.Destroy` when `T` does, with no
+implementing `Core.Copy` and `Core.DestroyPrimitive` (satisfying
+`Core.Destroy`) when `T` does, with no
 `Core.AssignWith`, `Core.Move`, or `Core.UnformedInit` (suppressing synthesized
 `Core.AssignWith` and safe `Core.UnformedInit` synthesis on enclosing
 composites/adapters, rejecting `Core.MaybeUnformed` directly, and requiring

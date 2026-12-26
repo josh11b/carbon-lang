@@ -200,8 +200,7 @@ fn RcExternalOwnerDestructorUaf() {
 _(Note: two-tier `Core.DestroyPrimitive` / `Core.Destroy` handles destructor
 effect propagation for external-owner types such as `ClearOnDrop` (see
 [Test 22](#22-standard-core-interface-safety-coreextreturn-two-tier-coredestroyprimitive--coredestroy-and-coremove)),
-while concrete `^x.any` generic substitution and updating `library_examples.md`
-container constraints remain tracked in
+while concrete `^x.any` generic substitution remains tracked in
 [places_and_mutability.md](process/gaps/places_and_mutability.md#17-concrete-xany-excludes-explicit-external-place-sets-during-destruction-and-generic-returns).)_
 
 #### Preserved valid cases
@@ -2785,7 +2784,7 @@ fn TestTwoTierDestroyUafError() {
   var items: Core.Buf(i32) = (1, 2, 3);
   var p: ^items.Elts i32* = &items.Ref(0);
   if (true) {
-    // `Core.Box` constrains `Core.DynamicDestroyPrimitive` and propagates
+    // `Core.Box` constrains `Core.DestroyPrimitive` and propagates
     // `ClearOnDrop(^items).TotalEffect`, emitting `invalidate(^items.Elts.any)`
     // when `g` leaves scope:
     var g: Core.Box(ClearOnDrop(^items)) = .Make({.target = &items});
