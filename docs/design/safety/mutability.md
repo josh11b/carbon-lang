@@ -546,13 +546,6 @@ impl forall [^A] ^A C2* as I {
   fn F(self) -> Self;  // Cannot mutate `*self`; preserves caller mutability.
 }
 
-class C3 { value_rep = const ref; }
-// Contingent on allowing `const`/`mutable` `impl` specialization:
-match_first {
-  impl forall [^A mutable] ^A C3* as I { fn F(self) -> Self; }
-  impl forall [^A] ^A C3* as I { fn F(self) -> Self; }
-}
-
 fn LookupDemo() {
   var c1: C1 = {};
   let b1: C1 = c1;
@@ -562,10 +555,25 @@ fn LookupDemo() {
 
   var c2: C2 = {};
   let b2: C2 = c2;
-  // ✅ Const-preserving impl accepts both always-const and borrowed mutable queries.
+  // ✅ Const-preserving impl accepts both always-const and borrowed mutable
+  // queries.
   let p2: auto = G(&c2);
   UseValue(b2);
+}
+```
 
+Contingent on allowing `const`/`mutable` `impl` specialization, a type offering
+both `impl`s in a `match_first` block still selects the mutable `impl` for a
+borrowed mutable pointer until the caller writes an explicit `const` cast:
+
+```carbon
+class C3 { value_rep = const ref; }
+match_first {
+  impl forall [^A mutable] ^A C3* as I { fn F(self) -> Self; }
+  impl forall [^A] ^A C3* as I { fn F(self) -> Self; }
+}
+
+fn LookupMatchFirst() {
   var c3: C3 = {};
   let b3: C3 = c3;
   // ❌ Error (flow-check): static type picks first (mutable) impl.
