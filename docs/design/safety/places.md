@@ -905,10 +905,17 @@ escalating broken type assumptions into undefined behavior.
 > alongside `shared ref` accessors on owning containers.
 
 Explicitly named external place sets of concrete typed places stay out of
-`^x.any` because they already have names, while erased external place sets are
-included so checked generic code can return pointers obtained from interface
-methods and operations such as `Core.Rc`'s `invalidate(^Q.any)` cover external
-owners mutated by a payload's destructor (for inheritance in `^x.any`, see
+`^x.any` in signatures where they already have names. By contrast, when a
+generic signature erases a concrete type behind a symbolic type parameter `T`,
+`^x.any` includes `x`'s erased external place sets; instantiating `T` with a
+concrete type substitutes that concrete type's external place sets (preserving
+each constituent's `(mutability, shared)` qualifier) into `^x.any` before
+evaluating return qualifier narrowing, deep non-overlap, value-borrow
+exclusion, or `invalidate(^x.any)`. This lets checked generic code return
+pointers obtained from interface methods soundly while keeping concrete
+`^s.any` separate from explicitly named external parameters, and lets
+operations such as `Core.Rc`'s `invalidate(^Q.any)` cover external owners
+mutated by a payload's destructor (for inheritance in `^x.any`, see
 [base-class place-set parameters](inheritance.md#base-class-place-set-parameters)):
 
 ```carbon
@@ -924,6 +931,12 @@ fn GetInt[T: I](const ref x: T) -> ^x.any i32* {
 impl Core.Slice(^A i32) as I {
   where ^B = ^A;
   fn Get(const ref self) -> ^self.B i32* { return &self.Ref(0); }
+}
+
+fn CallGetInt[^A](const ref s: Core.Slice(^A i32)) -> ^(s.any, A.any) i32* {
+  // `T` erases `^A` at this call, so `GetInt`'s return `^x.any` substitutes
+  // `^A.any` alongside `^s.any` (preserving `^A`'s qualifier).
+  return GetInt(ref s);
 }
 ```
 

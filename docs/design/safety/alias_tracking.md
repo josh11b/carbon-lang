@@ -117,10 +117,12 @@ Distinct place-set parameters (`^A` and `^B`) and
 [bare `^`](places.md#disjoint--and-overlapping-any-in-parameters) require _deep_
 non-overlap: `^A.any` is disjoint from `^B.any`, covering fields, `owned` place
 sets, and [erased external](places.md#erased-external-place-sets-and-xany) place
-sets
-while excluding separately named external place sets. Defaulting parameter
-markings to deep non-overlap matches developers' usual intent and keeps common
-deep-exclusion signatures (including `^ f: FT` on value parameters) concise.
+sets while excluding external place sets separately named in that signature (at
+generic instantiation, erased external place sets in `^A.any` or `^B.any`
+substitute the concrete arguments' external place sets before checking
+non-overlap). Defaulting parameter markings to deep non-overlap matches
+developers' usual intent and keeps common deep-exclusion signatures (including
+`^ f: FT` on value parameters) concise.
 
 In contrast, an explicit `[[disjoint(^A, ^B)]]` constraint asserts _shallow_
 non-overlap between `^A` and `^B` themselves. Write

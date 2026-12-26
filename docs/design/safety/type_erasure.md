@@ -55,7 +55,10 @@ exposes only its interface constraints rather than its concrete fields or
 external place-set parameters. The compiler groups any external place sets
 carried by a symbolic binding `x: T` as its
 [erased external place sets](places.md#erased-external-place-sets-and-xany),
-which are included in `^x.any`.
+which are included in `^x.any`. At concrete instantiation, each erased external
+place set in `^x.any` substitutes the concrete argument's external place sets
+with their `(mutability, shared)` qualifiers before evaluating returns, deep
+non-overlap, value borrows, or invalidation.
 
 Interface
 [associated place-set constants](places.md#associated-place-set-constants) (each

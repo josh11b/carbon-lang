@@ -1924,6 +1924,48 @@ fn TestGetIntConst[^E const](s_in: Core.Slice(^E i32)) {
   *p = 999;
 }
 
+// Generic call-site substitution of erased external place sets (`GetIntConst`
+// and deep non-overlap):
+fn TestGetIntSubstituteInvalidationOk() {
+  var items: Core.Buf(i32) = (1, 2, 3);
+  var s: Core.Slice(^items.Elts i32) = items.AsSlice();
+  let p: auto = GetIntConst(ref s);
+  Core.Print(*p);  // ✅ Valid before `items.Clear()`.
+  items.Clear();
+}
+
+fn TestGetIntSubstituteInvalidationUaf() {
+  var items: Core.Buf(i32) = (1, 2, 3);
+  var s: Core.Slice(^items.Elts i32) = items.AsSlice();
+  // `T` erases `^items.Elts`, so `^x.any` substitutes `^items.Elts.any`.
+  let p: auto = GetIntConst(ref s);
+  items.Clear();
+  Core.Print(*p);  // ❌ Error: `p` was invalidated by `items.Clear()`.
+}
+
+fn MutateWhileBorrowed[T: I](const ref a: T, ^ ref b: Core.Buf(i32)) {
+  // Bare `^` guarantees `disjoint(^a.any, ^b.any)`, so `b.Clear()` does not
+  // invalidate `p: ^a.(I.B) i32*`.
+  let p: ^a.(I.B) i32* = a.Get();
+  b.Clear();
+  Core.Print(*p);
+}
+
+fn TestMutateWhileBorrowedOk() {
+  var items: Core.Buf(i32) = (1, 2, 3);
+  var other: Core.Buf(i32) = (4, 5, 6);
+  var s: Core.Slice(^items.Elts i32) = items.AsSlice();
+  MutateWhileBorrowed(ref s, ref other);  // ✅ `^items.Elts.any` disjoint from `^other.any`.
+}
+
+fn TestMutateWhileBorrowedOverlapError() {
+  var items: Core.Buf(i32) = (1, 2, 3);
+  var s: Core.Slice(^items.Elts i32) = items.AsSlice();
+  // ❌ Error: `^a.any` substitutes erased external `^items.Elts.any`, which
+  // overlaps `^items.any`.
+  MutateWhileBorrowed(ref s, ref items);
+}
+
 // Associated place-set qualifier containment: `Core.CppCompat.Const(i32)` stays
 // always-const in `.any` and cannot bind a const-preserving `let ^B`.
 class HasConstField { var k: Core.CppCompat.Const(i32); }

@@ -967,9 +967,11 @@ updates without repeating every keyword/modifier row.
         touches `P17`). **Retroactive risk.**
     -   **#17 [Blocking]** (Clear direction with open choices): Concrete
         `^x.any` excludes explicit external place sets during destruction and
-        generic returns (sub-item 2 `Core.DestroyPrimitive` / `T.TotalEffect`
-        propagation resolved and synced across containers; also touches `P7`,
-        `P11a`, `P11b`, `P14`, `P16`, `P21b`). **Retroactive risk.**
+        generic returns (call-site substitution and `Core.DestroyPrimitive` /
+        `T.TotalEffect` propagation landed; `let ^B` `shared` containment,
+        private-field generic wrappers, and container `Clear`/`Swap` precision
+        remain open; also touches `P7`, `P11a`, `P11b`, `P14`, `P16`, `P21b`).
+        **Retroactive risk.**
     -   **#78 [Blocking]** (Clear direction with open choices): `.any` unions
         `const` and `shared` owned or external place sets into mutable places
         (non-`shared` core resolved `2026-12-21`/`2026-12-23` by per-constituent
@@ -2678,7 +2680,7 @@ proposals:
 | #19 (Resolved) | P1 | P2, P5, P6, P10, P12a, P14, P16, P17, P19, P21b | Resolved (`2026-12-18`): separated place-set compatibility from `unsafe adapt` conversions, unified `VoidBase*` widening with `Core.CppCompat.NonConst`, and kept flow-checked implicit `Core.MaybeUnformed(T) -> T` (noting `#7640` delta). |
 | #67 (Resolved) | P2 | P3, P4, P5, P6, P10, P19 | Resolved (`2026-12-23` to `2026-12-26`): Unified B2 promotion, qualifier-only `.any`, Design 2c (`#28` resolved), always-const omitted `const` in writable parameter positions, parameter `^any` desugaring (`P4`), and monotone C++17 reverse-interop overload projection (`P5`/`P19`). |
 | #14 | P3 | P17 | Generic `Core.DerefPrimitive` and `Core.IndexWithPrimitive` strip `const` and `shared`. The `const` half blocks `P3`; the `shared` half (awaiting `danakj` feedback on Unit 56) reaches back into `P3` when `P17` lands. |
-| #17 | P3 | P7, P11a, P11b, P14, P16, P21b | Concrete `^x.any` excludes explicit external place sets during destruction and generic returns; also commuting erased external place sets with concrete `const`/`shared`. Settle in `P3` before `P7`/`P11a` (`invalidate`), `P11b` (`Core.DestroyPrimitive` / `Core.Destroy`, where `#17(2)` lands directly without waiting for `P16`), `P14` (`Core.Rc`), and `P16` (`Core.Effect`). |
+| #17 | P3 | P7, P11a, P11b, P14, P16, P21b | Core call-site substitution of erased external place sets and `Core.DestroyPrimitive` / `T.TotalEffect` container propagation landed; associated `let ^B` `shared` containment, private-field generic wrappers (`OpaqueBox(T)` / `#64`), and container `Clear`/`Swap` precision remain open. |
 | #78 | P3 | P1, P2, P7, P14, P17, P21b | Non-`shared` core (`Identity`, `IdArc`, `ConcreteStr`, `MakeQueue`/`GetInt`) resolved `2026-12-21`/`2026-12-23` by per-constituent qualifier-only narrowing on `^default`/`.any`; only `shared` target narrowing (`P17`, coupled to `#14`/`#66`) remains open. |
 | #49 | P20 | P3 | Rust `&'static T` interior-mutable returns contradict `^eternal` meaning immutable-forever. Late-stage Rust gap reaching back into `P3`; clarify never-deallocated versus immutable in `P3`. |
 | #29 (Resolved) | P6 | P2, P3 | Resolved (`2026-12-26`): restricted inner-pointer covariance strictly to always-const outer indirections at every nesting depth (`const ref` and omitted `const (`...`*)*` are invariant). |
@@ -2750,7 +2752,7 @@ proposal because none of that proposal's own decisions depend on it):
 | #14 | Clear direction with open choices | `P3` | Blocking | `P17` | Yes | Generic `Core.Deref` and `Core.IndexWith` strip `const` and `shared` |
 | #15 | Clear direction with open choices | `P17` | Blocking | `P14`, `P18`, `P21b` | Yes | `shared` to value conversion feeds value-`self` mutators and strips `shared` |
 | #16 | Clear direction with open choices | `P17` | Blocking | `P5`, `P14`, `P15` | Yes | `Core.Rc` hidden behind wrappers or base classes escapes `shared(^Q)` |
-| #17 | Clear direction with open choices | `P3` | Blocking | `P7`, `P11a`, `P11b`, `P14`, `P16`, `P21b` | Yes | Concrete `^x.any` excludes explicit external place sets during destruction and generic returns (sub-item 2 `Core.DestroyPrimitive` / `T.TotalEffect` container propagation resolved and synced) |
+| #17 | Clear direction with open choices | `P3` | Blocking | `P7`, `P11a`, `P11b`, `P14`, `P16`, `P21b` | Yes | Concrete `^x.any` excludes explicit external place sets during destruction and generic returns (call-site substitution and `Core.DestroyPrimitive` / `T.TotalEffect` propagation landed; `let ^B` `shared` containment, private-field wrappers, and container `Clear`/`Swap` precision open) |
 | #18 | Clear solution | `P12a` | Blocking | `P13`, `P21b` | No | Moving (`~` / `move_from`) from non-singleton or container-owned references |
 | #19 | Resolved | `P1` | Resolved | `P2`, `P5`, `P6`, `P10`, `P12a`, `P14`, `P16`, `P17`, `P19`, `P21b` | Yes | Mutable adapter place-set compatibility strips `Core.MaybeUnformed` and C++ `const` (resolved `2026-12-18`) |
 | #20 | Clear direction with open choices | `P16` | Blocking | `P3`, `P7`, `P14`, `P18`, `P21b` | Yes | Higher-order effect exclusions miss cross-element multi-owners, `move`/`mix`, and globals |

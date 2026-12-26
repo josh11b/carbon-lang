@@ -1907,6 +1907,19 @@ owner (`T` holding `^items Core.Buf(i32)*` and calling `self.items->Clear()`).
 Human review adopted defining untyped `^A.erased_external` to include all
 external place sets of places in `^A`.
 
+On `2026-12-26`, review of Gap `#17` traced the apparent contradiction in
+[places.md](../places.md#erased-external-place-sets-and-xany) back to a
+distillation omission from
+[safety_33b](../units/safety_33b_place_sets_in_returns.md) (`In F, ^x.any
+includes ^x.erased_external = ^A`) and
+[safety_53](../units/safety_53_higher-order_functions.md) (`^g.erased_external`
+substituting `f`'s external place sets for deep non-overlap). Restored explicit
+call-site substitution of erased external place sets (preserving per-constituent
+`(mutability, shared)` qualifiers) in
+[places.md](../places.md#erased-external-place-sets-and-xany),
+[type_erasure.md](../type_erasure.md#checked-generic-bodies), and
+[alias_tracking.md](../alias_tracking.md#deep-versus-shallow-non-overlap).
+
 ## Qualifier-only narrowing on `^default` and `.any` (no type-based filtering)
 
 -   **Status:** decided _(`2026-12-21`; `shared` target narrowing remains

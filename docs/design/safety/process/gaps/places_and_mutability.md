@@ -126,35 +126,52 @@ mutability and `shared`, define how `self`'s erased external place sets carry
 
 **Affected docs:**
 [places.md](../../places.md#erased-external-place-sets-and-xany),
+[type_erasure.md](../../type_erasure.md#checked-generic-bodies),
+[alias_tracking.md](../../alias_tracking.md#deep-versus-shallow-non-overlap),
 [multiple_ownership.md](../../multiple_ownership.md#unsafe-owned-place-set-parameters),
 [higher_order_functions.md](../../higher_order_functions.md#effect-propagation-with-coreeffect),
 [library_examples.md](../../library_examples.md#corebox),
 [library_examples.md](../../library_examples.md#corebuf),
 [core_interfaces.md](../core_interfaces.md#coredestroyprimitive-coredestroy-coresubobjectdestroy-corestaticdestroy-coretrivialdestroy-and-coredynamicdestroyprimitive).
 
-[places.md](../../places.md#erased-external-place-sets-and-xany) excludes
-explicitly named external place sets of concrete typed places from `^x.any`,
-creating two soundness gaps and a direct rule contradiction:
+[places.md](../../places.md#erased-external-place-sets-and-xany) originally
+distilled `safety_33b` without stating call-site substitution of erased external
+place sets, creating two apparent gaps (both core mechanisms are now restored
+and synced; remaining edge cases are listed below):
 
-1.  **Checked-generic return-type substitution (`GetInt`):** In
+1.  **Checked-generic substitution (`GetInt` and deep non-overlap -- core
+    restored `2026-12-26`):** Restored `safety_33b`'s and `safety_53`'s
+    original call-site substitution rule across
     [places.md](../../places.md#erased-external-place-sets-and-xany),
-    `fn GetInt[T: I](const ref x: T) -> ^x.any i32*` checks generically because
-    `^x.any` includes `x`'s erased external place sets. At a concrete call site
-    with `var s: Core.Slice(^items.Elts i32) = items.AsSlice();`, substituting
-    concrete `^s.any` drops the explicitly named external place set
-    `^items.Elts`:
+    [type_erasure.md](../../type_erasure.md#checked-generic-bodies),
+    [alias_tracking.md](../../alias_tracking.md#deep-versus-shallow-non-overlap),
+    and
+    [test_cases.md](../../test_cases.md#16-deduced-place-set-promotion-omitted-const-in-non-writable-parameters-and-qualifier-only-any-narrowing):
+    when a generic signature erases a concrete type behind symbolic `T`,
+    instantiating `T` substitutes the concrete type's external place sets
+    (preserving each constituent's `(mutability, shared)` qualifier) into
+    `^x.any` before return narrowing, deep non-overlap, value-borrow exclusion,
+    or `invalidate`, closing both `GetInt` UAF / `const`-stripping and
+    `MutateWhileBorrowed` deep non-overlap bypasses.
 
-    ```carbon
-    var items: Core.Buf(i32) = (1, 2, 3);
-    var s: Core.Slice(^items.Elts i32) = items.AsSlice();
-    var p: i32* = GetInt(ref s);  // Concrete `^s.any` omits `^items.Elts`.
-    items.Clear();                // `invalidate(^items.Elts.any)` does not invalidate `p`.
-    Core.Print(*p);               // Zero-`unsafe` heap use-after-free.
-    ```
-
-    Likewise, passing a mutable `var cs: Core.Slice(const ^items.Elts i32)` to
-    `GetInt(ref cs)` yields a mutable `^cs.any i32*` (stripping `const`), and
-    passing a `Core.Arc`-backed implementer strips `shared`.
+    **Remaining open sub-items:**
+    -   _Associated `let ^B` `shared` containment:_
+        [places.md](../../places.md#associated-place-set-constants) enforces
+        mutability containment on `let ^B` but does not yet forbid binding a
+        non-`shared` associated place set to a `shared` place set (such as a
+        `Core.Arc`-backed implementer), coupled to Gap `#14`.
+    -   _Private symbolic fields under separate compilation (`OpaqueBox(T)` /
+        Gap `#64`):_ `places.md` currently defines erased external place sets
+        only on symbolic-root or untyped places, leaving concrete generic
+        wrappers with private `T` fields and Gap `#64`'s recursive fields +
+        `owned` descendants underspecified.
+    -   _Container precision & `Swap` ergonomics under `^Elts` substitution:_
+        Evaluating whether element-destroying container methods drop `.any`
+        (`invalidate(^Elts) + T.TotalEffect(^Elts)`) so clearing
+        `Core.Buf(^items Core.Buf(i32)*)` does not invalidate `^items.Elts`,
+        and changing container `Swap` from deep bare `^` to shallow
+        `[[disjoint(^self, ^other)]]` so `b1.Swap(ref b2)` works on
+        `Core.Buf(^items.Elts i32*)`.
 
 2.  **Generic container destruction and `Core.Destroy` bound (resolved
     `2026-12-24` / synced across containers):**
@@ -171,72 +188,32 @@ creating two soundness gaps and a direct rule contradiction:
     constrain `Core.DestroyPrimitive` and propagate `T.TotalEffect` (with
     polymorphic `Core.Box` `Core.DynamicDestroyPrimitive` tracked in Gap `#57`
     and `Core.Rc`/`Core.Arc` local-temporary `Core.Destroy` suppression tracked
-    in Gap `#79`). Sub-item 1 (`^x.any` concrete substitution, plus checking
-    whether element-destroying container methods drop `.any` in favor of
-    `invalidate(^Elts) + T.TotalEffect(^Elts)` once commuting substitution
-    applies) remains open:
+    in Gap `#79`).
 
-    ```carbon
-    class ClearOnDrop(^A mutable of Core.Buf(i32)) {
-      var target: ^A Core.Buf(i32)*;
-      impl as Core.DestroyPrimitive {
-        where Effect(^self) = invalidate(^A.Elts.any);
-        private fn Op(ref self: partial Self) invalidate(^A.Elts.any) {
-          self.target->Clear();
-        }
-      }
-    }
-
-    var items: Core.Buf(i32) = (1, 2, 3);
-    var p: ^items.Elts i32* = &items.Ref(0);
-    if (true) {
-      // With `Core.DestroyPrimitive`, `Core.Box` propagates
-      // `ClearOnDrop(^items).TotalEffect`, emitting `invalidate(^items.Elts.any)`.
-      var g: Core.Box(ClearOnDrop(^items)) = .Make({.target = &items});
-    }
-    Core.Print(*p);  // Rejected once `T.TotalEffect` propagates.
-    ```
-
-    The same `T.TotalEffect` propagation ensures a `ResetOnDrop(^arena)` stored
-    inside `BumpArenaAllocator` propagates `arena.Reset()` on destruction.
-
-**What to resolve:** Include explicit external place sets in `^x.any` wherever
-`x`'s erased external place sets are substituted at concrete call sites
-(preserving their `const` and `shared` qualifiers across returns, deep
-non-overlap, nested generic wrappers, and `invalidate`), and decide whether
-element-destroying container methods drop `.any` (`invalidate(^Elts) +
-T.TotalEffect(^Elts)`) once commuting substitution applies.
+**What to resolve:** Settle the remaining open sub-items above: `shared`
+containment on associated `let ^B`, recursive public-signature extraction for
+concrete generic wrappers with private symbolic fields (`OpaqueBox(T)` / Gap
+`#64`), and container `invalidate(^Elts)` / shallow-disjoint `Swap` precision.
 
 **Possible solution(s) [Clear direction with open choices]:**
 
--   **Make generic substitution commute with erasure (do not expand concrete
-    `^x.any` globally):** Adding explicit external place sets to concrete
-    `^x.any` everywhere would make concrete pointer-and-pointee deep
-    non-overlap unsatisfiable
-    (`fn Rebind[^P, ^T](^P ref p: ^T i32*, ^T ref target: i32)` would expand
-    `disjoint(^P.any, ^T.any)` to `disjoint(^T, ^T)`), `const`-poison
-    const-preserving getters on concrete structs with const-preserving external
-    parameters, and cause spurious invalidation of concrete getters. Instead,
-    keep concrete `^x.any` unchanged in non-generic code, substitute a concrete
-    argument's explicit external place sets (preserving exact `(mutability,
-    shared)` qualifiers under the `2026-12-21` per-constituent qualifier-only
-    narrowing rules) wherever a generic signature reaches `x`'s erased external
-    place sets (such as through `^x.any`, deep non-overlap, or nested generic
-    wrappers), forbid binding non-`shared` associated place sets to `shared`
-    place sets, and emit `invalidate(^Elts) + T.TotalEffect(^Elts)` on
-    element-destroying container methods so clearing
-    `Core.Buf(^items Core.Buf(i32)*)` does not spuriously invalidate
-    `^items.Elts`. (For the remaining `shared` target narrowing piece of
-    per-constituent `.any`, see Gap `#78`.)
--   **`Core.Destroy` bound and container propagation (resolved `2026-12-24` /
-    synced):** Adopted Option B in two-tier form (`Core.DestroyPrimitive` with
-    `default Effect(^self) <= unknown = ()` composed with
-    `Core.SubobjectDestroy` into `TotalEffect`, paired with `Core.Destroy`
-    bounding `TotalEffect <= invalidate(^self.owned.any)` so everyday generics
-    stay boilerplate-free while containers propagate `T.TotalEffect`; see
-    [decisions/erasure_and_polymorphism.md](../../decisions/erasure_and_polymorphism.md#standard-core-interface-safety-design-coreextreturn-associated-coreeffect-and-two-tier-constraints))
-    and updated container declarations in `library_examples.md` and the design
-    docs. Sub-item 1 (`^x.any` concrete substitution) remains open.
+-   **Core substitution and container propagation (restored / synced
+    `2026-12-24`–`2026-12-26`):** Keeping concrete `^x.any` excluding
+    explicitly named external place sets in non-generic signatures (preserving
+    `fn Rebind[^P, ^T](^P ref p: ^T i32*, ^T ref target: i32)`, const-preserving
+    concrete getters, and concrete getter invalidation precision) while
+    substituting concrete external place sets into generic `^x.any` at
+    instantiation (preserving exact `(mutability, shared)` qualifiers under
+    `2026-12-21` per-constituent narrowing) is now landed, alongside two-tier
+    `Core.DestroyPrimitive` / `T.TotalEffect` across containers.
+-   **Remaining follow-ups:** Forbid binding non-`shared` associated `let ^B`
+    to `shared` place sets; extract erased external place sets recursively from
+    public type signatures across concrete generic wrappers and `owned`
+    descendants (pairing with Gap `#64`); drop `.any` on element-destroying
+    container methods (`invalidate(^Elts) + T.TotalEffect(^Elts)`); and use
+    shallow `[[disjoint(^self, ^other)]]` on container `Swap`. (For the
+    remaining `shared` target narrowing piece of per-constituent `.any`, see
+    Gap `#78`.)
 
 ## 23. Immutable borrows on `disjoint owned` storage do not block owner mutation
 
