@@ -345,23 +345,40 @@ fn ReturnBoxRefOk(const ref b: box(i32)) -> const i32* {
   return &*b;  // ✅ `^b.Elt` is in `^default.any`.
 }
 
-fn ReturnBoxRefDangling(var b: box(i32)) -> const i32* {
-  // ❌ Error: `var b` is destroyed on return, so `^b.Elt` is excluded from
-  // `^default.any` and invalidated before return.
+// ❌ Error: `var b` is destroyed on return, so `^default.any` is empty and the
+// return signature itself is ill-formed.
+fn ReturnBoxRefDanglingSig(var b: box(i32)) -> const i32* {
+  return &*b;
+}
+
+fn ReturnBoxRefDanglingBody(var b: box(i32), const ref other: i32)
+    -> const i32* {
+  // ❌ Error: `^default.any` contains only `^other`, excluding `^b.Elt`.
   return &*b;
 }
 
 fn ReturnSmuggledOk(const ref b: box(i32)) -> Holder() {
-  return {.i = &*b};  // ✅ Deduced return place set is `^default.any`.
+  return {.i = &*b};  // ✅ Return place set defaults to `^default.any`.
 }
 
-fn ReturnSmuggledDangling(var b: box(i32)) -> Holder() {
-  // ❌ Error: `^b.Elt` cannot escape inside a returned class either.
+// ❌ Error: `^default.any` is empty on a sole `var` parameter.
+fn ReturnSmuggledDanglingSig(var b: box(i32)) -> Holder() {
+  return {.i = &*b};
+}
+
+fn ReturnSmuggledDanglingBody(var b: box(i32), const ref other: i32)
+    -> Holder() {
+  // ❌ Error: `^b.Elt` is excluded from `^default.any` inside returned `Holder`.
   return {.i = &*b};
 }
 
 fn ReturnExternalOk[^A](var h: Holder(^A)) -> const ^A i32* {
   // ✅ Destroying `var h` does not destroy unowned `^A`.
+  return h.i;
+}
+
+fn ReturnExternalDefault(var h: Holder()) -> const i32* {
+  // ✅ `^default.any` retains unowned external place sets of `var` parameters.
   return h.i;
 }
 ```
@@ -699,7 +716,8 @@ class SelfDestroyer(^R mutable) {
   }
 }
 
-fn TieSelf[^R mutable](^R ref opt: Core.Optional(Core.Rc(SelfDestroyer(^R)))) {
+fn TieSelf[^R mutable](^R ref opt: Core.Optional(Core.Rc(SelfDestroyer(^R))))
+    invalidate(^R.owned.any) {
   opt = .Some(Core.Rc(SelfDestroyer(^R)).Make({.p = &opt, .i = 42}));
 }
 
@@ -718,7 +736,7 @@ class BufHolder(^P) {
   var back: ^P buf(BufHolder(^P))*;
 }
 
-fn PushSelfBuf[^B](^B ref b: buf(BufHolder(^B))) {
+fn PushSelfBuf[^B](^B ref b: buf(BufHolder(^B))) invalidate(^b.Elts) {
   b.PushBack({.back = &b});
 }
 
@@ -732,7 +750,8 @@ class ElemRef(^P) {
   var peer: Core.Optional(^P ElemRef(^P)*);
 }
 
-fn PushPeer[^B](ref b: buf(ElemRef(^B)), p: ^B ElemRef(^B)*) {
+fn PushPeer[^B](ref b: buf(ElemRef(^B)), p: ^B ElemRef(^B)*)
+    [[may_overlap(^b.Elts, ^B)]] invalidate(^b.Elts) {
   b.PushBack({.peer = .Some(p)});
 }
 
@@ -758,9 +777,10 @@ fn LinkMutual[^A, ^B](^A ref a: AnyPtr(^B), ^B ref b: AnyPtr(^A)) {
 }
 
 fn FlowSensitiveMutualCycle() {
-  var dummy: i32 = 0;
-  var a: AnyPtr() = {.ptr = &dummy};
-  var b: AnyPtr() = {.ptr = &dummy};
+  var dummy1: i32 = 0;
+  var dummy2: i32 = 0;
+  var a: AnyPtr() = {.ptr = &dummy1};
+  var b: AnyPtr() = {.ptr = &dummy2};
   // ❌ Error: neither variable mentions its own place directly (`a -> b` and
   // `b -> a`), yet together they form mutual cycle `a -> b -> a`.
   LinkMutual(ref a, ref b);
@@ -776,7 +796,8 @@ fn ForwardDeclaredSelfCycle() {
   ^P var p: Core.Optional(Core.Rc(SelfDestroyer(^P))) = .None;
 }
 
-fn SetAnyPtr[^Q](ref a: AnyPtr(^Q), p: ^Q Core.CppCompat.VoidBase*) {
+fn SetAnyPtr[^Q](ref a: AnyPtr(^Q), p: ^Q Core.CppCompat.VoidBase*)
+    [[may_overlap(^a, ^Q)]] {
   a.ptr = p;
 }
 
@@ -796,8 +817,8 @@ fn ForwardDeclPlusFlowCycle() {
 ```carbon
 class Reader(^P of i32) {
   var ptr: const ^P i32*;
-  impl as Core.Destroy {
-    fn Op(ref self) { Core.Print(*self.ptr); }
+  impl as Core.DestroyPrimitive {
+    private fn Op(ref self: partial Self) { Core.Print(*self.ptr); }
   }
 }
 
@@ -807,7 +828,7 @@ class Outer(^P of i32) {
 }
 
 fn SetReader[^P](ref o: Outer(^P), ptr: const ^P i32*)
-    [[may_overlap(^o.any, ^P)]] {
+    [[may_overlap(^o.x.Elts, ^P)]] invalidate(^o.reader.Elt.any) {
   o.reader = .Some({.ptr = ptr});
 }
 
@@ -821,8 +842,8 @@ fn ReverseFieldDestructionUaf() {
 class SiblingNode(^P of i32) {
   var x: buf(i32);
   var p: Core.Optional(const ^P i32*);
-  impl as Core.Destroy {
-    fn Op(ref self) {
+  impl as Core.DestroyPrimitive {
+    private fn Op(ref self: partial Self) {
       if let .Some(ptr: auto) = self.p { Core.Print(*ptr); }
     }
   }
@@ -830,7 +851,7 @@ class SiblingNode(^P of i32) {
 
 fn LinkPair[^P](ref b: buf(SiblingNode(^P)),
                 p0: const ^P i32*, p1: const ^P i32*)
-    [[may_overlap(^b.any, ^P)]] {
+    [[may_overlap(^b.Elts.x.Elts, ^P)]] invalidate(^b.Elts.p.Elt.any) {
   b.Ref(0).p = .Some(p1);
   b.Ref(1).p = .Some(p0);
 }
@@ -861,16 +882,23 @@ fn SwapCreatesDescendantSelfRefUaf() {
 #### Case 9h: Unowned pointers targeting an `abstract` place set
 
 ```carbon
+class MidDestroyOuter(^P mutable);
+
 class MidDestroyReader(^P mutable) {
   var owner: ^P MidDestroyOuter(^P)*;
-  impl as Core.Destroy {
-    fn Op(ref self) { Core.Print(*(self.owner->second)); }
+  impl as Core.DestroyPrimitive {
+    private fn Op(ref self: partial Self);
   }
 }
 
 class MidDestroyOuter(^P mutable) {
   var first: Core.Optional(MidDestroyReader(^P));  // Destroyed AFTER `second`.
   var second: box(i32);
+}
+
+fn MidDestroyReader(^P mutable).(Core.DestroyPrimitive.Op)(
+    ref self: partial Self) {
+  Core.Print(*(self.owner->second));
 }
 
 fn UnownedAbstractSelfRefUaf() {
@@ -903,16 +931,22 @@ fn UnownedAbstractContainerCycleUaf() {
 abstract ^G1;
 abstract ^G2;
 
+class CrossParent;
+
 class CrossChild {
   var parent: ^G1 CrossParent*;
-  impl as Core.Destroy {
-    fn Op(ref self) { Core.Print(*(self.parent->second)); }
+  impl as Core.DestroyPrimitive {
+    private fn Op(ref self: partial Self);
   }
 }
 
 class CrossParent {
   var first: Core.Optional(Core.Rc(CrossChild, abstract ^G2));  // Destroyed AFTER `second`.
   var second: box(i32);
+}
+
+fn CrossChild.(Core.DestroyPrimitive.Op)(ref self: partial Self) {
+  Core.Print(*(self.parent->second));
 }
 
 fn CrossAbstractMidDestroyUaf() {
@@ -961,15 +995,17 @@ fn EarlierToLaterLocalOk() {
 ```carbon
 class BoxAndPtr {
   var b: box(i32);
-  var p: ^b.Elt i32*;
+  var p: Core.Optional(^b.Elt i32*);
 }
 
 fn SiblingFieldSelfRefOk() {
-  var b: box(i32) = .Make(1);
   // ✅ Valid: `s.p` and `s.b.Elt` are disjoint sibling subtrees and
   // `s.p -> s.b` is acyclic because `s.b` has no edge back to `s.p`.
-  var s: BoxAndPtr = {.b = ~b, .p = &b.Ref()};
-  Core.Print(*s.p);
+  var s: BoxAndPtr = {.b = .Make(1), .p = .None};
+  s.p = .Some(&s.b.Ref());
+  if let .Some(ptr: auto) = s.p {
+    Core.Print(*ptr);
+  }
 }
 ```
 
@@ -1013,6 +1049,16 @@ interface IntContainer {
   fn Start(self) -> Core.Optional(i32);
   fn Next(self, cursor: i32) -> Core.Optional(i32);
   fn Ref(ref self, cursor: i32) -> ref i32;
+}
+
+impl buf(i32) as IntContainer {
+  fn Start(self) -> Core.Optional(i32) {
+    return if self.Size() > 0 then .Some(0) else .None;
+  }
+  fn Next(self, cursor: i32) -> Core.Optional(i32) {
+    return if cursor + 1 < self.Size() then .Some(cursor + 1) else .None;
+  }
+  fn Ref(ref self, cursor: i32) -> ref i32 { return self.Ref(cursor); }
 }
 
 // ✅ Valid: `v` and `left_ref` share `^default`, allowing aliased mutation.
@@ -1281,9 +1327,12 @@ class ObserverList(^Obs mutable of Observer) {
     }
   }
 
-  impl as Core.Destroy {
+  // Depends on open Gap #64 for container-destructor `[[ignores]]` propagation
+  // and parameter-scoped `[[ignores(^self, ^Obs)]]` syntax:
+  impl as Core.DestroyPrimitive {
+    where Effect(^self) = invalidate(^self.owned.any);
     // Opts into destroying `self.list` without reading pointers in `^Obs`.
-    fn Op(ref self) [[ignores(^Obs)]] invalidate(^self.owned.any);
+    private fn Op(ref self: partial Self) [[ignores(^Obs)]];
   }
 }
 
@@ -1293,10 +1342,19 @@ class StrictObserverList(^Obs mutable of Observer) {
   fn AddObserver(ref self, obs: ^Obs Observer*) invalidate(^self.owned) {
     self.list.PushBack(obs);
   }
-  impl as Core.Destroy {
+  impl as Core.DestroyPrimitive {
+    where Effect(^self) = invalidate(^self.owned.any);
     // Does NOT opt into `[[ignores(^Obs)]]`.
-    fn Op(ref self) invalidate(^self.owned.any);
+    private fn Op(ref self: partial Self);
   }
+}
+
+fn AcceptedForwardOrderWithoutIgnores() {
+  var obs: Observer = {.count = 0};
+  var strict_list: StrictObserverList() = .Make();
+  strict_list.AddObserver(&obs);
+  // ✅ Positive control: `strict_list` is destroyed before `obs`, so `^Obs` is
+  // still valid when `StrictObserverList`'s destructor runs.
 }
 
 fn AcceptedReverseOrderDestruction() {
@@ -1362,29 +1420,42 @@ class Ptr(^A of T: type) {
   var p: ^A T*;
 }
 
-interface Factory(^F of T: type) {
+class NonFinalPtr(^A of T: type) {
+  var p: ^A T*;
+}
+
+interface Factory(^F mutable of T: type) {
   let Result: type;
   fn Make(self, ^F ref f: T) -> Result;
 }
 
-// Non-`final` blanket `impl` (may be specialized for specific `T`):
-impl forall [T: type, ^F] E(T) as Factory(^F i32) where .Result = ^F i32* {
+// Non-`final` blanket `impl` that does NOT capture `^F` (may be specialized
+// for specific `T` to return `^F`, as `NonFinalPtr(^A i32)` does below):
+impl forall [^A, ^F mutable, T: type] NonFinalPtr(^A T) as Factory(^F i32)
+    where .Result = ^A T* {
+  fn Make(self, ^F ref _: i32) -> ^A T* { return self.p; }
+}
+
+// Concrete specialization on `NonFinalPtr(^A i32)`: captures local `f` (`^F`).
+impl forall [^A, ^F mutable] NonFinalPtr(^A i32) as Factory(^F i32)
+    where .Result = ^F i32* {
   fn Make(self, ^F ref f: i32) -> ^F i32* { return &f; }
 }
 
 // Concrete specialization on `E(^A i32*)`: varies only in erased `^A`, so no
 // further specialization can override it.
-impl forall [^A, ^F] E(^A i32*) as Factory(^F i32) where .Result = ^A i32* {
+impl forall [^A, ^F mutable] E(^A i32*) as Factory(^F i32)
+    where .Result = ^A i32* {
   fn Make(self, ^F ref _: i32) -> ^A i32* { return self.e; }
 }
 
 // Concrete specialization on `E(i32)`: returns a pointer to local `f` (`^F`).
-impl forall [^F] E(i32) as Factory(^F i32) where .Result = ^F i32* {
+impl forall [^F mutable] E(i32) as Factory(^F i32) where .Result = ^F i32* {
   fn Make(self, ^F ref f: i32) -> ^F i32* { return &f; }
 }
 
 // `final impl`: guarantees no specialization can return `^F`.
-final impl forall [^A, ^F, T: type] Ptr(^A T) as Factory(^F i32)
+final impl forall [^A, ^F mutable, T: type] Ptr(^A T) as Factory(^F i32)
     where .Result = ^A T* {
   fn Make(self, ^F ref _: i32) -> ^A T* { return self.p; }
 }
@@ -1401,18 +1472,19 @@ fn F2[T: type](p2: Ptr(T)) -> T* {
   return p2.(Factory(^v2 i32).Make)(ref v2);
 }
 
-fn F3(e3: E(i32)) -> i32* {
+fn F3(e3: E(i32), const ref other: i32) -> const i32* {
   var v3: i32 = 3;
-  // ❌ Error: concrete `E(i32)` returns `^v3 i32*`, dangling after return.
+  // ❌ Error: concrete `E(i32)` returns `^v3 i32*`, dangling after return
+  // (`^default.any` contains `^other`, excluding local `^v3`).
   return e3.(Factory(^v3 i32).Make)(ref v3);
 }
 
-fn F4[T: type](e4: E(T)) -> E(T).(Factory(i32).Result) {
+fn F4[T: type](p4: NonFinalPtr(T)) -> T* {
   var v4: i32 = 4;
-  // ❌ Error at generic definition-check time: without `final impl`, `E(T)` may
-  // specialize (as `E(i32)` does) to return `^v4 i32*`, so `E(T).(Factory(^v4
-  // i32).Result)` depends on local `^v4` and cannot escape `F4`.
-  return e4.(Factory(^v4 i32).Make)(ref v4);
+  // ❌ Error at generic definition-check time: even though the blanket `impl`
+  // returns `^A T*`, it is not `final` and `NonFinalPtr(^A i32)` specializes
+  // `.Result` to `^v4 i32*`, so generic `F4` cannot assume `.Result = ^A T*`.
+  return p4.(Factory(^v4 i32).Make)(ref v4);
 }
 ```
 
@@ -1420,8 +1492,9 @@ fn F4[T: type](e4: E(T)) -> E(T).(Factory(i32).Result) {
 use-after-free under specialization without disabling safe generic pointer code.
 Concrete `E(i32*)` (`F1`) is safe because specialization cannot branch on erased
 place sets; generic `Ptr(T)` (`F2`) is safe because `final impl` rules out
-specializations; non-`final` `E(T)` (`F4`) rejects escaping `^v4` up front so
-instantiating `F4(e3)` with `T = i32` can never dangle.
+specializations; non-`final` `NonFinalPtr(T)` (`F4`) rejects assuming
+`.Result = ^A T*` up front so instantiating `F4` with `T = i32` can never
+dangle.
 
 ### 15. Blanket `impl` and specialization safety effects on private owned fields
 
@@ -1542,15 +1615,26 @@ fn ArcCaptureRefError() {
   // because `^DefaultArcPlaceSet` is now a `shared` place.
 }
 
+fn ArcSendSiblingDestroyOk() {
+  var a1: Core.Arc(i32) = .Make(1);
+  var a2: Core.Arc(i32) = a1;
+  // ✅ Moving `a2` across threads does NOT emit `shared(^DefaultArcPlaceSet)`,
+  // so surviving handle `a1` destroys cleanly at scope exit.
+  CreateThread(fn [~a2] => ReadShared(*a2));
+}
+
 fn ArcUnownedSharedParamError() {
-  var x: i32 = 1;
-  var a1: Core.Arc(SharedHolder(shared ^x)) = .Make({.p = &x});
-  var a2: Core.Arc(SharedHolder(shared ^x)) = a1;
-  // Does NOT emit `shared(^DefaultArcPlaceSet)` (so `a1` stays destroyable),
-  // yet DOES emit `shared(^x)` because `^x` is an unowned `shared` parameter.
+  abstract ^GroupX;
+  var gx: Core.Arc(i32, abstract ^GroupX) = .Make(1);
+  let shared ref rx: i32 = *gx;
+  var a1: Core.Arc(SharedHolder(shared ^GroupX)) = .Make({.p = &rx});
+  var a2: Core.Arc(SharedHolder(shared ^GroupX)) = a1;
+  // Does NOT emit `shared(^DefaultArcPlaceSet)`, yet DOES emit
+  // `shared(^GroupX)` because `^GroupX` is an unowned `shared` parameter of
+  // `SharedHolder`.
   CreateThread(fn [~a2] => UseArcHolder(~a2));
-  // ✅ `a1` destroys cleanly; ❌ Error at scope exit: `x` cannot be destroyed
-  // because `^x` is now a `shared` place.
+  // ❌ Error at scope exit: `gx`'s destructor (`invalidate(^GroupX.any)`) fails
+  // because `^GroupX` is now a `shared` place.
 }
 ```
 
@@ -1723,8 +1807,13 @@ class CppConstField {
 // `impl`; safe synthesis requires every member/adapted subobject to satisfy
 // `Core.UnformedInit`), and safe `Core.Move` requires every
 // field/base/alternative/adapted subobject to satisfy `Core.Move`.
-impl CppConstField as Core.UnformedInit {}
-impl CppConstField as Core.Move {}
+impl CppConstField as Core.UnformedInit {
+  private let StructT: type = {};
+  fn Op() -> Core.MaybeUnformed(Self);
+}
+impl CppConstField as Core.Move {
+  fn Op(ref self) -> Self move_from(^self) move(^self, ^return);
+}
 
 class GenericWrap(T: type) {
   var s: T;
@@ -1734,8 +1823,13 @@ impl forall [T: Core.Copy] GenericWrap(T) as Core.Copy {
 }
 // ❌ Error: safe `impl` of `unsafe interface Core.UnformedInit` is rejected,
 // and checked-generic safe `Core.Move` must constrain every field (`T: Core.Move`).
-impl forall [T: Core.Copy & Core.Destroy] GenericWrap(T) as Core.UnformedInit {}
-impl forall [T: Core.Copy & Core.Destroy] GenericWrap(T) as Core.Move {}
+impl forall [T: Core.Copy & Core.Destroy] GenericWrap(T) as Core.UnformedInit {
+  private let StructT: type = {};
+  fn Op() -> Core.MaybeUnformed(Self);
+}
+impl forall [T: Core.Copy & Core.Destroy] GenericWrap(T) as Core.Move {
+  fn Op(ref self) -> Self move_from(^self) move(^self, ^return);
+}
 
 class OuterConstField {
   var s: CppConstField;
@@ -1856,7 +1950,11 @@ fn BadStripConstPreserving[^A](const ^A ref x: Core.CppCompat.Const(i32))
 
 class GuardedBox {
   adapt box(i32);  // Safe adapter with custom `Destroy` -> no `Core.UnformedInit`.
-  impl as Core.Destroy { fn Op(ref self) { Core.Print(*(self as box(i32))); } }
+  impl as Core.DestroyPrimitive {
+    private fn Op(ref self: partial Self) {
+      Core.Print(*(self as box(i32)));
+    }
+  }
 }
 
 class PlainBox {
@@ -1868,15 +1966,15 @@ fn UnformMaybeBox(ref m: Core.MaybeUnformed(box(i32)))
   Core.MakeUnformed(ref m);
 }
 fn MoveFromBox(ref b: box(i32)) move_from(^b) invalidate(^b.owned.any) {
-  var _ = ~b;
+  var _: box(i32) = ~b;
 }
 
 fn SafeAdapterUnformedGuard() {
   var gb: GuardedBox = box(i32).Make(1) as GuardedBox;
   // ❌ Error: underlying tracked place `gb` (`GuardedBox`) lacks `Core.UnformedInit`.
   UnformMaybeBox(ref (gb as box(i32)));
-  // ❌ Error: `let ref` alias resolves to `^gb` (`GuardedBox`), still rejected.
   let ref r: box(i32) = gb as box(i32);
+  // ❌ Error: `let ref` alias resolves to `^gb` (`GuardedBox`), still rejected.
   UnformMaybeBox(ref r);
   // ❌ Error: `move_from(^b)` overlaps `^gb`, whose declared type lacks `Core.UnformedInit`.
   MoveFromBox(ref (gb as box(i32)));
@@ -1888,7 +1986,7 @@ fn SafeAdapterUnformedGuard() {
   MoveFromBox(ref (pb2 as box(i32)));
 }
 
-fn OverwriteUnformed[U: Core.UnformedInit & Core.Copy & Core.Destroy](
+fn OverwriteUnformed[U: Core.AssignToUnformedWith(U) & Core.Copy & Core.Destroy](
     ref m: Core.MaybeUnformed(U), ^ new_val: U)
     init(^m) invalidate(^m.Elt.owned.any) {
   m = new_val;
@@ -2024,8 +2122,12 @@ and `Unlock()` demotion protect _definitely unformed_ places, and
 class NoUnformedHandle {
   // Custom non-trivial destructor with no `Core.UnformedInit`.
   private var raw: i32;
-  impl as Core.Destroy { fn Op(ref self); }
+  impl as Core.DestroyPrimitive { private fn Op(ref self: partial Self); }
 }
+
+// Local types so `impl`s below satisfy Carbon's orphan rule.
+class LocalBox { var b: box(i32); }
+class LocalTag {}
 
 // ❌ Error: `Core.MaybeUnformed(T)` requires `T: Core.UnformedInit` (use
 // `Core.Storage(NoUnformedHandle)` for arbitrary-`T` backing storage).
@@ -2035,9 +2137,9 @@ fn BadMaybeUnformed(ref m: Core.MaybeUnformed(NoUnformedHandle));
 // structure (after stripping leading `partial`) is a type parameter,
 // associated type, or `Core.MaybeUnformed(U)` are rejected (orphan-safe;
 // breaks no open blankets).
-impl Core.MaybeUnformed(box(i32)) as Core.Default {
-  fn Op() -> Core.MaybeUnformed(box(i32)) {
-    return box(i32).impl(Core.UnformedInit.Op)();
+impl Core.MaybeUnformed(LocalBox) as Core.Default {
+  fn Op() -> Core.MaybeUnformed(LocalBox) {
+    return LocalBox.impl(Core.UnformedInit.Op)();
   }
 }
 
@@ -2045,15 +2147,16 @@ impl Core.MaybeUnformed(box(i32)) as Core.Default {
 // but initializing a local by way of a user `Core.ImplicitAs` (rather than
 // built-in `T -> Core.MaybeUnformed(T)` or `Core`'s `final` `ImplicitAs`
 // blanket) leaves it maybe unformed, not definitely initialized:
-impl i32 as Core.ImplicitAs(Core.MaybeUnformed(box(i32))) {
-  fn Convert(self) -> Core.MaybeUnformed(box(i32)) {
-    return box(i32).impl(Core.UnformedInit.Op)();
+impl LocalTag as Core.ImplicitAs(Core.MaybeUnformed(LocalBox)) {
+  fn Convert(self) -> Core.MaybeUnformed(LocalBox) {
+    return LocalBox.impl(Core.UnformedInit.Op)();
   }
 }
 fn RejectUserImplicitAsInit() {
-  var y: Core.MaybeUnformed(box(i32)) = 0;  // maybe unformed (user `ImplicitAs`).
+  var tag: LocalTag = {};
+  var y: Core.MaybeUnformed(LocalBox) = tag;  // maybe unformed (user `ImplicitAs`).
   // ❌ Error: `y` is maybe unformed, not definitely initialized.
-  let bad: box(i32) = y;
+  let bad: LocalBox = y;
 }
 
 // ❌ Error: `init(^param)` requires a parameter syntactically typed
@@ -2075,14 +2178,14 @@ fn RejectCovariantTwoTypeInit() {
   box(i32).(Initer.DoInit)(ref b);
 }
 
-// ❌ Error (Rule 1): `Core.AssignUnformedWith.Op` forbids strengthening
+// ❌ Error (Rule 1): `Core.AssignUnformedWithPrimitive.Op` forbids strengthening
 // `ref self` (`^T ref self`) to tie `^self` into `other` (body does not escape
 // `^self`, isolating Rule 1 from Rule 2).
 class EscapeSlot(^S mutable, ^T mutable) {
   var slot: ^S (^T Core.MaybeUnformed(box(i32))*)*;
 }
 impl forall [^S mutable, ^T mutable] box(i32)
-    as Core.AssignUnformedWith(EscapeSlot(^S, ^T)) {
+    as Core.AssignUnformedWithPrimitive(exttype(val EscapeSlot(^S, ^T))) {
   fn Op(^T ref self: Core.MaybeUnformed(Self), unused other: EscapeSlot(^S, ^T))
       init(^self) invalidate(^self.Elt.owned.any) {
     self = box(i32).Make(0);
@@ -2092,9 +2195,10 @@ impl forall [^S mutable, ^T mutable] box(i32)
 // ❌ Error (Rule 2): `^self` is function-scoped non-escaping while typed
 // `Core.MaybeUnformed(Self)` and cannot widen into `Op`'s `^default` (or
 // `^default.any`).
-class DummyRhs {}
-impl box(i32) as Core.AssignUnformedWith(DummyRhs) {
-  fn Op(ref self: Core.MaybeUnformed(Self), unused other: DummyRhs)
+class DummyRhs(^A) { var p: const ^A i32*; }
+impl forall [^A] box(i32)
+    as Core.AssignUnformedWithPrimitive(exttype(val DummyRhs(^A))) {
+  fn Op(ref self: Core.MaybeUnformed(Self), unused other: DummyRhs(^A))
       init(^self) invalidate(^self.Elt.owned.any) {
     let _: ^default.any Core.MaybeUnformed(box(i32))* = &self;
     self = box(i32).Make(0);
@@ -2102,8 +2206,9 @@ impl box(i32) as Core.AssignUnformedWith(DummyRhs) {
 }
 
 // Post-`rhs` 3-state `=` dispatch:
-fn TakeAndMake(ref b: box(i32)) -> box(i32) move_from(^b) {
-  var _ = ~b;
+fn TakeAndMake(ref b: box(i32)) -> box(i32)
+    move_from(^b) invalidate(^b.owned.any) {
+  var _: box(i32) = ~b;
   return box(i32).Make(2);
 }
 
@@ -2116,23 +2221,43 @@ fn PostRhsAndRule2Dispatch(^ ref b1: box(i32), ref b2: box(i32))
   b2 = ~temp;
 }
 
+class FormedAssignOnly {
+  var n: i32;
+  // Implements `Core.UnformedInit` and formed `Core.AssignWithPrimitive`, but
+  // neither `Core.Move` nor `Core.AssignUnformedWithPrimitive`, so
+  // `Core.AssignToUnformedWithPrimitive` is unavailable.
+  final unsafe impl as Core.UnformedNoop { where StructT = {}; where Value = {}; }
+  impl as Core.AssignWithPrimitive(exttype(val Self)) {
+    fn Op(ref self, other: Self) { self.n = other.n; }
+  }
+}
+fn UnformAndMake(ref x: FormedAssignOnly) -> FormedAssignOnly move_from(^x);
+
 fn PostRhsDemotesRule1() {
   var b: box(i32) = .Make(1);  // definitely initialized pre-`rhs`.
   // `TakeAndMake(ref b)` leaves `b` maybe unformed post-`rhs`, so `=`
-  // selects Rule 3 (`Core.AssignToUnformedWith`), not formed `Core.AssignWith`.
+  // selects Rule 3 (`Core.AssignToUnformedWithPrimitive`), not Rule 1.
   b = TakeAndMake(ref b);  // ✅
 }
 
-// Checked-generic `Core.DefaultOrUnformed` (which implies `Core.Destroy`)
-// starts uninitialized and rejects both formed reads and
-// `Core.MaybeUnformed(T)` conversions:
+fn PostRhsDemotesRule1RejectsFormedOnly() {
+  var x: FormedAssignOnly = {.n = 1};  // definitely initialized pre-`rhs`.
+  // ❌ Error: `UnformAndMake(ref x)` leaves `x` maybe unformed post-`rhs`,
+  // demoting `=` from Rule 1 (`Core.AssignWithPrimitive`) to Rule 3
+  // (`Core.AssignToUnformedWithPrimitive`), which `FormedAssignOnly` lacks.
+  x = UnformAndMake(ref x);
+}
+
+// Checked-generic `Core.DefaultOrUnformed` (which implies
+// `Core.DestroyPrimitive`, not `Core.Destroy`) starts uninitialized and rejects
+// formed reads until initialized by `Core.AssignDefaultOrUnformedWith`:
 fn GenericDefaultOrUnformed[
-    T: Core.DefaultOrUnformed & Core.AssignDefaultOrUnformedWith(T)](
+    T: Core.DefaultOrUnformed & Core.AssignDefaultOrUnformedWith(T)
+       & Core.Copy & Core.Destroy](
     val_t: T) -> T {
   var x: T;  // Static-only uninitialized.
-  // ❌ Error: cannot read uninitialized `x` as `T` or convert to
-  // `Core.MaybeUnformed(T)` (concrete `T` might implement only `Core.Default`).
-  var bad: Core.MaybeUnformed(T) = x;
+  // ❌ Error: cannot read uninitialized `x` as formed `T`.
+  let bad: T = x;
   x = val_t;  // ✅ Dispatches through `Core.AssignDefaultOrUnformedWith(T)`.
   return x;
 }
@@ -2140,7 +2265,8 @@ fn GenericDefaultOrUnformed[
 // `final match_first` forwarding lets checked-generic `Core.AssignWith` match
 // concrete `Core.MaybeUnformed(T)` assignment (including `[[overwrites]]` on
 // invalidated pointers) without minting definitely initialized state:
-fn GenericAssign[T: Core.AssignWith(U), U: type](ref x: T, u: U) {
+fn GenericAssign[T: Core.AssignWith(U), U: type](ref x: T, u: U)
+    invalidate(^x.owned.any) {
   x = u;
 }
 fn ForwardMaybeUnformedAssign(ref valid: i32) {
@@ -2150,16 +2276,19 @@ fn ForwardMaybeUnformedAssign(ref valid: i32) {
   // ❌ Error: `Core.AssignWith` has no `init`, so `m` stays maybe unformed.
   TakesInt(m);
 
-  var mp: Core.MaybeUnformed(i32*);
-  {
+  var mp: Core.MaybeUnformed(^valid i32*);
+  var m_flow: Core.MaybeUnformed(i32*);
+  if (true) {
     var local: i32 = 1;
-    mp = &local;
-  }  // Invalidates `^*mp`.
+    m_flow = &local;
+  }  // Invalidates `^*m_flow`.
   // ❌ Error: `GenericAssign` has no `[[overwrites]]` contract on `ref x`, so
-  // passing invalidated `^*mp` is rejected at the call site.
-  GenericAssign(ref mp, &valid);
+  // passing invalidated `^*m_flow` is rejected at the call site.
+  GenericAssign(ref m_flow, &valid);
   // ✅ Prioritized `Core.MaybeUnformed(^A T*)` arm preserves `[[overwrites]]`.
-  mp.((Core.MaybeUnformed(i32*)).impl(Core.AssignWith(i32*).Op))(&valid);
+  let pv: ^valid i32* = &valid;
+  mp.((Core.MaybeUnformed(^valid i32*)).impl(
+      Core.AssignWithPrimitive(exttype(val ^valid i32*)).Op))(pv);
 }
 
 // Single-layer definitely-initialized proofs (nested `Core.MaybeUnformed`,
@@ -2173,7 +2302,7 @@ class WrapMaybeBox {
   impl as Core.Move {
     fn Op(ref self) -> Self move_from(^self) move(^self, ^return);
   }
-  impl as Core.AssignWith(Self) {
+  impl as Core.AssignWithPrimitive(exttype(var Self)) {
     fn Op(ref self, var other: Self) invalidate(^self.owned.any);
   }
 }
@@ -2182,7 +2311,7 @@ class WrapMaybePtr(^A of i32) {
   fn Empty() -> Self {
     return (^A i32*).impl(Core.UnformedInit.Op)() as Self;
   }
-  impl as Core.AssignUnformedWith(Self) {
+  impl as Core.AssignUnformedWithPrimitive(exttype(val Self)) {
     fn Op(ref self: Core.MaybeUnformed(Self), other: Self)
         init(^self) invalidate(^self.Elt.owned.any);
   }
@@ -2319,11 +2448,13 @@ unsafe impl BoxWrap(SongByTitle) as Core.UnformedInvalid {
   where StructT = {.tag: i32};
   where Value = {.tag = -2};
 }
-impl BoxWrap(SongByTitle) as Core.AssignUnformedWith(BoxWrap(SongByTitle)) {
+impl BoxWrap(SongByTitle)
+    as Core.AssignUnformedWithPrimitive(exttype(val BoxWrap(SongByTitle))) {
   fn Op(ref self: Core.MaybeUnformed(Self), other: Self)
       init(^self) invalidate(^self.Elt.owned.any);
 }
-fn ReadMaybeTitle(m: Core.MaybeUnformed(BoxWrap(SongByTitle))) -> bool {
+fn ReadMaybeTitle(const ref m: Core.MaybeUnformed(BoxWrap(SongByTitle)))
+    -> bool {
   return m.(BoxWrap(SongByTitle).impl(Core.IsUnformed.Op))();
 }
 class AliasInt { adapt i32; }
@@ -2331,7 +2462,7 @@ fn ExactUnformedStateChecks(const ref c: i32, ref m: i32) {
   var bw: BoxWrap(Song);  // definitely unformed (sentinel tag = -1)
   // ❌ Error: `BoxWrap(SongByTitle)` (sentinel -2) does not share an exact
   // unformed state with `BoxWrap(Song)` (blocks read-only unformed cast and `=`).
-  let _: bool = ReadMaybeTitle(bw as BoxWrap(SongByTitle));
+  let _: bool = ReadMaybeTitle(ref (bw as BoxWrap(SongByTitle)));
   (bw as BoxWrap(SongByTitle)) =
       BoxWrap(SongByTitle).Make(({.x = 1} as Song) as SongByTitle);
 
@@ -2342,19 +2473,26 @@ fn ExactUnformedStateChecks(const ref c: i32, ref m: i32) {
   (p as ^m AliasInt*) = (&m as ^m AliasInt*);
 }
 
-// Rule 2 never elides a user-defined `Core.AssignUnformedWith` (routes through
-// Rule 3 and invokes the custom `AssignUnformedWith` witness):
+// Rule 2 never elides a user-defined `Core.AssignUnformedWithPrimitive`
+// (routes through Rule 3 and propagates its `Effect`):
 class CustomAssignInt {
   var n: i32;
   final unsafe impl as Core.UnformedNoop { where StructT = {}; where Value = {}; }
-  impl as Core.AssignUnformedWith(Self) {
+  impl as Core.AssignUnformedWithPrimitive(exttype(val Self)) {
+    where Effect(^self, ^other) = unknown;
     fn Op(ref self: Core.MaybeUnformed(Self), other: Self)
-        init(^self) invalidate(^self.Elt.owned.any);
+        init(^self) unknown;
   }
 }
-fn Rule2RespectsCustomAssignUnformed(src: CustomAssignInt) {
+fn Rule2RespectsCustomAssignUnformedOk(src: CustomAssignInt) unknown {
   var dst: CustomAssignInt;  // definitely unformed
-  // Selects Rule 3 (calling custom `Core.AssignUnformedWith`, not Rule 2 elision).
+  // ✅ Selects Rule 3 (`unknown` effect permitted by caller).
+  dst = src;
+}
+fn Rule2RespectsCustomAssignUnformedError(src: CustomAssignInt) {
+  var dst: CustomAssignInt;  // definitely unformed
+  // ❌ Error: Rule 3 invokes custom `Core.AssignUnformedWithPrimitive`, whose
+  // `unknown` effect is undeclared here (would falsely pass if Rule 2 elided it).
   dst = src;
 }
 
@@ -2363,6 +2501,20 @@ fn CheckUnformedExplicit(v: Core.MaybeUnformed(box(i32))) -> bool {
   // ✅ Invoke `box(i32)`'s `Core.IsUnformed` directly (not on `MaybeUnformed`).
   return v.(box(i32).impl(Core.IsUnformed.Op))();
 }
+
+// Uninitialized non-local `var` declarations require `Core.Default` (never
+// falling back to `Core.UnformedInit`; Gap #68):
+class DefaultInt {
+  var n: i32;
+  impl as Core.Default { fn Op() -> Self { return {.n = 0}; } }
+}
+var global_default_ok: DefaultInt;                      // ✅ `Core.Default`
+var global_explicit_unformed: Core.MaybeUnformed(i32);  // ✅ Explicit wrapper
+// ❌ Error: `i32` implements `Core.UnformedInit`, not `Core.Default`.
+var bad_global_int: i32;
+var global_lock: Core.Mutex;
+// ❌ Error: `guarded` non-local `var` also requires `Core.Default`.
+guarded(global_lock) var bad_guarded_int: i32;
 ```
 
 **Explanation:** Constraining non-idempotent `class Core.MaybeUnformed(T:
@@ -2531,7 +2683,7 @@ ordinary safe code unhardened:
 
 ```carbon
 fn OpaqueInit(ref m: Core.MaybeUnformed(i32)) init(^m);
-fn GlobalIntPtr() -> i32*;
+fn GlobalIntPtr(ref g: i32) -> ^g i32*;
 
 class ConstUnformedReader(^A const of Core.MaybeUnformed(i32)) {
   var p: const ^A Core.MaybeUnformed(i32)*;
@@ -2550,8 +2702,14 @@ class CustomDestroyNoop {
     where StructT = {.tag: i32};
     where Value = {.tag = 0};
   }
-  impl as Core.Destroy {
-    fn Op(ref self) {
+  impl as Core.Move {
+    fn Op(ref self) -> Self move_from(^self) move(^self, ^return);
+  }
+  impl as Core.AssignWithPrimitive(exttype(var Self)) {
+    fn Op(ref self, var other: Self) invalidate(^self.owned.any);
+  }
+  impl as Core.DestroyPrimitive {
+    private fn Op(ref self: partial Self) {
       if (self.tag != 0) { Core.Print(self.payload); }
     }
   }
@@ -2569,10 +2727,10 @@ fn NoHardeningSafe(cond: bool) -> i32 {
 }
 
 // Hardening required at local sites reaching Sink 1 (`unsafe as`) and Sink 4 (escapes).
-fn HardeningStrictSinks(cond: bool) -> i32 {
-  var p: i32*;  // Hardened (by way of `Core.UnformedHarden`, for example, 0xAAAA...): reaches Sink 1 (`unsafe as i32*`).
-  if (cond) { p = GlobalIntPtr(); }
-  let q: i32* = p unsafe as i32*;
+fn HardeningStrictSinks(cond: bool, ref g: i32) -> i32 {
+  var p: ^g i32*;  // Hardened (by way of `Core.UnformedHarden`, for example, 0xAAAA...): reaches Sink 1 (`unsafe as ^g i32*`).
+  if (cond) { p = GlobalIntPtr(ref g); }
+  let q: ^g i32* = p unsafe as ^g i32*;
 
   var x: i32;   // Hardened: reaches Sink 4 through `ConstUnformedReader(^x)`.
   let r: ConstUnformedReader(^x) = {.p = &x};
@@ -2582,7 +2740,7 @@ fn HardeningStrictSinks(cond: bool) -> i32 {
   var z: i32;   // Hardened: `OpaqueInit` is Sink 4 before `init(^z)` clears `z`.
   OpaqueInit(ref z);
 
-  var w: CustomDestroyNoop;  // Hardened: scope exit calls user-defined `Core.Destroy`.
+  var w: CustomDestroyNoop;  // Hardened: scope exit calls user-defined destructor.
   if (cond) { w = CustomDestroyNoop.Make(1); }
 
   return *q + from_reader + z;
@@ -2590,8 +2748,8 @@ fn HardeningStrictSinks(cond: bool) -> i32 {
 
 fn HardeningFormedAggregateEscape() -> WrapperWithMaybe {
   var x: i32;  // Hardened: `x` flows into formed `WrapperWithMaybe.m` and escapes (Sink 4).
-  var w: WrapperWithMaybe = {.m = x};
-  return w;
+  let p: const ^x Core.MaybeUnformed(i32)* = &x;
+  return {.m = *p};
 }
 
 fn HardeningIndirectCopy() -> i32 {
@@ -2602,16 +2760,17 @@ fn HardeningIndirectCopy() -> i32 {
   return y unsafe as i32;
 }
 
-fn HardeningCalleeExit(ref x: Core.MaybeUnformed(i32)) move_from(^x) {
+fn HardeningCalleeExit(ref x: Core.MaybeUnformed(i32))
+    move_from(^x) invalidate(^x.owned.any) {
   // Hardened: caller-reachable `ref x` reaches function exit (Sink 4), keeping
   // callers sound across separate compilation without signature hardening effects.
   Core.MakeUnformed(ref x);
 }
 
 // In permissive mode:
-fn HardeningPermissive(cond: bool) -> i32 {
-  var p: i32*;  // No hardening: `i32*` has compiler-synthesized `Core.IsUnformed` fail-stop check.
-  if (cond) { p = GlobalIntPtr(); }
+fn HardeningPermissive(cond: bool, ref g: i32) -> i32 {
+  var p: ^g i32*;  // No hardening: `^g i32*` has compiler-synthesized `Core.IsUnformed` fail-stop check.
+  if (cond) { p = GlobalIntPtr(ref g); }
   let a: i32 = *p;
 
   var x: i32;   // Hardened (Sink 2): `i32` has no `Core.IsUnformed`, so permissive read is unchecked.
@@ -2692,13 +2851,13 @@ class WrapRc {
 }
 
 impl WrapRc as IMut {
-  where ^B = ^self.r.Q;
+  where ^B = ^self.r.owned;
   fn Get(self) -> ^self.B i32* { return &*self.r; }
 }
 
 // 1. Clause 1 promotion: `^A` is mutable across signature AND body.
-fn UseQueue[^A](ref x: RingQueue(^A u8)) {
-  var copy_ref: Core.Slice(^A u8) = ...;
+fn UseQueue[^A](ref x: RingQueue(^A u8), copy_ref: Core.Slice(^A u8))
+    invalidate(^A.owned.any) {
   var mut_q: RingQueue(^A u8) = RingQueue(^A u8).Make(copy_ref);
   mut_q.Enqueue(1);
 }
@@ -2729,14 +2888,21 @@ fn SliceAndRef[^A](s: Core.Slice(^A i32), ^A ref x: i32) -> ^A ref i32 {
   x += 1;
   return x;
 }
+fn TestSliceAndRef[^E const](cs: Core.Slice(^E i32), ms: Core.Slice(i32)) {
+  var m: i32 = 0;
+  let ref rm: i32 = SliceAndRef(ms, ref m);        // ✅ mutable -> mutable
+  rm += 1;
+  let const ref rc: i32 = SliceAndRef(cs, ref m);  // ✅ always-const -> always-const
+  // ❌ Error: `cs` is always-const, so `SliceAndRef` returns always-const.
+  let ref bad: i32 = SliceAndRef(cs, ref m);
+}
 
 // 3. Per-constituent `^default` and `.any` qualifier-only narrowing:
 // `^default` selects target qualifier mutable, dropping `Core.Str`'s
 // always-const external set and `Core.Arc`'s `shared` owned storage.
 fn Identity[T: type](ref x: T) -> ref T { return x; }
 
-fn TestIdentity() {
-  var s: Core.Str(^eternal) = ...;
+fn TestIdentity(var s: Core.Str(^eternal)) {
   let ref rs: Core.Str(^eternal) = Identity(ref s);  // ✅ Mutable `ref`.
 
   var a: Core.Arc(i32) = .Make(1);
@@ -2756,6 +2922,12 @@ fn MutAndReturnBoth(ref x: i32, s: Core.Str()) -> (ref i32, const ref char) {
 
 // Value parameter `x: T` does not block `^default` from selecting mutable.
 fn GenericUse[T: type](x: T, ref y: i32) -> ref i32 { return y; }
+fn TestGenericUse(s: Core.Str(^eternal)) {
+  var m: i32 = 1;
+  // ✅ Even with always-const `Core.Str(^eternal)` as `T`, `-> ref i32` stays mutable.
+  let ref r: i32 = GenericUse(s, ref m);
+  r += 1;
+}
 
 // Explicit `^x.any` on mutable `ref x` uses target qualifier mutable (rejecting
 // const-preserving `x.Get()`), while `const ref x` uses target qualifier
@@ -2770,6 +2942,11 @@ impl Core.Slice(^A i32) as I {
 }
 
 fn GetIntConst[T: I](const ref x: T) -> ^x.any i32* { return x.Get(); }
+
+fn TestGetIntConstOk(var ms: Core.Slice(i32)) {
+  let p: auto = GetIntConst(ref ms);
+  *p = 999;  // ✅ Positive control: mutable `ms` yields mutable `p`.
+}
 
 fn TestGetIntConst[^E const](s_in: Core.Slice(^E i32)) {
   var s: Core.Slice(^E i32) = s_in;
@@ -2796,7 +2973,7 @@ fn TestExtractRc() {
   var p: i32* = &y;
   if (true) {
     var w: WrapRc = {.r = Core.Rc(i32).Make(42)};
-    p = GoodExtractMut(w, ref y);  // Retains `^w.r.Q` (`Core.Rc.owned`).
+    p = GoodExtractMut(w, ref y);  // Retains `^w.r.owned` (`Core.Rc.owned`).
   }  // Destroys `w` -> `invalidate(^DefaultRcPlaceSet.any)` invalidates `p`.
   // ❌ Error: `p` was invalidated when `w` went out of scope.
   Core.Print(*p);
@@ -2861,8 +3038,13 @@ fn UseBig(v: Big);
 
 // 1. Explicit `[^A]` uniform type-expression rules: polymorphic `Push`/`Set`,
 // `Core.Slice.FromRawParts`/`FromRef`, and all three `CallsCallback*` patterns.
-fn Push2c[^X](ref b: Core.Buf(^X i32*), p: ^X i32*) { b.PushBack(p); }
-fn Set2c[^X](ref o: Core.Optional(^X i32*), p: ^X i32*) { o = .Some(p); }
+fn Push2c[^X](ref b: Core.Buf(^X i32*), p: ^X i32*) invalidate(^b.Elts) {
+  b.PushBack(p);
+}
+fn Set2c[^X](ref o: Core.Optional(^X i32*), p: ^X i32*)
+    invalidate(^o.Elt.any) {
+  o = .Some(p);
+}
 
 class SliceDemo(^Elt of T: type) {
   unsafe fn FromRawParts(ptr: ^Elt T*, size: i32) -> Self {
@@ -2927,7 +3109,8 @@ fn MedianSliceMut(s: Core.Slice(^A i32), ref cmp_count: i32) -> ^A ref i32 {
 // Rule 2 (`const ^A` in non-writable param) + always-const writable parameter
 // (`SetConst2c`), Rule 4 always-const-only (`SwapConst2c`, `SameStr2c`), and
 // Rule 2 mixed read-only `const` + mutable `ref`:
-fn SetConst2c(ref o: Core.Optional(const ^X i32*), p: const ^X i32*) {
+fn SetConst2c(ref o: Core.Optional(const ^X i32*), p: const ^X i32*)
+    invalidate(^o.Elt.any) {
   o = .Some(p);  // ✅ `p: ^X i32*` widens to `const ^X i32*`.
 }
 fn SwapConst2c(ref a: const ^X i32*, ref b: const ^X i32*) {
@@ -2941,6 +3124,14 @@ fn SameStr2c(a: Core.Str(^A), b: Core.Str(^A)) -> ^A char* {
 fn MixedConstPtrAndMutRef(p: const ^A i32*, ^A ref x: i32) -> ^A i32* {
   x = *p;
   return &x;  // ✅ `^A` const-preserving; `^x <= ^A` mutable.
+}
+fn TestMixedConstPtrAndMutRef[^E const](ce: const ^E i32*) {
+  var m: i32 = 1;
+  let pm: auto = MixedConstPtrAndMutRef(&m, ref m);
+  *pm = 2;  // ✅ mutable -> mutable
+  let pc: auto = MixedConstPtrAndMutRef(ce, ref m);
+  // ❌ Error: `ce` is always-const, so implicit const-preserving `^A` returns always-const.
+  *pc = 3;
 }
 
 // Writable-position exclusion: `const ref`, `shared ref`, `fn(...)` types,
@@ -2973,6 +3164,14 @@ fn IdFn(cb: fn() -> Core.Slice(const ^A i32))
 fn ReadFromAlwaysConstRef[^B const](^B ref s: Core.Slice(const ^A i32))
     -> ^A ref i32 {
   return s.Ref(0);  // ✅ `^B` is always-const; `^A` preserves caller's mutability.
+}
+fn TestReadFromAlwaysConstRef[^E const](
+    var ms: Core.Slice(i32), var cs: Core.Slice(^E i32)) {
+  let ref rm: i32 = ReadFromAlwaysConstRef(ref ms);  // ✅ mutable -> mutable
+  rm = 1;
+  let const ref rc: i32 = ReadFromAlwaysConstRef(ref cs);  // ✅ always-const
+  // ❌ Error: `cs` is always-const, so return is always-const.
+  let ref bad: i32 = ReadFromAlwaysConstRef(ref cs);
 }
 
 // Single-pass resolution: direct mutable-constrained return puts implicit `^A`
@@ -3054,6 +3253,14 @@ fn ExplicitPromotes[^A](^A ref x: i32, p: const ^A i32*) -> ^A ref i32 {
   x = *p;
   return x;
 }
+fn TestExplicitPromotes[^E const](ce: const ^E i32*) {
+  var m: i32 = 1;
+  let cm: const ^m i32* = &m;
+  let ref rm: i32 = ExplicitPromotes(ref m, cm);  // ✅ Promoted mutable `^A`.
+  rm = 2;
+  // ❌ Error: promoted mutable `^A` rejects always-const `ce`.
+  let _: auto = ExplicitPromotes(ref m, ce);
+}
 ```
 
 **Explanation:** Explicitly declared `[^A]` and `class C(^Elt)` use uniform
@@ -3106,6 +3313,16 @@ class ClearOnDrop(^A mutable of Core.Buf(i32)) {
 // local-temporary `Core.Destroy` suppression is tracked in Gap #79):
 fn SumThree[T: Core.Add & Core.Destroy](a: T, b: T, c: T) -> T {
   return (a + b) + c;  // ✅ Temporary `(a + b)` destruction cannot invalidate external single owners.
+}
+
+fn TestTwoTierDestroyOk() {
+  var items: Core.Buf(i32) = (1, 2, 3);
+  if (true) {
+    // ✅ Positive control: `Core.Box(ClearOnDrop(^items))` compiles cleanly
+    // when no pointer into `^items.Elts` is dereferenced after scope exit.
+    var g: Core.Box(ClearOnDrop(^items)) = .Make({.target = &items});
+  }
+  Core.Print(items.Size());
 }
 
 fn TestTwoTierDestroy(ref out_stream: Cpp.std.ostream) unknown {
@@ -3235,7 +3452,7 @@ fn BadSliceConstRef(const ref s: Core.Slice(const i32)) -> ref i32 {
   return s.Ref(0);
 }
 fn OverwriteConstPtrPtr(pp: (const i32*)*) {
-  let cp: const ^**pp i32* = *pp;
+  var cp: const i32* = *pp;
   *pp = cp;  // ✅ Inner `*` behind mutable `*` is always-const.
 }
 fn ReadViewOfPtr(v: Core.View(const i32*)) -> i32* {
@@ -3285,6 +3502,11 @@ fn TestWritableOmittedConst() {
   let (ref px: i32, const ref py: i32) = SplitPoint(ref pt);
   px = 10;  // ✅ Element `.0` preserved mutability.
   py = 20;  // ❌ Error: element `.1` is always-const.
+
+  let const ref cpt: {.x: i32, .y: i32} = pt;
+  let (const ref cpx: i32, const ref cpy: i32) = SplitPoint(ref cpt);  // ✅
+  // ❌ Error: always-const input keeps element `.0` always-const.
+  let (ref bad_cpx: i32, const ref _: i32) = SplitPoint(ref cpt);
 }
 
 // --- 2. Parameter `^any` desugaring ---
@@ -3331,12 +3553,27 @@ fn BreakVarOwnedReturn(var b: box(i32), p: ^any i32*) -> ^any i32* {
   return p;
 }
 
-fn ClearArcBuf(ref b: Core.Buf(Core.Arc(i32)), shared ^any ref y: i32) {
+fn BreakDisjointAny(^ ref x: box(i32), p: ^any i32*) invalidate(^x.Elt.any) {
+  x = box(i32).Make(2);
+  // ❌ Error: `^any` symmetrically overlaps bare `^`, so `x`'s invalidation
+  // invalidates `p`.
+  Core.Print(*p);
+}
+
+fn SafeVarDirectAny(var x: i32, p: ^any i32*) -> ^any i32* {
+  x = 1;
+  // ✅ Positive control: `^any` does not overlap `var x`'s direct storage.
+  return p;
+}
+
+fn ClearArcBuf(ref b: Core.Buf(Core.Arc(i32)), shared ^any ref y: i32)
+    invalidate(^b.Elts.any) {
   b.Clear();
   // ❌ Error: `shared ^_1` may overlap `Core.Arc`'s `shared` storage in `^b.Elts.any`.
   Core.Print(y);
 }
-fn PushIntBuf(ref b: Core.Buf(i32), shared ^any ref y: i32) {
+fn PushIntBuf(ref b: Core.Buf(i32), shared ^any ref y: i32)
+    invalidate(^b.Elts) {
   b.PushBack(1);
   Core.Print(y);  // ✅ Non-`shared` `^b.Elts` cannot overlap `shared ^_1`.
 }
@@ -3361,6 +3598,12 @@ fn TestParamAny(ref ctx: i32) {
   var b: BigVal = {.n = 0};
   BreakValBorrow(b, &b);  // ❌ Error: mutable `^any` overlaps immutably borrowed `b`.
   ReadValBorrow(b, &b);   // ✅ Read-only `const ^any` may overlap `b`.
+
+  var x: i32 = 1;
+  var y: i32 = 2;
+  var pair: Pair(^x, ^y) = {.a = &x, .b = &y};
+  let px: ^x i32* = FirstOfPair(pair, ref y, ref y);  // ✅ `^_1` overlaps `z`/`w`.
+  Core.Print(*px);
 }
 
 // --- 3. Const-preserving C++17 monotone overload projection ---
@@ -3393,6 +3636,53 @@ base class TableBase {
   virtual fn ReadCell(const ref self, i: i32) -> const ref i32;
 }
 
+// Exceeds the 8-overload C++17 projection cap (4 independent const-preserving
+// parameters -> 2^4 = 16 monotone assignments):
+fn TooManyOverloads(const ref a: i32, const ref b: i32, const ref c: i32,
+                    const ref d: i32)
+    -> (^a ref i32, ^b ref i32, ^c ref i32, ^d ref i32) {
+  return (a, b, c, d);
+}
+```
+
+```cpp
+// C++17 callers exercising projected monotone overloads and virtual rules:
+void TestCpp17Projection(int* mp, const int* cp, int& mr, const int& cr,
+                         TableBase& mt, const TableBase& ct) {
+  // `Widen`: 3 monotone overloads (`(int*, int*)`, `(int*, const int*)`,
+  // `(const int*, const int*)`); unsound `(const int*, int*)` omitted:
+  std::pair<int*, int*> w1 = Widen(mp, mp);              // ✅
+  std::pair<int*, const int*> w2 = Widen(mp, cp);        // ✅
+  std::pair<const int*, const int*> w3 = Widen(cp, cp);  // ✅
+  // ❌ Error: no matching overload (would strip `const` through `^A <= ^B`).
+  auto w_bad = Widen(cp, mp);
+
+  // `SwapPtr`: 2 C++-similar overloads (no mixed `(int*&, const int*&)`):
+  SwapPtr(mp, mp);  // ✅
+  SwapPtr(cp, cp);  // ✅
+  // ❌ Error: no matching overload for mixed constness.
+  SwapPtr(mp, cp);
+
+  // `TableBase.Cell`: 2 non-virtual inline forwarding overloads:
+  int& c1 = mt.Cell(0);        // ✅
+  const int& c2 = ct.Cell(0);  // ✅
+
+  // ❌ Error: `TooManyOverloads` exceeds the 8-overload cap (16 > 8).
+  auto cap_bad = TooManyOverloads(mr, mr, mr, mr);
+}
+
+struct GoodCppSubclass : TableBase {
+  // ✅ Single-overload virtual `ReadCell` stays directly overridable in C++.
+  const int& ReadCell(int i) const override;
+};
+
+struct BadCppSubclass : TableBase {
+  // ❌ Error: multi-overload projected `Cell` is non-virtual in C++17.
+  int& Cell(int i) override;
+};
+```
+
+```carbon
 // --- 4. Gap #29: Inner-pointer covariance strictly behind always-const layers ---
 fn WidenRef[^A](const ref p: ^A i32*, _: ^A i32*) -> ^p ref ^A i32* { return p; }
 fn WidenPtr[^A](p: const (^A i32*)*, _: ^A i32*) -> ^*p (^A i32*)* { return p; }
