@@ -3009,8 +3009,9 @@ fn ArcSendInvalidatesSharedRef() {
 checks invalidation on a non-`shared` reference, which would not detect an
 implementation that skipped invalidating `shared` views on thread transfer. In
 `ArcSendInvalidatesSharedRef`, `r` already holds a `shared` view from
-`Core.Arc.Deref`, so only `Core.DestroyPrimitive`-on-send's `invalidate(^Q.any)`
-stops the origin thread from reading freed memory after the worker drops the
+`Core.Arc`'s `Core.IndirectDeref`, so only `Core.DestroyPrimitive`-on-send's
+`invalidate(^Q.any)` stops the origin thread from reading freed memory after
+the worker drops the
 last `Core.Arc`. (The analogous case for a `Core.Box` moved inside a `Callable`
 class also interacts with upward `shared` propagation in
 [threads_and_concurrency.md](process/gaps/threads_and_concurrency.md#34-sharedbelt-does-not-propagate-upward-to-owner-b-or-across-movemix).)

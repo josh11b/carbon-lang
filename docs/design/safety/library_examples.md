@@ -991,7 +991,7 @@ class Core.Rc(
     }
   }
 
-  impl as Core.Deref where .Result = T {
+  impl as Core.IndirectDeref where .Result = T {
     // Copy-depth immutability borrows `Core.Rc` shallowly, so `^Q` does not
     // inherit `const` from `self`.
     fn Op(self) -> ^Q ref T { return self.data->t; }
@@ -1010,7 +1010,7 @@ class Core.Rc(
 
 `Core.Arc` adapts `Core.Rc` for cross-thread sharing by marking `^Q` `shared`,
 storing `refs` in an atomic integer, typing `self.data` as `shared ^Q Data*`,
-and returning `shared ^Q ref T` from `Core.Deref` (see
+and returning `shared ^Q ref T` from `Core.IndirectDeref` (see
 [`Core.Arc`](data_race_safety.md#corearc)).
 
 ```carbon
@@ -1043,7 +1043,7 @@ class Core.Arc(
     }
   }
 
-  impl as Core.Deref where .Result = T {
+  impl as Core.IndirectDeref where .Result = T {
     fn Op(self) -> shared ^Q ref T { return self.data->t; }
   }
 

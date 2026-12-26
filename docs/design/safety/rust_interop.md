@@ -61,15 +61,16 @@ introducing separate deep-immutability wrappers:
     (mutually exclusive with non-`shared` place sets), making every reachable
     unguarded place deeply read-only.
 -   Types with safe interior mutability opt into `shared` operations.
--   Ending temporary sharing when a Rust call returns is analogous to scoped
-    sharing in
-    [structured concurrency](data_race_safety.md#structured-concurrency), rather
-    than leaving the argument permanently `shared` as an unstructured thread
-    would.
+-   Temporary sharing ends when the borrow's lifetime ends -- tracked in the
+    type system (analogous to scoped sharing in
+    [structured concurrency](data_race_safety.md#structured-concurrency), ending
+    on return for non-escaping `&T` calls or when a returned borrow handle ends)
+    -- rather than leaving the argument permanently `shared` as an unstructured
+    thread would.
 
-> **Open question:** What exact type-system mechanics should end temporary
-> sharing when a Rust `&T` call returns (analogous to scoped thread objects in
-> structured concurrency)?
+> **Open question:** What exact type-system mechanics should track and end
+> temporary sharing for Rust `&T` calls and borrow-returning APIs (analogous to
+> scoped thread objects in structured concurrency)?
 
 ## Exclusive mutable references (`&mut T`)
 
@@ -90,8 +91,10 @@ data owned by the target.
 
 ### Disjoint parameters
 
-An `&mut T` parameter must be disjoint from other parameters, blocking a
-callback that captures an overlapping reference alongside `&mut T`:
+An `&mut T` parameter must be deeply disjoint from other parameters (using
+distinct place-set parameters or bare `^`, covering fields, `owned` place sets,
+and erased external place sets such as callback captures), blocking a callback
+that captures an overlapping reference alongside `&mut T`:
 
 ```carbon
 // Rust signature: fn RustFn(i: &mut i32, cb: impl FnMut());

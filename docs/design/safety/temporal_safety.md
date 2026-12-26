@@ -302,10 +302,11 @@ virtual, and higher-order boundaries where an interface method declares
 -   Withhold write access to the owner by passing a `const ref` or a value
     binding (see [mutability, const, and value acquisition](mutability.md)).
     Because `invalidate` applies only to owned places of mutable owners, even a
-    function declared `unknown` cannot invalidate data owned by an owner the
-    callee
-    reaches only through `const` place sets (or through a value argument, which
-    excludes overlapping mutable arguments).
+    function declared `unknown` cannot invalidate data owned by a deep-`const`
+    single owner reached strictly through `const` place sets or a value
+    argument (without mutable external pointers or shallow-borrowed `Core.Rc`
+    handles inside that argument, which remain mutable under per-constituent
+    `.any`).
 -   Pass a non-owning view type such as `Core.Slice(T)` instead of the owning
     container `buf(T)`. A view allows mutating elements while withholding
     the owner's ability to reallocate or free the container's backing storage.

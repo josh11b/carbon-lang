@@ -1217,22 +1217,25 @@ function signatures explicit about which places become formed or unformed:
     `ref p: Core.MaybeUnformed(X)` or `p: Core.MaybeUnformed(X)*`), recording
     the guaranteed post-state type `X` and verifying in the callee body that the
     entry place is initialized to a formed `X` (proving only one outer
-    `Core.MaybeUnformed` layer). At a call site, `init(^param)` transitions a
-    tracked target place `P` (resolving `let ref` aliases and same-layer
-    compatible casts while stopping at any inner `Core.MaybeUnformed(U)` view
-    `P_inner` with `F(P_inner) = U`, and transitioning any enclosing forward
-    adapter `w` to _definitely initialized_) to _definitely initialized_
-    (demoting deeper per-place proofs on inner `Core.MaybeUnformed` layers)
-    only when `^param` substitutes to singleton `^P` and the selected `impl`'s
-    substituted `X` is same-layer compatible with `P`'s target formed type
-    `F(P)`. When `^param` is non-singleton, _definitely unformed_ `P`
-    transitions to _maybe unformed_; when `X` is not same-layer compatible with
-    `F(P)` (including passing `m: Core.MaybeUnformed(U)` converted to
-    `ref Core.MaybeUnformed(Core.MaybeUnformed(U))`, or passing `m as WrapMaybe`
-    where `WrapMaybe` adapts `Core.MaybeUnformed(U)`), the call acts as a
-    transition-to-unformed operation on `P` (transitioning `P` to _maybe
-    unformed_, invalidating `^P.owned.any` including `^P.Elt`, and requiring
-    `move_from(^P)` when caller-reachable). As a
+    `Core.MaybeUnformed` layer). Because initializing one place in a
+    non-singleton `^A` does not prove every place in `^A` is initialized,
+    `init(^A)` applies only when `^A` names a single entry place (such as a
+    `ref` parameter or entry pointer target `^*p`). At a call site,
+    `init(^param)` transitions a tracked target place `P` (resolving `let ref`
+    aliases and same-layer compatible casts while stopping at any inner
+    `Core.MaybeUnformed(U)` view `P_inner` with `F(P_inner) = U`, and
+    transitioning any enclosing forward adapter `w` to _definitely initialized_)
+    to _definitely initialized_ (demoting deeper per-place proofs on inner
+    `Core.MaybeUnformed` layers) only when `^param` substitutes to singleton
+    `^P` and the selected `impl`'s substituted `X` is same-layer compatible with
+    `P`'s target formed type `F(P)`. When `^param` is non-singleton, _definitely
+    unformed_ `P` transitions to _maybe unformed_; when `X` is not same-layer
+    compatible with `F(P)` (including passing `m: Core.MaybeUnformed(U)`
+    converted to `ref Core.MaybeUnformed(Core.MaybeUnformed(U))`, or passing
+    `m as WrapMaybe` where `WrapMaybe` adapts `Core.MaybeUnformed(U)`), the call
+    acts as a transition-to-unformed operation on `P` (transitioning `P` to
+    _maybe unformed_, invalidating `^P.owned.any` including `^P.Elt`, and
+    requiring `move_from(^P)` when caller-reachable). As a
     [guarantee effect](safety_effects.md#interface-and-implementation-matching),
     implementations must match any `init` on an interface method and may add
     `init` when the interface omits it. Future per-branch effects could also
@@ -1244,7 +1247,11 @@ function signatures explicit about which places become formed or unformed:
     and invalidating overlapping unowned pointers, references, non-copying
     values, and external-place-set wrappers (leaving valid only built-in
     `Core.MaybeUnformed(T)*` pointers and `Core.MaybeUnformed(T)` references).
-    As a
+    At a call site, passing a non-`Core.MaybeUnformed` mutable `ref T` argument
+    to a callee declaring `move_from` (including through implicit
+    `ref T -> ref Core.MaybeUnformed(T)` conversion) requires a tracked,
+    non-escaping singleton underlying place (excluding untracked `*p` or
+    container elements such as `items.Ref(0)`). As a
     [hazard effect](safety_effects.md#interface-and-implementation-matching),
     an interface method with `move_from` permits implementations to declare it,
     and an implementation cannot add `move_from` unless the interface declares

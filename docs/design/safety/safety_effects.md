@@ -137,8 +137,12 @@ implementations unrestricted, and calls into C++ have it by default (see
 [C++ interoperability and permissive mode](cpp_interop.md#safety-effects-and-capturing)).
 It includes `invalidate(`[`^any`](places.md#any)`)`. Because a function can
 invalidate only places owned by an owner it can write to, `invalidate(^any)`
-applies only to owned places reachable through mutable owners. In particular,
-when a function's reachable mutable owners are limited to a single `ref self`
+applies to owned places reachable through mutable owners -- including mutable
+external place sets (substituted from concrete arguments at generic
+instantiation) and `Core.Rc`'s mutable `owned` place set even when reached
+behind a shallow `const ref` or value parameter under per-constituent `.any`.
+In particular, when a function's reachable mutable owners are limited to a
+single `ref self`
 parameter with no external mutable place sets (for example, a parameterless C++
 destructor such as `Cpp.std.string` or `Cpp.std.vector(i32)`, under Carbon's
 current treatment of C++ globals as
