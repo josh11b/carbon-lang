@@ -195,15 +195,13 @@ uncertain type:
 interface Process {
   fn Start(ref self: Core.MaybeUnformed(Self)) init(^self);
   fn Step(ref self);
-  fn Done(self) -> bool;
 }
 
 class MyProcess {
-  unsafe impl as Core.UnformedNoop {
-    where StructT = {};
-    where Value = {};
+  // Implements `Core.UnformedInit`, so `var p: MyProcess;` starts unformed.
+  extend impl as Process {
+    // ...
   }
-  extend impl as Process { ... }
 }
 
 fn Run() {

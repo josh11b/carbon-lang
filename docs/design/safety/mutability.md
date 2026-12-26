@@ -78,13 +78,11 @@ fn ReadAndMutate(a: C, ref b: C);
 fn ConstVersusImmutable() {
   var x: C = {.i = 1};
 
-  // `p` and `q` are `const`: cannot write through them, yet `x` stays mutable
-  // and `*p` observes changes to `x`. `q` omits its place set for
-  // flow-sensitive tracking while keeping `const` static.
+  // `p` is `const`: cannot write through `p`, yet `x` stays mutable and `*p`
+  // observes changes to `x`.
   var p: const ^x C* = &x;
-  var q: const C* = &x;
   x.i = 2;
-  Core.Assert(p->i == 2 and q->i == 2);
+  Core.Assert(p->i == 2);
 
   // Value acquisition begins a flow-sensitive immutable borrow of `x`.
   let v: C = x;
@@ -125,21 +123,10 @@ class Holder {
   var count: i32;
 }
 
-class PtrView(^A of D) {
-  var y: const ^A D*;
-  fn Use(self) {}
-}
-
 // Extends the immutable borrow of `h.d` to the caller's binding.
 fn GetD(h: Holder) -> ^h.d val D { return h.d; }
 
-// Initializing return `PtrView()` (defaulting to `PtrView(^default.any)`)
-// excludes value parameter `x`.
-fn MakeView(unused x: D, const ref y: D) -> PtrView() {
-  return {.y = &y};
-}
-
-fn ReturnBorrows() {
+fn BorrowField() {
   var h: Holder = {.d = {.n = 1}, .count = 0};
   let d: D = GetD(h);
   // ✅ Disjoint sibling field `h.count` stays mutable.
@@ -150,14 +137,31 @@ fn ReturnBorrows() {
   h = {.d = {.n = 3}, .count = 1};
   UseValue(d);  // Last use of `d`; borrow ends.
   h.d.n = 2;    // ✅
+}
+```
 
+By contrast, an initializing return (such as `PtrView()`, defaulting to
+`PtrView(^default.any)`) or a `ref` return never extends a value parameter's
+borrow:
+
+```carbon
+class PtrView(^A of D) {
+  var y: const ^A D*;
+}
+
+// Initializing return `PtrView()` excludes value parameter `x`.
+fn MakeView(unused x: D, const ref y: D) -> PtrView() {
+  return {.y = &y};
+}
+
+fn NonValueReturn() {
   var a: D = {.n = 1};
   var b: D = {.n = 2};
   let view: PtrView() = MakeView(a, ref b);
   // ✅ Allowed: `PtrView` cannot hold the value borrow of `a`, so `a`'s borrow
   // ended when `MakeView` returned.
   a.n = 3;
-  view.Use();
+  Core.Assert(view.y->n == 2);
 }
 ```
 

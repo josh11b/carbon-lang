@@ -163,13 +163,19 @@ place sets.
     destroyed.
 
 In `move(^A, ^B)`, `^A` refers to the place before the call and `^B` refers to
-the place after the call:
+the place after the call. Transferring ownership out of a `var` parameter keeps
+its owned allocation valid across the return:
 
 ```carbon
 fn ForwardBox(var b: box(i32)) -> box(i32) move(^b, ^return) {
   return ~b;
 }
+```
 
+Cyclic `move` effects express exact swaps, whereas conditional swaps must
+degrade to `mix`:
+
+```carbon
 fn SwapBoxes2(^ ref b1: box(i32), ref b2: box(i32))
     move(^b1, ^b2) move(^b2, ^b1) {
   var temp: box(i32) = ~b1;
@@ -177,6 +183,18 @@ fn SwapBoxes2(^ ref b1: box(i32), ref b2: box(i32))
   b2 = ~temp;
 }
 
+fn MaybeSwap(^ ref b1: box(i32), ref b2: box(i32), s: bool)
+    // Conditional transfer must use `mix`, not `move`.
+    mix(^(b1, b2).Elt) {
+  if (s) {
+    SwapBoxes2(ref b1, ref b2);
+  }
+}
+```
+
+Flow-sensitive pointers track cyclic `move` effects exactly across `SwapBoxes2`:
+
+```carbon
 var ba: box(i32) = .Make(3);
 var bb: box(i32) = .Make(4);
 var fsa: i32* = &ba.Ref();  // flow-sensitive: `^ba.Elt`
@@ -186,14 +204,6 @@ SwapBoxes2(ref ba, ref bb);
 // `^*fsa` is now `^bb.Elt` and `^*fsb` is now `^ba.Elt`.
 Core.Assert(fsa == &bb.Ref());
 Core.Assert(fsb == &ba.Ref());
-
-fn MaybeSwap(^ ref b1: box(i32), ref b2: box(i32), s: bool)
-    // Conditional transfer must use `mix`, not `move`.
-    mix(^(b1, b2).Elt) {
-  if (s) {
-    SwapBoxes2(ref b1, ref b2);
-  }
-}
 ```
 
 > **Open question:** Should the standard library provide free-function
@@ -392,22 +402,13 @@ class Matrix(T: Core.Move) {
 
   fn GrowRows[U: Core.Copy & Core.Move](
       ref self: Matrix(U), new_rows: i32, init_with: U) invalidate(^Elts) {
-    Core.Assert(new_rows >= self.rows);
-    let count: i64 = (new_rows as i64) * (self.cols as i64);
-    Core.Assert(count <= 2147483647);
-    self.alloc.Grow(count as i32, init_with);
+    // ... validate `new_rows >= self.rows` and compute `count` ...
+    self.alloc.Grow(count, init_with);
     self.rows = new_rows;
   }
 
   fn ResizeRows[U: Core.Copy & Core.Move](
-      ref self: Matrix(U), new_rows: i32, init_with: U)
-      invalidate(^Elts.any) {
-    Core.Assert(new_rows >= 0);
-    let count: i64 = (new_rows as i64) * (self.cols as i64);
-    Core.Assert(count <= 2147483647);
-    self.alloc.Realloc(count as i32, init_with);
-    self.rows = new_rows;
-  }
+      ref self: Matrix(U), new_rows: i32, init_with: U) invalidate(^Elts.any);
   // ...
 }
 ```

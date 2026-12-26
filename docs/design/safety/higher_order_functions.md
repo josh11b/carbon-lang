@@ -413,15 +413,15 @@ fn G() {
   a.Transform(inc);                            // ✅ `E` is empty.
   b.Transform(fn { $0.Transform(inc); });      // ✅ Nested call; `E` is empty.
 
+  // `E(^y)` deduces to `^y -> invalidate(^y.Elts)`.
+  // `E(^b.Elts)` is `invalidate(^b.Elts.Elts)`.
+  b.Transform(fn { $0.PushBack(42); });        // ✅ Per-element mutation.
+
   // `E(^y)` deduces to `invalidate(^a.Elts)`; call effect is
   // `invalidate(^a.Elts)`.
   b.Transform(fn [ref a] { a.PushBack($0.Size()); });
   // ❌ Error: `p` was invalidated by `invalidate(^a.Elts)`.
   Core.Print(*p);
-
-  // `E(^y)` deduces to `^y -> invalidate(^y.Elts)`.
-  // `E(^b.Elts)` is `invalidate(^b.Elts.Elts)`.
-  b.Transform(fn { $0.PushBack(42); });
 
   // ❌ Error: `E(^y)` is `invalidate(^a.Elts)`, excluded by
   // `Core.Effect - invalidate(^(a, a.Elts, F.any))`.

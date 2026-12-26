@@ -52,37 +52,19 @@ abstract class BaseTask {
   abstract fn Go(self);
 }
 
-class Context {
-  var tasks: buf(box(BaseTask));
-  var count: i32;
-}
-
-fn EnqueueBadTask(ref context: Context) invalidate(^context.tasks.Elts) {
+fn MakeBadTask(ref count: i32) -> box(BaseTask) {
   class BadTask {
     extend base: BaseTask;
-    var count_ptr: const ^context.count i32*;
+    var count_ptr: const ^count i32*;
     override fn Go(self) { Core.Print(*self.count_ptr); }
   }
-  var task: box(BaseTask) =
-      box(BadTask).Make(
-          {.base = BaseTask.Make(), .count_ptr = &context.count});
-  context.tasks.PushBack(~task);
+  return box(BadTask).Make({.base = BaseTask.Make(), .count_ptr = &count});
 }
 
-fn Trouble() {
-  var task: Core.Optional(box(BaseTask)) = .None;
-  if (true) {
-    var context: Context = {
-        .tasks = buf(box(BaseTask)).Make(),
-        .count = 1};
-    EnqueueBadTask(ref context);
-    task = .Some(context.tasks.PopBack());
-  }  // `context` ends here, invalidating `^context.count`.
-  if let .Some(ref t: auto) = task {
-    // Use-after-free when calling `BadTask.Go`.
-    t->Go();
-  }
-}
+fn MakeDanglingTask() -> box(BaseTask) {
+  var count: i32 = 1;
+  return MakeBadTask(ref count);
+}  // `count` ends here; calling `->Go()` on the result is a use-after-free.
 ```
 
 Once `BadTask` converts to `BaseTask`, callers see only `BaseTask`, so the
@@ -99,44 +81,37 @@ abstract class BaseTask(^A) {
   abstract fn Go(self);
 }
 
-class Context {
-  // Declared before `tasks` so `^count` (class-scope shorthand for
-  // `^self.count`) is in scope and destroyed after `tasks`.
-  var count: i32;
-  var tasks: buf(box(BaseTask(^count)));
-}
-
-fn EnqueueTask(ref context: Context) invalidate(^context.tasks.Elts) {
+fn MakeTask(ref count: i32) -> box(BaseTask(^count)) {
   class CountTask {
-    // ✅ Safe: `BaseTask(^context.count)` covers `count_ptr`.
-    extend base: BaseTask(^context.count);
-    var count_ptr: const ^context.count i32*;
+    // ✅ Safe: `BaseTask(^count)` covers `count_ptr`.
+    extend base: BaseTask(^count);
+    var count_ptr: const ^count i32*;
     override fn Go(self) { Core.Print(*self.count_ptr); }
   }
-  var task: box(BaseTask(^context.count)) =
-      box(CountTask).Make(
-          {.base = BaseTask(^context.count).Make(),
-           .count_ptr = &context.count});
-  context.tasks.PushBack(~task);
+  return box(CountTask).Make(
+      {.base = BaseTask(^count).Make(), .count_ptr = &count});
 }
 
-fn Trouble() {
-  // Cannot name `^context.count` outside the inner block.
-  var task: Core.Optional(box(BaseTask(^none))) = .None;
-  if (true) {
-    var context: Context = {.count = 1, .tasks = .Make()};
-    EnqueueTask(ref context);
-    // ❌ Error: cannot convert `box(BaseTask(^context.count))` to
-    // `box(BaseTask(^none))`.
-    task = .Some(context.tasks.PopBack());
-  }
+fn MakeDanglingTask() -> box(BaseTask(^none)) {
+  var count: i32 = 1;
+  // ❌ Error: cannot convert `box(BaseTask(^count))` to `box(BaseTask(^none))`
+  // (`^count` cannot escape `MakeDanglingTask`).
+  return MakeTask(ref count);
 }
 ```
 
-Note that `Context` declares `count` before `tasks` so `^count`
-([class-scope shorthand](places.md#class-scope-member-shorthand) for
+When a class stores tasks that reference another field of the same class, it
+declares the referenced field first so
+[class-scope shorthand](places.md#class-scope-member-shorthand) (`^count` for
 `^self.count`) is in scope and `tasks` is destroyed before `count` under
-reverse-order destruction.
+reverse-order destruction:
+
+```carbon
+class Context {
+  var count: i32;
+  var tasks: buf(box(BaseTask(^count)));
+}
+```
 
 ## Base-class place-set parameters
 
@@ -155,15 +130,11 @@ class BadDerived(^X, ^Y, ^Z) {
   extend base: Unparameterized;
 }
 
-base class B(^W) {
-  virtual fn F(ref self) unknown;
-}
+base class B(^W) {}
 
 class D(^X, ^Y, ^Z) {
   // ✅ Safe: `B` covers all external place sets of `D`.
   extend base: B(^(X, Y, Z));
-  // Allowed: override has fewer effects than `B.F`'s `unknown`.
-  override fn F(ref self);
 }
 ```
 
@@ -209,10 +180,22 @@ class D(^X, ^Y, ^Z) {
 
 A caller of a virtual method sees only the base class's declaration, so that
 declaration must list every effect an override can have. An `override` may
-declare a narrower effect list (for example, `D.F` above has no effects, which
-is narrower than `B.F`'s
-[`unknown`](safety_effects.md#the-unknown-effect) effect). When derived effects
-cannot be bounded, the base declaration uses `unknown`. Even with `unknown`,
+declare a narrower effect list:
+
+```carbon
+base class B {
+  virtual fn F(ref self) unknown;
+}
+
+class D {
+  extend base: B;
+  // ✅ Allowed: override has fewer effects than `B.F`'s `unknown`.
+  override fn F(ref self);
+}
+```
+
+When derived effects cannot be bounded, the base declaration uses
+[`unknown`](safety_effects.md#the-unknown-effect). Even with `unknown`,
 invalidation remains bounded by `const` capabilities and ownership
 (`invalidate(^any)` applies only to owned places of mutable owners), so callers
 preserve precision by passing

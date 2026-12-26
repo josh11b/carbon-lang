@@ -389,8 +389,7 @@ auto F2(const C& a, C& b, C* p) -> const C*;
 ```
 
 ```carbon
-// Translated Carbon signatures (with `^*p` meaning the target place set of the
-// pointer inside `p`, or `^none` if null):
+// Translated Carbon signatures:
 fn Cpp.F1(const ref a: Cpp.C, ref b: Cpp.C, p: Core.Optional(Cpp.C*))
     -> const ref Cpp.C unknown;
 // Equivalent to (introducing mutable `^P <= ^d` for invariant `Core.Optional`,
@@ -430,7 +429,9 @@ auto F4(const C& a, const C* q, std::string_view s, C& b, C* p) -> C*;
 ```
 
 ```carbon
-// Translated Carbon signatures (narrowed `^default.any` = `^(b, *p).any`):
+// Translated Carbon signatures (narrowed `^default.any` = `^(b, *p).any`,
+// where `^*p` is the target place set of the pointer inside `p`, or `^none`
+// if null):
 fn Cpp.F3(a: Cpp.C, q: Core.Optional(const Cpp.C*), s: Core.Str(), ref b: Cpp.C,
           p: Core.Optional(Cpp.C*)) -> ref Cpp.C unknown;
 

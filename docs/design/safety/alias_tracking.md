@@ -501,16 +501,10 @@ interface KeepWith(Other: type) {
 }
 
 impl forall [^A] ^A i32* as SwapWith(^A i32*) {
-  fn DoIt(self, other: Self) -> (Self, Self) {
-    return (other, self);
-  }
+  fn DoIt(self, other: Self) -> (Self, Self);
 }
-
-impl forall [^X mutable, ^Y mutable] ^X i32* as KeepWith(^Y i32*)
-    [[may_overlap(^X, ^Y)]] {
-  fn DoIt(self, other: ^Y i32*) -> (Self, ^Y i32*) {
-    return (self, other);
-  }
+impl forall [^X, ^Y] ^X i32* as KeepWith(^Y i32*) [[may_overlap(^X, ^Y)]] {
+  fn DoIt(self, other: ^Y i32*) -> (Self, ^Y i32*);
 }
 
 fn FSwap[U: type, T: SwapWith(U)](p: T, q: U) -> (T, U) { return p.DoIt(q); }
@@ -524,7 +518,6 @@ fn G() {
 
   // Widens `pa` and `pb` to `^(a, b) i32*` to satisfy `SwapWith`.
   var r1: auto = FSwap(pa, pb);
-
   // No widening needed: `r2` keeps `(^a i32*, ^b i32*)`.
   var r2: auto = FKeep(pa, pb);
 }
@@ -569,7 +562,13 @@ fn F(ref c: C(^ ), a: const ^ i32*) {
 fn G[^A](ref c: C(^A), a: const ^A i32*) {
   c.p = a;  // ✅
 }
+```
 
+Inside a function body, a local `C()` tracks its place-set argument
+flow-sensitively, widening across calls to `G` and becoming invalidated if any
+target leaves scope:
+
+```carbon
 fn H() {
   var v1: i32 = 0;
   // `c` has a flow-sensitive place-set argument, initially `^v1`.
@@ -586,12 +585,12 @@ fn H() {
 
   // ❌ Error: `c.p` was invalidated when `v3` went out of scope.
   c.p;
-
-  // If `C` defines a custom destructor that does not opt into running with an
-  // invalidated `^A`, destroying `v2` before `c` also causes an error when
-  // `c`'s destructor runs.
 }
 ```
+
+If `C` defines a custom destructor that does not opt into running with an
+invalidated `^A`, destroying `v2` before `c` also causes an error when `c`'s
+destructor runs.
 
 ### Flow-sensitive local assignment and overwrite contracts
 

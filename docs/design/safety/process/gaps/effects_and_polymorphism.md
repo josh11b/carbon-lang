@@ -481,8 +481,8 @@ Three contradictions break explicit and polymorphic destruction:
     [proposal #7362](https://github.com/carbon-language/carbon-lang/pull/7362)
     (`docs/design/values.md#coresubobjectdestroy` on `trunk`) omit
     `Core.Destroy` on `abstract` non-`partial` classes, yet `Core.Box`
-    constrains `T: Core.Destroy`, breaking `Core.Box(BaseTask(^context.count))`
-    in [inheritance.md](../../inheritance.md#the-type-erasure-problem).
+    constrains `T: Core.Destroy`, breaking `Core.Box(BaseTask(^count))` in
+    [inheritance.md](../../inheritance.md#the-type-erasure-problem).
 
 3.  **Slicing UB and sized-deallocation UB in `Core.Box` deallocators:**
     Upcasting `Core.Box(Derived, Dealloc)` to `Core.Box(Base, Dealloc)` invokes
@@ -569,10 +569,9 @@ Three cross-document conflicts break instance-level place-set tracking:
 3.  **Parameterless local classes capture enclosing places without external
     place sets:** `CountTask` in
     [inheritance.md](../../inheritance.md#the-type-erasure-problem) captures
-    enclosing `^context.count` without declaring an external place-set
-    parameter. A parameterless local class capturing a local variable or
-    `^items.Elts` bypasses `CreateThread` send checking and `items.Clear()`
-    invalidation
+    enclosing `^count` without declaring an external place-set parameter. A
+    parameterless local class capturing a local variable or `^items.Elts`
+    bypasses `CreateThread` send checking and `items.Clear()` invalidation
     ([erasure.md](../../erasure.md#separate-compilation-and-invalidation)),
     causing zero-`unsafe` data races and heap UAF.
 

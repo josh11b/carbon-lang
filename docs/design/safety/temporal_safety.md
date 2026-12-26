@@ -85,10 +85,25 @@ invalidation was conservative.
 ### Scope exit and wrapper invalidation
 
 Leaving a lexical block ends the lifetimes of its local `var` bindings and
-invalidates pointers to them. The same rule extends to any class that wraps an
-unowned pointer behind a `private` field: because the class exposes an external
-place-set parameter in its public type, invalidating that place set invalidates
-the wrapper even when its methods live in a separate implementation file.
+invalidates pointers to them:
+
+```carbon
+fn ScopeExitInvalidation(cond: bool) {
+  var x: i32 = 1;
+  var p: i32* = &x;
+  if (cond) {
+    var local: i32 = 10;
+    p = &local;
+  }  // Exiting the block invalidates `^local`, invalidating `p`.
+  // ❌ Error: `p` may point to destroyed `local`.
+  Core.Print(*p);
+}
+```
+
+The same rule extends to any class that wraps an unowned pointer behind a
+`private` field: because the class exposes an external place-set parameter in
+its public type, invalidating that place set invalidates the wrapper even when
+its methods live in a separate implementation file:
 
 ```carbon
 // In an API file (`.carbon`):
@@ -98,16 +113,8 @@ class Cursor(^A of i32) {
   private var ptr: const ^A i32*;
 }
 
-fn ScopeAndWrapperInvalidation(cond: bool) {
+fn WrapperInvalidation() {
   var b: box(i32) = .Make(1);
-  var p: i32* = &b.Ref();
-  if (cond) {
-    var local: i32 = 10;
-    p = &local;
-  }  // Exiting the block invalidates `^local`, invalidating `p`.
-  // ❌ Error: `p` may point to destroyed `local`.
-  Core.Print(*p);
-
   var cursor: Cursor(^b.Elt) = .Make(&b.Ref());
   // Replacing `b` destroys its old allocation (`invalidate(^b.Elt.any)`).
   b = box(i32).Make(99);

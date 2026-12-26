@@ -94,17 +94,12 @@ An `&mut T` parameter must be disjoint from other parameters, blocking a
 callback that captures an overlapping reference alongside `&mut T`:
 
 ```carbon
-class Holder {
-  var i: i32;
-}
-
 // Rust signature: fn RustFn(i: &mut i32, cb: impl FnMut());
 
-fn CallWithCapturingCallback(var c: Holder) {
-  var cb: auto = fn [ref c]() { c.i += 1; };
-  // ❌ Error: `cb` overlaps `&c.i`; calling `RustFn` also emits
-  // `invalidate(^c.i)`.
-  RustFn(&c.i, cb);
+fn CallWithCapturingCallback(var i: i32) {
+  var cb: auto = fn [ref i]() { i += 1; };
+  // ❌ Error: `cb` overlaps `&i`; calling `RustFn` also emits `invalidate(^i)`.
+  RustFn(&i, cb);
 }
 ```
 
@@ -121,18 +116,19 @@ re-acquire the lock (which deadlocks or traps rather than aliasing):
 ```carbon
 // Rust signature: fn RustFn(i: &mut i32, cb: impl FnMut());
 
-var unguarded_global: Holder = {.i = 0};
+var unguarded_global: i32 = 0;
 
 var lock: Core.Mutex;
-guarded(lock) var guarded_global: Holder = {.i = 0};
+guarded(lock) var guarded_global: i32 = 0;
 
 fn CallWithGlobalCallback() {
-  var cb: auto = fn () { lock.Lock(); guarded_global.i += 1; lock.Unlock(); };
   // ❌ Error: `unguarded_global` is `shared` (deeply `const`) and cannot be
   // passed as `&mut i32`.
-  RustFn(&unguarded_global.i, cb);
+  RustFn(&unguarded_global, fn () {});
+
+  var cb: auto = fn () { lock.Lock(); guarded_global += 1; lock.Unlock(); };
   // ❌ Error: cannot access `guarded_global` without holding `lock`.
-  RustFn(&guarded_global.i, cb);
+  RustFn(&guarded_global, cb);
 }
 ```
 

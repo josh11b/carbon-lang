@@ -595,25 +595,18 @@ to read (see
 class Core.Slice(^Elt of T: type) {
   // Could also write `private var ptr: ^Elt*;` because `^Elt` has type `T`.
   private var ptr: ^Elt T*;
-  private var size: i32;
   // ...
 }
 
 // Mutable parameter with deduced type:
 class RingQueue(^Elt mutable of T: type) {
-  // Allowed because `^Elt` is mutable.
-  fn Enqueue(ref self, var x: T) -> bool invalidate(^Elt.owned.any);
-  // ...
-
   private var storage: Core.Slice(^Elt);
-  private var start: i32;
-  private var size: i32;
+  // ...
 }
 
 // Always-const parameter with concrete type (backing `str`):
 class Core.Str(^Elt const of char) {
   private var ptr: ^Elt char*;
-  private var size: i64;
   // ...
 }
 
@@ -1018,9 +1011,14 @@ let ref bad4: i32 = F4(ref c, ref i);
 // Always mutable return from `y` even when `x` is always-const:
 fn F5(const ref x: i32, ref y: i32) -> ^y ref i32;
 let ref r5: i32 = F5(ref c, ref i);  // ✅
+```
 
-// Per-slot `const`: `const` on return element `.1` makes only that element
-// always-const without affecting element `.0`, `^point`, or `^point.any`:
+Writing `const` on one slot of a compound return makes only that slot
+always-const without affecting sibling slots or the input's place set:
+
+```carbon
+// `const` on return element `.1` makes only that element always-const, leaving
+// element `.0`, `^point`, and `^point.any` const-preserving:
 fn SplitPoint(const ref point: {.x: i32, .y: i32})
     -> (ref i32, const ref i32) {
   return (point.x, point.y);
@@ -1320,7 +1318,12 @@ Two anonymous forms adjust parameter aliasing without introducing a name:
     makes non-overlap immediately visible without checking whether a name
     repeats. The space disambiguates `p: ^ C*` (disjoint pointer to `C`) from
     `p: ^C*` (pointer with named place set `^C`). Bare `^` may also appear on
-    value parameters for deep non-overlap.
+    value parameters for deep non-overlap:
+
+    ```carbon
+    // `^y` is deeply disjoint from `^x` and `^z`, yet included in `^default`.
+    fn F(ref x: C, ^ ref y: C, ref z: C);
+    ```
 
 -   `^any` accepts any place set with compatible mutability, overlapping even
     parameters marked `^` both at the call site and inside the callee. Excluding
@@ -1395,10 +1398,10 @@ Two anonymous forms adjust parameter aliasing without introducing a name:
         included in explicit return `-> ^any` under standard qualifier
         narrowing.
 
-```carbon
-// `^y` is deeply disjoint from `^x` and `^z`, yet included in `^default`.
-fn F(ref x: C, ^ ref y: C, ref z: C);
+For example, `FromWork` drops `work.scope` after reading `scope->id`, so `^any`
+(`^_1 const`, matching `^S const`) places no aliasing constraint on callers:
 
+```carbon
 class Work(^C of Context, ^S const of Scope) [[may_overlap(^C, ^S)]] {
   var context: ^C Context*;
   var scope: ^S Scope*;
@@ -1409,23 +1412,30 @@ class PendingWork(^C of Context) {
   var scope_id: i32;
 }
 
-// `FromWork` reads `scope->id` and drops the pointer, so `^any` (`^_1 const`,
-// matching `^S const`) places no aliasing constraint on `work.scope`.
 fn FromWork[^C](work: Work(^C, ^any)) -> PendingWork(^C) {
   return {.context = work.context, .scope_id = work.scope->id};
 }
+```
 
-// `^any` mirrors parameter-default mutability (`^any` mutable, `const ^any`
-// const-preserving in non-writable positions) and is excluded from `^default`:
+`^any` mirrors parameter-default mutability (bare `^any` mutable, `const ^any`
+const-preserving in non-writable positions) and stays excluded from `^default`:
+
+```carbon
 fn ZeroSlice(s: Core.Slice(^any i32)) { s.Ref(0) = 0; }
+
 fn LogAndKeep(ref ctx: Context, s: Core.Slice(const ^any i32)) -> ref Context {
   Core.Print(s.Ref(0));
   return ctx;  // ✅ `^default` contains only `^ctx` (mutable).
 }
+```
 
-// `Pair` requires deeply disjoint parameters; `Pair(^C, ^any)` preserves
-// `^_1` disjoint from `^C` while allowing overlap with `^z` and `^w`:
+Inside a class whose parameters must be deeply disjoint, `Pair(^C, ^any)`
+preserves non-overlap between `^_1` and `^C` while still allowing `^_1` to
+overlap other parameters (`^z` and `^w`):
+
+```carbon
 class Pair(^A of i32, ^B of i32) { var a: ^A i32*; var b: ^B i32*; }
+
 fn FirstOfPair[^C](p: Pair(^C, ^any), ref z: i32, ^ ref w: i32) -> ^C i32* {
   return p.a;
 }

@@ -69,25 +69,20 @@ fn F(c: C, var p: Core.Rc(C)) -> i32 {
   return copy + c.i;
 }
 
-class HoldsRc {
-  var p1: Core.Rc(C);
-  var p2: Core.Rc(C);
+fn CallsF(p1: Core.Rc(C), p2: Core.Rc(C)) -> i32 {
+  // ❌ Error: `p1` and `p2` share the default `Core.Rc` place set, so `F` may
+  // write through `p` to the place immutably borrowed by `c`.
+  return F(*p1, p2);
 }
 
-fn CallsF(h: HoldsRc) -> i32 {
-  // ❌ Error: `h.p1` and `h.p2` share the default `Core.Rc` place set, so `F`
-  // may write through `p` to the place immutably borrowed by `c`.
-  return F(*h.p1, h.p2);
-}
-
+// Why `CallsF` must be rejected: a caller can pass two handles to the same `C`.
 fn Trouble() {
-  var p: Core.Rc(C) = Core.Rc(C).Make({.i = 1});
-  var h: HoldsRc = {.p1 = p, .p2 = p};
-  CallsF(h);
+  var p: Core.Rc(C) = .Make({.i = 1});
+  CallsF(p, p);
 }
 ```
 
-Because `h.p1` and `h.p2` both use `Core.Rc`'s default place set, the compiler
+Because `p1` and `p2` both use `Core.Rc`'s default place set, the compiler
 assumes they may overlap and rejects `CallsF`. Developers who know two `Core.Rc`
 objects belong to disjoint groups can tell the compiler by passing distinct
 `abstract` place sets.
@@ -103,8 +98,8 @@ on the smart pointer type rather than coupling thread-sharing capability into
 The place-set parameter `^Q` is untyped and separate from `T` because `Core.Rc`
 uses `^Q` for both `Data*` and `T` references. In the excerpt below (see
 [standard library API examples](library_examples.md#corerc) for the full
-declaration alongside `Core.Arc`), `Core.Destroy`'s trailing safety effect and
-`Allocator.Delete` are placeholder spellings:
+implementation alongside `Core.Arc`), `Core.Destroy`'s trailing safety effect is
+placeholder syntax:
 
 ```carbon
 private abstract ^DefaultRcPlaceSet;
@@ -118,23 +113,13 @@ class Core.Rc(
   }
   private var data: ^Q Data*;
 
-  fn Make(var t: T) -> Self {
-    var db: box(Data) = .Make({.t = ~t, .refs = 1} as Data);
-    // `Leak()` returns `^unsafe Data*`; attaching it to `^Q` requires
-    // `unsafe as`.
-    return {.data = (~db).Leak() unsafe as ^Q Data*};
-  }
+  fn Make(var t: T) -> Self;
 
   impl as Core.Destroy {
     // Invalidates unowned references returned by `Deref` and anything `T`
     // transitively owns, but not `self.data` in surviving `Core.Rc` objects
     // because `^Q` is `owned`.
-    fn Op(ref self) invalidate(^Q.any) {
-      self.data->refs -= 1;
-      if (self.data->refs == 0) {
-        unsafe Allocator.Delete(self.data);
-      }
-    }
+    fn Op(ref self) invalidate(^Q.any);
   }
 
   impl as Core.Deref where .Result = T {

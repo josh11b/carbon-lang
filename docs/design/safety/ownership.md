@@ -90,8 +90,7 @@ the full declarations of
 states whether the owned place set may include subobjects of `self`:
 
 ```carbon
-class Core.Box(T: Core.Destroy,
-               Dealloc: BoxDeallocate = DefaultBoxDeallocate) {
+class Core.Box(T: Core.Destroy) {
   // Heap-allocated storage, disjoint from `^self` and its fields:
   disjoint owned ^Elt of T;
   // ...
