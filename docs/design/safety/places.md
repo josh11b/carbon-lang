@@ -290,10 +290,10 @@ Because `shared` and `const` are mutually exclusive
 ([data-race safety](data_race_safety.md#shared-place-sets-and-the-shared-effect)),
 only one may appear in a prefix. Because Carbon's prefix type modifiers
 (`const`, `partial`) are non-associative (to reject `const const T`) and bind
-tighter than postfix pointer `*`, `[shared | const] [<place-expr>]` (or
-`[shared | const] ^` in parameter positions) parses as an ordered prefix
-sequence binding tighter than postfix `*` rather than making prefix type
-modifiers right-associative.
+tighter than postfix pointer `*`, `[shared | const] [<place-expr>]` (or `[shared |
+const] ^` in parameter positions, which requires an explicit pointee type before
+`*`) parses as an ordered prefix sequence binding tighter than postfix `*`
+rather than making prefix type modifiers right-associative.
 
 ```carbon
 x: const ^A i32*
@@ -322,12 +322,16 @@ appear on a value parameter for deep non-overlap.
 The expression to the left of `*` in a pointer type is a _place-set expression_
 with optional prefix components in order: `shared` or `const`, a `<place-expr>`
 (or bare disjoint `^` in parameter positions), and a type expression. At least
-one component must appear, subject to two context rules:
+one component must appear, subject to three context rules:
 
 -   In contexts with no default place set (such as class fields), the `^`
     component is required.
 -   In a typed place-set expression that omits the `^` component, the type
     expression is required.
+-   With bare disjoint `^` before postfix `*`, the type expression is required
+    (`^ i32*` or `^ Core.CppCompat.VoidBase*`), because `^*` starts prefix
+    dereference inside a `<place-expr>` and `^ *` violates Carbon's rule
+    forbidding whitespace before postfix `*`.
 
 An untyped place set such as `^A` behaves like a typed place set of type
 `Core.CppCompat.VoidBase` (the base class of all object types), except that
@@ -1322,8 +1326,8 @@ Two anonymous forms adjust parameter aliasing without introducing a name:
     name or creating two names for one object, and makes non-overlap immediately
     visible without checking whether a name repeats. Following Carbon's
     [symbolic operator whitespace rules](/docs/design/lexical_conventions/symbolic_tokens.md#overview),
-    prefix `^<place-expr>` has no whitespace after `^`, so `^` is parsed as bare
-    disjoint `^` whenever it is followed by whitespace (disambiguating
+    prefix `^<place-unary-expr>` has no whitespace after `^`, so `^` is parsed
+    as bare disjoint `^` whenever it is followed by whitespace (disambiguating
     `p: ^ C*` from `p: ^C*`, and `^ (i32, i32)*` from `^(A, B)`) or immediately
     by a closing bracket or separator (`,`, `;`, `:`, `)`, `]`, `}` -- so
     `C(^)`, `Core.Str(^)`, `C(const ^)`, and `Pair(^, ^B)` need no trailing
@@ -1332,6 +1336,8 @@ Two anonymous forms adjust parameter aliasing without introducing a name:
     ```carbon
     // `^y` is deeply disjoint from `^x` and `^z`, yet included in `^default`.
     fn F(ref x: C, ^ ref y: C, ref z: C);
+    // Bare `^` on a value parameter requires deep non-overlap with `^x`.
+    fn G(ref x: C, ^ v: C);
     ```
 
 -   `^any` accepts any place set with compatible mutability, overlapping even

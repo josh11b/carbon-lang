@@ -2474,12 +2474,15 @@ file, `safety_34`).
         requiring a trailing space, which made type-argument uses such as
         `C(^ )` awkward. Refined to match Carbon's
         [symbolic operator whitespace rules](/docs/design/lexical_conventions/symbolic_tokens.md#overview):
-        prefix `^<place-expr>` has no whitespace after `^`, so `^` parses as
-        bare disjoint `^` whenever it is followed by whitespace (disambiguating
-        `p: ^ C*` from `p: ^C*`, and `^ (i32, i32)*` from `^(A, B)`) or
-        immediately by a closing bracket or separator (`,`, `;`, `:`, `)`, `]`,
-        `}` -- allowing `C(^)`, `C(const ^)`, `Core.Str(^)`, and `Pair(^, ^B)`
-        with no trailing space).
+        prefix `^<place-unary-expr>` has no whitespace after `^`, so `^` parses
+        as bare disjoint `^` whenever it is followed by whitespace
+        (disambiguating `p: ^ C*` from `p: ^C*`, and `^ (i32, i32)*` from
+        `^(A, B)`) or immediately by a closing bracket or separator (`,`, `;`,
+        `:`, `)`, `]`, `}` -- allowing `C(^)`, `C(const ^)`, `Core.Str(^)`, and
+        `Pair(^, ^B)` with no trailing space; before postfix `*`, bare disjoint
+        `^` requires an explicit pointee type because `^*` starts prefix
+        dereference and `^ *` violates postfix `*`'s no-leading-whitespace
+        rule).
     -   **Return inclusion sub-decision:** On `2026-02-23`, `zygoloid` and
         `chandlerc` initially leaned toward excluding `^` from default returns
         as a simpler story to explain (while `josh11b` noted including it covers

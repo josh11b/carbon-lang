@@ -545,8 +545,9 @@ distinct instances' `^self` place sets, while keeping containers such as
     evaluation opens a fresh non-escaping existential singleton `^r <= ^S`
     (`^_1 != ^_2` for `*p1` versus `*p2`), instantiating `^self` with `^r` (not
     `^S`) in field types and method signatures. This blocks all four
-    counterexamples, allows single-instance mutation
-    (`let ref r = *p1; r.p = &r.b.Ref();` and `EnqueueTask(ref items.Ref(0))`),
+    counterexamples, allows single-instance mutation (`let ref r = *p1; r.p =
+    &r.b.Ref();` and
+    `let ref c = contexts.Ref(0); c.tasks.PushBack(MakeTask(ref c.count));`),
     permits covariant widening on escape (`^r.b.Elt i32*` to `^S.b.Elt i32*`),
     forbids invariant widening/escape, and respects Gaps #22 and #37 (since
     `^r <= ^S` never proves `^r == ^g1` or `^g1 <= ^r`).
