@@ -959,16 +959,16 @@ before return), while retaining their external place sets, erased external place
 sets, and multiple-ownership (`Core.Rc`) owned place sets:
 
 ```carbon
-fn F[T: type, ^A](^A ref x: C, const ^A ref y: C,
-                  ref z: C, const ref w: C, v: T)
-  -> (^A ref C, const ^A ref C, ref i32, const ref i32);
-// Deduced: `^A = ^(x, y)`, `^default` contains `^z`, `^w`, `^v`.
-// `^A ref C`       -> `^(x, y)`
-// `const ^A ref C` -> `const ^(x, y)`
-// `ref i32`        -> `^(z, w).any` + `v`'s non-`shared` erased external and
-//                     `Core.Rc.owned` sets (const-preserving)
-// `const ref i32`  -> `const ^(z, w).any` + `v`'s non-`shared` erased external
-//                     and `Core.Rc.owned` sets (always-const)
+// Naming `^A` removes `x` from `^default`: `^A ref C` references `^x`, while
+// `ref i32` defaults to `^y.any`.
+fn Separate[^A](^A ref x: C, ref y: C) -> (^A ref C, ref i32);
+
+// On `ref` returns, `^default.any` excludes `v`'s own place while retaining
+// `v`'s non-`shared` erased external and `Core.Rc.owned` sets (const-preserving):
+fn FromRefAndVal[T: type](const ref w: C, v: T) -> ref i32;
+
+// Writing `const` narrows the same `^default.any` constituents to always-const:
+fn ReadFromRefAndVal[T: type](const ref w: C, v: T) -> const ref i32;
 
 // `^default` selects target qualifier mutable (no const-preserving contributor), so
 // `Core.Str`'s always-const external set and `Core.Arc`'s `shared` owned storage

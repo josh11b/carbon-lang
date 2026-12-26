@@ -152,7 +152,9 @@ Landing-target specification docs (`docs/design/safety/*.md`, excluding
     [library_examples.md](../library_examples.md) (while staging updates to
     standard `Core` interfaces that land outside `docs/design/safety/` live in
     [core_interfaces.md](core_interfaces.md)); topic docs elide everything
-    unrelated to the point being made.
+    unrelated to the point being made. Keep examples simple and minimal,
+    preferring multiple small focused examples over one crowded multi-concept
+    example.
 -   **Style precedent, language-level wording, and conciseness:** Verify
     formatting, tone, and reference conventions against `/docs/design/` on
     `trunk` and this checklist rather than mirroring recent working-branch
