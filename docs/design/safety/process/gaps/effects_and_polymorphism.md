@@ -621,7 +621,7 @@ instance-scoped parameterization and require external place-set parameters
 [temporal_safety.md](../../temporal_safety.md#invalidation-rules),
 [temporal_safety.md](../../temporal_safety.md#operations-on-objects-with-invalidated-pointers),
 [library_examples.md](../../library_examples.md#corebuf),
-[test_cases.md](../../test_cases.md#13-monotonic-place-set-widening-across-dynamic-observer-unregistration-and-ignores-destruction).
+[test_cases.md](../../test_cases.md#15-monotonic-place-set-widening-across-dynamic-observer-unregistration-and-ignores-destruction).
 
 Three gaps break `[[ignores(^A)]]`:
 
@@ -654,7 +654,7 @@ Three gaps break `[[ignores(^A)]]`:
     to accept an invalidated `other`.
 
 3.  **Missing container-destructor propagation:** `ObserverList`'s destructor
-    ([test_cases.md](../../test_cases.md#13-monotonic-place-set-widening-across-dynamic-observer-unregistration-and-ignores-destruction))
+    ([test_cases.md](../../test_cases.md#15-monotonic-place-set-widening-across-dynamic-observer-unregistration-and-ignores-destruction))
     destroys `self.list: Core.Buf(^Obs Observer*)` after `^Obs` is invalidated,
     yet `Core.Buf.Destroy` (and `Core.Box`, `Core.Optional`, `Core.HeapArray`,
     `Matrix`, `RingBuffer`, `Core.Rc`, `Core.Arc`) has no conditional

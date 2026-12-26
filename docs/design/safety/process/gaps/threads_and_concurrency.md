@@ -707,7 +707,7 @@ extending to linear types).
 [data_race_safety.md](../../data_race_safety.md#lock-constraints-acquirerelease-effects-deadlocks-and-reentrancy),
 [data_race_safety.md](../../data_race_safety.md#preventing-data-races-on-corerc),
 [library_examples.md](../../library_examples.md#corethreadguard-and-coremutex),
-[test_cases.md](../../test_cases.md#16-shared-place-sets-versus-the-unstructured-shared-effect).
+[test_cases.md](../../test_cases.md#23-shared-place-sets-versus-the-unstructured-shared-effect).
 
 Four related concurrency and temporal-safety holes arise around `shared` views
 and `guarded` variables:
@@ -769,7 +769,7 @@ types, and remove the acquisition-time filter from `Unlock()`.
 -   **Invalidate and enforce whole-lifetime exclusivity on all `shared` views:**
     Forming any `shared` view (such as `shared ref s` or
     `SharedHolder(shared ^x)` in
-    [test_cases.md](../../test_cases.md#16-shared-place-sets-versus-the-unstructured-shared-effect))
+    [test_cases.md](../../test_cases.md#23-shared-place-sets-versus-the-unstructured-shared-effect))
     on a non-`shared` object must enforce `shared` versus non-`shared` mutual
     exclusivity for the entire live duration of the `shared` view -- not only on
     structs containing `guarded` fields (otherwise

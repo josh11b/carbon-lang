@@ -30,7 +30,7 @@ topic files under `gaps/` to keep open-gap context compact. See
 [decisions/initialization.md](../../decisions/initialization.md#directional-coremaybeunformedt-conversions-and-pr-7640-alignment),
 [decisions/capabilities.md](../../decisions/capabilities.md#corecppcompatconstt-as-a-type-with-structural-corecppcompatnonconst),
 and
-[test_cases.md](../../test_cases.md#19-directional-adapter-compatibility-corecppcompatconst-and-voidbase-widening).
+[test_cases.md](../../test_cases.md#26-directional-adapter-compatibility-corecppcompatconst-and-voidbase-widening).
 
 **Affected docs:**
 [places.md](../../places.md#type-compatibility-and-aas-t),
@@ -185,7 +185,7 @@ separate valid `^B <= ^A` so `other` does not inherit `^A`'s invalidation.
     (Design 2c):** Under Design 2c
     ([places.md](../../places.md#explicit-place-set-parameters-and-arguments),
     [decisions/places_and_place_sets.md](../../decisions/places_and_place_sets.md#packaging-type-with-place-set-parameters-and-pointer-parameter-mutability),
-    [test_cases.md](../../test_cases.md#24-design-2c-explicit-versus-implicit-named-place-set-mutability)),
+    [test_cases.md](../../test_cases.md#17-explicit-versus-implicit-named-place-set-mutability)),
     explicitly declared place-set parameters (`[^A]`, `class C(^Elt of T)`, and
     `impl` headers) follow the uniform type-expression rule everywhere (`^A`
     carries `^A`'s own mutability, `const ^A` is always-const).
@@ -210,7 +210,7 @@ separate valid `^B <= ^A` so `other` does not inherit `^A`'s invalidation.
 [cpp_interop.md](../../cpp_interop.md#translating-c-types-and-signatures),
 [decisions/alias_tracking.md](../../decisions/alias_tracking.md#restricting-inner-pointer-covariance-to-always-const-outer-indirections),
 and
-[test_cases.md](../../test_cases.md#26-omitted-const-in-writable-positions-parameter-any-desugaring-c17-projection-and-always-const-covariance).
+[test_cases.md](../../test_cases.md#19-inner-pointer-covariance-strictly-behind-always-const-layers).
 
 **Affected docs:**
 [alias_tracking.md](../../alias_tracking.md#variance-and-implicit-conversions),
@@ -247,8 +247,9 @@ and non-null imported C++ `const T* _Nonnull const* _Nonnull` stay covariant).
 [decisions/places_and_place_sets.md](../../decisions/places_and_place_sets.md#promoting-deduced-const-preserving-parameters-and-omitted-const-class-arguments),
 [decisions/places_and_place_sets.md](../../decisions/places_and_place_sets.md#place-set-shortcuts-implicit-introduction-disjoint-caret-any-member-shorthand),
 [decisions/cpp_interop_and_permissive_mode.md](../../decisions/cpp_interop_and_permissive_mode.md#projecting-const-preserving-carbon-apis-to-c17),
-and
-[test_cases.md](../../test_cases.md#26-omitted-const-in-writable-positions-parameter-any-desugaring-c17-projection-and-always-const-covariance).
+and [test_cases.md](../../test_cases.md#11-parameter-any-desugaring)
+([#18](../../test_cases.md#18-omitted-const-in-writable-parameter-positions-and-per-slot-return-const),
+[#29](../../test_cases.md#29-const-preserving-c17-monotone-overload-projection)).
 
 **Resolution (`2026-12-23` to `2026-12-26`):**
 

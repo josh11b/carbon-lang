@@ -13,7 +13,7 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 -   [Overview](#overview)
 -   [Ownership and multiple ownership](#ownership-and-multiple-ownership)
     -   [1. `Core.Rc` and `Core.Arc` destruction must invalidate `^Q.any`](#1-corerc-and-corearc-destruction-must-invalidate-qany)
-        -   [Rule change](#rule-change)
+        -   [Rule](#rule)
         -   [Case 1a: `Core.Rc` holding a `disjoint owned` container or nested `Core.Rc`](#case-1a-corerc-holding-a-disjoint-owned-container-or-nested-corerc)
         -   [Case 1b: `Core.Arc` holding a `disjoint owned` container with a non-copying `val` binding](#case-1b-corearc-holding-a-disjoint-owned-container-with-a-non-copying-val-binding)
         -   [Case 1c: Payload destructor mutating an external owner (untyped `^Q` erased external sets)](#case-1c-payload-destructor-mutating-an-external-owner-untyped-q-erased-external-sets)
@@ -42,44 +42,44 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
         -   [Case 9k: Earlier flow-sensitive local pointing to a later local (valid)](#case-9k-earlier-flow-sensitive-local-pointing-to-a-later-local-valid)
         -   [Case 9l: Sibling-field self-reference (valid)](#case-9l-sibling-field-self-reference-valid)
         -   [Case 9m: Pure `unsafe owned` `abstract` `Core.Rc` cycles (valid)](#case-9m-pure-unsafe-owned-abstract-corerc-cycles-valid)
+    -   [10. Terse `=>` return extended-type inference](#10-terse--return-extended-type-inference)
+    -   [11. Parameter `^any` desugaring](#11-parameter-any-desugaring)
 -   [Mutability, aliasing, and temporal safety](#mutability-aliasing-and-temporal-safety)
-    -   [10. Aliased mutable container and element references, interleaved value borrows, and cross-type `^default` overlap](#10-aliased-mutable-container-and-element-references-interleaved-value-borrows-and-cross-type-default-overlap)
-    -   [11. Distributive `val`-return field projections and disjoint `const ref self` getters](#11-distributive-val-return-field-projections-and-disjoint-const-ref-self-getters)
-    -   [12. Sibling-field non-invalidation across a mutating `ref self` method](#12-sibling-field-non-invalidation-across-a-mutating-ref-self-method)
-    -   [13. Monotonic place-set widening across dynamic observer unregistration and `[[ignores]]` destruction](#13-monotonic-place-set-widening-across-dynamic-observer-unregistration-and-ignores-destruction)
+    -   [12. Aliased mutable container and element references, interleaved value borrows, and cross-type `^default` overlap](#12-aliased-mutable-container-and-element-references-interleaved-value-borrows-and-cross-type-default-overlap)
+    -   [13. Distributive `val`-return field projections and disjoint `const ref self` getters](#13-distributive-val-return-field-projections-and-disjoint-const-ref-self-getters)
+    -   [14. Sibling-field non-invalidation across a mutating `ref self` method](#14-sibling-field-non-invalidation-across-a-mutating-ref-self-method)
+    -   [15. Monotonic place-set widening across dynamic observer unregistration and `[[ignores]]` destruction](#15-monotonic-place-set-widening-across-dynamic-observer-unregistration-and-ignores-destruction)
+    -   [16. Deduced place-set promotion, omitted `const` in non-writable parameters, and qualifier-only `.any` narrowing](#16-deduced-place-set-promotion-omitted-const-in-non-writable-parameters-and-qualifier-only-any-narrowing)
+    -   [17. Explicit versus implicit named place-set mutability](#17-explicit-versus-implicit-named-place-set-mutability)
+    -   [18. Omitted `const` in writable parameter positions and per-slot return `const`](#18-omitted-const-in-writable-parameter-positions-and-per-slot-return-const)
+    -   [19. Inner-pointer covariance strictly behind always-const layers](#19-inner-pointer-covariance-strictly-behind-always-const-layers)
 -   [Generics, specialization, and safety effects](#generics-specialization-and-safety-effects)
-    -   [14. Checked generics, `final impl`, and specialization changing returned place sets](#14-checked-generics-final-impl-and-specialization-changing-returned-place-sets)
-    -   [15. Blanket `impl` and specialization safety effects on private owned fields](#15-blanket-impl-and-specialization-safety-effects-on-private-owned-fields)
+    -   [20. Checked generics, `final impl`, and specialization changing returned place sets](#20-checked-generics-final-impl-and-specialization-changing-returned-place-sets)
+    -   [21. Blanket `impl` and specialization safety effects on private owned fields](#21-blanket-impl-and-specialization-safety-effects-on-private-owned-fields)
+    -   [22. Standard `Core` interface safety: `Core.ExtReturn`, two-tier `Core.DestroyPrimitive` / `Core.Destroy`, and `Core.Move`](#22-standard-core-interface-safety-coreextreturn-two-tier-coredestroyprimitive--coredestroy-and-coremove)
 -   [Data-race safety and threads](#data-race-safety-and-threads)
-    -   [16. `shared` place sets versus the unstructured `shared` effect](#16-shared-place-sets-versus-the-unstructured-shared-effect)
-    -   [17. `Core.Destroy`-on-send invalidating already-`shared` origin-thread references](#17-coredestroy-on-send-invalidating-already-shared-origin-thread-references)
+    -   [23. `shared` place sets versus the unstructured `shared` effect](#23-shared-place-sets-versus-the-unstructured-shared-effect)
+    -   [24. `Core.DestroyPrimitive`-on-send invalidating already-`shared` origin-thread references](#24-coredestroyprimitive-on-send-invalidating-already-shared-origin-thread-references)
 -   [Place-set syntax and parsing](#place-set-syntax-and-parsing)
-    -   [18. No top-level whitespace in `^` place expressions](#18-no-top-level-whitespace-in--place-expressions)
+    -   [25. No top-level whitespace in `^` place expressions](#25-no-top-level-whitespace-in--place-expressions)
 -   [Adapter compatibility and `VoidBase*` widening](#adapter-compatibility-and-voidbase-widening)
-    -   [19. Directional adapter compatibility, `Core.CppCompat.Const`, and `VoidBase*` widening](#19-directional-adapter-compatibility-corecppcompatconst-and-voidbase-widening)
-    -   [20. Three-state initialization tracking, `Core.AssignToUnformedWith`, single-layer `Core.MaybeUnformed`, and typed `init`](#20-three-state-initialization-tracking-coreassigntounformedwith-single-layer-coremaybeunformed-and-typed-init)
--   [Terse `=>` returns](#terse--returns)
-    -   [21. Terse `=>` return extended-type inference](#21-terse--return-extended-type-inference)
--   [Initialization hardening](#initialization-hardening)
-    -   [22. Flow-sensitive initialization hardening sites](#22-flow-sensitive-initialization-hardening-sites)
--   [Place-set mutability promotion and qualifier-only `.any`](#place-set-mutability-promotion-and-qualifier-only-any)
-    -   [23. Unified B2 promotion, omitted `const` in non-writable parameters, and qualifier-only `.any` narrowing](#23-unified-b2-promotion-omitted-const-in-non-writable-parameters-and-qualifier-only-any-narrowing)
-    -   [24. Design 2c: explicit versus implicit named place-set mutability](#24-design-2c-explicit-versus-implicit-named-place-set-mutability)
--   [Standard `Core` interfaces and safety effects](#standard-core-interfaces-and-safety-effects)
-    -   [25. Coordinated `Core` interface safety: `Core.ExtReturn`, two-tier `Core.DestroyPrimitive` / `Core.Destroy`, and `Core.Move`](#25-coordinated-core-interface-safety-coreextreturn-two-tier-coredestroyprimitive--coredestroy-and-coremove)
--   [Writable omitted `const`, parameter `^any`, C++17 projection, and inner-pointer covariance](#writable-omitted-const-parameter-any-c17-projection-and-inner-pointer-covariance)
-    -   [26. Omitted `const` in writable positions, parameter `^any` desugaring, C++17 projection, and always-const covariance](#26-omitted-const-in-writable-positions-parameter-any-desugaring-c17-projection-and-always-const-covariance)
+    -   [26. Directional adapter compatibility, `Core.CppCompat.Const`, and `VoidBase*` widening](#26-directional-adapter-compatibility-corecppcompatconst-and-voidbase-widening)
+-   [Initialization](#initialization)
+    -   [27. Three-state initialization tracking, `Core.AssignToUnformedWith`, single-layer `Core.MaybeUnformed`, typed `init`, and non-local `var` defaults](#27-three-state-initialization-tracking-coreassigntounformedwith-single-layer-coremaybeunformed-typed-init-and-non-local-var-defaults)
+    -   [28. Flow-sensitive initialization hardening sites](#28-flow-sensitive-initialization-hardening-sites)
+-   [C++ interoperability](#c-interoperability)
+    -   [29. Const-preserving C++17 monotone overload projection](#29-const-preserving-c17-monotone-overload-projection)
 
 <!-- tocstop -->
 
 ## Overview
 
-This document collects representative test cases that motivate Carbon's memory
-safety design changes, soundness fixes, and corner-case rules not already
-illustrated in the main design documents. Each entry records the rule under
-test, minimal examples that must be rejected (`❌ Error`) or accepted (`✅`),
-and a concise explanation linking to the corresponding design documents,
-decisions, or safety units.
+This document collects representative test cases exercising Carbon's memory
+safety rules, soundness invariants, and corner cases not already illustrated in
+the main design documents. Each entry records the rule under test, minimal
+examples that must be rejected (`❌ Error`) or accepted (`✅`), and a concise
+explanation linking to the corresponding design documents, decisions, or safety
+units.
 
 ## Ownership and multiple ownership
 
@@ -92,12 +92,12 @@ decisions, or safety units.
 [data_race_safety.md](data_race_safety.md#corearc),
 [places.md](places.md#erased-external-place-sets-and-xany).
 
-#### Rule change
+#### Rule
 
--   Changed `Core.Rc(T, ^Q)` and `Core.Arc(T, ^Q)`'s `Core.DestroyPrimitive.Op`
-    effect from `invalidate(^Q)` to `invalidate(^Q.any)`.
--   Resolved untyped `^A`'s erased external place sets (inside `^A.any`) to
-    include all external place sets of places in an untyped place set `^A`.
+-   `Core.Rc(T, ^Q)` and `Core.Arc(T, ^Q)`'s `Core.DestroyPrimitive.Op` effect
+    is `invalidate(^Q.any)`.
+-   Untyped `^A`'s erased external place sets (inside `^A.any`) include all
+    external place sets of places in `^A`.
 
 #### Case 1a: `Core.Rc` holding a `disjoint owned` container or nested `Core.Rc`
 
@@ -117,7 +117,6 @@ fn RcHoldingBufUaf() {
     p = &r->Ref(0);
   }  // Destroys `r`, freeing `buf(i32)`'s heap buffer.
   // ❌ Error: `invalidate(^DefaultRcPlaceSet.any)` invalidated `p`.
-  // Under bare `invalidate(^Q)`, `p` stayed valid -> heap use-after-free.
   Core.Print(*p);
 }
 
@@ -134,7 +133,6 @@ fn NestedRcUaf() {
     p = &(**outer);
   }  // Destroys `outer` (`invalidate(^G1.any)`), dropping `inner` and freeing `42`.
   // ❌ Error: `^G1.any` expands into `^G1.owned.any`, which includes `^G2`.
-  // Under bare `invalidate(^G1)`, `p` stayed valid -> heap use-after-free.
   Core.Print(*p);
 }
 ```
@@ -161,9 +159,8 @@ fn ArcHoldingBufValUaf(var a: Core.Arc(buf(Big))) {
   // Applies `Core.Arc`'s `Core.DestroyPrimitive` effect on the origin thread;
   // the worker thread may drop the last reference and free `buf(Big)`'s data.
   CreateThread(fn [~a] => ConsumeArc(~a));
-  // ❌ Error: `invalidate(^DefaultArcPlaceSet.any)` invalidated `v`.
-  // Under bare `invalidate(^Q)`, `^DefaultArcPlaceSet.Elts` did not overlap
-  // `^DefaultArcPlaceSet`, leaving `v` valid -> cross-thread use-after-free.
+  // ❌ Error: `invalidate(^DefaultArcPlaceSet.any)` invalidated `v`
+  // (`^DefaultArcPlaceSet.Elts` is covered by `^DefaultArcPlaceSet.owned.any`).
   Core.Print(v.data[0]);
 }
 ```
@@ -200,18 +197,16 @@ fn RcExternalOwnerDestructorUaf() {
 }
 ```
 
-_(Note: two-tier `Core.DestroyPrimitive` / `Core.Destroy` now resolves
-destructor effect propagation for external-owner types such as `ClearOnDrop`
-(see
-[Test 25](#25-coordinated-core-interface-safety-coreextreturn-two-tier-coredestroyprimitive--coredestroy-and-coremove)),
+_(Note: two-tier `Core.DestroyPrimitive` / `Core.Destroy` handles destructor
+effect propagation for external-owner types such as `ClearOnDrop` (see
+[Test 22](#22-standard-core-interface-safety-coreextreturn-two-tier-coredestroyprimitive--coredestroy-and-coremove)),
 while concrete `^x.any` generic substitution and updating `library_examples.md`
 container constraints remain tracked in
 [places_and_mutability.md](process/gaps/places_and_mutability.md#17-concrete-xany-excludes-explicit-external-place-sets-during-destruction-and-generic-returns).)_
 
 #### Preserved valid cases
 
-Broadening `invalidate(^Q)` to `invalidate(^Q.any)` must still preserve two
-properties:
+`invalidate(^Q.any)` preserves two key properties:
 
 1.  **Surviving handles remain valid:** Because `^Q` is an `unsafe owned`
     place-set parameter, `invalidate(^Q.any)` does not invalidate `self.data` in
@@ -233,8 +228,8 @@ fn RcPreservedValidCases() {
   if (true) {
     var r2: Core.Rc(ElemPtr(^items.Elts)) = r1;
   }  // Emits `invalidate(^DefaultRcPlaceSet.any)`.
-  // Valid: `r1` survives because `^DefaultRcPlaceSet` is `unsafe owned`.
-  // Valid: `p` survives because `^items.Elts` has no `.owned` storage to
+  // ✅ Valid: `r1` survives because `^DefaultRcPlaceSet` is `unsafe owned`.
+  // ✅ Valid: `p` survives because `^items.Elts` has no `.owned` storage to
   // invalidate.
   Core.Print(*p + *(r1->ptr));
 }
@@ -244,14 +239,13 @@ fn RcPreservedValidCases() {
 
 When `Core.Rc` or `Core.Arc` drops its reference count to zero,
 `Allocator.Delete(self.data)` runs `T`'s destructor recursively on `T`'s fields
-and owned subobjects. Bare `invalidate(^Q)` only invalidated places overlapping
-`^Q` directly -- covering `^Q`, its fields, and `may_overlap owned` members of
-`T`, while missing:
+and owned subobjects. Bare `invalidate(^Q)` would cover only `^Q`, its fields,
+and `may_overlap owned` members of `T`, missing:
 
 1.  **`^Q.owned.any`:** `disjoint owned` storage owned by `T` (Case 1a and
     Case 1b) does not overlap `^Q` by definition, so unowned pointers and
-    non-copying `val` borrows into inner containers or nested `Core.Rc`s escaped
-    invalidation.
+    non-copying `val` borrows into inner containers or nested `Core.Rc`s require
+    `.owned.any` invalidation.
 2.  **`^Q`'s erased external place sets:** Untyped `^Q` does not name external
     place sets held by `T`. Including all external place sets of places in an
     untyped place set `^A` inside `^A.any` lets `invalidate(^Q.any)` reach
@@ -259,7 +253,7 @@ and owned subobjects. Bare `invalidate(^Q)` only invalidated places overlapping
     mutable-owner gating keeps non-owning element pointers
     (`ElemPtr(^items.Elts)`) from falsely invalidating their backing container.
 
-Changing `Core.DestroyPrimitive.Op` to `invalidate(^Q.any)` aligns
+Emitting `invalidate(^Q.any)` from `Core.DestroyPrimitive.Op` aligns
 multiple-ownership destruction with single-ownership destruction (`Core.Box`,
 `Core.Buf`, `Core.HeapArray`, and scope exit all emit `.any`). Developers who
 want isolation from the shared default `^DefaultRcPlaceSet.any` or
@@ -708,7 +702,7 @@ fn DeductionFlowBeforeInvariantError() {
 **Explanation:** Giving the flow case precedence over the invariant case allows
 `F2(p1, ref p3, p2)` to widen flow-sensitive `p3` across variant siblings, while
 preserving order-independent checking for invariant static parameters (`F4` in
-pass 1 and `F3`/`F4` in pass 2).
+the typecheck pass and `F3`/`F4` in the flow-check pass).
 
 ### 9. Acyclicity across forward-declared and flow-sensitive place sets
 
@@ -723,7 +717,7 @@ pass 1 and `F3`/`F4` in pass 2).
 [units/safety_52_rc_ref-counted_ownership.md](units/safety_52_rc_ref-counted_ownership.md).
 
 Forward-declared and flow-sensitive place sets share one acyclicity check
-enforced across declarations, assignments, joins, pass-2 expansions, and
+enforced across declarations, assignments, joins, flow-check expansions, and
 `move`/`mix` updates: (1) no place `x` may carry an unowned external place-set
 argument targeting `x`, an ancestor of `x`, or a descendant of `x`; and (2) no
 dependency cycle may contain an unowned reference edge (including unowned
@@ -1082,9 +1076,283 @@ fn AbstractRcCycleOk() {
 }
 ```
 
+### 10. Terse `=>` return extended-type inference
+
+**Affected docs and decisions:**
+[places.md](places.md#terse--returns),
+[places.md](places.md#value-returns),
+[flow_sensitivity.md](flow_sensitivity.md#auto-deduction),
+[decisions/places_and_place_sets.md](decisions/places_and_place_sets.md#terse--return-extended-type-inference).
+
+Terse `=>` functions and lambdas determine their return `Core.ExtType` (category
+and place set) from the expression after `=>`, normalizing durable entire
+references to `ref`, decaying ephemeral references to `var`, omitting borrow
+place sets on copying `val` returns, and recursively checking lifetime validity
+and public place-set visibility:
+
+```carbon
+class D {
+  value_rep = const ref;
+  var n: i32;
+}
+
+class Holder {
+  value_rep = const ref;
+  var d: D;
+  var count: i32;
+}
+
+class Row {
+  let ^Sum of i32;
+  fn CachedSum(const ref self) -> const ^self.Sum ref i32 { return self.sum_; }
+  // ✅ Private terse method may infer a private field's place set.
+  private fn PrivateCell(const ref self) => self.cell_;
+  // ✅ Copying `val` field carries no place set.
+  fn Tag(self) => self.tag_;
+
+  private var cell_: i32;
+  private ^Sum var sum_: i32;
+  private var tag_: i32;
+}
+
+class BadRow {
+  // ❌ Error: public `=>` method cannot infer private place set `^self.cell_`.
+  fn BadCell(const ref self) => self.cell_;
+  // ❌ Error: recursive visibility check rejects leaked private `^self.cell_`
+  // inside a returned closure.
+  fn BadMakeGetter(const ref self) => fn [const ref self] => self.cell_;
+
+  private var cell_: i32;
+}
+
+fn MakePair() -> (i32, i32);
+fn MakeBox() -> box(D);
+fn MakeBuf() -> buf(i32);
+fn UseValue[T: type](v: T);
+fn TakeDisjoint(^ ref a: i32, ref b: i32);
+
+// Valid inferred extended return types:
+fn Add(a: i64, b: i64) => a + b;                       // `-> i64` (`var i64`)
+fn IdVal(x: i32) => x;                                 // `-> val i32` (empty `^default` OK)
+fn IdRef(ref x: i32) => x;                             // `-> ^x ref i32` (mutable)
+fn First(const ref a: i32, const ref b: i32) => a;     // `-> ^a ref i32` (const-preserving)
+fn Sum(const ref r: Row) => r.CachedSum();             // `-> const ^r.Sum ref i32`
+fn PassShared(shared ref a: Core.AtomicInt(32)) => a;  // `-> shared ^a ref Core.AtomicInt(32)`
+fn AddrOf(ref x: i32) => &x;                           // `-> val ^x i32*` (no borrow of `x`)
+fn GetD(h: Holder) => h.d;                             // `-> ^h.d val D` (borrows `^h.d`)
+fn Echo[T: type](x: T) => x;                           // `-> ^x val T` (generic borrow)
+fn PickRef(c: bool, const ref a: i32, const ref b: i32)
+    => *(if c then &a else &b);                        // `-> ^(a, b) ref i32`
+fn FirstOfTemp() => MakePair().0;                      // `-> i32` (ephemeral decays to `var`)
+
+// Rejected dangling inferred place sets:
+// ❌ Error: `^x` is a `var` parameter destroyed on return.
+fn BadVar(var x: i32) => x;
+// ❌ Error: `&x` carries `^x` of destroyed `var` parameter.
+fn BadVarAddr(var x: i32) => &x;
+// ❌ Error: recursive tuple check rejects dangling `^b`.
+fn BadTuple(ref a: i32, var b: i32) => (a, b);
+// ❌ Error: borrowed `val` return references temporary `box(D)` storage.
+fn BadTempVal() => MakeBox().Val();
+// ❌ Error: returned `Core.View` carries temporary `buf(i32)` storage.
+fn BadTempSlice() => MakeBuf().ValueSpan();
+
+fn CallersOk(var row: Row) {
+  var x: i32 = 1;
+  var y: i32 = 2;
+  let ref rx: i32 = First(ref x, ref y);
+  // ✅ `First` inferred `^a`, not `^default.any`, so `rx` is disjoint from `y`.
+  TakeDisjoint(ref rx, ref y);
+
+  // ✅ `AddrOf` returns copying `val ^x i32*` with no immutable borrow of `x`,
+  // so `x` stays mutable while `let` binding `px` is live.
+  let px: auto = AddrOf(ref x);
+  *px = 5;
+  UseValue(px);
+
+  let const ref ok_sum: i32 = Sum(ref row);  // ✅
+  let _: i32 = row.Tag();                    // ✅
+  let _: i32 = FirstOfTemp();                // ✅ Ephemeral decayed to `var`.
+
+  var h: Holder = {.d = {.n = 1}, .count = 0};
+  let d: D = GetD(h);
+  h.count += 1;  // ✅ Sibling field `h.count` stays mutable.
+  UseValue(d);
+  h.d.n = 2;     // ✅ Mutable again after `d`'s last use.
+
+  // ✅ Flow-sensitive local pointer captured by a local `=>` function or lambda:
+  // typecheck pass infers `ref i32`; flow-check pass tracks `^x`.
+  var p: i32* = &x;
+  fn DerefP[p]() => *p;
+  DerefP() = 6;
+  let f: auto = fn [p] => *p;
+  f() = 7;
+}
+
+fn BadFirstAliasesX() {
+  var x: i32 = 1;
+  var y: i32 = 2;
+  let ref rx: i32 = First(ref x, ref y);
+  // ❌ Error: `rx` aliases `^x`.
+  TakeDisjoint(ref rx, ref x);
+}
+
+fn BadSumAlwaysConst(var row: Row) {
+  // ❌ Error: `Sum` preserves always-const from `CachedSum`.
+  let ref bad_sum: i32 = Sum(ref row);
+}
+
+fn BadGetDMutateBorrowedField() {
+  var h: Holder = {.d = {.n = 1}, .count = 0};
+  let d: D = GetD(h);
+  // ❌ Error: `GetD` inferred `^h.d val D`, immutably borrowing `h.d`.
+  h.d.n = 2;
+  UseValue(d);
+}
+```
+
+**Explanation:** Inferring both category and place set on `=>` keeps narrow
+return aliasing (`First`), always-const preservation (`Sum`),
+immutable-borrow tracking (`GetD`), and two-pass flow-sensitive captures
+(`DerefP`, `fn [p] => *p`). Ephemeral references (`MakePair().0`) decay to
+`var`, copying `val` returns (`IdVal`, `AddrOf`) omit borrow place sets, and
+recursive lifetime and public-visibility checks reject dangling `var`/temporary
+returns and leaked private place sets (`BadCell`, `BadMakeGetter`).
+
+### 11. Parameter `^any` desugaring
+
+**Affected docs and decisions:**
+[places.md](places.md#disjoint--and-overlapping-any-in-parameters),
+[decisions/places_and_place_sets.md](decisions/places_and_place_sets.md#place-set-shortcuts-implicit-introduction-disjoint-caret-any-member-shorthand),
+[process/gaps/resolved.md](process/gaps/resolved.md#67-place-set-mutability-const-preserving-c-reverse-interop-and-parameter-any-contradictions).
+
+Each occurrence of `[const | shared] ^any` in a function parameter list desugars
+to a fresh anonymous deduced parameter `^_i` mirroring parameter-default
+mutability, excluded from `^default` (while included in explicit return `^any`),
+and symmetrically overlapping other parameters (including bare `^`) while
+respecting enclosing class non-overlap preconditions, value-parameter immutable
+borrows, `var` `disjoint owned` storage, and `shared` exclusivity:
+
+```carbon
+class BigVal {
+  value_rep = const ref;
+  var n: i32;
+}
+class Pair(^A of i32, ^B of i32) {
+  var a: ^A i32*;
+  var b: ^B i32*;
+}
+class RingQueue(^Elt mutable of T: type) {}
+
+fn ZeroAnySlice(s: Core.Slice(^any i32)) { s.Ref(0) = 0; }  // ✅ Mutable `^_1`.
+fn ReadAnySlice(s: Core.Slice(const ^any i32)) -> i32 { return s.Ref(0); }  // ✅ Const-preserving.
+fn KeepCtx(ref ctx: i32, s: Core.Slice(const ^any i32)) -> ref i32 {
+  Core.Print(s.Ref(0));
+  return ctx;  // ✅ `^any` excluded from `^default`, so `-> ref i32` promotes to mutable.
+}
+// ❌ Error: `^any` is excluded from `^default`, leaving `-> i32*` empty.
+fn BadDefaultFromAny(p: ^any i32*) -> i32* { return p; }
+fn EchoAny(p: const ^any i32*) -> ^any i32* { return p; }  // ✅ Included in return `^any`.
+
+fn FirstOfPair[^C](p: Pair(^C, ^any), ref z: i32, ^ ref w: i32) -> ^C i32* {
+  // ✅ `Pair(^C, ^any)` keeps `^_1` disjoint from `^C` while overlapping `^z`/`^w`.
+  return p.a;
+}
+fn AnyPair(p: Pair(^any, ^any), ^ ref z: i32) -> i32 {
+  return *p.a + *p.b + z;  // ✅ `^_1` disjoint from `^_2`; both may overlap `^z`.
+}
+
+fn BreakValBorrow(v: BigVal, p: ^any BigVal*) {
+  p->n = 42;
+  Core.Assert(v.n == 0);
+}
+fn ReadValBorrow(v: BigVal, p: const ^any BigVal*) -> i32 { return v.n + p->n; }
+
+fn BreakVarOwnedAny(var b: box(i32), p: ^any i32*) -> i32 {
+  b = box(i32).Make(0);  // Emits `invalidate(^b.Elt.any)`.
+  // ❌ Error: `^_1` may overlap `disjoint owned ^b.Elt` moved into `var b`.
+  return *p;
+}
+fn BreakVarOwnedReturn(var b: box(i32), p: ^any i32*) -> ^any i32* {
+  // ❌ Error: `p` may point into `^b.Elt`, destroyed when `var b` exits.
+  return p;
+}
+
+fn BreakDisjointAny(^ ref x: box(i32), p: ^any i32*) invalidate(^x.Elt.any) {
+  x = box(i32).Make(2);
+  // ❌ Error: `^any` symmetrically overlaps bare `^`, so `x`'s invalidation
+  // invalidates `p`.
+  Core.Print(*p);
+}
+
+fn SafeVarDirectAny(var x: i32, p: ^any i32*) -> ^any i32* {
+  x = 1;
+  // ✅ Positive control: `^any` does not overlap `var x`'s direct storage.
+  return p;
+}
+
+fn ClearArcBuf(ref b: Core.Buf(Core.Arc(i32)), shared ^any ref y: i32)
+    invalidate(^b.Elts.any) {
+  b.Clear();
+  // ❌ Error: `shared ^_1` may overlap `Core.Arc`'s `shared` storage in `^b.Elts.any`.
+  Core.Print(y);
+}
+fn PushIntBuf(ref b: Core.Buf(i32), shared ^any ref y: i32)
+    invalidate(^b.Elts) {
+  b.PushBack(1);
+  Core.Print(y);  // ✅ Non-`shared` `^b.Elts` cannot overlap `shared ^_1`.
+}
+
+// ❌ Error: `^any` forbidden in locals, `abstract ^any`, and
+// `mutable`-declared class params with `const ^any`:
+fn BadLocalAny(ref x: i32) { var p: ^any i32* = &x; }
+fn BadAbstractAny(var r: Core.Rc(i32, abstract ^any));
+fn BadConstMutClass(q: RingQueue(const ^any u8));
+
+fn TestParamAnyOk(ref ctx: i32) {
+  var buf_vals: Core.Buf(i32) = (1, 2);
+  var ms: Core.Slice(^buf_vals.Elts i32) = buf_vals.AsSlice();
+  var cs: Core.Slice(const ^buf_vals.Elts i32) = ms.AsConst();
+  ZeroAnySlice(ms);  // ✅
+  ReadAnySlice(ms);  // ✅ Const-preserving `const ^any`.
+  ReadAnySlice(cs);  // ✅
+  let ref rctx: i32 = KeepCtx(ref ctx, cs);  // ✅ Mutable `ref i32`.
+  rctx = 3;
+
+  var b: BigVal = {.n = 0};
+  ReadValBorrow(b, &b);  // ✅ Read-only `const ^any` may overlap `b`.
+
+  var x: i32 = 1;
+  var y: i32 = 2;
+  var pair: Pair(^x, ^y) = {.a = &x, .b = &y};
+  let px: ^x i32* = FirstOfPair(pair, ref y, ref y);  // ✅ `^_1` overlaps `z`/`w`.
+  Core.Print(*px);
+}
+
+fn BadZeroConstAnySlice() {
+  var buf_vals: Core.Buf(i32) = (1, 2);
+  var cs: Core.Slice(const ^buf_vals.Elts i32) = buf_vals.AsSlice().AsConst();
+  // ❌ Error: bare `^any` is mutable.
+  ZeroAnySlice(cs);
+}
+
+fn BadMutAnyValBorrow() {
+  var b: BigVal = {.n = 0};
+  // ❌ Error: mutable `^any` overlaps immutably borrowed `b`.
+  BreakValBorrow(b, &b);
+}
+```
+
+**Explanation:** Desugaring parameter `^any` to fresh overlapping `^_i` excluded
+from `^default` keeps `KeepCtx` mutable and `Pair(^C, ^any)` ergonomic while
+blocking use-after-free and borrow violations through immutably borrowed values
+(`BreakValBorrow`), bare-`^` parameters (`BreakDisjointAny`), moved-in `var`
+`disjoint owned` storage (`BreakVarOwnedAny`, `BreakVarOwnedReturn`), and
+`Core.Arc` `shared` storage (`ClearArcBuf`).
+
 ## Mutability, aliasing, and temporal safety
 
-### 10. Aliased mutable container and element references, interleaved value borrows, and cross-type `^default` overlap
+### 12. Aliased mutable container and element references, interleaved value borrows, and cross-type `^default` overlap
 
 **Affected docs and units:**
 [alias_tracking.md](alias_tracking.md#overlap-and-default-aliasing),
@@ -1142,8 +1410,8 @@ fn BubbleSort[T: IntContainer](ref v: T) {
 }
 
 // Struct bundling container and element pointers with two overlapping place-set
-// parameters (a single `^A` with `^A.any i32*` would violate Gap #43's wrapper
-// ban for owning containers; `[[may_overlap]]` depth is an open question in
+// parameters (a single `^A` with `^A.any i32*` would tie an unowned element
+// pointer to its own owner; `[[may_overlap]]` depth is an open question in
 // `alias_tracking.md#overlap-constraints`):
 class BubbleParams(^A of T: IntContainer, ^B of i32) [[may_overlap(^A, ^B)]] {
   var v: ^A T*;
@@ -1191,7 +1459,7 @@ and `i32`), unannotated parameters in `^default` may overlap, so combining a
 value parameter with a mutable `ref` requires non-overlap (`^` or distinct
 locals).
 
-### 11. Distributive `val`-return field projections and disjoint `const ref self` getters
+### 13. Distributive `val`-return field projections and disjoint `const ref self` getters
 
 **Affected docs and units:**
 [mutability.md](mutability.md#immutable-borrows-and-value-acquisition),
@@ -1331,7 +1599,7 @@ and overlapping `^v.any` `v.MDefault()`). Whether calling `v.M()` _during_
 flow-sensitively remains an open question in
 [mutability.md](mutability.md#immutable-borrows-and-value-acquisition).
 
-### 12. Sibling-field non-invalidation across a mutating `ref self` method
+### 14. Sibling-field non-invalidation across a mutating `ref self` method
 
 **Affected docs and units:**
 [temporal_safety.md](temporal_safety.md#invalidation-rules),
@@ -1375,7 +1643,7 @@ store `i32`, public aliases `^AElts` and `^VElts` preserve field-level
 non-overlap across encapsulation boundaries so `invalidate(^c.VElts)`
 invalidates only `pb` and preserves `pa`.
 
-### 13. Monotonic place-set widening across dynamic observer unregistration and `[[ignores]]` destruction
+### 15. Monotonic place-set widening across dynamic observer unregistration and `[[ignores]]` destruction
 
 **Affected docs and units:**
 [cpp_interop.md](cpp_interop.md#migrating-c-callback-and-observer-patterns),
@@ -1410,8 +1678,8 @@ class ObserverList(^Obs mutable of Observer) {
     }
   }
 
-  // Depends on open Gap #64 for container-destructor `[[ignores]]` propagation
-  // and parameter-scoped `[[ignores(^self, ^Obs)]]` syntax:
+  // Open design work: container-destructor `[[ignores]]` propagation and
+  // parameter-scoped `[[ignores(^self, ^Obs)]]` syntax are still open:
   impl as Core.DestroyPrimitive {
     where Effect(^self) = invalidate(^self.owned.any);
     // Opts into destroying `self.list` without reading pointers in `^Obs`.
@@ -1476,12 +1744,809 @@ monotonically. `AcceptedReverseOrderDestruction` and
 `RejectedReverseOrderWithoutIgnores` pin down the exact boundary of
 `[[ignores(^Obs)]]` on destructors, while `RejectedDynamicUnregistration`
 documents the intentional conservative static rejection that motivates heap
-multiple ownership (`Core.Rc`/`Core.Weak`) or generational handles for dynamic
-observer lifetimes.
+multiple ownership (`Core.Rc` with weak-pointer handles) or generational handles
+for dynamic observer lifetimes.
+
+### 16. Deduced place-set promotion, omitted `const` in non-writable parameters, and qualifier-only `.any` narrowing
+
+**Affected docs and gaps:**
+[places.md](places.md#explicit-place-set-parameters-and-arguments),
+[places.md](places.md#erased-external-place-sets-and-xany),
+[places.md](places.md#implicit-introduction-on-first-use),
+[places.md](places.md#associated-place-set-constants),
+[mutability.md](mutability.md#mutability-on-place-sets),
+[alias_tracking.md](alias_tracking.md#variance-and-implicit-conversions),
+[cpp_interop.md](cpp_interop.md#returns),
+[library_examples.md](library_examples.md#coreslice),
+[process/gaps/resolved.md](process/gaps/resolved.md#67-place-set-mutability-const-preserving-c-reverse-interop-and-parameter-any-contradictions),
+[process/gaps/places_and_mutability.md](process/gaps/places_and_mutability.md#78-any-unions-const-and-shared-owned-or-external-place-sets-into-mutable-places).
+
+These tests exercise:
+
+1.  **Deduced `[^A]` promotion** (both direct mutable-constrained promotion and
+    mutable-only contributor promotion) across signature and body, rejecting
+    explicit `[^A const]` and forbidding `const`-wrapped deduction
+    (`Core.Str(^A)`, `Core.Slice(const ^A T)`, `const ^A ref x`).
+2.  **Per-constituent `^default` and `.any` qualifier-only narrowing** (no
+    type-based filtering), including target qualifier _mutable_, target
+    qualifier _const-preserving_ instantiation retaining always-const erased
+    external sets, target qualifier _always-const_ for explicit `const` and
+    `val` returns, `Core.CppCompat.Const(T)` staying always-const,
+    `Core.Rc.owned` retention on value parameters, and associated place-set
+    qualifier containment.
+3.  **Omitted `const` in non-writable parameter positions** and explicit
+    `.Widen(`...`)` helpers under non-pointer class invariance.
+
+```carbon
+interface I {
+  let ^B of i32;
+  fn Get(const ref self) -> ^self.B i32*;
+}
+
+interface IMut {
+  let ^B mutable of i32;
+  fn Get(self) -> ^self.B i32*;
+}
+
+class D {
+  value_rep = const ref;
+  var n: i32;
+}
+
+class Holder {
+  value_rep = const ref;
+  var d: D;
+}
+
+class RingQueue(^Elt mutable of T: type) {
+  fn Make(storage: Core.Slice(^Elt T)) -> Self;
+  fn Enqueue(ref self, var x: T) -> bool invalidate(^Elt.owned.any);
+}
+
+class MutMarker(^A mutable of char) {
+  fn Empty() -> Self { return {}; }
+}
+
+class WrapRc {
+  var r: Core.Rc(i32);
+}
+
+impl WrapRc as IMut {
+  where ^B = ^self.r.owned;
+  fn Get(self) -> ^self.B i32* { return &*self.r; }
+}
+
+// 1. Direct mutable-constrained promotion: `^A` is mutable across signature and body.
+fn UseQueue[^A](ref x: RingQueue(^A u8), copy_ref: Core.Slice(^A u8))
+    invalidate(^A.owned.any) {
+  var mut_q: RingQueue(^A u8) = RingQueue(^A u8).Make(copy_ref);
+  mut_q.Enqueue(1);
+}
+
+// ❌ Error: explicit `[^A const]` never promotes to mutable.
+fn BadConstQueue[^A const](ref x: RingQueue(^A u8));
+
+// ❌ Error: `const`-wrapped positions cannot deduce promoted mutable `^A`.
+fn Forge1[^A](s: Core.Str(^A)) -> MutMarker(^A) { return MutMarker(^A).Empty(); }
+fn Forge2[^A](s: Core.Slice(const ^A char)) -> MutMarker(^A) { return MutMarker(^A).Empty(); }
+
+// Direct mutable-constrained return promotes `^A` to mutable; `const ^A ref x`
+// requires a mutable argument at the call site while staying read-only in the body.
+fn MutMarkerFromRef[^A](const ^A ref x: char) -> MutMarker(^A) {
+  return MutMarker(^A).Empty();
+}
+
+fn TestForge3Ok() {
+  var m: char = 'a';
+  let ok: auto = MutMarkerFromRef(ref m);  // ✅ `^m` is mutable.
+}
+
+fn TestForge3Error[^E const](const ^E ref c: char) {
+  // ❌ Error: `const ^E` cannot satisfy `^x <= ^A` for promoted mutable `^A`.
+  let bad: auto = MutMarkerFromRef(ref c);
+}
+
+// 2. Contributor-based promotion: `Core.Slice(^A i32)` is const-preserving,
+// keeping `^A` const-preserving even alongside mutable `^A ref x`.
+fn SliceAndRef[^A](s: Core.Slice(^A i32), ^A ref x: i32) -> ^A ref i32 {
+  x += 1;
+  return x;
+}
+fn TestSliceAndRefOk[^E const](cs: Core.Slice(^E i32), ms: Core.Slice(i32)) {
+  var m: i32 = 0;
+  let ref rm: i32 = SliceAndRef(ms, ref m);        // ✅ mutable -> mutable
+  rm += 1;
+  let const ref rc: i32 = SliceAndRef(cs, ref m);  // ✅ always-const -> always-const
+  Core.Print(rc);
+}
+fn TestSliceAndRefAlwaysConstError[^E const](cs: Core.Slice(^E i32)) {
+  var m: i32 = 0;
+  // ❌ Error: `cs` is always-const, so `SliceAndRef` returns always-const.
+  let ref bad: i32 = SliceAndRef(cs, ref m);
+}
+
+// 3. Per-constituent `^default` and `.any` qualifier-only narrowing:
+// `^default` selects target qualifier mutable, dropping `Core.Str`'s
+// always-const external set and `Core.Arc`'s `shared` owned storage.
+fn Identity[T: type](ref x: T) -> ref T { return x; }
+
+fn TestIdentity(var s: Core.Str(^eternal)) {
+  let ref rs: Core.Str(^eternal) = Identity(ref s);  // ✅ Mutable `ref`.
+
+  var a: Core.Arc(i32) = .Make(1);
+  let ref ra: Core.Arc(i32) = Identity(ref a);  // ✅ Mutable `ref`.
+}
+
+// Per-constituent `^default`: `ref y` selects target qualifier mutable for
+// unannotated `ref` slots without breaking `val` or explicit `const` slots.
+fn ReturnValMixed(x: Holder, ref y: Holder) -> val D { return x.d; }
+fn MutAndReturnBoth(ref x: i32, s: Core.Str()) -> (ref i32, const ref char) {
+  return (x, s[0]);  // ✅ Slot 0 uses mutable; slot 1 uses always-const.
+}
+
+// ❌ Error: const-preserving narrowing drops always-const `Core.Str()`, leaving
+// an empty return place set (must write `-> const ref char`).
+fn BadStrRef(s: Core.Str()) -> ref char { return s[0]; }
+
+// Value parameter `x: T` does not block `^default` from selecting mutable.
+fn GenericUse[T: type](x: T, ref y: i32) -> ref i32 { return y; }
+fn TestGenericUse(s: Core.Str(^eternal)) {
+  var m: i32 = 1;
+  // ✅ Even with always-const `Core.Str(^eternal)` as `T`, `-> ref i32` stays mutable.
+  let ref r: i32 = GenericUse(s, ref m);
+  r += 1;
+}
+
+// Explicit `^x.any` on mutable `ref x` uses target qualifier mutable (rejecting
+// const-preserving `x.Get()`), while `const ref x` uses target qualifier
+// const-preserving and retains all non-`shared` erased external sets (including
+// always-const).
+// ❌ Error: `^x.any` has target qualifier mutable; `^x.(I.B)` is const-preserving.
+fn BadGetIntMut[T: I](ref x: T) -> ^x.any i32* { return x.Get(); }
+
+impl Core.Slice(^A i32) as I {
+  where ^B = ^A;
+  fn Get(const ref self) -> ^self.B i32* { return &self.Ref(0); }
+}
+
+fn GetIntConst[T: I](const ref x: T) -> ^x.any i32* { return x.Get(); }
+
+fn TestGetIntConstOk(var ms: Core.Slice(i32)) {
+  let p: auto = GetIntConst(ref ms);
+  *p = 999;  // ✅ Positive control: mutable `ms` yields mutable `p`.
+}
+
+fn TestGetIntConst[^E const](s_in: Core.Slice(^E i32)) {
+  var s: Core.Slice(^E i32) = s_in;
+  let p: auto = GetIntConst(ref s);
+  // ❌ Error: const-preserving instantiation retains `const ^E`, so `p` is always-const.
+  *p = 999;
+}
+
+// Associated place-set qualifier containment: `Core.CppCompat.Const(i32)` stays
+// always-const in `.any` and cannot bind a const-preserving `let ^B`.
+class HasConstField { var k: Core.CppCompat.Const(i32); }
+// ❌ Error: `const ^self.k` is always-const and not visible in `Self`'s
+// public signature, so it cannot bind const-preserving `I.B`.
+impl HasConstField as I {
+  where ^B = const ^self.k;
+  fn Get(const ref self) -> ^self.B i32* { return &self.k; }
+}
+
+// Value parameter retains `Core.Rc.owned` in non-`val` returns (preventing UAF).
+fn GoodExtractMut[T: IMut](x: T, ref y: i32) -> i32* { return x.Get(); }
+
+fn TestExtractRc() {
+  var y: i32 = 0;
+  var p: i32* = &y;
+  if (true) {
+    var w: WrapRc = {.r = Core.Rc(i32).Make(42)};
+    p = GoodExtractMut(w, ref y);  // Retains `^w.r.owned` (`Core.Rc.owned`).
+  }  // Destroys `w` -> `invalidate(^DefaultRcPlaceSet.any)` invalidates `p`.
+  // ❌ Error: `p` was invalidated when `w` went out of scope.
+  Core.Print(*p);
+}
+
+// 4. Omitted `const` in non-writable parameter + explicit `.Widen(...)` under
+// non-pointer class invariance:
+fn SubSlice(s: Core.Slice(const i32)) -> Core.Slice(i32) {
+  return s.SubSlice(1, s.Size() - 1).Widen(^default.any);
+}
+
+fn Frob(cond: bool, s: Core.Str(), t: Core.Str()) -> Core.Str() {
+  return if cond then s.Widen(const ^default.any)
+         else t.Widen(const ^default.any);
+}
+
+fn TestSubSliceOk[^E const](ms: Core.Slice(i32), cs: Core.Slice(^E i32)) {
+  let m_out: auto = SubSlice(ms);  // ✅ Preserves mutable.
+  m_out[0] = 7;
+  let c_out: auto = SubSlice(cs);  // ✅ Preserves always-const.
+  Core.Print(c_out[0]);
+}
+
+fn TestSubSliceAlwaysConstError[^E const](cs: Core.Slice(^E i32)) {
+  let c_out: auto = SubSlice(cs);
+  // ❌ Error: `c_out` is always-const.
+  c_out[0] = 7;
+}
+```
+
+**Explanation:** Deduced `[^A]` promotion applies uniformly across both
+signature and body (`UseQueue`) while banning `const`-stripping deduction
+(`Forge1`, `Forge2`, `TestForge3Error`). Per-constituent qualifier-only
+narrowing on `^default` and `.any` prevents `Core.Str` and `Core.Arc` from
+poisoning `Identity` and keeps mixed `val`/`const` returns (`ReturnValMixed`,
+`MutAndReturnBoth`) working, while retaining always-const erased external sets
+at const-preserving instantiation (`TestGetIntConst`), enforcing associated
+place-set qualifier containment (`HasConstField`), and retaining `Core.Rc.owned`
+on value parameters (`TestExtractRc`). Omitted `const` in non-writable
+parameters plus explicit `.Widen(`...`)` keeps `SubSlice` and `Frob`
+implementable in safe Carbon without class covariance.
+
+### 17. Explicit versus implicit named place-set mutability
+
+**Affected docs and gaps:**
+[places.md](places.md#explicit-place-set-parameters-and-arguments),
+[places.md](places.md#implicit-introduction-on-first-use),
+[mutability.md](mutability.md#mutability-on-place-sets),
+[mutability.md](mutability.md#immutable-borrows-and-value-acquisition),
+[mutability.md](mutability.md#callbacks),
+[alias_tracking.md](alias_tracking.md#variance-and-implicit-conversions),
+[library_examples.md](library_examples.md#coreslice),
+[process/gaps/resolved.md](process/gaps/resolved.md#28-pointer-parameters-naming-an-enclosing-const-preserving-class-parameter),
+[process/gaps/resolved.md](process/gaps/resolved.md#67-place-set-mutability-const-preserving-c-reverse-interop-and-parameter-any-contradictions).
+
+Explicitly declared place-set parameters (`[^A]`, `class C(^Elt)`, `impl`
+headers) use uniform type-expression rules (`^A` carries `^A`'s mutability;
+`const ^A` is always-const), whereas implicitly introduced `^A` in `fn`
+parameter lists mirrors omitted-default mutability (keeping writable positions
+always-const and non-writable `const ^A` const-preserving):
+
+```carbon
+class Big {
+  value_rep = const ref;
+  var n: i32;
+}
+fn UseBig(v: Big);
+class RingQueue(^Elt mutable of T: type) {}
+
+// 1. Explicit `[^A]` uniform type-expression rules: polymorphic `Push`/`Set`,
+// `Core.Slice.FromRawParts`/`FromRef`, and callback borrow downgrading.
+fn PushPtr[^X](ref b: Core.Buf(^X i32*), p: ^X i32*) invalidate(^b.Elts) {
+  b.PushBack(p);
+}
+fn SetOptPtr[^X](ref o: Core.Optional(^X i32*), p: ^X i32*)
+    invalidate(^o.Elt.any) {
+  o = .Some(p);
+}
+
+class SliceDemo(^Elt of T: type) {
+  unsafe fn FromRawParts(ptr: ^Elt T*, size: i32) -> Self {
+    return {.ptr = ptr, .size = size};
+  }
+  fn FromRef(const ^Elt ref x: T) -> Self {
+    // ✅ `^x <= ^Elt` const-preserving widens `&x` to `^Elt T*`; call sites
+    // reject always-const `x` when `^Elt` is instantiated mutable.
+    return {.ptr = &x, .size = 1};
+  }
+  private var ptr: ^Elt T*;
+  private var size: i32;
+}
+
+// Immutable-borrow downgrade: downgrading const-preserving `^A` to always-const
+// during an active immutable borrow allows `call(_: const ^A T*)` and rejects
+// `call(_: ^A T*)`.
+fn OkBorrowAcrossConstCallback
+    [^A, FT: call(_: const ^A Big*)](p: ^A Big*, ^ f: FT) -> ^A Big* {
+  let v: Big = *p;
+  f(p);  // ✅ `p` widens to `const ^A Big*`.
+  UseBig(v);
+  return p;  // ✅ Preserves caller's mutability on `^A`.
+}
+
+fn BadBorrowAcrossForwardingCallback
+    [^A, FT: call(_: ^A Big*)](p: ^A Big*, ^ f: FT) {
+  let v: Big = *p;  // Downgrades `^A` to always-const while `v` is live.
+  // ❌ Error: `^A` is downgraded to always-const; cannot pass to `call(_: ^A Big*)`.
+  f(p);
+  UseBig(v);
+}
+
+// 2. Implicit `^A` in `fn` parameter lists (mirroring omitted defaults):
+fn MedianRef(const ^A ref a: i32, const ^A ref b: i32, const ^A ref c: i32,
+             ref cmp_count: i32) -> ^A ref i32 {
+  cmp_count += 1;
+  if ((a <= b and b <= c) or (c <= b and b <= a)) { return b; }
+  if ((b <= a and a <= c) or (c <= a and a <= b)) { return a; }
+  return c;
+}
+fn MedianPtr(a: const ^A i32*, b: const ^A i32*, c: const ^A i32*,
+             ref cmp_count: i32) -> ^A ref i32 {
+  cmp_count += 1;
+  return *b;
+}
+fn MedianSlice(s: Core.Slice(const ^A i32), ref cmp_count: i32) -> ^A ref i32 {
+  cmp_count += 1;
+  return s.Ref(s.Size() / 2);
+}
+fn MedianSliceConst(s: Core.Slice(const ^A i32), ref cmp_count: i32)
+    -> const ^A ref i32 {
+  cmp_count += 1;
+  return s.Ref(s.Size() / 2);
+}
+fn MedianSliceMut(s: Core.Slice(^A i32), ref cmp_count: i32) -> ^A ref i32 {
+  cmp_count += 1;
+  s.Ref(0) = 0;
+  return s.Ref(s.Size() / 2);
+}
+
+// Implicit `const ^A` in non-writable parameter + always-const writable
+// parameter (`SetConstOptPtr`), always-const-only (`SwapConstPtr`, `SameStr`),
+// and mixed read-only `const` + mutable `ref`:
+fn SetConstOptPtr(ref o: Core.Optional(const ^X i32*), p: const ^X i32*)
+    invalidate(^o.Elt.any) {
+  o = .Some(p);  // ✅ `p: ^X i32*` widens to `const ^X i32*`.
+}
+fn SwapConstPtr(ref a: const ^X i32*, ref b: const ^X i32*) {
+  let tmp: const ^X i32* = a;
+  a = b;
+  b = tmp;
+}
+fn SameStr(a: Core.Str(^A), b: Core.Str(^A)) -> ^A char* {
+  return &a[0];  // ✅ `^A` resolved to `[^A const]`.
+}
+fn MixedConstPtrAndMutRef(p: const ^A i32*, ^A ref x: i32) -> ^A i32* {
+  x = *p;
+  return &x;  // ✅ `^A` const-preserving; `^x <= ^A` mutable.
+}
+fn TestMixedConstPtrAndMutRefOk() {
+  var m: i32 = 1;
+  let pm: auto = MixedConstPtrAndMutRef(&m, ref m);
+  *pm = 2;  // ✅ mutable -> mutable
+}
+fn TestMixedConstPtrAndMutRefError[^E const](ce: const ^E i32*) {
+  var m: i32 = 1;
+  let pc: auto = MixedConstPtrAndMutRef(ce, ref m);
+  // ❌ Error: `ce` is always-const, so implicit const-preserving `^A` returns always-const.
+  *pc = 3;
+}
+
+// Writable-position exclusion: `const ref`, `shared ref`, `fn(...)` types,
+// `const (...)*`, and non-always-const external class arguments
+// (`Core.Slice(^B ...)`) start writable contexts (so inner `const ^A` stays
+// always-const rather than stripping `const`):
+fn IdSliceRef(const ref s: Core.Slice(const ^A i32))
+    -> ^s ref Core.Slice(const ^A i32) {
+  return s;  // ✅ Both parameter and return use always-const `const ^A`.
+}
+fn IdSharedSlice(shared ref s: Core.Slice(const ^A i32))
+    -> shared ^s ref Core.Slice(const ^A i32) {
+  return s;  // ✅ `shared ref` starts writable, keeping `const ^A` always-const.
+}
+fn IdPtrRef(const ref p: const ^A i32*) -> ^p ref const ^A i32* {
+  return p;  // ✅ Both parameter and return use always-const `const ^A`.
+}
+fn IdSlicePtr[^B](s: Core.Slice(^B (const ^A i32*)))
+    -> Core.Slice(^B (const ^A i32*)) {
+  return s;  // ✅ `^B` is const-preserving, so inner `const ^A` stays always-const.
+}
+fn IdFn(cb: fn() -> Core.Slice(const ^A i32))
+    -> fn() -> Core.Slice(const ^A i32) {
+  return cb;  // ✅ `fn(...)` types start writable for both params and returns.
+}
+
+// Always-const `ref` (`[^B const]`) starts non-writable (matching always-const
+// pointer parameters `[^B const](p: ^B ...*)`), so inner implicit `const ^A`
+// is const-preserving:
+fn ReadFromAlwaysConstRef[^B const](^B ref s: Core.Slice(const ^A i32))
+    -> ^A ref i32 {
+  return s.Ref(0);  // ✅ `^B` is always-const; `^A` preserves caller's mutability.
+}
+fn TestReadFromAlwaysConstRefOk[^E const](
+    var ms: Core.Slice(i32), var cs: Core.Slice(^E i32)) {
+  let ref rm: i32 = ReadFromAlwaysConstRef(ref ms);  // ✅ mutable -> mutable
+  rm = 1;
+  let const ref rc: i32 = ReadFromAlwaysConstRef(ref cs);  // ✅ always-const
+  Core.Print(rc);
+}
+fn TestReadFromAlwaysConstRefError[^E const](var cs: Core.Slice(^E i32)) {
+  // ❌ Error: `cs` is always-const, so return is always-const.
+  let ref bad: i32 = ReadFromAlwaysConstRef(ref cs);
+}
+
+// Single-pass resolution: direct mutable-constrained return classifies implicit
+// `^A` as mutable without running a second promotion pass after `const`-stripping:
+// ❌ Error: `^A` is mutable; `Core.Slice(const ^A i32)` is invariant
+// always-const and cannot deduce mutable `^A`.
+fn BadImplicitMutReturn(s: Core.Slice(const ^A i32)) -> RingQueue(^A i32);
+
+// Order-independent covariant `const ^A` deduction (never strips `const`):
+class C2(^A) {
+  var mut_p: ^A i32*;
+  var const_p: const ^A i32*;
+}
+class C2Mut(^A mutable) {
+  var mut_p: ^A i32*;
+  var const_p: const ^A i32*;
+}
+fn G2Forward[^A](ref c: C2(^A), a: const ^A i32*) { c.const_p = a; }
+fn G2Reverse[^A](a: const ^A i32*, ref c: C2(^A)) { c.const_p = a; }
+fn G2Mut[^A](ref c: C2Mut(^A), a: const ^A i32*) { c.const_p = a; }
+fn Pick2[^A](p: ^A i32*, a: const ^A i32*) -> ^A i32* { return p; }
+fn TwoConst[^A](p: ^A i32*, a: const ^A i32*, b: const ^A i32*) -> ^A i32* {
+  return p;
+}
+
+fn TestOrderIndependentConstDeductionOk[^E const](ce: const ^E i32*) {
+  var v1: i32 = 1;
+  var c_static: C2(^v1) = {.mut_p = &v1, .const_p = &v1};
+  var r1: const ^v1 i32* = &v1;
+  G2Forward(ref c_static, r1);  // ✅ Fixed `^F = ^v1`; `const ^v1 <= const ^v1`.
+  G2Reverse(r1, ref c_static);  // ✅ Order-independent.
+
+  var c_flow: C2() = {.mut_p = &v1, .const_p = &v1};
+  var v2: i32 = 2;
+  G2Forward(ref c_flow, r1);    // ✅ `const ^v1 <= const ^v1` does not downgrade `c_flow`.
+  G2Reverse(r1, ref c_flow);    // ✅ Order-independent with flow-sensitive local.
+  *c_flow.mut_p = 3;            // ✅ `c_flow` stays mutable.
+  G2Forward(ref c_flow, &v2);   // ✅ Mutable `&v2` widens flow-sensitive `c_flow`.
+  *c_flow.mut_p = 4;            // ✅ Still mutable.
+
+  var c_const: C2(const) = {.mut_p = &v1, .const_p = &v1};
+  G2Forward(ref c_const, ce);   // ✅ Expands always-const `c_const` to `const ^(v1, E)`.
+
+  // Deduced const-preserving `^A` stays mutable when `const ^A` is covered by `^B`:
+  let p_mut: auto = Pick2(&v1, r1);
+  *p_mut = 6;                   // ✅ `^A = ^v1` (mutable).
+}
+
+fn BadExpandFlowMutWithAlwaysConst[^E const](ce: const ^E i32*) {
+  var v1: i32 = 1;
+  var c_flow: C2() = {.mut_p = &v1, .const_p = &v1};
+  // ❌ Error: omitted local `c_flow` is statically mutable; cannot expand with `ce`.
+  G2Forward(ref c_flow, ce);
+}
+
+fn BadMutateAlwaysConstFlowLocal[^E const](ce: const ^E i32*) {
+  var v1: i32 = 1;
+  var c_const: C2(const) = {.mut_p = &v1, .const_p = &v1};
+  G2Forward(ref c_const, ce);
+  // ❌ Error: `c_const` is always-const.
+  *c_const.mut_p = 5;
+}
+
+fn BadMutateUncoveredPick2[^E const](ce: const ^E i32*) {
+  var v1: i32 = 1;
+  let p_const: auto = Pick2(&v1, ce);
+  // ❌ Error: `ce` widened deduced `^A` to always-const `const ^(v1, E)`.
+  *p_const = 6;
+}
+
+fn BadMutateTwoConstForwardOrder() {
+  var v1: i32 = 1;
+  var v2: i32 = 2;
+  var r2: const ^v2 i32* = &v2;
+  let p_ord1: auto = TwoConst(&v1, &v2, r2);
+  // ❌ Error: deduces always-const `const ^(v1, v2)`.
+  *p_ord1 = 7;
+}
+
+fn BadMutateTwoConstReverseOrder() {
+  var v1: i32 = 1;
+  var v2: i32 = 2;
+  var r2: const ^v2 i32* = &v2;
+  let p_ord2: auto = TwoConst(&v1, r2, &v2);
+  // ❌ Error: reverse order also deduces always-const `const ^(v1, v2)`.
+  *p_ord2 = 7;
+}
+
+fn BadWidenMutClassWithAlwaysConst[^E const](ce: const ^E i32*) {
+  var v1: i32 = 1;
+  var c_mut: C2Mut() = {.mut_p = &v1, .const_p = &v1};
+  // ❌ Error: always-const `const ^E` cannot widen mutable `C2Mut`.
+  G2Mut(ref c_mut, ce);
+}
+
+// Require >=1 deducible parameter use and explicit declarations inside `[...]`:
+// ❌ Error: `^A` has no deducible parameter use.
+fn BadZeroParam(p: i32*) -> ^A i32*;
+// ❌ Error: implicit `^A` is not in scope inside `[...]` (must declare `[^A, ...]`).
+fn BadImplicitInBracket[FT: call(_: ^A i32*)](p: const ^A i32*, f: FT);
+
+// Explicit `[^A]` versus implicit `^A` with `^A ref` + `const ^A i32*`:
+// Explicit `[^A]` treats `p: const ^A i32*` as always-const (zero
+// const-preserving contributors), promoting `[^A]` to mutable.
+fn ExplicitPromotes[^A](^A ref x: i32, p: const ^A i32*) -> ^A ref i32 {
+  x = *p;
+  return x;
+}
+fn TestExplicitPromotesOk() {
+  var m: i32 = 1;
+  let cm: const ^m i32* = &m;
+  let ref rm: i32 = ExplicitPromotes(ref m, cm);  // ✅ Promoted mutable `^A`.
+  rm = 2;
+}
+fn TestExplicitPromotesError[^E const](ce: const ^E i32*) {
+  var m: i32 = 1;
+  // ❌ Error: promoted mutable `^A` rejects always-const `ce`.
+  let _: auto = ExplicitPromotes(ref m, ce);
+}
+```
+
+**Explanation:** Explicitly declared `[^A]` and `class C(^Elt)` use uniform
+type-expression rules (`PushPtr`, `SetOptPtr`, `SliceDemo.FromRawParts`,
+`SliceDemo.FromRef`, `OkBorrowAcrossConstCallback`), while downgrading
+const-preserving `^A` to always-const during immutable borrows blocks
+`BadBorrowAcrossForwardingCallback`. Implicit `^A` in `fn` parameter lists
+mirrors omitted defaults cleanly for `Median*`, `SetConstOptPtr`,
+`SwapConstPtr`, and `SameStr`; keeping always-const `ref` non-writable enables
+`ReadFromAlwaysConstRef`, while excluding `const ref`, `shared ref`,
+`fn(`...`)` types, and non-always-const indirections from non-writable positions
+keeps `IdSliceRef`/`IdSharedSlice`/`IdPtrRef`/`IdSlicePtr`/`IdFn` sound,
+order-independent covariant `const ^A` deduction preserves
+`G2Forward`/`G2Reverse`/`Pick2`/`TwoConst` without stripping `const`, and `impl`
+headers stay on explicit `[^A]` rules (covered by `TestGetIntConst` in
+[Test 16](#16-deduced-place-set-promotion-omitted-const-in-non-writable-parameters-and-qualifier-only-any-narrowing)).
+
+### 18. Omitted `const` in writable parameter positions and per-slot return `const`
+
+**Affected docs and decisions:**
+[places.md](places.md#explicit-place-set-parameters-and-arguments),
+[places.md](places.md#always-const-and-preserving-const),
+[mutability.md](mutability.md#mutability-on-place-sets),
+[decisions/places_and_place_sets.md](decisions/places_and_place_sets.md#promoting-deduced-const-preserving-parameters-and-omitted-const-class-arguments),
+[process/gaps/resolved.md](process/gaps/resolved.md#67-place-set-mutability-const-preserving-c-reverse-interop-and-parameter-any-contradictions).
+
+Omitted `const` in writable parameter positions introduces fresh always-const
+`^_1 const <= ^default` (not blocking `^default` promotion to mutable), while
+`var p: const i32*` preserves top-level pointer covariance at call sites and
+per-slot return `const` qualifies only its own return slot:
+
+```carbon
+fn StoreConstRef(ref p: const i32*) {
+  let cp: const ^*p i32* = p;
+  p = cp;  // ✅ `^*p` is always-const.
+}
+fn BumpWithConstPtr(ref x: i32, ref p: const i32*) -> ref i32 {
+  x += *p;
+  return x;  // ✅ Always-const `^*p` does not block `^default` promotion to mutable.
+}
+// ❌ Error: `^default` selected mutable, dropping always-const `^*p`.
+fn BadBumpDeref(ref x: i32, ref p: const i32*) -> ref i32 { return *p; }
+
+fn ResetLocalPtr(var p: const i32*) -> const i32* {
+  let cp: const ^*p i32* = p;
+  p = cp;
+  return p;  // ✅ `var p` starts writable -> always-const `^*p`.
+}
+fn ResetNamedPtr(var p: const ^A i32*, cp: const ^A i32*) -> const ^A i32* {
+  p = cp;
+  return p;  // ✅ `p` is always-const `const ^A`; `cp` widens from const-preserving `^A`.
+}
+// ❌ Error: `var p: const i32*` has always-const `^*p`; `^default.any` for
+// non-`const` `-> i32*` is empty (cannot strip `const`).
+fn BadStripVarPtr(var p: const i32*) -> i32* { return p; }
+
+fn DowngradeSlice(ref s: Core.Slice(const i32)) {
+  s = s.SubSlice(1, s.Size() - 1).AsConst();  // ✅ `s` is always-const.
+}
+fn AdvanceSlice[^A](ref s: Core.Slice(^A i32)) {
+  s = s.SubSlice(1, s.Size() - 1);  // ✅ Explicit `[^A]` accepts mutable and always-const.
+}
+fn ReadConstSliceRef(const ref s: Core.Slice(const i32)) -> const ref i32 {
+  return s.Ref(0);  // ✅
+}
+// ❌ Error: `s`'s inner `^Elt` is always-const (behind writable `const ref`).
+fn BadSliceConstRef(const ref s: Core.Slice(const i32)) -> ref i32 {
+  return s.Ref(0);
+}
+fn OverwriteConstPtrPtr(pp: (const i32*)*) {
+  var cp: const i32* = *pp;
+  *pp = cp;  // ✅ Inner `*` behind mutable `*` is always-const.
+}
+fn ReadViewOfPtr(v: Core.View(const i32*)) -> i32* {
+  return v.Ref(0);  // ✅ `Core.View` is always-const -> inner `const i32*` is const-preserving.
+}
+// ❌ Error: `var v`, `Core.Slice(const i32*)`, `Core.Slice(const (const i32*))`,
+// and `Core.Rc(const i32*)` put inner `const i32*` in writable positions (always-const).
+fn BadVarViewOfPtr(var v: Core.View(const i32*)) -> i32* { return v.Ref(0); }
+fn BadSliceOfConstPtr(s: Core.Slice(const i32*)) -> i32* { return s.Ref(0); }
+fn BadConstSliceOfConstPtr(s: Core.Slice(const (const i32*))) -> i32* { return s.Ref(0); }
+fn BadRcOfConstPtr(r: Core.Rc(const i32*)) -> i32* { return *r; }
+
+// Per-slot return `const`: only element `.1` is always-const; element `.0` and
+// `^point` remain const-preserving:
+fn SplitPoint(const ref point: {.x: i32, .y: i32}) -> (ref i32, const ref i32) {
+  return (point.x, point.y);
+}
+
+fn TestWritableOmittedConstOk() {
+  var a: i32 = 1;
+  var mp_static: ^a i32* = &a;
+  var cp_static: const ^a i32* = &a;
+  var cp_flow: const i32* = &a;
+
+  StoreConstRef(ref cp_static);  // ✅
+  StoreConstRef(ref cp_flow);    // ✅
+
+  // ✅ `var p: const i32*` copies pointer by value (covariant at call site):
+  let _: const ^a i32* = ResetLocalPtr(mp_static);
+  let _: const ^a i32* = ResetLocalPtr(cp_static);
+
+  let ref rx: i32 = BumpWithConstPtr(ref a, ref cp_static);  // ✅ Mutable `ref i32`.
+  rx = 2;
+
+  var b: Core.Buf(i32) = (1, 2);
+  var ms: Core.Slice(^b.Elts i32) = b.AsSlice();
+  var cs: Core.Slice(const ^b.Elts i32) = ms.AsConst();
+  DowngradeSlice(ref cs);  // ✅
+  AdvanceSlice(ref ms);    // ✅ Explicit `[^A]`.
+  AdvanceSlice(ref cs);    // ✅ Explicit `[^A]`.
+
+  var pt: {.x: i32, .y: i32} = {.x = 1, .y = 2};
+  let (ref px: i32, const ref py: i32) = SplitPoint(ref pt);
+  px = 10;  // ✅ Element `.0` preserved mutability.
+  Core.Print(py);
+
+  let const ref cpt: {.x: i32, .y: i32} = pt;
+  let (const ref cpx: i32, const ref cpy: i32) = SplitPoint(ref cpt);  // ✅
+  Core.Print(cpx + cpy);
+}
+
+fn BadStoreConstRefStaticMut() {
+  var a: i32 = 1;
+  var mp_static: ^a i32* = &a;
+  // ❌ Error: `ref p: const i32*` is always-const and invariant.
+  StoreConstRef(ref mp_static);
+}
+
+fn BadStoreConstRefFlowMut() {
+  var a: i32 = 1;
+  var mp_flow: i32* = &a;
+  // ❌ Error: statically mutable flow-sensitive pointer.
+  StoreConstRef(ref mp_flow);
+}
+
+fn BadDowngradeMutableSlice() {
+  var b: Core.Buf(i32) = (1, 2);
+  var ms: Core.Slice(^b.Elts i32) = b.AsSlice();
+  // ❌ Error: `ref s: Core.Slice(const i32)` is always-const and invariant.
+  DowngradeSlice(ref ms);
+}
+
+fn BadMutateSplitPointAlwaysConstSlot() {
+  var pt: {.x: i32, .y: i32} = {.x = 1, .y = 2};
+  let (ref _: i32, const ref py: i32) = SplitPoint(ref pt);
+  // ❌ Error: element `.1` is always-const.
+  py = 20;
+}
+
+fn BadMutateSplitPointConstInput() {
+  var pt: {.x: i32, .y: i32} = {.x = 1, .y = 2};
+  let const ref cpt: {.x: i32, .y: i32} = pt;
+  // ❌ Error: always-const input keeps element `.0` always-const.
+  let (ref bad_cpx: i32, const ref _: i32) = SplitPoint(ref cpt);
+}
+```
+
+**Explanation:** Treating omitted `const` in writable parameter positions as
+always-const aligns omitted defaults with implicit `const ^A`, protects C++
+qualification conversions, keeps `BumpWithConstPtr` mutable, and still lets
+`var p: const i32*` accept mutable pointers covariantly by value, while per-slot
+`const` in `SplitPoint` restricts only element `.1`.
+
+### 19. Inner-pointer covariance strictly behind always-const layers
+
+**Affected docs and decisions:**
+[alias_tracking.md](alias_tracking.md#variance-and-implicit-conversions),
+[cpp_interop.md](cpp_interop.md#translating-c-types-and-signatures),
+[decisions/alias_tracking.md](decisions/alias_tracking.md#restricting-inner-pointer-covariance-to-always-const-outer-indirections),
+[process/gaps/resolved.md](process/gaps/resolved.md#29-const-preserving-parameters-break-covariant-const-ref-and-const--parameters).
+
+Inner-pointer place-set covariance applies strictly when every enclosing
+indirection at every nesting depth is by-value or always-const, making
+`const ref`, omitted `const (`...`*)*`, and explicit const-preserving outer
+layers invariant in inner pointer place sets:
+
+```carbon
+fn WidenRef[^A](const ref p: ^A i32*, _: ^A i32*) -> ^p ref ^A i32* { return p; }
+fn WidenPtr[^A](p: const (^A i32*)*, _: ^A i32*) -> ^*p (^A i32*)* { return p; }
+fn ReadFromConstRef[^M const, ^A](^M ref p: ^A i32*, _: ^A i32*) -> ^A i32* {
+  return p;
+}
+fn ReadFromConstPtr[^M, ^A](p: const ^M (^A i32*)*, _: ^A i32*) -> ^A i32* {
+  return *p;
+}
+
+fn CastConstPreservingOk[^B, ^A, ^C](p: ^B (^A i32*)*, _: ^C i32*) {
+  // ✅ Allowed: target outer pointer `const ^B` is always-const.
+  let _: const ^B (^(A, C) i32*)* = p as const ^B (^(A, C) i32*)*;
+}
+
+fn BadCastConstPreservingOuter[^B, ^A, ^C](p: ^B (^A i32*)*, _: ^C i32*) {
+  // ❌ Error: outer `^B` is const-preserving, not always-const.
+  let _: ^B (^(A, C) i32*)* = p as ^B (^(A, C) i32*)*;
+}
+
+fn MultiLevelCovOk[^M const, ^N, ^A, ^C](
+    p_all_const: ^M (const ^N (^A i32*)*)*, _: ^C i32*) {
+  // ✅ Allowed: every enclosing layer (`^M const`, explicit `const ^N`) is always-const.
+  let _: ^M (const ^N (^(A, C) i32*)*)* = p_all_const;
+}
+
+fn BadMultiLevelCovMidConstPreserving[^M const, ^N, ^A, ^C](
+    p_mid_cp: ^M (^N (^A i32*)*)*, _: ^C i32*) {
+  // ❌ Error: middle layer `^N` is const-preserving, so inner `^A` is invariant.
+  let _: ^M (^N (^(A, C) i32*)*)* = p_mid_cp;
+}
+
+fn TestCovarianceAlwaysConstOk() {
+  var a: i32 = 1;
+  var p1: ^a i32* = &a;
+  var pf_cov: i32* = &a;  // flow-sensitive, passed only to always-const covariant call
+  if (true) {
+    var b: i32 = 2;
+    // ✅ Always-const outer indirections remain covariant without expanding `pf_cov`:
+    let _: ^(a, b) i32* = ReadFromConstRef(ref p1, &b);
+    let _: ^(a, b) i32* = ReadFromConstPtr(&p1, &b);
+    let _: ^(a, b) i32* = ReadFromConstRef(ref pf_cov, &b);
+  }
+  Core.Print(*pf_cov);  // ✅ `pf_cov` stayed `^a` (covariant call did not expand it).
+}
+
+fn BadStaticRefCovarianceError() {
+  var a: i32 = 1;
+  var p1: ^a i32* = &a;
+  if (true) {
+    var b: i32 = 2;
+    // ❌ Error (typecheck pass): `const ref` is invariant on static `p1: ^a i32*`.
+    let ref bad_r: ^(a, b) i32* = WidenRef(ref p1, &b);
+  }
+}
+
+fn BadStaticPtrCovarianceError() {
+  var a: i32 = 1;
+  var p1: ^a i32* = &a;
+  if (true) {
+    var b: i32 = 2;
+    // ❌ Error (typecheck pass): omitted `const (...*)*` is invariant on static `p1`.
+    let bad_p: ^p1 (^(a, b) i32*)* = WidenPtr(&p1, &b);
+  }
+}
+
+fn BadFlowWidenedDanglesError() {
+  var a: i32 = 1;
+  var pf: i32* = &a;  // flow-sensitive, statically mutable
+  if (true) {
+    var b: i32 = 2;
+    // Invariant `WidenRef` expands flow-sensitive `pf` to `^(a, b)` in flow-check pass:
+    let ref widened_f: ^(a, b) i32* = WidenRef(ref pf, &b);
+    widened_f = &b;
+  }
+  // ❌ Error (flow-check pass): `pf` expanded to `^(a, b)` and was invalidated when `b` exited.
+  Core.Print(*pf);
+}
+
+fn BadFlowConstWideningError[^E const](ce: const ^E i32*) {
+  var a: i32 = 1;
+  var pf2: i32* = &a;
+  // ❌ Error (flow-check pass): cannot expand statically mutable `pf2` with always-const `ce`.
+  let _: auto = WidenRef(ref pf2, ce);
+}
+```
+
+**Explanation:** Restricting inner-pointer covariance strictly to by-value or
+always-const enclosing layers at every depth prevents const-preserving
+parameters (`WidenRef`, `WidenPtr`) from returning a mutable widened reference
+to a static pointer (`p1`), while still expanding flow-sensitive `pf` in the
+flow-check pass (catching dangling `b` and rejecting always-const `ce`) and
+preserving covariance for always-const reads (`ReadFromConstRef`,
+`ReadFromConstPtr`, `MultiLevelCovOk`).
 
 ## Generics, specialization, and safety effects
 
-### 14. Checked generics, `final impl`, and specialization changing returned place sets
+### 20. Checked generics, `final impl`, and specialization changing returned place sets
 
 **Affected docs and units:**
 [type_erasure.md](type_erasure.md#checked-generics),
@@ -1579,7 +2644,7 @@ specializations; non-`final` `NonFinalPtr(T)` (`F4`) rejects assuming
 `.Result = ^A T*` up front so instantiating `F4` with `T = i32` can never
 dangle.
 
-### 15. Blanket `impl` and specialization safety effects on private owned fields
+### 21. Blanket `impl` and specialization safety effects on private owned fields
 
 **Affected docs and units:**
 [higher_order_functions.md](higher_order_functions.md#extension-interface-effects-and-associated-effects),
@@ -1655,9 +2720,115 @@ effects of every blanket `impl` and specialization, and `^w.owned.any`
 summarizes all owned place sets of `Widget` (including private `secret_buf`) so
 generic `RunReset` invalidates `p` without inspecting `Widget`'s specialization.
 
+### 22. Standard `Core` interface safety: `Core.ExtReturn`, two-tier `Core.DestroyPrimitive` / `Core.Destroy`, and `Core.Move`
+
+**Affected docs and decisions:**
+[process/core_interfaces.md](process/core_interfaces.md),
+[decisions/erasure_and_polymorphism.md](decisions/erasure_and_polymorphism.md#standard-core-interface-safety-design-coreextreturn-associated-coreeffect-and-two-tier-constraints).
+
+Single-method value- and reference-returning `*Primitive` interfaces use
+`ResultExtReturn: Core.ExtReturn` (with type-level named constraints such as
+`Core.Add` pinning `.ResultExtReturn = exttype(`...`)` effect-free);
+`Core.DestroyPrimitive` exposes defaulted `Effect(^self) <= unknown = ()`
+composed with `Core.SubobjectDestroy` into `TotalEffect(^self)`, while
+`Core.Destroy` bounds `.TotalEffect(^self) <= invalidate(^self.owned.any)` so
+everyday checked generics stay boilerplate-free and generic containers propagate
+external-owner and C++ `unknown` destructor effects through
+`Core.DestroyPrimitive` / `Core.DynamicDestroyPrimitive`; and destructive
+`Core.Move` carries fixed `move_from(^self) move(^self, ^return)`:
+
+```carbon
+class ClearOnDrop(^A mutable of Core.Buf(i32)) {
+  var target: ^A Core.Buf(i32)*;
+  impl as Core.DestroyPrimitive {
+    where Effect(^self) = invalidate(^A.Elts.any);
+    private fn Op(ref self: partial Self) invalidate(^A.Elts.any) {
+      self.target->Clear();
+    }
+  }
+}
+
+// Everyday generic algorithms use plain `Core.Add` + `Core.Destroy` with zero
+// effect annotations because `Core.Add` pins `ResultExtReturn = exttype(var T)`
+// and `Core.Destroy` bounds `TotalEffect(^self) <= invalidate(^self.owned.any)`:
+fn SumThree[T: Core.Add & Core.Destroy](a: T, b: T, c: T) -> T {
+  return (a + b) + c;  // ✅ Temporary `(a + b)` destruction cannot invalidate external single owners.
+}
+
+fn TestSumThreeOk() {
+  let n: i32 = SumThree(1 as i32, 2 as i32, 3 as i32);  // ✅ `i32` satisfies `Core.Add & Core.Destroy`.
+  Core.Print(n);
+}
+
+fn TestCppStreamShiftOk(ref out_stream: Cpp.std.ostream) unknown {
+  // ✅ Effectful C++ stream `<<` returns `ResultExtReturn: Core.ExtReturn`
+  // carrying `unknown` through `Core.LeftShiftWithPrimitive`:
+  (ref out_stream) << 42;
+}
+
+fn TestTwoTierDestroyOk() {
+  var items: Core.Buf(i32) = (1, 2, 3);
+  if (true) {
+    // ✅ Positive control: `Core.Box(ClearOnDrop(^items))` compiles cleanly
+    // when no pointer into `^items.Elts` is dereferenced after scope exit.
+    var g: Core.Box(ClearOnDrop(^items)) = .Make({.target = &items});
+  }
+  Core.Print(items.Size());
+}
+
+fn TestTwoTierDestroyUafError() {
+  var items: Core.Buf(i32) = (1, 2, 3);
+  var p: ^items.Elts i32* = &items.Ref(0);
+  if (true) {
+    // `Core.Box` constrains `Core.DynamicDestroyPrimitive` and propagates
+    // `ClearOnDrop(^items).TotalEffect`, emitting `invalidate(^items.Elts.any)`
+    // when `g` leaves scope:
+    var g: Core.Box(ClearOnDrop(^items)) = .Make({.target = &items});
+  }
+  Core.Print(*p);  // ❌ Error: `^items.Elts` was invalidated by `g`'s destructor.
+}
+
+fn DropValue[T: Core.Destroy](var x: T) {}
+
+fn TestRejectExternalOwnerInPlainDestroy() {
+  var items: Core.Buf(i32) = (1, 2, 3);
+  // ❌ Error: `ClearOnDrop(^items)` satisfies `Core.DestroyPrimitive` (with
+  // `TotalEffect = invalidate(^items.Elts.any)`), not `Core.Destroy`.
+  DropValue({.target = &items} as ClearOnDrop(^items));
+}
+
+// Destructive `Core.Move` emits `move_from(^self) move(^self, ^return)` so
+// moving `u` into `v` transfers `^u.Elts` to `^v.Elts`:
+fn TestMoveTransfersOwnershipOk() {
+  var u: Core.Buf(i32) = (1, 2, 3);
+  var p: i32* = &u.Ref(0);     // Flow-sensitive place set: `^u.Elts`.
+  var v: Core.Buf(i32) = ~u;   // `move_from(^u) move(^u, ^v)` rebinds `p` to `^v.Elts`.
+  Core.Print(*p);              // ✅ `^v.Elts` stays alive while `v` is in scope.
+}
+
+fn TestMoveTransfersOwnershipDropError() {
+  var u: Core.Buf(i32) = (1, 2, 3);
+  var p: i32* = &u.Ref(0);
+  var v: Core.Buf(i32) = ~u;
+  DropValue(~v);  // Moves `^v.Elts` into `DropValue`'s `var x`; return destroys `^x.Elts`.
+  Core.Print(*p);  // ❌ Error: `p` invalidated when `DropValue` destroyed `x`.
+}
+```
+
+**Explanation:** Two-tier `Core.DestroyPrimitive` / `Core.Destroy` keeps
+`SumThree` and `TestRejectExternalOwnerInPlainDestroy` sound without effect
+boilerplate while letting `Core.Box(ClearOnDrop(^items))` propagate
+external-owner and C++ `unknown` destructor effects cleanly. Single-method
+value- and reference-returning `*Primitive` interfaces using
+`ResultExtReturn: Core.ExtReturn` accept effectful C++ operators like
+`(ref out_stream) << 42` while keeping `Core.Add` effect-free, and fixed
+`move_from(^self) move(^self, ^return)` on `Core.Move` transfers `^u.Elts` to
+`^v.Elts` so `p` stays valid while `v` lives and is invalidated when `v` is
+destroyed.
+
 ## Data-race safety and threads
 
-### 16. `shared` place sets versus the unstructured `shared` effect
+### 23. `shared` place sets versus the unstructured `shared` effect
 
 **Affected docs and units:**
 [data_race_safety.md](data_race_safety.md#shared-place-sets-versus-the-shared-effect),
@@ -1727,7 +2898,7 @@ emitting `shared(`...`)` on every unowned pointer or unowned `shared` parameter
 crossing `CreateThread` prevents dangling worker-thread reads in both
 `ArcCaptureRefError` and `ArcUnownedSharedParamError`.
 
-### 17. `Core.Destroy`-on-send invalidating already-`shared` origin-thread references
+### 24. `Core.DestroyPrimitive`-on-send invalidating already-`shared` origin-thread references
 
 **Affected docs and units:**
 [data_race_safety.md](data_race_safety.md#sending-values-across-threads),
@@ -1735,9 +2906,10 @@ crossing `CreateThread` prevents dangling worker-thread reads in both
 [units/safety_43_unstructured_threads_pt_2.md](units/safety_43_unstructured_threads_pt_2.md).
 
 When moving an owning object across `CreateThread`, applying the owner's
-`Core.Destroy` invalidation effect on the origin thread is required specifically
-to invalidate origin-thread pointers and references whose place sets are
-_already `shared`_ (and would therefore survive a `shared(`...`)` effect alone):
+`Core.DestroyPrimitive` invalidation effect on the origin thread is required
+specifically to invalidate origin-thread pointers and references whose place
+sets are _already `shared`_ (and would therefore survive a `shared(`...`)`
+effect alone):
 
 ```carbon
 fn ConsumeArc(var a: Core.Arc(i32));
@@ -1746,8 +2918,8 @@ fn ArcSendInvalidatesSharedRef() {
   var a: Core.Arc(i32) = .Make(42);
   // `r` already has a `shared` place set (`shared ^DefaultArcPlaceSet`).
   let shared ref r: i32 = *a;
-  // Moving `~a` across threads applies `Core.Arc`'s `Core.Destroy` effect
-  // (`invalidate(^DefaultArcPlaceSet.any)`) on the origin thread.
+  // Moving `~a` across threads applies `Core.Arc`'s `Core.DestroyPrimitive`
+  // effect (`invalidate(^DefaultArcPlaceSet.any)`) on the origin thread.
   CreateThread(fn [~a] => ConsumeArc(~a));
   // ❌ Error: `r` was invalidated on send. A send check that invalidated only
   // non-`shared` place sets would leave `r` valid while the worker frees `42`.
@@ -1760,15 +2932,16 @@ fn ArcSendInvalidatesSharedRef() {
 checks invalidation on a non-`shared` reference, which would not detect an
 implementation that skipped invalidating `shared` views on thread transfer. In
 `ArcSendInvalidatesSharedRef`, `r` already holds a `shared` view from
-`Core.Arc.Deref`, so only `Core.Destroy`-on-send's `invalidate(^Q.any)` stops
-the origin thread from reading freed memory after the worker drops the last
-`Core.Arc`. (The analogous case for a `Core.Box` moved inside a `Callable` class
+`Core.Arc.Deref`, so only `Core.DestroyPrimitive`-on-send's `invalidate(^Q.any)`
+stops the origin thread from reading freed memory after the worker drops the
+last `Core.Arc`. (The analogous case for a `Core.Box` moved inside a `Callable`
+class
 also interacts with upward `shared` propagation in
 [threads_and_concurrency.md](process/gaps/threads_and_concurrency.md#34-sharedbelt-does-not-propagate-upward-to-owner-b-or-across-movemix).)
 
 ## Place-set syntax and parsing
 
-### 18. No top-level whitespace in `^` place expressions
+### 25. No top-level whitespace in `^` place expressions
 
 **Decisions and affected docs:**
 [decisions/places_and_place_sets.md](decisions/places_and_place_sets.md#const-west-syntax-and-tuple-unions-versus-pipes-and-plus),
@@ -1847,15 +3020,15 @@ fn PackRefs[... each T: type](... ref each x: each T)
 ```
 
 **Explanation:** Disallowing top-level whitespace in `^`'s unary operand (while
-allowing whitespace inside `(`...`)` and `[`...`]`, and excluding `TypePostfix`
-`*` so trailing `*` forms the outer pointer type) resolves `^A (i32, i32)*`, `^A
-.T*` (including line-broken fluent style), and `^each x each T*` with one rule,
-while keeping `^p->any`, `^return.0`, `^*ptr`, `^A.(as i32)`, `^u.(HasT.Elts)`,
-`^pair.(a, b)`, and `^(b1, b2).Elt` free of outer parentheses.
+allowing whitespace inside `(`...`)` and `[`...`]`, and excluding postfix
+pointer type `*` so trailing `*` forms the outer pointer type) resolves `^A
+(i32, i32)*`, `^A .T*` (including line-broken fluent style), and `^each x each
+T*` with one rule, while keeping `^p->any`, `^return.0`, `^*ptr`, `^A.(as i32)`,
+`^u.(HasT.Elts)`, `^pair.(a, b)`, and `^(b1, b2).Elt` free of outer parentheses.
 
 ## Adapter compatibility and `VoidBase*` widening
 
-### 19. Directional adapter compatibility, `Core.CppCompat.Const`, and `VoidBase*` widening
+### 26. Directional adapter compatibility, `Core.CppCompat.Const`, and `VoidBase*` widening
 
 **Decisions and affected docs:**
 [decisions/places_and_place_sets.md](decisions/places_and_place_sets.md#separating-place-set-type-compatibility-from-pointer-and-reference-conversions),
@@ -1988,7 +3161,7 @@ fn MaybeUnformedConversionsOk(ref items: buf(box(i32))) {
   TakesInt(y);
 
   // ✅ Allowed: shell pointer `pub` (`^yb`) stays valid after `ClobberUnformed`;
-  // untracked `*pub = ...` uses Rule 3.
+  // untracked `*pub = ...` dispatches to unformed-aware assignment.
   var yb: Core.MaybeUnformed(box(i32));
   let pub: ^yb Core.MaybeUnformed(box(i32))* = &yb;
   yb = box(i32).Make(42);
@@ -2252,7 +3425,9 @@ qualifier-preserving `VoidBase*` widening gated on structural
 and blocks checked-generic const-stripping through
 `Wrapper(Core.CppCompat.Const(i32)).Ptr()`.
 
-### 20. Three-state initialization tracking, `Core.AssignToUnformedWith`, single-layer `Core.MaybeUnformed`, and typed `init`
+## Initialization
+
+### 27. Three-state initialization tracking, `Core.AssignToUnformedWith`, single-layer `Core.MaybeUnformed`, typed `init`, and non-local `var` defaults
 
 Tests the unformed-state, assignment, and single-layer tracking rules
 ([initialization.md](initialization.md#unformed-state-and-runtime-enforcement),
@@ -2341,9 +3516,9 @@ fn RejectCovariantTwoTypeInit() {
   box(i32).(Initer.DoInit)(ref b);
 }
 
-// ❌ Error (Rule 1): `Core.AssignUnformedWithPrimitive.Op` forbids strengthening
-// `ref self` (`^T ref self`) to tie `^self` into `other` (body does not escape
-// `^self`, isolating Rule 1 from Rule 2).
+// ❌ Error (signature-strengthening ban): `Core.AssignUnformedWithPrimitive.Op`
+// forbids strengthening `ref self` (`^T ref self`) to tie `^self` into `other`
+// (body does not escape `^self`, isolating signature checking from body escape).
 class EscapeSlot(^S mutable, ^T mutable) {
   var slot: ^S (^T Core.MaybeUnformed(box(i32))*)*;
 }
@@ -2355,8 +3530,8 @@ impl forall [^S mutable, ^T mutable] box(i32)
   }
 }
 
-// ❌ Error (Rule 2): `^self` is function-scoped non-escaping while typed
-// `Core.MaybeUnformed(Self)` and cannot widen into `Op`'s `^default` (or
+// ❌ Error (non-escaping `self`): `^self` is function-scoped non-escaping while
+// typed `Core.MaybeUnformed(Self)` and cannot widen into `Op`'s `^default` (or
 // `^default.any`).
 class DummyRhs(^A) { var p: const ^A i32*; }
 impl forall [^A] box(i32)
@@ -2375,10 +3550,11 @@ fn TakeAndMake(ref b: box(i32)) -> box(i32)
   return box(i32).Make(2);
 }
 
-fn PostRhsAndRule2Dispatch(^ ref b1: box(i32), ref b2: box(i32))
+fn PostRhsAndDirectInitDispatch(^ ref b1: box(i32), ref b2: box(i32))
     mix(^(b1, b2).Elt) {
-  // ✅ Rule 2: `~b1` leaves `b1` genuinely definitely unformed; `b1 = ~b2`
-  // directly initializes `b1` with no destructor and no `invalidate(^b1.Elt.any)`.
+  // ✅ Direct initialization: `~b1` leaves `b1` genuinely definitely unformed;
+  // `b1 = ~b2` directly initializes `b1` with no destructor and no
+  // `invalidate(^b1.Elt.any)`.
   var temp: box(i32) = ~b1;
   b1 = ~b2;
   b2 = ~temp;
@@ -2396,18 +3572,20 @@ class FormedAssignOnly {
 }
 fn UnformAndMake(ref x: FormedAssignOnly) -> FormedAssignOnly move_from(^x);
 
-fn PostRhsDemotesRule1() {
+fn PostRhsDemotesFormedAssign() {
   var b: box(i32) = .Make(1);  // definitely initialized pre-`rhs`.
-  // `TakeAndMake(ref b)` leaves `b` maybe unformed post-`rhs`, so `=`
-  // selects Rule 3 (`Core.AssignToUnformedWithPrimitive`), not Rule 1.
+  // `TakeAndMake(ref b)` leaves `b` maybe unformed post-`rhs`, so `=` selects
+  // unformed-aware assignment (`Core.AssignToUnformedWithPrimitive`), not
+  // formed assignment (`Core.AssignWithPrimitive`).
   b = TakeAndMake(ref b);  // ✅
 }
 
-fn PostRhsDemotesRule1RejectsFormedOnly() {
+fn PostRhsDemotesFormedAssignRejectsFormedOnly() {
   var x: FormedAssignOnly = {.n = 1};  // definitely initialized pre-`rhs`.
   // ❌ Error: `UnformAndMake(ref x)` leaves `x` maybe unformed post-`rhs`,
-  // demoting `=` from Rule 1 (`Core.AssignWithPrimitive`) to Rule 3
-  // (`Core.AssignToUnformedWithPrimitive`), which `FormedAssignOnly` lacks.
+  // demoting `=` from formed assignment (`Core.AssignWithPrimitive`) to
+  // unformed-aware assignment (`Core.AssignToUnformedWithPrimitive`), which
+  // `FormedAssignOnly` lacks.
   x = UnformAndMake(ref x);
 }
 
@@ -2522,17 +3700,18 @@ fn SingleLayerProofsOk() {
   let p_live: ^m.Elt box(i32)* = &(m as box(i32));
   Core.Print(**p_live);
 
-  // Branch 2 on definitely unformed `var wu: WrapMaybeBox;`: mutating the
-  // forward view transitions `wu` to definitely initialized and initializes
-  // `P_inner`; unwrapping `P_inner` stops `P` resolution at `P_inner`, so
-  // `MoveFromBox` translates `move_from(^P_inner)` into `invalidate(^wu.owned.any)`:
+  // Unformed-adapter forward view on definitely unformed `var wu: WrapMaybeBox;`:
+  // mutating the forward view transitions `wu` to definitely initialized and
+  // initializes `P_inner`; unwrapping `P_inner` stops `P` resolution at
+  // `P_inner`, so `MoveFromBox` translates `move_from(^P_inner)` into
+  // `invalidate(^wu.owned.any)`:
   var wu: WrapMaybeBox;
   (wu as Core.MaybeUnformed(box(i32))) = box(i32).Make(5);
   MoveFromBox(ref ((wu as Core.MaybeUnformed(box(i32))) as box(i32)));
   // ✅ Allowed: formed use of `wu` confirms `wu` stayed definitely initialized.
   let const ref wu_formed: WrapMaybeBox = wu;
 
-  // Reachable Branch 2 view forces preceding `~wu2` to be non-destructive:
+  // Reachable forward adapter view forces preceding `~wu2` to be non-destructive:
   var wu2: WrapMaybeBox = WrapMaybeBox.Empty();
   (wu2 as Core.MaybeUnformed(box(i32))) = box(i32).Make(6);
   var wu2_moved: WrapMaybeBox = ~wu2;  // ✅ Non-destructive move.
@@ -2673,8 +3852,9 @@ fn BadExactUnformedPlaceSetMismatch(const ref c: i32, ref m: i32) {
   (p as const ^c i32*) = &c;
 }
 
-// Rule 2 never elides a user-defined `Core.AssignUnformedWithPrimitive`
-// (routes through Rule 3 and propagates its `Effect`):
+// Direct initialization never elides a user-defined
+// `Core.AssignUnformedWithPrimitive` (routes through unformed-aware assignment
+// and propagates its `Effect`):
 class CustomAssignInt {
   var n: i32;
   final unsafe impl as Core.UnformedNoop { where StructT = {}; where Value = {}; }
@@ -2684,15 +3864,15 @@ class CustomAssignInt {
         init(^self) unknown;
   }
 }
-fn Rule2RespectsCustomAssignUnformedOk(src: CustomAssignInt) unknown {
+fn DirectInitRespectsCustomAssignUnformedOk(src: CustomAssignInt) unknown {
   var dst: CustomAssignInt;  // definitely unformed
-  // ✅ Selects Rule 3 (`unknown` effect permitted by caller).
+  // ✅ Dispatches to custom `Core.AssignUnformedWithPrimitive` (`unknown` permitted).
   dst = src;
 }
-fn Rule2RespectsCustomAssignUnformedError(src: CustomAssignInt) {
+fn DirectInitRespectsCustomAssignUnformedError(src: CustomAssignInt) {
   var dst: CustomAssignInt;  // definitely unformed
-  // ❌ Error: Rule 3 invokes custom `Core.AssignUnformedWithPrimitive`, whose
-  // `unknown` effect is undeclared here (would falsely pass if Rule 2 elided it).
+  // ❌ Error: custom `Core.AssignUnformedWithPrimitive`'s `unknown` effect is
+  // undeclared here (would falsely pass if direct initialization elided it).
   dst = src;
 }
 
@@ -2703,7 +3883,7 @@ fn CheckUnformedExplicit(v: Core.MaybeUnformed(box(i32))) -> bool {
 }
 
 // Uninitialized non-local `var` declarations require `Core.Default` (never
-// falling back to `Core.UnformedInit`; Gap #68):
+// falling back to `Core.UnformedInit`):
 class DefaultInt {
   var n: i32;
   impl as Core.Default { fn Op() -> Self { return {.n = 0}; } }
@@ -2727,12 +3907,12 @@ substitution and moving container backing storage (`OnceCell`, `Core.Buf`) to
 `AssignWith`/`ImplicitAs`/`As` blankets remain legal), and enforcing
 single-layer `F(P)` same-layer compatibility and the exact-unformed-state check
 on `=`, `as`, fields (`StructWithMaybe`), safe adapters in both directions
-(`WrapMaybeBox`, including Branch 2 on unformed adapters and
+(`WrapMaybeBox`, including unformed-adapter forward views and
 `move_from(^P_inner) -> invalidate(^w.owned.any)`), cross-type casts (`BoxWrap(Song)`
 versus `BoxWrap(SongByTitle)` and cross-place-set pointers), typed `init`,
 live-handle invalidation, `move_from`, and the two-type covariant-`init`
 exclusion close nested `Core.MaybeUnformed` and unformed-minting bypasses. Post-`rhs`
-3-state `=` dispatch lets `PostRhsAndRule2Dispatch` skip `invalidate` on
+3-state `=` dispatch lets `PostRhsAndDirectInitDispatch` skip `invalidate` on
 genuinely _definitely unformed_ eligible targets (while never eliding a
 user-defined `Core.AssignUnformedWith` such as `CustomAssignInt` or an opaque
 generic witness) and routes `b = TakeAndMake(ref b)` safely through
@@ -2740,154 +3920,7 @@ generic witness) and routes `b = TakeAndMake(ref b)` safely through
 `Core.MaybeUnformed(T)` avoids conflating `.Some(unformed)` with `.None` in
 `Core.Optional(Core.MaybeUnformed(T))`.
 
-## Terse `=>` returns
-
-### 21. Terse `=>` return extended-type inference
-
-**Affected docs and decisions:**
-[places.md](places.md#terse--returns),
-[places.md](places.md#value-returns),
-[flow_sensitivity.md](flow_sensitivity.md#auto-deduction),
-[decisions/places_and_place_sets.md](decisions/places_and_place_sets.md#terse--return-extended-type-inference).
-
-Terse `=>` functions and lambdas determine their return `Core.ExtType` (category
-and place set) from the expression after `=>`, normalizing durable entire
-references to `ref`, decaying ephemeral references to `var`, omitting borrow
-place sets on copying `val` returns, and recursively checking lifetime validity
-and public place-set visibility:
-
-```carbon
-class D {
-  value_rep = const ref;
-  var n: i32;
-}
-
-class Holder {
-  value_rep = const ref;
-  var d: D;
-  var count: i32;
-}
-
-class Row {
-  let ^Sum of i32;
-  fn CachedSum(const ref self) -> const ^self.Sum ref i32 { return self.sum_; }
-  // ✅ Private terse method may infer a private field's place set.
-  private fn PrivateCell(const ref self) => self.cell_;
-  // ✅ Copying `val` field carries no place set.
-  fn Tag(self) => self.tag_;
-
-  private var cell_: i32;
-  private ^Sum var sum_: i32;
-  private var tag_: i32;
-}
-
-class BadRow {
-  // ❌ Error: public `=>` method cannot infer private place set `^self.cell_`.
-  fn BadCell(const ref self) => self.cell_;
-  // ❌ Error: recursive visibility check rejects leaked private `^self.cell_`
-  // inside a returned closure.
-  fn BadMakeGetter(const ref self) => fn [const ref self] => self.cell_;
-
-  private var cell_: i32;
-}
-
-fn MakePair() -> (i32, i32);
-fn MakeBox() -> box(D);
-fn MakeBuf() -> buf(i32);
-fn UseValue[T: type](v: T);
-fn TakeDisjoint(^ ref a: i32, ref b: i32);
-
-// Valid inferred extended return types:
-fn Add(a: i64, b: i64) => a + b;                       // `-> i64` (`var i64`)
-fn IdVal(x: i32) => x;                                 // `-> val i32` (empty `^default` OK)
-fn IdRef(ref x: i32) => x;                             // `-> ^x ref i32` (mutable)
-fn First(const ref a: i32, const ref b: i32) => a;     // `-> ^a ref i32` (const-preserving)
-fn Sum(const ref r: Row) => r.CachedSum();             // `-> const ^r.Sum ref i32`
-fn PassShared(shared ref a: Core.AtomicInt(32)) => a;  // `-> shared ^a ref Core.AtomicInt(32)`
-fn AddrOf(ref x: i32) => &x;                           // `-> val ^x i32*` (no borrow of `x`)
-fn GetD(h: Holder) => h.d;                             // `-> ^h.d val D` (borrows `^h.d`)
-fn Echo[T: type](x: T) => x;                           // `-> ^x val T` (generic borrow)
-fn PickRef(c: bool, const ref a: i32, const ref b: i32)
-    => *(if c then &a else &b);                        // `-> ^(a, b) ref i32`
-fn FirstOfTemp() => MakePair().0;                      // `-> i32` (ephemeral decays to `var`)
-
-// Rejected dangling inferred place sets:
-// ❌ Error: `^x` is a `var` parameter destroyed on return.
-fn BadVar(var x: i32) => x;
-// ❌ Error: `&x` carries `^x` of destroyed `var` parameter.
-fn BadVarAddr(var x: i32) => &x;
-// ❌ Error: recursive tuple check rejects dangling `^b`.
-fn BadTuple(ref a: i32, var b: i32) => (a, b);
-// ❌ Error: borrowed `val` return references temporary `box(D)` storage.
-fn BadTempVal() => MakeBox().Val();
-// ❌ Error: returned `Core.View` carries temporary `buf(i32)` storage.
-fn BadTempSlice() => MakeBuf().ValueSpan();
-
-fn CallersOk(var row: Row) {
-  var x: i32 = 1;
-  var y: i32 = 2;
-  let ref rx: i32 = First(ref x, ref y);
-  // ✅ `First` inferred `^a`, not `^default.any`, so `rx` is disjoint from `y`.
-  TakeDisjoint(ref rx, ref y);
-
-  // ✅ `AddrOf` returns copying `val ^x i32*` with no immutable borrow of `x`,
-  // so `x` stays mutable while `let` binding `px` is live.
-  let px: auto = AddrOf(ref x);
-  *px = 5;
-  UseValue(px);
-
-  let const ref ok_sum: i32 = Sum(ref row);  // ✅
-  let _: i32 = row.Tag();                    // ✅
-  let _: i32 = FirstOfTemp();                // ✅ Ephemeral decayed to `var`.
-
-  var h: Holder = {.d = {.n = 1}, .count = 0};
-  let d: D = GetD(h);
-  h.count += 1;  // ✅ Sibling field `h.count` stays mutable.
-  UseValue(d);
-  h.d.n = 2;     // ✅ Mutable again after `d`'s last use.
-
-  // ✅ Flow-sensitive local pointer captured by a local `=>` function or lambda:
-  // typecheck pass infers `ref i32`; flow-check pass tracks `^x`.
-  var p: i32* = &x;
-  fn DerefP[p]() => *p;
-  DerefP() = 6;
-  let f: auto = fn [p] => *p;
-  f() = 7;
-}
-
-fn BadFirstAliasesX() {
-  var x: i32 = 1;
-  var y: i32 = 2;
-  let ref rx: i32 = First(ref x, ref y);
-  // ❌ Error: `rx` aliases `^x`.
-  TakeDisjoint(ref rx, ref x);
-}
-
-fn BadSumAlwaysConst(var row: Row) {
-  // ❌ Error: `Sum` preserves always-const from `CachedSum`.
-  let ref bad_sum: i32 = Sum(ref row);
-}
-
-fn BadGetDMutateBorrowedField() {
-  var h: Holder = {.d = {.n = 1}, .count = 0};
-  let d: D = GetD(h);
-  // ❌ Error: `GetD` inferred `^h.d val D`, immutably borrowing `h.d`.
-  h.d.n = 2;
-  UseValue(d);
-}
-```
-
-**Explanation:** Inferring both category and place set on `=>` keeps narrow
-return aliasing (`First`), always-const preservation (`Sum`),
-immutable-borrow tracking (`GetD`), and two-pass flow-sensitive captures
-(`DerefP`, `fn [p] => *p`). Ephemeral references (`MakePair().0`) decay to
-`var`, copying `val` returns (`IdVal`, `AddrOf`) omit borrow place sets, and
-recursive lifetime and public-visibility checks reject dangling `var`/temporary
-returns and leaked private place sets (`BadCell`, `BadMakeGetter`).
-
-## Initialization hardening
-
-### 22. Flow-sensitive initialization hardening sites
+### 28. Flow-sensitive initialization hardening sites
 
 **Affected docs and decisions:**
 [initialization.md](initialization.md#initialization-hardening-sites),
@@ -2898,8 +3931,8 @@ Release-build hardening marks only unformed-initialization sites whose
 `reaching_unformed` set overlaps a hazard sink (`unsafe as`, permissive
 unchecked formed use, permissive C++ output parameter, or escape / non-exempt
 observation including external-place-set wrappers, formed `Core.MaybeUnformed`
-aggregates, user `Core.Destroy`, and caller-reachable exits), while leaving
-ordinary safe code unhardened:
+aggregates, user `Core.DestroyPrimitive`, and caller-reachable exits), while
+leaving ordinary safe code unhardened:
 
 ```carbon
 fn OpaqueInit(ref m: Core.MaybeUnformed(i32)) init(^m);
@@ -3003,7 +4036,7 @@ fn HardeningPermissive(cond: bool, ref g: i32) -> i32 {
   var x: i32;   // Hardened (Sink 2): `i32` has no `Core.IsUnformed`, so permissive read is unchecked.
   if (cond) { x = 7; }
   // Returning an unchecked maybe unformed value requires `unsafe return`
-  // rather than a category-3 compiler-validated return.
+  // rather than a compiler-validated permissive return.
   unsafe return a + x;
 }
 ```
@@ -3014,930 +4047,32 @@ built-in operations (`NoHardeningSafe`), while hardening every site that reaches
 `unsafe as`, permissive unchecked reads, opaque calls, external-place-set
 wrappers (`ConstUnformedReader`), formed `Core.MaybeUnformed` aggregates
 (`WrapperWithMaybe`), indirect `*p` copies (`HardeningIndirectCopy`), user
-`Core.Destroy` (`CustomDestroyNoop`), or caller-reachable exits
+`Core.DestroyPrimitive` (`CustomDestroyNoop`), or caller-reachable exits
 (`HardeningCalleeExit`).
 
-## Place-set mutability promotion and qualifier-only `.any`
+## C++ interoperability
 
-### 23. Unified B2 promotion, omitted `const` in non-writable parameters, and qualifier-only `.any` narrowing
+### 29. Const-preserving C++17 monotone overload projection
 
-**Affected docs and gaps:**
-[places.md](places.md#explicit-place-set-parameters-and-arguments),
-[places.md](places.md#erased-external-place-sets-and-xany),
-[places.md](places.md#implicit-introduction-on-first-use),
-[places.md](places.md#associated-place-set-constants),
-[mutability.md](mutability.md#mutability-on-place-sets),
-[alias_tracking.md](alias_tracking.md#variance-and-implicit-conversions),
-[cpp_interop.md](cpp_interop.md#returns),
-[library_examples.md](library_examples.md#coreslice),
-[process/gaps/resolved.md](process/gaps/resolved.md#67-place-set-mutability-const-preserving-c-reverse-interop-and-parameter-any-contradictions),
-[process/gaps/places_and_mutability.md](process/gaps/places_and_mutability.md#78-any-unions-const-and-shared-owned-or-external-place-sets-into-mutable-places).
-
-These tests exercise:
-
-1.  **Deduced `[^A]` promotion (Clause 1 and Clause 2)** across signature and
-    body, rejecting explicit `[^A const]` and forbidding `const`-wrapped
-    deduction (`Core.Str(^A)`, `Core.Slice(const ^A T)`, `const ^A ref x`).
-2.  **Per-constituent `^default` and `.any` qualifier-only narrowing** (no
-    type-based filtering), including target qualifier _mutable_, target
-    qualifier _const-preserving_ instantiation retaining always-const erased
-    external sets, target qualifier _always-const_ for explicit `const` and
-    `val` returns, `Core.CppCompat.Const(T)` staying always-const,
-    `Core.Rc.owned` retention on value parameters, and associated place-set
-    qualifier containment.
-3.  **Omitted `const` in non-writable parameter positions** and explicit
-    `.Widen(`...`)` helpers under non-pointer class invariance.
-
-```carbon
-interface I {
-  let ^B of i32;
-  fn Get(const ref self) -> ^self.B i32*;
-}
-
-interface IMut {
-  let ^B mutable of i32;
-  fn Get(self) -> ^self.B i32*;
-}
-
-class D {
-  value_rep = const ref;
-  var n: i32;
-}
-
-class Holder {
-  value_rep = const ref;
-  var d: D;
-}
-
-class RingQueue(^Elt mutable of T: type) {
-  fn Make(storage: Core.Slice(^Elt T)) -> Self;
-  fn Enqueue(ref self, var x: T) -> bool invalidate(^Elt.owned.any);
-}
-
-class MutMarker(^A mutable of char) {
-  fn Empty() -> Self { return {}; }
-}
-
-class WrapRc {
-  var r: Core.Rc(i32);
-}
-
-impl WrapRc as IMut {
-  where ^B = ^self.r.owned;
-  fn Get(self) -> ^self.B i32* { return &*self.r; }
-}
-
-// 1. Clause 1 promotion: `^A` is mutable across signature AND body.
-fn UseQueue[^A](ref x: RingQueue(^A u8), copy_ref: Core.Slice(^A u8))
-    invalidate(^A.owned.any) {
-  var mut_q: RingQueue(^A u8) = RingQueue(^A u8).Make(copy_ref);
-  mut_q.Enqueue(1);
-}
-
-// ❌ Error: explicit `[^A const]` never promotes to mutable.
-fn BadConstQueue[^A const](ref x: RingQueue(^A u8));
-
-// ❌ Error: `const`-wrapped positions cannot deduce promoted mutable `^A`.
-fn Forge1[^A](s: Core.Str(^A)) -> MutMarker(^A) { return MutMarker(^A).Empty(); }
-fn Forge2[^A](s: Core.Slice(const ^A char)) -> MutMarker(^A) { return MutMarker(^A).Empty(); }
-
-// Clause 1 promotes `^A` to mutable; `const ^A ref x` requires a mutable
-// argument at the call site while staying read-only in the body.
-fn MutMarkerFromRef[^A](const ^A ref x: char) -> MutMarker(^A) {
-  return MutMarker(^A).Empty();
-}
-
-fn TestForge3Ok() {
-  var m: char = 'a';
-  let ok: auto = MutMarkerFromRef(ref m);  // ✅ `^m` is mutable.
-}
-
-fn TestForge3Error[^E const](const ^E ref c: char) {
-  // ❌ Error: `const ^E` cannot satisfy `^x <= ^A` for promoted mutable `^A`.
-  let bad: auto = MutMarkerFromRef(ref c);
-}
-
-// 2. Clause 2 contributor rules: `Core.Slice(^A i32)` is const-preserving,
-// keeping `^A` const-preserving even alongside mutable `^A ref x`.
-fn SliceAndRef[^A](s: Core.Slice(^A i32), ^A ref x: i32) -> ^A ref i32 {
-  x += 1;
-  return x;
-}
-fn TestSliceAndRefOk[^E const](cs: Core.Slice(^E i32), ms: Core.Slice(i32)) {
-  var m: i32 = 0;
-  let ref rm: i32 = SliceAndRef(ms, ref m);        // ✅ mutable -> mutable
-  rm += 1;
-  let const ref rc: i32 = SliceAndRef(cs, ref m);  // ✅ always-const -> always-const
-  Core.Print(rc);
-}
-fn TestSliceAndRefAlwaysConstError[^E const](cs: Core.Slice(^E i32)) {
-  var m: i32 = 0;
-  // ❌ Error: `cs` is always-const, so `SliceAndRef` returns always-const.
-  let ref bad: i32 = SliceAndRef(cs, ref m);
-}
-
-// 3. Per-constituent `^default` and `.any` qualifier-only narrowing:
-// `^default` selects target qualifier mutable, dropping `Core.Str`'s
-// always-const external set and `Core.Arc`'s `shared` owned storage.
-fn Identity[T: type](ref x: T) -> ref T { return x; }
-
-fn TestIdentity(var s: Core.Str(^eternal)) {
-  let ref rs: Core.Str(^eternal) = Identity(ref s);  // ✅ Mutable `ref`.
-
-  var a: Core.Arc(i32) = .Make(1);
-  let ref ra: Core.Arc(i32) = Identity(ref a);  // ✅ Mutable `ref`.
-}
-
-// Per-constituent `^default`: `ref y` selects target qualifier mutable for
-// unannotated `ref` slots without breaking `val` or explicit `const` slots.
-fn ReturnValMixed(x: Holder, ref y: Holder) -> val D { return x.d; }
-fn MutAndReturnBoth(ref x: i32, s: Core.Str()) -> (ref i32, const ref char) {
-  return (x, s[0]);  // ✅ Slot 0 uses mutable; slot 1 uses always-const.
-}
-
-// ❌ Error: const-preserving narrowing drops always-const `Core.Str()`, leaving
-// an empty return place set (must write `-> const ref char`).
-fn BadStrRef(s: Core.Str()) -> ref char { return s[0]; }
-
-// Value parameter `x: T` does not block `^default` from selecting mutable.
-fn GenericUse[T: type](x: T, ref y: i32) -> ref i32 { return y; }
-fn TestGenericUse(s: Core.Str(^eternal)) {
-  var m: i32 = 1;
-  // ✅ Even with always-const `Core.Str(^eternal)` as `T`, `-> ref i32` stays mutable.
-  let ref r: i32 = GenericUse(s, ref m);
-  r += 1;
-}
-
-// Explicit `^x.any` on mutable `ref x` uses target qualifier mutable (rejecting
-// const-preserving `x.Get()`), while `const ref x` uses target qualifier
-// const-preserving and retains all non-`shared` erased external sets (including
-// always-const).
-// ❌ Error: `^x.any` has target qualifier mutable; `^x.(I.B)` is const-preserving.
-fn BadGetIntMut[T: I](ref x: T) -> ^x.any i32* { return x.Get(); }
-
-impl Core.Slice(^A i32) as I {
-  where ^B = ^A;
-  fn Get(const ref self) -> ^self.B i32* { return &self.Ref(0); }
-}
-
-fn GetIntConst[T: I](const ref x: T) -> ^x.any i32* { return x.Get(); }
-
-fn TestGetIntConstOk(var ms: Core.Slice(i32)) {
-  let p: auto = GetIntConst(ref ms);
-  *p = 999;  // ✅ Positive control: mutable `ms` yields mutable `p`.
-}
-
-fn TestGetIntConst[^E const](s_in: Core.Slice(^E i32)) {
-  var s: Core.Slice(^E i32) = s_in;
-  let p: auto = GetIntConst(ref s);
-  // ❌ Error: const-preserving instantiation retains `const ^E`, so `p` is always-const.
-  *p = 999;
-}
-
-// Associated place-set qualifier containment: `Core.CppCompat.Const(i32)` stays
-// always-const in `.any` and cannot bind a const-preserving `let ^B`.
-class HasConstField { var k: Core.CppCompat.Const(i32); }
-// ❌ Error: `const ^self.k` is always-const and not visible in `Self`'s
-// public signature, so it cannot bind const-preserving `I.B`.
-impl HasConstField as I {
-  where ^B = const ^self.k;
-  fn Get(const ref self) -> ^self.B i32* { return &self.k; }
-}
-
-// Value parameter retains `Core.Rc.owned` in non-`val` returns (preventing UAF).
-fn GoodExtractMut[T: IMut](x: T, ref y: i32) -> i32* { return x.Get(); }
-
-fn TestExtractRc() {
-  var y: i32 = 0;
-  var p: i32* = &y;
-  if (true) {
-    var w: WrapRc = {.r = Core.Rc(i32).Make(42)};
-    p = GoodExtractMut(w, ref y);  // Retains `^w.r.owned` (`Core.Rc.owned`).
-  }  // Destroys `w` -> `invalidate(^DefaultRcPlaceSet.any)` invalidates `p`.
-  // ❌ Error: `p` was invalidated when `w` went out of scope.
-  Core.Print(*p);
-}
-
-// 4. Omitted `const` in non-writable parameter + explicit `.Widen(...)` under
-// non-pointer class invariance:
-fn SubSlice(s: Core.Slice(const i32)) -> Core.Slice(i32) {
-  return s.SubSlice(1, s.Size() - 1).Widen(^default.any);
-}
-
-fn Frob(cond: bool, s: Core.Str(), t: Core.Str()) -> Core.Str() {
-  return if cond then s.Widen(const ^default.any)
-         else t.Widen(const ^default.any);
-}
-
-fn TestSubSliceOk[^E const](ms: Core.Slice(i32), cs: Core.Slice(^E i32)) {
-  let m_out: auto = SubSlice(ms);  // ✅ Preserves mutable.
-  m_out[0] = 7;
-  let c_out: auto = SubSlice(cs);  // ✅ Preserves always-const.
-  Core.Print(c_out[0]);
-}
-
-fn TestSubSliceAlwaysConstError[^E const](cs: Core.Slice(^E i32)) {
-  let c_out: auto = SubSlice(cs);
-  // ❌ Error: `c_out` is always-const.
-  c_out[0] = 7;
-}
-```
-
-**Explanation:** Unified B2 promotes deduced `[^A]` across both signature and
-body (`UseQueue`) while banning `const`-stripping deduction (`Forge1`, `Forge2`,
-`TestForge3`). Per-constituent qualifier-only narrowing on `^default` and `.any`
-prevents `Core.Str` and `Core.Arc` from poisoning `Identity` and keeps mixed
-`val`/`const` returns (`ReturnValMixed`, `MutAndReturnBoth`) working, while
-retaining always-const erased external sets at const-preserving instantiation
-(`TestGetIntConst`), enforcing associated place-set qualifier containment
-(`HasConstField`), and retaining `Core.Rc.owned` on value parameters
-(`TestExtractRc`). Omitted `const` in non-writable parameters plus explicit
-`.Widen(`...`)` keeps `SubSlice` and `Frob` implementable in safe Carbon without
-class covariance.
-
-### 24. Design 2c: explicit versus implicit named place-set mutability
-
-**Affected docs and gaps:**
-[places.md](places.md#explicit-place-set-parameters-and-arguments),
-[places.md](places.md#implicit-introduction-on-first-use),
-[mutability.md](mutability.md#mutability-on-place-sets),
-[mutability.md](mutability.md#immutable-borrows-and-value-acquisition),
-[mutability.md](mutability.md#callbacks),
-[alias_tracking.md](alias_tracking.md#variance-and-implicit-conversions),
-[library_examples.md](library_examples.md#coreslice),
-[process/gaps/resolved.md](process/gaps/resolved.md#28-pointer-parameters-naming-an-enclosing-const-preserving-class-parameter),
+**Affected docs and decisions:**
+[cpp_interop.md](cpp_interop.md#calling-carbon-from-c),
+[inheritance.md](inheritance.md#virtual-method-safety-effects),
+[erasure.md](erasure.md#overloading-and-impl-selection),
+[decisions/cpp_interop_and_permissive_mode.md](decisions/cpp_interop_and_permissive_mode.md#projecting-const-preserving-carbon-apis-to-c17),
 [process/gaps/resolved.md](process/gaps/resolved.md#67-place-set-mutability-const-preserving-c-reverse-interop-and-parameter-any-contradictions).
 
-These tests exercise Design 2c's two regimes (uniform type-expression rules on
-explicitly declared `[^A]` / `class C(^Elt)` / `impl` headers; omitted-default
-mirroring on implicitly introduced `^A` in `fn` parameter lists) plus all seven
-adversarial soundness hardenings:
+C++17 reverse interop projects const-preserving Carbon APIs into monotone
+inline forwarding overloads (capped at 8) respecting `<=` constraints on
+C++-similar types, exposing non-virtual forwarding overloads over one virtual
+vtable slot (disallowing direct C++ subclass overrides for multi-overload
+virtual methods):
 
 ```carbon
-class Big {
-  value_rep = const ref;
-  var n: i32;
-}
-fn UseBig(v: Big);
-
-// 1. Explicit `[^A]` uniform type-expression rules: polymorphic `Push`/`Set`,
-// `Core.Slice.FromRawParts`/`FromRef`, and all three `CallsCallback*` patterns.
-fn Push2c[^X](ref b: Core.Buf(^X i32*), p: ^X i32*) invalidate(^b.Elts) {
-  b.PushBack(p);
-}
-fn Set2c[^X](ref o: Core.Optional(^X i32*), p: ^X i32*)
-    invalidate(^o.Elt.any) {
-  o = .Some(p);
-}
-
-class SliceDemo(^Elt of T: type) {
-  unsafe fn FromRawParts(ptr: ^Elt T*, size: i32) -> Self {
-    return {.ptr = ptr, .size = size};
-  }
-  fn FromRef(const ^Elt ref x: T) -> Self {
-    // ✅ `^x <= ^Elt` const-preserving widens `&x` to `^Elt T*`; call sites
-    // reject always-const `x` when `^Elt` is instantiated mutable.
-    return {.ptr = &x, .size = 1};
-  }
-  private var ptr: ^Elt T*;
-  private var size: i32;
-}
-
-// Immutable-borrow downgrade: downgrading const-preserving `^A` to always-const
-// during an active immutable borrow allows `call(_: const ^A T*)` and rejects
-// `call(_: ^A T*)`.
-fn OkBorrowAcrossConstCallback
-    [^A, FT: call(_: const ^A Big*)](p: ^A Big*, ^ f: FT) -> ^A Big* {
-  let v: Big = *p;
-  f(p);  // ✅ `p` widens to `const ^A Big*`.
-  UseBig(v);
-  return p;  // ✅ Preserves caller's mutability on `^A`.
-}
-
-fn BadBorrowAcrossForwardingCallback
-    [^A, FT: call(_: ^A Big*)](p: ^A Big*, ^ f: FT) {
-  let v: Big = *p;  // Downgrades `^A` to always-const while `v` is live.
-  // ❌ Error: `^A` is downgraded to always-const; cannot pass to `call(_: ^A Big*)`.
-  f(p);
-  UseBig(v);
-}
-
-// 2. Implicit `^A` in `fn` parameter lists (mirroring omitted defaults):
-fn MedianRef(const ^A ref a: i32, const ^A ref b: i32, const ^A ref c: i32,
-             ref cmp_count: i32) -> ^A ref i32 {
-  cmp_count += 1;
-  if ((a <= b and b <= c) or (c <= b and b <= a)) { return b; }
-  if ((b <= a and a <= c) or (c <= a and a <= b)) { return a; }
-  return c;
-}
-fn MedianPtr(a: const ^A i32*, b: const ^A i32*, c: const ^A i32*,
-             ref cmp_count: i32) -> ^A ref i32 {
-  cmp_count += 1;
-  return *b;
-}
-fn MedianSlice(s: Core.Slice(const ^A i32), ref cmp_count: i32) -> ^A ref i32 {
-  cmp_count += 1;
-  return s.Ref(s.Size() / 2);
-}
-fn MedianSliceConst(s: Core.Slice(const ^A i32), ref cmp_count: i32)
-    -> const ^A ref i32 {
-  cmp_count += 1;
-  return s.Ref(s.Size() / 2);
-}
-fn MedianSliceMut(s: Core.Slice(^A i32), ref cmp_count: i32) -> ^A ref i32 {
-  cmp_count += 1;
-  s.Ref(0) = 0;
-  return s.Ref(s.Size() / 2);
-}
-
-// Rule 2 (`const ^A` in non-writable param) + always-const writable parameter
-// (`SetConst2c`), Rule 4 always-const-only (`SwapConst2c`, `SameStr2c`), and
-// Rule 2 mixed read-only `const` + mutable `ref`:
-fn SetConst2c(ref o: Core.Optional(const ^X i32*), p: const ^X i32*)
-    invalidate(^o.Elt.any) {
-  o = .Some(p);  // ✅ `p: ^X i32*` widens to `const ^X i32*`.
-}
-fn SwapConst2c(ref a: const ^X i32*, ref b: const ^X i32*) {
-  let tmp: const ^X i32* = a;
-  a = b;
-  b = tmp;
-}
-fn SameStr2c(a: Core.Str(^A), b: Core.Str(^A)) -> ^A char* {
-  return &a[0];  // ✅ `^A` resolved to `[^A const]`.
-}
-fn MixedConstPtrAndMutRef(p: const ^A i32*, ^A ref x: i32) -> ^A i32* {
-  x = *p;
-  return &x;  // ✅ `^A` const-preserving; `^x <= ^A` mutable.
-}
-fn TestMixedConstPtrAndMutRefOk() {
-  var m: i32 = 1;
-  let pm: auto = MixedConstPtrAndMutRef(&m, ref m);
-  *pm = 2;  // ✅ mutable -> mutable
-}
-fn TestMixedConstPtrAndMutRefError[^E const](ce: const ^E i32*) {
-  var m: i32 = 1;
-  let pc: auto = MixedConstPtrAndMutRef(ce, ref m);
-  // ❌ Error: `ce` is always-const, so implicit const-preserving `^A` returns always-const.
-  *pc = 3;
-}
-
-// Writable-position exclusion: `const ref`, `shared ref`, `fn(...)` types,
-// `const (...)*`, and non-always-const external class arguments
-// (`Core.Slice(^B ...)`) start writable contexts (so inner `const ^A` stays
-// always-const rather than stripping `const`):
-fn IdSliceRef(const ref s: Core.Slice(const ^A i32))
-    -> ^s ref Core.Slice(const ^A i32) {
-  return s;  // ✅ Both parameter and return use always-const `const ^A`.
-}
-fn IdSharedSlice(shared ref s: Core.Slice(const ^A i32))
-    -> shared ^s ref Core.Slice(const ^A i32) {
-  return s;  // ✅ `shared ref` starts writable, keeping `const ^A` always-const.
-}
-fn IdPtrRef(const ref p: const ^A i32*) -> ^p ref const ^A i32* {
-  return p;  // ✅ Both parameter and return use always-const `const ^A`.
-}
-fn IdSlicePtr[^B](s: Core.Slice(^B (const ^A i32*)))
-    -> Core.Slice(^B (const ^A i32*)) {
-  return s;  // ✅ `^B` is const-preserving, so inner `const ^A` stays always-const.
-}
-fn IdFn(cb: fn() -> Core.Slice(const ^A i32))
-    -> fn() -> Core.Slice(const ^A i32) {
-  return cb;  // ✅ `fn(...)` types start writable for both params and returns.
-}
-
-// Always-const `ref` (`[^B const]`) starts non-writable (matching always-const
-// pointer parameters `[^B const](p: ^B ...*)`), so inner implicit `const ^A`
-// is const-preserving:
-fn ReadFromAlwaysConstRef[^B const](^B ref s: Core.Slice(const ^A i32))
-    -> ^A ref i32 {
-  return s.Ref(0);  // ✅ `^B` is always-const; `^A` preserves caller's mutability.
-}
-fn TestReadFromAlwaysConstRefOk[^E const](
-    var ms: Core.Slice(i32), var cs: Core.Slice(^E i32)) {
-  let ref rm: i32 = ReadFromAlwaysConstRef(ref ms);  // ✅ mutable -> mutable
-  rm = 1;
-  let const ref rc: i32 = ReadFromAlwaysConstRef(ref cs);  // ✅ always-const
-  Core.Print(rc);
-}
-fn TestReadFromAlwaysConstRefError[^E const](var cs: Core.Slice(^E i32)) {
-  // ❌ Error: `cs` is always-const, so return is always-const.
-  let ref bad: i32 = ReadFromAlwaysConstRef(ref cs);
-}
-
-// Single-pass resolution: direct mutable-constrained return puts implicit `^A`
-// in Rule 1 (`[^A mutable]`) without running a second promotion pass after
-// `const`-stripping:
-// ❌ Error: `^A` is mutable (Rule 1); `Core.Slice(const ^A i32)` is invariant
-// always-const and cannot deduce mutable `^A`.
-fn BadImplicitMutReturn(s: Core.Slice(const ^A i32)) -> RingQueue(^A i32);
-
-// Order-independent covariant `const ^A` deduction (never strips `const`):
-class C2(^A) {
-  var mut_p: ^A i32*;
-  var const_p: const ^A i32*;
-}
-class C2Mut(^A mutable) {
-  var mut_p: ^A i32*;
-  var const_p: const ^A i32*;
-}
-fn G2Forward[^A](ref c: C2(^A), a: const ^A i32*) { c.const_p = a; }
-fn G2Reverse[^A](a: const ^A i32*, ref c: C2(^A)) { c.const_p = a; }
-fn G2Mut[^A](ref c: C2Mut(^A), a: const ^A i32*) { c.const_p = a; }
-fn Pick2[^A](p: ^A i32*, a: const ^A i32*) -> ^A i32* { return p; }
-fn TwoConst[^A](p: ^A i32*, a: const ^A i32*, b: const ^A i32*) -> ^A i32* {
-  return p;
-}
-
-fn TestOrderIndependentConstDeductionOk[^E const](ce: const ^E i32*) {
-  var v1: i32 = 1;
-  var c_static: C2(^v1) = {.mut_p = &v1, .const_p = &v1};
-  var r1: const ^v1 i32* = &v1;
-  G2Forward(ref c_static, r1);  // ✅ Fixed `^F = ^v1`; `const ^v1 <= const ^v1`.
-  G2Reverse(r1, ref c_static);  // ✅ Order-independent.
-
-  var c_flow: C2() = {.mut_p = &v1, .const_p = &v1};
-  var v2: i32 = 2;
-  G2Forward(ref c_flow, r1);    // ✅ `const ^v1 <= const ^v1` does not downgrade `c_flow`.
-  G2Reverse(r1, ref c_flow);    // ✅ Order-independent with flow-sensitive local.
-  *c_flow.mut_p = 3;            // ✅ `c_flow` stays mutable.
-  G2Forward(ref c_flow, &v2);   // ✅ Mutable `&v2` widens flow-sensitive `c_flow`.
-  *c_flow.mut_p = 4;            // ✅ Still mutable.
-
-  var c_const: C2(const) = {.mut_p = &v1, .const_p = &v1};
-  G2Forward(ref c_const, ce);   // ✅ Expands always-const `c_const` to `const ^(v1, E)`.
-
-  // Deduced const-preserving `^A` stays mutable when `const ^A` is covered by `^B`:
-  let p_mut: auto = Pick2(&v1, r1);
-  *p_mut = 6;                   // ✅ `^A = ^v1` (mutable).
-}
-
-fn BadExpandFlowMutWithAlwaysConst[^E const](ce: const ^E i32*) {
-  var v1: i32 = 1;
-  var c_flow: C2() = {.mut_p = &v1, .const_p = &v1};
-  // ❌ Error: omitted local `c_flow` is statically mutable; cannot expand with `ce`.
-  G2Forward(ref c_flow, ce);
-}
-
-fn BadMutateAlwaysConstFlowLocal[^E const](ce: const ^E i32*) {
-  var v1: i32 = 1;
-  var c_const: C2(const) = {.mut_p = &v1, .const_p = &v1};
-  G2Forward(ref c_const, ce);
-  // ❌ Error: `c_const` is always-const.
-  *c_const.mut_p = 5;
-}
-
-fn BadMutateUncoveredPick2[^E const](ce: const ^E i32*) {
-  var v1: i32 = 1;
-  let p_const: auto = Pick2(&v1, ce);
-  // ❌ Error: `ce` widened deduced `^A` to always-const `const ^(v1, E)`.
-  *p_const = 6;
-}
-
-fn BadMutateTwoConstForwardOrder() {
-  var v1: i32 = 1;
-  var v2: i32 = 2;
-  var r2: const ^v2 i32* = &v2;
-  let p_ord1: auto = TwoConst(&v1, &v2, r2);
-  // ❌ Error: deduces always-const `const ^(v1, v2)`.
-  *p_ord1 = 7;
-}
-
-fn BadMutateTwoConstReverseOrder() {
-  var v1: i32 = 1;
-  var v2: i32 = 2;
-  var r2: const ^v2 i32* = &v2;
-  let p_ord2: auto = TwoConst(&v1, r2, &v2);
-  // ❌ Error: reverse order also deduces always-const `const ^(v1, v2)`.
-  *p_ord2 = 7;
-}
-
-fn BadWidenMutClassWithAlwaysConst[^E const](ce: const ^E i32*) {
-  var v1: i32 = 1;
-  var c_mut: C2Mut() = {.mut_p = &v1, .const_p = &v1};
-  // ❌ Error: always-const `const ^E` cannot widen mutable `C2Mut`.
-  G2Mut(ref c_mut, ce);
-}
-
-// Require >=1 deducible parameter use and explicit declarations inside `[...]`:
-// ❌ Error: `^A` has no deducible parameter use.
-fn BadZeroParam(p: i32*) -> ^A i32*;
-// ❌ Error: implicit `^A` is not in scope inside `[...]` (must declare `[^A, ...]`).
-fn BadImplicitInBracket[FT: call(_: ^A i32*)](p: const ^A i32*, f: FT);
-
-// Explicit `[^A]` versus implicit `^A` with `^A ref` + `const ^A i32*`:
-// Explicit `[^A]`: `p: const ^A i32*` is always-const (0 const-preserving
-// contributors), so Clause 2 promotes `[^A]` to mutable.
-fn ExplicitPromotes[^A](^A ref x: i32, p: const ^A i32*) -> ^A ref i32 {
-  x = *p;
-  return x;
-}
-fn TestExplicitPromotesOk() {
-  var m: i32 = 1;
-  let cm: const ^m i32* = &m;
-  let ref rm: i32 = ExplicitPromotes(ref m, cm);  // ✅ Promoted mutable `^A`.
-  rm = 2;
-}
-fn TestExplicitPromotesError[^E const](ce: const ^E i32*) {
-  var m: i32 = 1;
-  // ❌ Error: promoted mutable `^A` rejects always-const `ce`.
-  let _: auto = ExplicitPromotes(ref m, ce);
-}
-```
-
-**Explanation:** Explicitly declared `[^A]` and `class C(^Elt)` use uniform
-type-expression rules (`Push2c`, `Set2c`, `SliceDemo.FromRawParts`,
-`SliceDemo.FromRef`, `OkBorrowAcrossConstCallback`), while downgrading
-const-preserving `^A` to always-const during immutable borrows blocks
-`BadBorrowAcrossForwardingCallback`. Implicit `^A` in `fn` parameter lists
-mirrors omitted defaults cleanly for `Median*`, `SetConst2c`, `SwapConst2c`,
-and `SameStr2c`, keeping always-const `ref` non-writable enables
-`ReadFromAlwaysConstRef`, while excluding `const ref`, `shared ref`,
-`fn(`...`)` types, and non-always-const indirections from non-writable positions
-keeps `IdSliceRef`/`IdSharedSlice`/`IdPtrRef`/`IdSlicePtr`/`IdFn` valid without
-exposing Gap #29, order-independent covariant `const ^A` deduction preserves
-`G2Forward`/`G2Reverse`/`Pick2`/`TwoConst` without stripping `const`, and `impl`
-headers stay on explicit `[^A]` rules (covered by `TestGetIntConst` in test 23).
-
-## Standard `Core` interfaces and safety effects
-
-### 25. Coordinated `Core` interface safety: `Core.ExtReturn`, two-tier `Core.DestroyPrimitive` / `Core.Destroy`, and `Core.Move`
-
-**Rule:** Per the `2026-12-24` standard `Core` interface safety design
-([core_interfaces.md](process/core_interfaces.md),
-[decisions/erasure_and_polymorphism.md](decisions/erasure_and_polymorphism.md#standard-core-interface-safety-design-coreextreturn-associated-coreeffect-and-two-tier-constraints)):
-single-method value- and reference-returning `*Primitive` interfaces use
-`ResultExtReturn: Core.ExtReturn` (with type-level named constraints such as
-`Core.Add` pinning `.ResultExtReturn = exttype(`...`)` effect-free);
-`Core.DestroyPrimitive` exposes defaulted `Effect(^self) <= unknown = ()`
-composed with `Core.SubobjectDestroy` into `TotalEffect(^self)`, while
-`Core.Destroy` bounds `.TotalEffect(^self) <= invalidate(^self.owned.any)` so
-everyday checked generics stay boilerplate-free and generic containers propagate
-external-owner and C++ `unknown` destructor effects through
-`Core.DestroyPrimitive` / `Core.DynamicDestroyPrimitive`; and destructive
-`Core.Move` carries fixed `move_from(^self) move(^self, ^return)`.
-
-```carbon
-class ClearOnDrop(^A mutable of Core.Buf(i32)) {
-  var target: ^A Core.Buf(i32)*;
-  impl as Core.DestroyPrimitive {
-    where Effect(^self) = invalidate(^A.Elts.any);
-    private fn Op(ref self: partial Self) invalidate(^A.Elts.any) {
-      self.target->Clear();
-    }
-  }
-}
-
-// Everyday generic algorithms use plain `Core.Add` + `Core.Destroy` with zero
-// effect annotations because `Core.Add` pins `ResultExtReturn = exttype(var T)`
-// and `Core.Destroy` bounds `TotalEffect(^self) <= invalidate(^self.owned.any)`
-// (note: closing `unsafe owned` `abstract ^Q` in `Core.Rc`/`Core.Arc` under
-// local-temporary `Core.Destroy` suppression is tracked in Gap #79):
-fn SumThree[T: Core.Add & Core.Destroy](a: T, b: T, c: T) -> T {
-  return (a + b) + c;  // ✅ Temporary `(a + b)` destruction cannot invalidate external single owners.
-}
-
-fn TestSumThreeOk() {
-  let n: i32 = SumThree(1 as i32, 2 as i32, 3 as i32);  // ✅ `i32` satisfies `Core.Add & Core.Destroy`.
-  Core.Print(n);
-}
-
-fn TestCppStreamShiftOk(ref out_stream: Cpp.std.ostream) unknown {
-  // ✅ Effectful C++ stream `<<` returns `ResultExtReturn: Core.ExtReturn`
-  // carrying `unknown` through `Core.LeftShiftWithPrimitive`:
-  (ref out_stream) << 42;
-}
-
-fn TestTwoTierDestroyOk() {
-  var items: Core.Buf(i32) = (1, 2, 3);
-  if (true) {
-    // ✅ Positive control: `Core.Box(ClearOnDrop(^items))` compiles cleanly
-    // when no pointer into `^items.Elts` is dereferenced after scope exit.
-    var g: Core.Box(ClearOnDrop(^items)) = .Make({.target = &items});
-  }
-  Core.Print(items.Size());
-}
-
-fn TestTwoTierDestroyUafError() {
-  var items: Core.Buf(i32) = (1, 2, 3);
-  var p: ^items.Elts i32* = &items.Ref(0);
-  if (true) {
-    // `Core.Box` constrains `Core.DynamicDestroyPrimitive` and propagates
-    // `ClearOnDrop(^items).TotalEffect`, emitting `invalidate(^items.Elts.any)`
-    // when `g` leaves scope:
-    var g: Core.Box(ClearOnDrop(^items)) = .Make({.target = &items});
-  }
-  Core.Print(*p);  // ❌ Error: `^items.Elts` was invalidated by `g`'s destructor.
-}
-
-fn DropValue[T: Core.Destroy](var x: T) {}
-
-fn TestRejectExternalOwnerInPlainDestroy() {
-  var items: Core.Buf(i32) = (1, 2, 3);
-  // ❌ Error: `ClearOnDrop(^items)` satisfies `Core.DestroyPrimitive` (with
-  // `TotalEffect = invalidate(^items.Elts.any)`), not `Core.Destroy`.
-  DropValue({.target = &items} as ClearOnDrop(^items));
-}
-
-// Destructive `Core.Move` emits `move_from(^self) move(^self, ^return)` so
-// moving `u` into `v` transfers `^u.Elts` to `^v.Elts`:
-fn TestMoveTransfersOwnershipOk() {
-  var u: Core.Buf(i32) = (1, 2, 3);
-  var p: i32* = &u.Ref(0);     // Flow-sensitive place set: `^u.Elts`.
-  var v: Core.Buf(i32) = ~u;   // `move_from(^u) move(^u, ^v)` rebinds `p` to `^v.Elts`.
-  Core.Print(*p);              // ✅ `^v.Elts` stays alive while `v` is in scope.
-}
-
-fn TestMoveTransfersOwnershipDropError() {
-  var u: Core.Buf(i32) = (1, 2, 3);
-  var p: i32* = &u.Ref(0);
-  var v: Core.Buf(i32) = ~u;
-  DropValue(~v);  // Moves `^v.Elts` into `DropValue`'s `var x`; return destroys `^x.Elts`.
-  Core.Print(*p);  // ❌ Error: `p` invalidated when `DropValue` destroyed `x`.
-}
-```
-
-**Explanation:** Two-tier `Core.DestroyPrimitive` / `Core.Destroy` keeps
-`SumThree` and `TestRejectExternalOwnerInPlainDestroy` sound without effect
-boilerplate while letting `Core.Box(ClearOnDrop(^items))` propagate
-external-owner and C++ `unknown` destructor effects cleanly. Upgrading
-single-method value- and reference-returning `*Primitive` interfaces to
-`ResultExtReturn: Core.ExtReturn` accepts effectful C++ operators like
-`(ref out_stream) << n` while keeping `Core.Add` effect-free, and fixed
-`move_from(^self) move(^self, ^return)` on `Core.Move` transfers `^u.Elts` to
-`^v.Elts` so `p` stays valid while `v` lives and is invalidated when `v` is
-destroyed.
-
-## Writable omitted `const`, parameter `^any`, C++17 projection, and inner-pointer covariance
-
-### 26. Omitted `const` in writable positions, parameter `^any` desugaring, C++17 projection, and always-const covariance
-
-**Rule:** Per the `2026-12-26` resolutions of omitted `const` in writable
-parameter positions, parameter `^any` desugaring, C++17 const-preserving
-projection, and always-const inner-pointer covariance
-([places.md](places.md#explicit-place-set-parameters-and-arguments),
-[places.md](places.md#disjoint--and-overlapping-any-in-parameters),
-[mutability.md](mutability.md#mutability-on-place-sets),
-[alias_tracking.md](alias_tracking.md#variance-and-implicit-conversions),
-[cpp_interop.md](cpp_interop.md#calling-carbon-from-c),
-[decisions/places_and_place_sets.md](decisions/places_and_place_sets.md#promoting-deduced-const-preserving-parameters-and-omitted-const-class-arguments),
-[decisions/alias_tracking.md](decisions/alias_tracking.md#restricting-inner-pointer-covariance-to-always-const-outer-indirections),
-[decisions/cpp_interop_and_permissive_mode.md](decisions/cpp_interop_and_permissive_mode.md#projecting-const-preserving-carbon-apis-to-c17),
-[process/gaps/resolved.md](process/gaps/resolved.md#29-const-preserving-parameters-break-covariant-const-ref-and-const--parameters),
-[process/gaps/resolved.md](process/gaps/resolved.md#67-place-set-mutability-const-preserving-c-reverse-interop-and-parameter-any-contradictions)):
-
-1.  **Omitted `const` in writable parameter positions** introduces fresh
-    always-const `^_1 const <= ^default` (not blocking `^default` promotion to
-    mutable), while `var p: const i32*` keeps top-level pointer covariance at
-    call sites and per-slot return `const` qualifies only its own slot.
-2.  **Parameter `[const | shared] ^any`** desugars each occurrence to a fresh
-    `^_i` mirroring parameter-default mutability, excluded from `^default`
-    (included in return `^any`), honoring enclosing class non-overlap
-    preconditions, value-parameter immutable borrows, `var` `disjoint owned`
-    storage, and `shared` exclusivity.
-3.  **C++17 reverse interop** emits monotone forwarding overloads (capped at 8)
-    respecting `<=` constraints on C++-similar types, with non-virtual
-    forwarding overloads over one virtual vtable slot disallowing direct C++
-    subclass overrides.
-4.  **Inner-pointer covariance** applies strictly when every enclosing
-    indirection is by-value or always-const, making `const ref` and omitted
-    `const (`...`*)*` invariant in inner pointer place sets.
-
-```carbon
-// --- 1. Omitted `const` in writable parameter positions ---
-fn StoreConstRef(ref p: const i32*) {
-  let cp: const ^*p i32* = p;
-  p = cp;  // ✅ `^*p` is always-const.
-}
-fn BumpWithConstPtr(ref x: i32, ref p: const i32*) -> ref i32 {
-  x += *p;
-  return x;  // ✅ Always-const `^*p` does not block `^default` promotion to mutable.
-}
-// ❌ Error: `^default` selected mutable, dropping always-const `^*p`.
-fn BadBumpDeref(ref x: i32, ref p: const i32*) -> ref i32 { return *p; }
-
-fn ResetLocalPtr(var p: const i32*) -> const i32* {
-  let cp: const ^*p i32* = p;
-  p = cp;
-  return p;  // ✅ `var p` starts writable -> always-const `^*p`.
-}
-fn ResetNamedPtr(var p: const ^A i32*, cp: const ^A i32*) -> const ^A i32* {
-  p = cp;
-  return p;  // ✅ `p` is always-const `const ^A`; `cp` widens from const-preserving `^A`.
-}
-// ❌ Error: `var p: const i32*` has always-const `^*p`; `^default.any` for
-// non-`const` `-> i32*` is empty (cannot strip `const`).
-fn BadStripVarPtr(var p: const i32*) -> i32* { return p; }
-
-fn DowngradeSlice(ref s: Core.Slice(const i32)) {
-  s = s.SubSlice(1, s.Size() - 1).AsConst();  // ✅ `s` is always-const.
-}
-fn AdvanceSlice[^A](ref s: Core.Slice(^A i32)) {
-  s = s.SubSlice(1, s.Size() - 1);  // ✅ Explicit `[^A]` accepts mutable and always-const.
-}
-fn ReadConstSliceRef(const ref s: Core.Slice(const i32)) -> const ref i32 {
-  return s.Ref(0);  // ✅
-}
-// ❌ Error: `s`'s inner `^Elt` is always-const (behind writable `const ref`).
-fn BadSliceConstRef(const ref s: Core.Slice(const i32)) -> ref i32 {
-  return s.Ref(0);
-}
-fn OverwriteConstPtrPtr(pp: (const i32*)*) {
-  var cp: const i32* = *pp;
-  *pp = cp;  // ✅ Inner `*` behind mutable `*` is always-const.
-}
-fn ReadViewOfPtr(v: Core.View(const i32*)) -> i32* {
-  return v.Ref(0);  // ✅ `Core.View` is always-const -> inner `const i32*` is const-preserving.
-}
-// ❌ Error: `var v`, `Core.Slice(const i32*)`, `Core.Slice(const (const i32*))`,
-// and `Core.Rc(const i32*)` put inner `const i32*` in writable positions (always-const).
-fn BadVarViewOfPtr(var v: Core.View(const i32*)) -> i32* { return v.Ref(0); }
-fn BadSliceOfConstPtr(s: Core.Slice(const i32*)) -> i32* { return s.Ref(0); }
-fn BadConstSliceOfConstPtr(s: Core.Slice(const (const i32*))) -> i32* { return s.Ref(0); }
-fn BadRcOfConstPtr(r: Core.Rc(const i32*)) -> i32* { return *r; }
-
-// Per-slot return `const`: only element `.1` is always-const; element `.0` and
-// `^point` remain const-preserving:
-fn SplitPoint(const ref point: {.x: i32, .y: i32}) -> (ref i32, const ref i32) {
-  return (point.x, point.y);
-}
-
-fn TestWritableOmittedConstOk() {
-  var a: i32 = 1;
-  var mp_static: ^a i32* = &a;
-  var cp_static: const ^a i32* = &a;
-  var cp_flow: const i32* = &a;
-
-  StoreConstRef(ref cp_static);  // ✅
-  StoreConstRef(ref cp_flow);    // ✅
-
-  // ✅ `var p: const i32*` copies pointer by value (covariant at call site):
-  let _: const ^a i32* = ResetLocalPtr(mp_static);
-  let _: const ^a i32* = ResetLocalPtr(cp_static);
-
-  let ref rx: i32 = BumpWithConstPtr(ref a, ref cp_static);  // ✅ Mutable `ref i32`.
-  rx = 2;
-
-  var b: Core.Buf(i32) = (1, 2);
-  var ms: Core.Slice(^b.Elts i32) = b.AsSlice();
-  var cs: Core.Slice(const ^b.Elts i32) = ms.AsConst();
-  DowngradeSlice(ref cs);  // ✅
-  AdvanceSlice(ref ms);    // ✅ Explicit `[^A]`.
-  AdvanceSlice(ref cs);    // ✅ Explicit `[^A]`.
-
-  var pt: {.x: i32, .y: i32} = {.x = 1, .y = 2};
-  let (ref px: i32, const ref py: i32) = SplitPoint(ref pt);
-  px = 10;  // ✅ Element `.0` preserved mutability.
-  Core.Print(py);
-
-  let const ref cpt: {.x: i32, .y: i32} = pt;
-  let (const ref cpx: i32, const ref cpy: i32) = SplitPoint(ref cpt);  // ✅
-  Core.Print(cpx + cpy);
-}
-
-fn BadStoreConstRefStaticMut() {
-  var a: i32 = 1;
-  var mp_static: ^a i32* = &a;
-  // ❌ Error: `ref p: const i32*` is always-const and invariant.
-  StoreConstRef(ref mp_static);
-}
-
-fn BadStoreConstRefFlowMut() {
-  var a: i32 = 1;
-  var mp_flow: i32* = &a;
-  // ❌ Error: statically mutable flow-sensitive pointer.
-  StoreConstRef(ref mp_flow);
-}
-
-fn BadDowngradeMutableSlice() {
-  var b: Core.Buf(i32) = (1, 2);
-  var ms: Core.Slice(^b.Elts i32) = b.AsSlice();
-  // ❌ Error: `ref s: Core.Slice(const i32)` is always-const and invariant.
-  DowngradeSlice(ref ms);
-}
-
-fn BadMutateSplitPointAlwaysConstSlot() {
-  var pt: {.x: i32, .y: i32} = {.x = 1, .y = 2};
-  let (ref _: i32, const ref py: i32) = SplitPoint(ref pt);
-  // ❌ Error: element `.1` is always-const.
-  py = 20;
-}
-
-fn BadMutateSplitPointConstInput() {
-  var pt: {.x: i32, .y: i32} = {.x = 1, .y = 2};
-  let const ref cpt: {.x: i32, .y: i32} = pt;
-  // ❌ Error: always-const input keeps element `.0` always-const.
-  let (ref bad_cpx: i32, const ref _: i32) = SplitPoint(ref cpt);
-}
-
-// --- 2. Parameter `^any` desugaring ---
 class BigVal {
   value_rep = const ref;
   var n: i32;
 }
-class Pair(^A of i32, ^B of i32) {
-  var a: ^A i32*;
-  var b: ^B i32*;
-}
 
-fn ZeroAnySlice(s: Core.Slice(^any i32)) { s.Ref(0) = 0; }  // ✅ Mutable `^_1`.
-fn ReadAnySlice(s: Core.Slice(const ^any i32)) -> i32 { return s.Ref(0); }  // ✅ Const-preserving.
-fn KeepCtx(ref ctx: i32, s: Core.Slice(const ^any i32)) -> ref i32 {
-  Core.Print(s.Ref(0));
-  return ctx;  // ✅ `^any` excluded from `^default`, so `-> ref i32` promotes to mutable.
-}
-// ❌ Error: `^any` is excluded from `^default`, leaving `-> i32*` empty.
-fn BadDefaultFromAny(p: ^any i32*) -> i32* { return p; }
-fn EchoAny(p: const ^any i32*) -> ^any i32* { return p; }  // ✅ Included in return `^any`.
-
-fn FirstOfPair[^C](p: Pair(^C, ^any), ref z: i32, ^ ref w: i32) -> ^C i32* {
-  // ✅ `Pair(^C, ^any)` keeps `^_1` disjoint from `^C` while overlapping `^z`/`^w`.
-  return p.a;
-}
-fn AnyPair(p: Pair(^any, ^any), ^ ref z: i32) -> i32 {
-  return *p.a + *p.b + z;  // ✅ `^_1` disjoint from `^_2`; both may overlap `^z`.
-}
-
-fn BreakValBorrow(v: BigVal, p: ^any BigVal*) {
-  p->n = 42;
-  Core.Assert(v.n == 0);
-}
-fn ReadValBorrow(v: BigVal, p: const ^any BigVal*) -> i32 { return v.n + p->n; }
-
-fn BreakVarOwnedAny(var b: box(i32), p: ^any i32*) -> i32 {
-  b = box(i32).Make(0);  // Emits `invalidate(^b.Elt.any)`.
-  // ❌ Error: `^_1` may overlap `disjoint owned ^b.Elt` moved into `var b`.
-  return *p;
-}
-fn BreakVarOwnedReturn(var b: box(i32), p: ^any i32*) -> ^any i32* {
-  // ❌ Error: `p` may point into `^b.Elt`, destroyed when `var b` exits.
-  return p;
-}
-
-fn BreakDisjointAny(^ ref x: box(i32), p: ^any i32*) invalidate(^x.Elt.any) {
-  x = box(i32).Make(2);
-  // ❌ Error: `^any` symmetrically overlaps bare `^`, so `x`'s invalidation
-  // invalidates `p`.
-  Core.Print(*p);
-}
-
-fn SafeVarDirectAny(var x: i32, p: ^any i32*) -> ^any i32* {
-  x = 1;
-  // ✅ Positive control: `^any` does not overlap `var x`'s direct storage.
-  return p;
-}
-
-fn ClearArcBuf(ref b: Core.Buf(Core.Arc(i32)), shared ^any ref y: i32)
-    invalidate(^b.Elts.any) {
-  b.Clear();
-  // ❌ Error: `shared ^_1` may overlap `Core.Arc`'s `shared` storage in `^b.Elts.any`.
-  Core.Print(y);
-}
-fn PushIntBuf(ref b: Core.Buf(i32), shared ^any ref y: i32)
-    invalidate(^b.Elts) {
-  b.PushBack(1);
-  Core.Print(y);  // ✅ Non-`shared` `^b.Elts` cannot overlap `shared ^_1`.
-}
-
-// ❌ Error: `^any` forbidden in locals, `abstract ^any`, and
-// `mutable`-declared class params with `const ^any`:
-fn BadLocalAny(ref x: i32) { var p: ^any i32* = &x; }
-fn BadAbstractAny(var r: Core.Rc(i32, abstract ^any));
-fn BadConstMutClass(q: RingQueue(const ^any u8));
-
-fn TestParamAnyOk(ref ctx: i32) {
-  var buf_vals: Core.Buf(i32) = (1, 2);
-  var ms: Core.Slice(^buf_vals.Elts i32) = buf_vals.AsSlice();
-  var cs: Core.Slice(const ^buf_vals.Elts i32) = ms.AsConst();
-  ZeroAnySlice(ms);  // ✅
-  ReadAnySlice(ms);  // ✅ Const-preserving `const ^any`.
-  ReadAnySlice(cs);  // ✅
-  let ref rctx: i32 = KeepCtx(ref ctx, cs);  // ✅ Mutable `ref i32`.
-  rctx = 3;
-
-  var b: BigVal = {.n = 0};
-  ReadValBorrow(b, &b);  // ✅ Read-only `const ^any` may overlap `b`.
-
-  var x: i32 = 1;
-  var y: i32 = 2;
-  var pair: Pair(^x, ^y) = {.a = &x, .b = &y};
-  let px: ^x i32* = FirstOfPair(pair, ref y, ref y);  // ✅ `^_1` overlaps `z`/`w`.
-  Core.Print(*px);
-}
-
-fn BadZeroConstAnySlice() {
-  var buf_vals: Core.Buf(i32) = (1, 2);
-  var cs: Core.Slice(const ^buf_vals.Elts i32) = buf_vals.AsSlice().AsConst();
-  // ❌ Error: bare `^any` is mutable.
-  ZeroAnySlice(cs);
-}
-
-fn BadMutAnyValBorrow() {
-  var b: BigVal = {.n = 0};
-  // ❌ Error: mutable `^any` overlaps immutably borrowed `b`.
-  BreakValBorrow(b, &b);
-}
-
-// --- 3. Const-preserving C++17 monotone overload projection ---
 // Monotone `{mutable, always-const}` projection respecting `<=`:
 // - `Widen` projects to 3 C++17 overloads (omitting unsound `(const, mutable)`).
 // - `Both` projects to 3 C++17 overloads (`^a <= ^default`).
@@ -4021,103 +4156,9 @@ struct BadCppSubclass : TableBase {
 };
 ```
 
-```carbon
-// --- 4. Gap #29: Inner-pointer covariance strictly behind always-const layers ---
-fn WidenRef[^A](const ref p: ^A i32*, _: ^A i32*) -> ^p ref ^A i32* { return p; }
-fn WidenPtr[^A](p: const (^A i32*)*, _: ^A i32*) -> ^*p (^A i32*)* { return p; }
-fn ReadFromConstRef[^M const, ^A](^M ref p: ^A i32*, _: ^A i32*) -> ^A i32* {
-  return p;
-}
-fn ReadFromConstPtr[^M, ^A](p: const ^M (^A i32*)*, _: ^A i32*) -> ^A i32* {
-  return *p;
-}
-
-fn CastConstPreservingOk[^B, ^A, ^C](p: ^B (^A i32*)*, _: ^C i32*) {
-  // ✅ Allowed: target outer pointer `const ^B` is always-const.
-  let _: const ^B (^(A, C) i32*)* = p as const ^B (^(A, C) i32*)*;
-}
-
-fn BadCastConstPreservingOuter[^B, ^A, ^C](p: ^B (^A i32*)*, _: ^C i32*) {
-  // ❌ Error: outer `^B` is const-preserving, not always-const.
-  let _: ^B (^(A, C) i32*)* = p as ^B (^(A, C) i32*)*;
-}
-
-fn MultiLevelCovOk[^M const, ^N, ^A, ^C](
-    p_all_const: ^M (const ^N (^A i32*)*)*, _: ^C i32*) {
-  // ✅ Allowed: every enclosing layer (`^M const`, explicit `const ^N`) is always-const.
-  let _: ^M (const ^N (^(A, C) i32*)*)* = p_all_const;
-}
-
-fn BadMultiLevelCovMidConstPreserving[^M const, ^N, ^A, ^C](
-    p_mid_cp: ^M (^N (^A i32*)*)*, _: ^C i32*) {
-  // ❌ Error: middle layer `^N` is const-preserving, so inner `^A` is invariant.
-  let _: ^M (^N (^(A, C) i32*)*)* = p_mid_cp;
-}
-
-fn TestCovarianceAlwaysConstOk() {
-  var a: i32 = 1;
-  var p1: ^a i32* = &a;
-  var pf_cov: i32* = &a;  // flow-sensitive, passed only to always-const covariant call
-  if (true) {
-    var b: i32 = 2;
-    // ✅ Always-const outer indirections remain covariant without expanding `pf_cov`:
-    let _: ^(a, b) i32* = ReadFromConstRef(ref p1, &b);
-    let _: ^(a, b) i32* = ReadFromConstPtr(&p1, &b);
-    let _: ^(a, b) i32* = ReadFromConstRef(ref pf_cov, &b);
-  }
-  Core.Print(*pf_cov);  // ✅ `pf_cov` stayed `^a` (covariant call did not expand it).
-}
-
-fn BadStaticRefCovarianceError() {
-  var a: i32 = 1;
-  var p1: ^a i32* = &a;
-  if (true) {
-    var b: i32 = 2;
-    // ❌ Error (typecheck pass): `const ref` is invariant on static `p1: ^a i32*`.
-    let ref bad_r: ^(a, b) i32* = WidenRef(ref p1, &b);
-  }
-}
-
-fn BadStaticPtrCovarianceError() {
-  var a: i32 = 1;
-  var p1: ^a i32* = &a;
-  if (true) {
-    var b: i32 = 2;
-    // ❌ Error (typecheck pass): omitted `const (...*)*` is invariant on static `p1`.
-    let bad_p: ^p1 (^(a, b) i32*)* = WidenPtr(&p1, &b);
-  }
-}
-
-fn BadFlowWidenedDanglesError() {
-  var a: i32 = 1;
-  var pf: i32* = &a;  // flow-sensitive, statically mutable
-  if (true) {
-    var b: i32 = 2;
-    // Invariant `WidenRef` expands flow-sensitive `pf` to `^(a, b)` in flow-check pass:
-    let ref widened_f: ^(a, b) i32* = WidenRef(ref pf, &b);
-    widened_f = &b;
-  }
-  // ❌ Error (flow-check pass): `pf` expanded to `^(a, b)` and was invalidated when `b` exited.
-  Core.Print(*pf);
-}
-
-fn BadFlowConstWideningError[^E const](ce: const ^E i32*) {
-  var a: i32 = 1;
-  var pf2: i32* = &a;
-  // ❌ Error (flow-check pass): cannot expand statically mutable `pf2` with always-const `ce`.
-  let _: auto = WidenRef(ref pf2, ce);
-}
-```
-
-**Explanation:** Making omitted `const` in writable parameter positions
-always-const aligns omitted defaults with Design 2c's implicit `const ^A`,
-protects C++ qualification conversions, keeps `BumpWithConstPtr` mutable, and
-still lets `var p: const i32*` accept mutable pointers covariantly by value.
-Desugaring parameter `^any` to fresh overlapping `^_i` excluded from `^default`
-keeps `KeepCtx` mutable and `Pair(^C, ^any)` ergonomic while closing UAF through
-immutably borrowed values (`BreakValBorrow`), moved-in `var` `disjoint owned`
-storage (`BreakVarOwnedAny`), and `Core.Arc` `shared` storage (`ClearArcBuf`).
-Monotone C++17 overload projection closes `<=` `const`-stripping on `Widen` and
-`Both` while keeping single-symbol erasure. Restricting inner-pointer covariance
-to always-const outer layers at every depth closes Gap `#29` for both static
-(`p1`) and flow-sensitive (`pf`, `pf2`) pointers.
+**Explanation:** Monotone C++17 overload projection closes `<=`
+`const`-stripping on `Widen` and `Both` and enforces C++-similar `const_cast`
+safety on `SwapPtr` while keeping single-symbol ABI erasure, capping overload
+fan-out at 8 (`TooManyOverloads`), and preventing unsound C++ overrides on
+multi-overload virtual methods (`TableBase.Cell`) while keeping single-overload
+virtual methods (`TableBase.ReadCell`) directly overridable.

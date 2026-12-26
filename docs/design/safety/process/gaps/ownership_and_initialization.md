@@ -761,7 +761,7 @@ function-scoped `abstract` place sets.
 [alias_tracking.md](../../alias_tracking.md#overlap-and-default-aliasing),
 [ownership.md](../../ownership.md#declaring-owning-place-sets),
 [temporal_safety.md](../../temporal_safety.md#invalidation-rules),
-[test_cases.md](../../test_cases.md#10-aliased-mutable-container-and-element-references-interleaved-value-borrows-and-cross-type-default-overlap).
+[test_cases.md](../../test_cases.md#12-aliased-mutable-container-and-element-references-interleaved-value-borrows-and-cross-type-default-overlap).
 
 [alias_tracking.md](../../alias_tracking.md#overlap-and-default-aliasing)
 defines overlap symmetrically ("a place in `^X` is a prefix of a place in `^Y`,

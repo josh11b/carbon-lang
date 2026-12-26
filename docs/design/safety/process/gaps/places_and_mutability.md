@@ -825,7 +825,7 @@ getters (`GetInt`) or smuggling `const`/`shared` into mutable-constrained types
     [cpp_interop.md](../../cpp_interop.md#returns),
     [decisions/places_and_place_sets.md](../../decisions/places_and_place_sets.md#qualifier-only-narrowing-on-default-and-any-no-type-based-filtering),
     and
-    [test_cases.md](../../test_cases.md#23-unified-b2-promotion-omitted-const-in-non-writable-parameters-and-qualifier-only-any-narrowing).
+    [test_cases.md](../../test_cases.md#16-deduced-place-set-promotion-omitted-const-in-non-writable-parameters-and-qualifier-only-any-narrowing).
     Explicit user-written unions `^(A, B)` stay single-qualifier, while
     wildcard reachability sets (`^default`, `.any`, and return `^any`) track
     per-constituent `(mutability, shared)` qualifiers narrowed solely by static
