@@ -392,6 +392,94 @@ interfaces such as `Core.Deref` will need further parameterization to carry
 safety constraints (such as `shared` for `Core.Arc`) beyond the current generic
 extended-types proposal.
 
+## Restricting inner-pointer covariance to always-const outer indirections
+
+-   **Status:** decided _(`2026-12-26`)_
+-   **Units:** [safety_30](../units/safety_30_points-to_and_aliasing.md),
+    [safety_31](../units/safety_31_const_and_mutable.md),
+    [safety_33](../units/safety_33_place_set_parameter_declarations.md)
+-   **Related:**
+    [alias_tracking.md#variance-and-implicit-conversions](../alias_tracking.md#variance-and-implicit-conversions),
+    [places.md#explicit-place-set-parameters-and-arguments](../places.md#explicit-place-set-parameters-and-arguments),
+    [cpp_interop.md#translating-c-types-and-signatures](../cpp_interop.md#translating-c-types-and-signatures)
+
+### Problem
+
+`safety_30` classified `const ref p: ^A i32*` (`F2`) and
+`p: const (^A i32*)*` (`F3`) as covariant in `^A`, assuming `const` prevented
+writing through `p`. Because `const ref`, `const ^M ref` (for non-`const`
+`^M`), omitted `const (`...`*)*`, and implicit `const ^M (`...`*)*` are
+const-preserving rather than always-const, returning `p` without `const` hands
+back a mutable reference or pointer to the widened inner pointer type, letting
+safe code store an out-of-scope or always-const pointer into a narrower mutable
+variable (`StackUaf` and `const`-stripping).
+
+### Options considered
+
+1.  **Restrict inner-pointer covariance strictly to always-const outer
+    indirections at every nesting depth (Option 4A)** (`2026-12-26`, `josh11b`,
+    adopted):
+    -   A pointer place set `^A` is covariant if and only if every enclosing
+        indirection is either a value position (plain value, tuple, struct, or
+        `array`) or an always-const pointer or `ref` indirection (`[^M const]`,
+        enclosing `^M const`, pointer `const ^M (`...`*)*` for explicit `[^M]`,
+        or always-const local/return pointer `const ^x (`...`)*`).
+    -   Whenever any enclosing indirection is mutable, const-preserving,
+        `shared`, or a non-pointer parameterized class, inner pointer place sets
+        are invariant.
+    -   **Pluses:** Preserves local signature-only checking, two-pass static
+        `impl` selection, generic-versus-concrete equivalence, and 1-for-1
+        alignment with Design 2c's recursive non-writable definition; matches
+        C++ `[conv.qual]` at arbitrary nesting depth (`p2 as const ^p1
+        (^(a, b) i32*)*`, and imported C++ `const T* const*` mapping its outer
+        `const*` to always-const `^_1 const`).
+    -   **Minuses:** Callers passing a pointer variable to
+        `fn F(const ref p: ^A i32*, q: ^A i32*)` cannot rely on implicit
+        widening through `const ref` and instead pass pointers by value or use
+        an explicitly always-const outer parameter (`[^M const]`).
+2.  **Keep `const ref` / `const (`...`*)*` covariant and downgrade widened
+    returns to always-const (or force such parameters always-const)**
+    (Option 4B, rejected):
+    -   **Minuses:** Downgrading at widened call sites breaks two-pass checking
+        when a flow-sensitive local widens only in the flow-check pass (Pass 1
+        cannot know static return mutability for `impl` selection); forcing
+        `const ref p: ^A i32*` always-const breaks generic-versus-concrete
+        equivalence with `fn Id[T: type](const ref x: T) -> ^x ref T`.
+3.  **Allow covariance on `const ref` / `const (`...`*)*` only when the outer
+    place set does not escape the signature** (Option 4C, rejected):
+    -   **Minuses:** Fragile non-local rule (must track escapes through
+        callbacks and sibling `ref` outputs), and adding a return value
+        retroactively breaks callers.
+
+### Decision and rationale
+
+Adopted Option 4A (`2026-12-26`, `josh11b`): inner-pointer covariance applies
+strictly behind by-value or always-const outer layers at every nesting depth,
+making `F2` (`const ref p: ^A i32*`) and `F3` (`p: const (^A i32*)*`) invariant
+while keeping always-const `F2c` / `F3c` / `F3d` and one-step
+`p2 as const ^p1 (^(a, b) i32*)*` covariant.
+
+### Agent analysis
+
+Fresh-context adversarial auditing (`2026-12-26`) verified four boundary cases
+incorporated into
+[alias_tracking.md](../alias_tracking.md#variance-and-implicit-conversions) and
+[cpp_interop.md](../cpp_interop.md#translating-c-types-and-signatures):
+
+-   Covariance is checked on the _target_ type or parameter position, justifying
+    one-step widening `p2 as const ^p1 (^(a, b) i32*)*` from mutable `p2` and
+    calling `F3c(&p1)`.
+-   `var p: ^A i32*` copies the pointer by value and remains covariant at the
+    top level (while `var` starts writable for omitted `const` mutability).
+-   `fn(`...`)` types are explicitly listed as invariant so contravariant
+    callback pointer parameters are never treated as covariant.
+-   Making `const ref p: ^A i32*` and `const (`...`*)*` invariant causes the
+    flow-check pass to expand mutable flow-sensitive locals `var p: i32* = &a;`
+    on widening calls (and reject always-const expansion), closing Gap `#29`
+    for flow-sensitive locals as well as static pointers. Unannotated nullable
+    C++ `const T* const*` maps through invariant `Core.Optional` until opt-in
+    by-value class variance is designed.
+
 ## Cross-topic references
 
 -   [Copy-depth immutability and immutable borrows](capabilities.md#immutability-depth-for-shared-owners-copy-depth-versus-deep-const)

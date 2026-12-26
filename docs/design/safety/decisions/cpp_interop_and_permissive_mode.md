@@ -373,6 +373,103 @@ questions and future work:
     `chandlerc`), which rejected implicit type-based filtering on `.any` (see
     [places_and_place_sets.md#qualifier-only-narrowing-on-default-and-any-no-type-based-filtering](places_and_place_sets.md#qualifier-only-narrowing-on-default-and-any-no-type-based-filtering)).
 
+## Projecting const-preserving Carbon APIs to C++17
+
+-   **Status:** decided _(`2026-12-26`; C++ type-mapping for parameterized
+    const-preserving Carbon classes and function-pointer parameters remains open
+    for C++ type-mapping design)_
+-   **Units:** [safety_44](../units/safety_44_calling_cpp.md),
+    [safety_47](../units/safety_47_separate_compilation.md)
+-   **Related:**
+    [cpp_interop.md#calling-carbon-from-c](../cpp_interop.md#calling-carbon-from-c),
+    [erasure.md#overloading-and-impl-selection](../erasure.md#overloading-and-impl-selection),
+    [inheritance.md#virtual-method-safety-effects](../inheritance.md#virtual-method-safety-effects),
+    [philosophy_and_goals.md](/docs/design/interoperability/philosophy_and_goals.md#interoperability-with-and-migration-from-existing-c-code)
+
+### Problem
+
+Carbon erases place-set annotations before lowering so each Carbon function or
+method compiles to one ABI symbol, while const-preserving Carbon accessors and
+algorithms (`Row.Cell`, `Core.Box.Ref`, `Pick`, `SwapPtr`) have three
+signature-level mutability states (mutable, always-const, const-preserving).
+Because Carbon's C++ interoperability targets C++17 (including generated C++17
+headers for non-Carbon toolchains, ruling out C++23 deducing `this`), exposing
+only a single C++ signature either blocks mutable callers, blocks `const`
+callers, or strips `const`.
+
+### Options considered
+
+1.  **Synthesize inline C++17 forwarding overloads delegating to the single
+    erased Carbon symbol, capped at a small overload limit (Option 3A)**
+    (`2026-12-26`, `josh11b`, adopted):
+    -   Emit 1 C++ signature when all const-preserving inputs are covariant
+        read-only and do not flow without `const` into the return or invariant
+        slots; emit inline C++17 forwarding overloads (capped at 8 overloads,
+        matching `k <= 3` unconstrained independent groups) calling the single
+        erased Carbon symbol otherwise, using `const_cast` in `const` thunks
+        before restoring `const` on outputs; diagnose on C++ export/import
+        above the cap (requiring a bridge or simpler signature).
+    -   For `virtual` (and `abstract`) const-preserving methods projecting to 2
+        or more overloads, expose non-virtual inline forwarding overloads over
+        the single erased virtual vtable slot and disallow direct C++ subclass
+        overrides (`k = 0` virtual methods remain overridable in C++).
+    -   Taking `&Func` follows standard C++ overload resolution (target type
+        disambiguates; untyped `auto fp = &Pick;` is ambiguous).
+    -   **Pluses:** Preserves single-symbol erasure and C++17 compatibility
+        (including generated headers), supports mutable and `const` C++ callers
+        with zero bridge boilerplate, avoids vtable bloat, and stays
+        forward-compatible if Carbon later adds opt-in `const` specialization.
+    -   **Minuses:** Untyped `&Func` is ambiguous in C++; high-arity
+        const-preserving APIs above 8 overloads need a C++ bridge; C++
+        subclasses cannot directly override const-preserving virtual methods.
+2.  **Project every const-preserving function to a single C++ signature**
+    (Option 3B, rejected):
+    -   **Minuses:** Leaves Carbon accessors unusable for either mutable or
+        `const` C++ callers without manual C++ bridge wrappers.
+3.  **Project every const-preserving function as a C++17 function template**
+    (Option 3C, and C++17 template fallback above the cap, rejected):
+    -   **Minuses:** Breaks implicit conversions during C++ template argument
+        deduction (such as mixed mutable/`const` or derived-to-base calls),
+        still leaves `&Func` needing explicit template arguments, and
+        complicates generated headers for mixed toolchains.
+
+### Decision and rationale
+
+Adopted Option 3A (`2026-12-26`, `josh11b`): inline C++17 forwarding overloads
+delegating to the single erased Carbon symbol, capped at 8 overloads (`k <= 3`
+unconstrained groups) with a C++ export/import diagnostic requiring a bridge
+above the cap, non-virtual forwarding overloads over one virtual vtable slot
+disallowing direct C++ subclass overrides for multi-overload virtual methods,
+and standard C++ overload resolution for `&Func`.
+
+### Agent analysis
+
+Fresh-context adversarial auditing (`2026-12-26`, syntax-verified with
+`clang++ -std=c++17`) surfaced two soundness hardenings incorporated into
+[cpp_interop.md](../cpp_interop.md#calling-carbon-from-c):
+
+-   **Monotone lattice under `<=` constraints:** Naive `2^k` enumeration over
+    independent const-preserving variables strips `const` and causes C++ UB
+    whenever the Carbon signature relates place sets with `<=` (such as
+    `Widen[^A, ^B]` with `[[^A <= ^B]]` or `Both(const ref a, const ref b) ->
+    (ref i32, ^a ref i32)` where `^a <= ^default`). Enumerating only monotone
+    {mutable, always-const} assignments satisfying every `<=` constraint
+    (mutable `<=` always-const) and keeping one overload per distinct (C++
+    return mutability, invariant C++ parameter mutability) tuple (choosing the
+    unique most-`const` valid assignment) eliminates the unsound
+    `(const int*, int*)` overload (`Widen` and `Both` project to 3 unambiguous
+    C++17 overloads) and uniformly covers parameter-named singletons (`^a`,
+    `^*p`, `^self`), `^default`, `const ^any`, and always-const `val` returns.
+-   **`const_cast` limited to C++-similar types:** `const_cast` is valid C++17
+    on similar pointer and reference types (`int*`/`const int*`,
+    `int&`/`const int&`, `int*&`/`const int*&`, plus component-wise by-value
+    tuple/struct returns), whereas parameterized Carbon classes projected to
+    distinct C++ class instantiations (`Core::Buf<const int*>&` versus
+    `Core::Buf<int*>&`, `Core.Slice`, `Core.Optional`) and function-pointer
+    parameters (`void (*)(const int*)` versus `void (*)(int*)`) cannot use
+    `const_cast` or `reinterpret_cast` without C++ strict-aliasing or
+    call-site UB and therefore remain in the open C++ type-mapping ABI scope.
+
 ## Related decisions in other topic files
 
 -   Default return place set (`^default.any`) versus narrow, `^permissive`,

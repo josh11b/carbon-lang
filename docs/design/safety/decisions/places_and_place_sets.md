@@ -2063,8 +2063,7 @@ refinements reflected in [places.md](../places.md) and
 
 ## Promoting deduced const-preserving parameters and omitted `const` class arguments
 
--   **Status:** decided _(`2026-12-19` to `2026-12-24`; omitted `const` in
-    writable parameter positions remains open)_
+-   **Status:** decided _(`2026-12-19` to `2026-12-26`)_
 -   **Units:**
     [safety_33](../units/safety_33_place_set_parameter_declarations.md),
     [safety_34](../units/safety_34_place_set_shortcuts.md)
@@ -2146,11 +2145,40 @@ refinements reflected in [places.md](../places.md) and
         Core.Slice(i32)` and `fn Sum(s: Core.Slice(const i32)) -> i32` accept
         both mutable and always-const slices and preserve mutability on returns
         even while `Core.Slice` remains invariant.
-    -   **Minuses:** Leaves omitted `const` behind writable indirection
+    -   **Minuses:** Left omitted `const` behind writable indirection
         (`ref a: const i32*`, `ref s: Core.Slice(const i32)`, `pp: (const
         i32*)*`, `s: Core.Slice(const i32*)`, `r: Core.Rc(const i32*)`) to be
-        settled separately (always-const matching C++ qualification conversions
-        versus const-preserving).
+        settled separately (resolved `2026-12-26` below).
+
+**Omitted `const` in writable parameter positions (`2026-12-26`):**
+
+1.  **Always-const (`^_1 const <= ^default`) in writable parameter positions,
+    keeping `var x: T` writable** (`josh11b`, adopted):
+    -   In any writable parameter position (`ref`, `const ref`, `shared ref`,
+        `var`, behind mutable or const-preserving pointers, or inside type
+        arguments of classes with `unsafe owned` or non-always-const external
+        place sets), omitted `const` introduces a fresh always-const
+        `^_1 const <= ^default` (not blocking `^default` promotion to mutable).
+        Always-const `ref` parameters (`[^B const]` or enclosing `^B const`)
+        start non-writable, matching always-const pointer parameters.
+    -   **Pluses:** Consistent with implicitly named `const ^A` in writable
+        parameter positions (Design 2c), preserves C++ qualification-conversion
+        soundness (`const int*&`, `const int**`, `std::span<const int>&`),
+        allows callees to store always-const values back into `ref` parameters,
+        keeps `IdSliceRef` / `IdPtrRef` valid, and avoids poisoning `^default`
+        promotion.
+    -   **Minuses:** Single-parameter const-polymorphic handle mutators such as
+        `Advance(ref s: Core.Slice(const i32))` must declare explicit `[^A]`
+        (`fn Advance[^A](ref s: Core.Slice(^A i32))`).
+2.  **Const-preserving (`^_1 <= ^default`) in all parameter positions**
+    (rejected):
+    -   **Pluses:** Allows `Advance(ref mut_slice)` without `[^A]`.
+    -   **Minuses:** Conflicts with C++ `[conv.qual]` soundness, breaks Design
+        2c's adding-`^A` consistency, blocks assigning always-const values to
+        `ref p: const i32*`, and poisons `^default` promotion.
+3.  **Hybrid split across writable containers** (rejected):
+    -   **Minuses:** Adds syntactic special cases without avoiding C++
+        `[conv.qual]` or local-`var` inconsistencies.
 
 ### Decision and rationale
 
@@ -2165,18 +2193,31 @@ always-const inputs while preserving mutability. On `2026-12-24` (`josh11b`,
 Design 2c -- narrowing Unified B2 promotion to explicitly declared `[^A]` and
 `impl` headers while moving implicitly introduced `fn` `^A` to its single-pass
 resolution rule (see
-[Packaging type with place-set parameters and pointer parameter mutability](#packaging-type-with-place-set-parameters-and-pointer-parameter-mutability));
-omitted `const` in writable parameter positions remains open.
+[Packaging type with place-set parameters and pointer parameter mutability](#packaging-type-with-place-set-parameters-and-pointer-parameter-mutability)).
+On `2026-12-26` (`josh11b`), omitted `const` in writable parameter positions was
+settled as always-const (`^_1 const <= ^default`, keeping `var x: T` writable)
+for consistency with implicitly named place sets and stronger general soundness.
 
 ### Agent analysis
 
-Adversarial review (`2026-12-23`) verified that under non-pointer class
-invariance, safe bodies returning omitted-argument views (`Core.Str()`,
-`Core.Slice(i32)`, `Core.BufWriter()`) cannot implicitly widen `^_1 <= ^default`
-to `^default.any` and therefore use explicit return place sets or explicit zero-`unsafe`
-`.Widen(`...`)` helpers (`library_examples.md`), and confirmed that
-`Core.Rc(const i32*)` is a writable indirection (due to shallow copy-depth
-borrowing) rather than a non-writable parameter position.
+Adversarial review (`2026-12-23`, updated `2026-12-26`) verified that:
+
+-   Under non-pointer class invariance, safe bodies returning omitted-argument
+    views (`Core.Str()`, `Core.Slice(i32)`, `Core.BufWriter()`) cannot
+    implicitly widen `^_1 <= ^default` to `^default.any` and therefore use
+    explicit return place sets or explicit zero-`unsafe` `.Widen(`...`)` helpers
+    ([library_examples.md](../library_examples.md#coreslice)), and
+    `Core.Rc(const i32*)` is a writable indirection (due to shallow copy-depth
+    borrowing) rather than a non-writable parameter position.
+-   For `fn(`...`)` types and `call(`...`)` constraints, Design 2c's writable
+    context applies to _outer_ implicit `^A`, while omitted place sets and
+    parameter `^any` written inside them scope freshly to the inner callable's
+    own parameter list and return.
+-   `var p: const i32*` starts writable for omitted `const` (introducing static
+    always-const `^*p == ^_1 const <= ^default`), while remaining covariant at
+    call sites for top-level pointers because `var p` copies the pointer by
+    value (matching C++ `void F(const int* p)`), unlike `ref p: const i32*` or
+    `var s: Core.Slice(const i32)`.
 
 ## Existential return place sets for disjoint subsets
 
@@ -2450,6 +2491,35 @@ file, `safety_34`).
         name "any" and yields confusing returns; symmetric rule clarified
         `2026-12-15` in
         [places.md](../places.md#disjoint--and-overlapping-any-in-parameters)).
+    -   **Parameter `^any` desugaring (`2026-12-26`, `josh11b`):** Each
+        syntactic occurrence of `[const | shared] ^any` in a function parameter
+        list desugars to a fresh deduced parameter `^_i` with symmetric deep
+        `[[may_overlap(^_i, ^P)]]` against every other parameter `^P` (while
+        preserving value-parameter immutable-borrow non-overlap and forbidding
+        `^any` in class fields and locals):
+        -   _Mutability (adopted: match parameter-default mutability; rejected:
+            pointer/class split and const-preserving everywhere):_ Bare `^any`
+            is always-const in `const`-declared class parameters and mutable
+            elsewhere; `const ^any` is const-preserving in non-writable
+            parameter positions and on `const ^any ref`, and always-const in
+            writable parameter positions. Keeps `Core.Slice(i32)`,
+            `Core.Slice(^ i32)`, `Core.Slice(^A i32)`, and
+            `Core.Slice(^any i32)` uniform without introducing use-site
+            `mutable ^any` syntax.
+        -   _`shared` (adopted: reject `shared` on non-`shared` `^any` /
+            `const ^any`, allow explicit `shared ^any` -> `[shared ^_i]`;
+            rejected: forbidding `shared ^any`):_ Preserves `shared`
+            exclusivity while supporting `SharedHolder(shared ^any)`.
+        -   _Return `^default` membership (adopted: exclude `^_i` from
+            `^default`, keep in explicit `-> ^any`; rejected: include `^_i` in
+            `^default`):_ `^any` is specifically for places the function does
+            not use or need to constrain, so callers do not expect them in
+            default returns and they should not block `^default` promotion.
+        -   _Classes with disjoint parameters such as `Pair(^C, ^any)` (adopted:
+            intersect `^_i`'s generated `[[may_overlap]]` with enclosing class
+            preconditions; rejected: ill-formed):_ Matches the "unused by the
+            function" use case with minimal hassle while honoring `Pair`'s own
+            non-overlap invariant.
 4.  **`^X` shorthand for `^self.X` in `class` scope**
     ([2026-01-06 to -07 discussions](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.l2zcu4m5ni3p#heading=h.1j0j60hx0kfg)):
     member names are already in scope inside the class, have no standalone
@@ -2458,7 +2528,12 @@ file, `safety_34`).
 
 ### Decision and rationale
 
-Adopted all four shortcuts (`safety_34`). **Open sub-questions:** restricting
+Adopted all four shortcuts (`safety_34`), and on `2026-12-26` (`josh11b`)
+settled parameter `[const | shared] ^any` desugaring (mirroring
+parameter-default mutability, rejecting `shared` on non-`shared` `^any` while
+allowing `shared ^any`, excluding `^_i` from `^default` while keeping it in
+return `^any`, and intersecting `[[may_overlap]]` with enclosing class
+non-overlap preconditions). **Open sub-questions:** restricting
 implicitly introduced names to start with uppercase or `_` (to catch typos);
 interface place-set parameters (`Factory(^F of T: type)`) versus generic
 associated types (`Result(^F)`, scoping `^F` to only methods that need it at the
@@ -2470,15 +2545,40 @@ cost of adding GATs); omitting `^F` in `impl` to use `^default`; and omitting
 Agent conflict auditing (`2026-12-15`) led to two updates in
 [places.md](../places.md#place-set-shortcuts):
 
--   **Symmetric overlap between `^any` and bare `^`:** The audit found that
-    allowing `^any` to overlap bare `^` at call sites without exempting `^any`
-    from bare `^`'s callee-side disjoint guarantee enabled heap use-after-free
+-   **Symmetric overlap between `^any` and bare `^` (`2026-12-15`, hardened
+    `2026-12-26`):** The `2026-12-15` audit found that allowing `^any` to
+    overlap bare `^` at call sites without exempting `^any` from bare `^`'s
+    callee-side disjoint guarantee enabled heap use-after-free
     (`fn BreakDisjoint(^ ref x: Core.Box(i32), p: ^any i32*) { x = .Make(2);
-    Core.Print(*p); }`). Human review kept `2026-02-23`'s decision and rationale
-    allowing `^any` to overlap `^` and updated `places.md` so the exemption
-    applies symmetrically at call sites and inside the callee (remaining
-    parameter-`^any` edge cases -- value borrows, desugaring, and
-    `Pair(^C, ^any)` -- stay open in `process/soundness_gaps.md`).
+    Core.Print(*p); }`). Human review kept `2026-02-23`'s decision allowing
+    `^any` to overlap `^` and updated `places.md` symmetrically. Fresh-context
+    adversarial auditing of the `2026-12-26` desugaring surfaced five
+    soundness hardenings incorporated into
+    [places.md](../places.md#disjoint--and-overlapping-any-in-parameters):
+    1.  _`var` parameter `disjoint owned` storage:_ Moving `~b` into `var b:
+        Core.Box(i32)` transfers `disjoint owned ^b.Elt` without invalidating
+        caller pointers into it, so `^_i` must still be allowed to overlap
+        `disjoint owned` storage (and its subobjects or `.any`) transitively in
+        `^v.owned.any` (and symbolic `^v.owned.any`), excluding only `^v`
+        itself, direct fields, and `^v`'s own inline `may_overlap owned` places
+        (before any `disjoint owned` hop).
+    2.  _`shared` exclusivity:_ `shared ^_i` overlaps non-`shared` `^P.any`
+        only at `shared` constituents (`Core.Arc`, `shared` external sets, or
+        symbolic `T`'s `.any`), and non-`shared` `^_i` overlaps `shared ^P.any`
+        only at non-`shared` locked `guarded` places.
+    3.  _Enclosing class suppression direction:_ Suppress `[[may_overlap(^_i,
+        ^P)]]` only for an excluded partner `^E`, a constituent of a union
+        `^E`, or a subset `^P <= ^E` (not a superset `^E <= ^P`).
+    4.  _Grammar and `abstract` scope:_ Restrict parameter `^any` to standalone
+        `[const | shared] ^any` in function parameter lists (excluding `impl`
+        headers, `[`...`]` outside `call(`...`)` constraints, `abstract ^any`,
+        unions, projections, subsets, and `[[`...`]]` constraints), and add
+        `const ^any` alongside omitted `const` and implicit `const ^B` in the
+        non-writable recursion.
+    5.  _`Work` example alignment:_ Updated `class Work(^C of Context, ^S const
+        of Scope)` in `places.md` and `test_cases.md` (matching its read-only
+        `scope` pointer and fixing `GoodWork`'s omitted local `let work:
+        Work()`).
 -   **Implicit `^A` mutability:** The `2026-12-15` audit caught that
     `places.md`'s rule ("acts as mutable if never used with `const` in any
     parameter", carried over from `safety_34`) forced `^A` to mutable on
