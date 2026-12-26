@@ -367,7 +367,7 @@ class Core.Box(T: Core.DestroyPrimitive,
   fn Val(self) -> ^Elt val T;
   fn Ref(const ref self) -> ^Elt ref T;
 
-  fn Swap(ref self, ^ ref other: Self)
+  fn Swap(ref self, ref other: Self)
       move(^self, ^other) move(^other, ^self);
 
   impl as Core.Deref where .Result = T {
@@ -443,7 +443,7 @@ class Core.UnsafeHeapArray(T: Core.DestroyPrimitive) {
       ref self: Core.UnsafeHeapArray(U), old_size: i32, new_size: i32,
       init_with: U) invalidate(^Elts);
 
-  fn Swap(ref self, ^ ref other: Self)
+  fn Swap(ref self, ref other: Self)
       move(^self, ^other) move(^other, ^self);
 
   // Unchecked indexing:
@@ -522,7 +522,7 @@ class Core.HeapArray(T: Core.DestroyPrimitive) {
     self.size = new_size;
   }
 
-  fn Swap(ref self, ^ ref other: Self)
+  fn Swap(ref self, ref other: Self)
       move(^self, ^other) move(^other, ^self);
 
   // Bounds-checked element access:
@@ -611,7 +611,7 @@ class Core.Buf(T: Core.Move & Core.DestroyPrimitive) {
   fn ValueSpan(self) -> Core.View(^Elts T);
   fn RefSpan(ref self) -> Core.Slice(^Elts T);
 
-  fn Swap(ref self, ^ ref other: Self)
+  fn Swap(ref self, ref other: Self)
       move(^self, ^other) move(^other, ^self);
 
   // Higher-order iteration with effect propagation and self-invalidation
@@ -733,7 +733,7 @@ class Core.Map(K: Core.Move & Core.DestroyPrimitive,
   fn Lookup(const ref self, key: K) -> Core.Optional(^Vals V*);
   fn LookupKey(const ref self, key: K) -> Core.Optional(const ^Keys K*);
 
-  fn Swap(ref self, ^ ref other: Self)
+  fn Swap(ref self, ref other: Self)
       move(^self, ^other) move(^other, ^self);
 
   impl as Core.DestroyPrimitive {
@@ -763,7 +763,7 @@ class Core.Set(K: Core.Move & Core.DestroyPrimitive,
   fn Contains(self, key: K) -> bool;
   fn Lookup(const ref self, key: K) -> Core.Optional(const ^Keys K*);
 
-  fn Swap(ref self, ^ ref other: Self)
+  fn Swap(ref self, ref other: Self)
       move(^self, ^other) move(^other, ^self);
 
   impl as Core.DestroyPrimitive {
@@ -834,7 +834,7 @@ class Matrix(T: Core.Move & Core.DestroyPrimitive) {
   fn Val(self, row: i32, col: i32) -> ^Elts val T;
   fn Ref(const ref self, row: i32, col: i32) -> ^Elts ref T;
 
-  fn Swap(ref self, ^ ref other: Self)
+  fn Swap(ref self, ref other: Self)
       move(^self, ^other) move(^other, ^self);
 }
 ```
@@ -892,7 +892,7 @@ class RingBuffer(T: Core.UnformedInit & Core.Move & Core.DestroyPrimitive) {
   fn Val(self, i: i32) -> ^Elts val T;
   fn Ref(const ref self, i: i32) -> ^Elts ref T;
 
-  fn Swap(ref self, ^ ref other: Self)
+  fn Swap(ref self, ref other: Self)
       move(^self, ^other) move(^other, ^self);
 
   impl as Core.DestroyPrimitive {

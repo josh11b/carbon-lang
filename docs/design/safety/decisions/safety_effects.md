@@ -382,10 +382,15 @@ separately decided in `safety_39`:
     and [safety_effects.md](../safety_effects.md#catalog-of-safety-effects), and
     stated in the catalog that `mix(^A)` acts on owned places in
     `^any.mutable.owned`.
--   Required disjoint place sets with bare `^` on `SwapBoxes`, `SwapBoxes2`,
-    `MaybeSwap`, and container `Swap` signatures in `single_ownership.md` and
-    `library_examples.md` so overlapping self-swaps do not break transfer
-    examples.
+-   Previously required disjoint place sets with deep bare `^` on `SwapBoxes`,
+    `SwapBoxes2`, `MaybeSwap`, and container `Swap` signatures in
+    `single_ownership.md` and `library_examples.md`. On `2026-12-26`, restored
+    `safety_39`'s plain `fn Swap(ref self, ref other: Self)` on container
+    methods (whose field-swap implementations handle aliasing and
+    same-container `rows.Ref(i).Swap(ref rows.Ref(j))` safely and avoid
+    rejecting `Core.Buf(^items.Elts i32*).Swap` under erased-external
+    substitution) and narrowed the 3-move `~` helpers `SwapBoxes`,
+    `SwapBoxes2`, and `MaybeSwap` to shallow `[[disjoint(^b1, ^b2)]]`.
 
 ## Assignment overwrite contracts and operations on invalidated pointers
 

@@ -72,7 +72,8 @@ of `^A` subsumes `mix(^A)` at a loss of precision. A multi-argument form
 `mix(^A,` ...`, ^Z)` is shorthand for `mix(^(A,` ...`, Z))`.
 
 ```carbon
-fn SwapBoxes(^ ref b1: box(i32), ref b2: box(i32))
+fn SwapBoxes(ref b1: box(i32), ref b2: box(i32))
+    [[disjoint(^b1, ^b2)]]
     mix(^(b1, b2).Elt) {
   var temp: box(i32) = ~b1;
   b1 = ~b2;
@@ -176,14 +177,16 @@ Cyclic `move` effects express exact swaps, whereas conditional swaps must
 degrade to `mix`:
 
 ```carbon
-fn SwapBoxes2(^ ref b1: box(i32), ref b2: box(i32))
+fn SwapBoxes2(ref b1: box(i32), ref b2: box(i32))
+    [[disjoint(^b1, ^b2)]]
     move(^b1, ^b2) move(^b2, ^b1) {
   var temp: box(i32) = ~b1;
   b1 = ~b2;
   b2 = ~temp;
 }
 
-fn MaybeSwap(^ ref b1: box(i32), ref b2: box(i32), s: bool)
+fn MaybeSwap(ref b1: box(i32), ref b2: box(i32), s: bool)
+    [[disjoint(^b1, ^b2)]]
     // Conditional transfer must use `mix`, not `move`.
     mix(^(b1, b2).Elt) {
   if (s) {
@@ -296,7 +299,7 @@ class Core.UnsafeHeapArray(T: Core.DestroyPrimitive) {
       ref self: Core.UnsafeHeapArray(U), old_size: i32, new_size: i32,
       init_with: U) invalidate(^Elts);
 
-  fn Swap(ref self, ^ ref other: Self) move(^self, ^other) move(^other, ^self);
+  fn Swap(ref self, ref other: Self) move(^self, ^other) move(^other, ^self);
   // ...
 }
 ```
@@ -373,7 +376,7 @@ class Core.Buf(T: Core.Move & Core.DestroyPrimitive) {
       invalidate(^Elts) mix(^Elts.owned, ^return.owned);
 
   fn Clear(ref self) effect(invalidate(^Elts.any) + T.TotalEffect(^Elts));
-  fn Swap(ref self, ^ ref other: Self) move(^self, ^other) move(^other, ^self);
+  fn Swap(ref self, ref other: Self) move(^self, ^other) move(^other, ^self);
   // ...
 }
 ```

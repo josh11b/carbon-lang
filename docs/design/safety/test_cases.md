@@ -1973,6 +1973,22 @@ fn TestMutateWhileBorrowedOverlapError() {
   MutateWhileBorrowed(ref s, ref items);
 }
 
+// Container `.Swap` takes plain `ref other: Self` (no deep bare `^`), so
+// swapping containers holding pointers into the same place set or swapping
+// two elements of the same container both succeed:
+fn TestSwapBufOfPointersOk() {
+  var items: Core.Buf(i32) = (1, 2, 3);
+  var b1: Core.Buf(^items.Elts i32*) = .Make();
+  var b2: Core.Buf(^items.Elts i32*) = .Make();
+  b1.PushBack(&items.Ref(0));
+  b2.PushBack(&items.Ref(1));
+  b1.Swap(ref b2);  // ✅ Shared external `^items.Elts` is allowed.
+}
+
+fn TestSwapSameContainerElementsOk(ref rows: Core.Buf(Core.Buf(i32))) {
+  rows.Ref(0).Swap(ref rows.Ref(1));  // ✅ Same `^rows.Elts` place set is allowed.
+}
+
 // Associated place-set qualifier containment: `Core.CppCompat.Const(i32)` stays
 // always-const in `.any` and cannot bind a const-preserving `let ^B`.
 class HasConstField { var k: Core.CppCompat.Const(i32); }
