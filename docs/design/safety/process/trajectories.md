@@ -39,6 +39,7 @@ explicit request) using
 | 2. Safety design docs and process | `fbd9b1f3-06a1-435f-b58e-6b1403bd56a2` | `2026-12-01`–`2026-12-24` | 497 | `15651` | `rqsowsnw..ztrmtzmu` (plus `tynnqyun`) |
 | 3. Standard `Core` interfaces and Org D roadmap | `525a3224-b8ad-4487-b1fe-bbc559313443` | `2026-12-24`–`2026-12-25` | 16 | `916` | `yzmkzyus..uqloqyto` |
 | 4. Gaps `#67`/`#29`, example and test-case audits, and process refinements | `23328012-b3fa-4e5c-b2ab-6550f2a6f243` | `2026-12-25`–`2026-12-26` | 36 | `1257` | `rkrnnsyt..uumzkqou` |
+| 5. Gap `#17` provenance, 74-gap provenance audit, and workflow refinements | `065a4d0f-2948-42e8-8ae0-e63a97818b27` | `2026-12-26` | 15 | `488` | `nzmqtspv..szylsvpu` |
 
 ## Cross-session lessons learned
 
@@ -143,6 +144,16 @@ explicit request) using
     auto-synthesis bug on `FormedAssignOnly`, a vacuous `[[overwrites]]` test,
     and a dropped Gap `#79` caveat on `SumThree`), all fixed in `npvyzxqy..
     uumzkqou` and verified clean by a follow-up fresh-context reviewer.
+-   **Tracing conflicting rules back to frozen `units/` and `### Agent
+    analysis` (`T5.005`, `T5.008`):** Checking originating unit provenance
+    resolved Gap `#17`'s core (`safety_33b:112` / `safety_53:123` call-site
+    substitution) without inventing new mechanisms, exposed an unratified
+    `2026-12-13` bare-`^` tightening on container `.Swap` (`safety_39`), and
+    surfaced 12 verified partial drift/provenance fixes across all 74 open gaps.
+-   **Landing known fixes immediately before open decisions (`T5.002`–`T5.003`,
+    `T5.006`):** Syncing `Core.DestroyPrimitive`, Gap `#17`'s restored
+    substitution, and verified provenance-audit drifts upfront cleared noise
+    from the open `P3` backlog before evaluating genuinely competing choices.
 
 ### Recurring agent failure modes
 
@@ -265,6 +276,26 @@ explicit request) using
     `T4.027`):** Even after adopting one-at-a-time self-contained explanations,
     burying the `SplitBox.M` open question as a 3-line bullet inside a 23 KB
     `test_cases.md` audit forced an extra clarification turn.
+-   **Framing distillation omissions and unratified agent tightenings as open
+    design tradeoffs (`T5.001`–`T5.008`):** Because Workflow 1 Step 1 checked
+    only `decisions/` and not originating `units/`, Gap `#17` was initially
+    presented as three competing design options instead of restoring dropped
+    `safety_33b` intent, and container `.Swap` kept an unratified `2026-12-13`
+    bare-`^` tightening until audited against `safety_39`.
+-   **Misreading Invariant #2's `"never private fields"` phrasing (`T5.010`–
+    `T5.011`):** Both the main agent and a fresh-context adversarial reviewer
+    misread `"never private fields"` in
+    [vision_and_invariants.md](vision_and_invariants.md) as excluding private
+    fields from `^self.any`, hallucinating a separate-compilation gap for
+    `OpaqueBox(T)` until Invariant #2 was clarified to distinguish `.carbon`
+    API-file layout declarations from `.impl.carbon` bodies.
+-   **Committing stacks before fresh-context review and post-edit sweeps, and
+    summarizing spec edits from compaction memory (`T5.002`–`T5.013`):**
+    Advancing `jj` before fresh-context review and regex sweeps produced 3
+    trailing `Fix review findings` commits (`myuzznzr`, `yvvsmqnk`, `rppnzmkr`)
+    out of 10, while summarizing post-compaction spec edits from memory
+    introduced a self-contradiction in `#37` and a provenance overclaim in
+    `#18` (`nyussnzv`).
 
 ### Room for improvement
 
@@ -323,6 +354,15 @@ explicit request) using
     semantic, multi-file spec, and large `test_cases.md` edits).
 -   **Separate substantial content moves from content edits:** Keep pure
     section moves and renumbering in their own commit so diffs stay reviewable.
+-   **Check originating `units/` and `### Agent analysis` provenance before
+    inventing options:** Verify whether an apparent contradiction came from a
+    distillation omission or an unratified agent tightening (without reverting
+    deliberate later human decisions or overriding domain owners).
+-   **Verify before committing, and re-read exact edited lines after
+    compaction:** Run concrete implementation/body traces, post-edit cross-file
+    searches, and `prek` before advancing `jj`; review single-commit landings
+    in `@`, propose `jj squash --into` for defects in unsubmitted local stacks,
+    and never write `gaps/` or roadmap summaries from compaction memory.
 
 ## Historical trajectory archives
 
@@ -335,3 +375,4 @@ index compact:
 -   [Trajectory 2 (Phases 2.11–2.17): Syntax, `#7640`, Design 2c, and reorganization (`2026-12-18` to `2026-12-24`)](trajectories/trajectory_2_phases_11_to_17.md)
 -   [Trajectory 3: Standard `Core` interfaces and Org D roadmap (`2026-12-24` to `2026-12-25`)](trajectories/trajectory_3.md)
 -   [Trajectory 4: Gaps `#67`/`#29`, example and test-case audits, and process refinements (`2026-12-25` to `2026-12-26`)](trajectories/trajectory_4.md)
+-   [Trajectory 5: Gap `#17` provenance, 74-gap provenance audit, and workflow refinements (`2026-12-26`)](trajectories/trajectory_5.md)
