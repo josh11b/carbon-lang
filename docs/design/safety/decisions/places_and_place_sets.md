@@ -854,10 +854,11 @@ discussions refined the grammar and keyword rules in
 [places.md](../places.md#single-namespace-and-unions):
 
 -   **Ordered type prefixes (`2026-12-14`):** `[shared | const] [<place-expr>]`
-    (with whitespace-delimited bare disjoint `^` also allowed in parameter
-    positions, and `[abstract] [const | shared] <place-expr>` in non-pointer
-    place-set argument positions) parses as an ordered type-prefix sequence
-    binding tighter than postfix `*`.
+    (with bare disjoint `^` also allowed in parameter positions when followed by
+    whitespace or a closing bracket or separator, and
+    `[abstract] [const | shared] <place-expr>` in non-pointer place-set argument
+    positions) parses as an ordered type-prefix sequence binding tighter than
+    postfix `*`.
 -   **`^` operand syntax (`2026-12-17`, refining `2026-12-16`'s dotted-path
     rule):** `^` takes a Carbon unary expression (the `unary` circle and above,
     excluding postfix pointer type `*`) with **no top-level whitespace**
@@ -2465,11 +2466,20 @@ file, `safety_34`).
         requiring explicit `[^A]` in `[`...`]` deduced lists and for `shared` /
         `abstract` place sets). See also
         [erasure_and_polymorphism.md#syntax-for-generic-and-restricted-effect-parameters](erasure_and_polymorphism.md#syntax-for-generic-and-restricted-effect-parameters).
-2.  **Bare `^` (trailing space required) for anonymous disjoint parameters**
-    versus inventing an unused name `^X`:
+2.  **Bare `^` for anonymous disjoint parameters** versus inventing an unused
+    name `^X`:
     -   **Pluses of `^`:** No invented name; avoids two names for the same
         object; being disjoint is visible without checking whether `^X` repeats.
-        Trailing space disambiguates `p: ^ C*` from `p: ^C*`.
+    -   **Whitespace rule (`2026-12-26`, `josh11b`):** Originally described as
+        requiring a trailing space, which made type-argument uses such as
+        `C(^ )` awkward. Refined to match Carbon's
+        [symbolic operator whitespace rules](/docs/design/lexical_conventions/symbolic_tokens.md#overview):
+        prefix `^<place-expr>` has no whitespace after `^`, so `^` parses as
+        bare disjoint `^` whenever it is followed by whitespace (disambiguating
+        `p: ^ C*` from `p: ^C*`, and `^ (i32, i32)*` from `^(A, B)`) or
+        immediately by a closing bracket or separator (`,`, `;`, `:`, `)`, `]`,
+        `}` -- allowing `C(^)`, `C(const ^)`, `Core.Str(^)`, and `Pair(^, ^B)`
+        with no trailing space).
     -   **Return inclusion sub-decision:** On `2026-02-23`, `zygoloid` and
         `chandlerc` initially leaned toward excluding `^` from default returns
         as a simpler story to explain (while `josh11b` noted including it covers

@@ -553,8 +553,8 @@ class C(^A) {
   var p: const ^A i32*;
 }
 
-// `^ ` (bare disjoint place set) makes `c`'s place set disjoint from `a`.
-fn F(ref c: C(^ ), a: const ^ i32*) {
+// Bare `^` (disjoint place set) makes `c`'s place set disjoint from `a`.
+fn F(ref c: C(^), a: const ^ i32*) {
   // ❌ Error: `a`'s place set is not contained in `c`'s place set.
   c.p = a;
 }

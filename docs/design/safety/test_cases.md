@@ -1611,10 +1611,18 @@ fn SplitLine[^A, U: HasT where .Ptr =
 fn UnionBeforeDot[^A, ^B, U: HasT where .Ptr = ^(A, B) .T*](
     a: ^A*, b: ^B*, ref u: U);
 
-// ✅ Valid: whitespace ends `^A` before `(i32, i32)*`, `^ (i32, i32)*` is
-// whitespace-delimited bare disjoint `^`, and no-top-level-whitespace unary
-// expressions (`.`, `->`, numeric segments, `*`, `.(as T)`, `.(I.Elts)`,
-// `.(a, b)`, and projections on parenthesized unions) need no outer parens.
+// ✅ Valid: whitespace ends `^A` before `(i32, i32)*`, bare disjoint `^`
+// needs whitespace before a type or binding (`^ (i32, i32)*`) and no trailing
+// space before a delimiter (`BoxRef(^)`, `BoxRef(const ^)`, `PairRef(^, ^B)`),
+// and no-top-level-whitespace unary expressions (`.`, `->`, numeric segments,
+// `*`, `.(as T)`, `.(I.Elts)`, `.(a, b)`, and projections on parenthesized
+// unions) need no outer parens.
+class BoxRef(^A of i32) { var p: const ^A i32*; }
+class PairRef(^A of i32, ^B of i32) { var a: const ^A i32*; var b: const ^B i32*; }
+
+fn DelimiterBareDisjoint[^B](
+    a: BoxRef(^), b: BoxRef(const ^), s: Core.Str(^), p: PairRef(^, ^B));
+
 fn TupleAndUnary[^A, U: HasT](
     p: ^A (i32, i32)*, q: ^ (i32, i32)*, ptr: i32*, ref pair: Pair, ref u: U,
     ref b1: box(i32), ref b2: box(i32))
@@ -1631,11 +1639,13 @@ fn PackRefs[... each T: type](... ref each x: each T)
     -> (... ^(each x) each T*);
 
 // ❌ Errors: missing separating whitespace before a tuple pointee type
-// (`^A(i32, i32)*` parses as a suffix call inside `^`), top-level whitespace
-// splitting `^A` before `.any` (`^A .any` leaves `.any` outside `^`), trailing
-// `.` before whitespace (`^A. any`), symbolic prefix `*` followed by whitespace
-// (`^* p`), or an unparenthesized each-name (`^each x`).
+// (`^A(i32, i32)*` parses as a suffix call inside `^`), `*` attached to `^`
+// (`^*` tries to parse prefix `*` rather than bare disjoint `^`), top-level
+// whitespace splitting `^A` before `.any` (`^A .any` leaves `.any` outside
+// `^`), trailing `.` before whitespace (`^A. any`), symbolic prefix `*`
+// followed by whitespace (`^* p`), or an unparenthesized each-name (`^each x`).
 // fn BadNoSpaceBeforeTuple[^A](p: ^A(i32, i32)*);
+// fn BadAttachedStar(p: ^*);
 // fn BadSpaceAfterDot[^A](p: ^A. any i32*);
 // fn BadSpaceBeforeDot[^A](p: ^A i32*) invalidate(^A .any);
 // fn BadSpaceAfterStar(p: i32*) -> ^* p i32*;

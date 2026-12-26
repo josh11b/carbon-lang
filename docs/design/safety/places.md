@@ -255,8 +255,9 @@ pointee types, `ref`, and `val` (matching the C++ "`const` West" convention,
 where `const` precedes the type it qualifies rather than following it):
 
 -   Pointer type (general): `[shared | const] [<place-expr>] [<pointee type>] *`
-    (in parameter positions, `<place-expr>` may also be whitespace-delimited
-    bare disjoint `^`, as in `^ (i32, i32)*` and `const ^ i32*`)
+    (in parameter positions, `<place-expr>` may also be bare disjoint `^`
+    separated by whitespace from `<pointee type>`, as in `^ (i32, i32)*` and
+    `const ^ i32*`)
 -   [`ref`](/docs/design/values.md#reference-types) binding or return:
     `[shared | const] [<place-expr>] ref <id>: <type>` or
     `-> [shared | const] [<place-expr>] ref <type>` (in parameter positions,
@@ -264,14 +265,14 @@ where `const` precedes the type it qualifies rather than following it):
 -   [`val`](/docs/design/values.md#function-calls-and-returns) return:
     `-> [<place-expr>] val <type>` (implicitly always-const; see
     [Value returns](#value-returns))
--   Value parameter: `[^ ] <id>: <type>` (bare disjoint `^` only; named place
-    sets are disallowed on value bindings)
+-   Value parameter: `[^] <id>: <type>` (bare disjoint `^` only, separated by
+    whitespace from `<id>`; named place sets are disallowed on value bindings)
 -   Non-pointer place-set argument (such as `Core.Rc(T, abstract ^MyGroup)` or
     `Core.Arc(T, abstract shared ^MyGroup)`):
     `[abstract] [const | shared] <place-expr>` (validating semantically that
     `abstract const` is rejected and `abstract` is forbidden on pointer, `ref`,
     and `val` types; in parameter types, `<place-expr>` may also be bare
-    disjoint `^`)
+    disjoint `^`, as in `C(^)`, `Core.Str(^)`, and `Pair(^, ^B)`)
 
 For `ref` and `val` bindings and returns, the place set and its mutability
 (always-const, const-preserving, or mutable) and `shared` qualifiers are part of
@@ -482,14 +483,18 @@ projection-path      ::= word-segment (('.' | '->') path-segment)*
                        | integer-literal
 ```
 
--   **No top-level whitespace:** Disambiguates `^(A, B)` and `^C*` from
-    whitespace-delimited bare disjoint `^` in parameters (`^ (i32, i32)*`,
-    `const ^ i32*`, `^ ref x: i32`). Top-level whitespace terminates
-    `place-unary-expr`, so `^A (i32, i32)*`, `^A .T*`, and `^(A, B) .T*` parse
-    cleanly (even across line breaks), while whitespace after `.` (`^A. B*`),
-    inside an each-name (`^each x each T*`), or after symbolic prefix `*`
-    (`^* p`, rejected by Carbon's operator-fixity rule) is an error; each-names
-    must be parenthesized (`^(each x) each T*`).
+-   **No top-level whitespace:** Matches Carbon's
+    [symbolic unary-operator whitespace rule](/docs/design/lexical_conventions/symbolic_tokens.md#overview):
+    prefix `^` takes no whitespace before its operand, disambiguating `^(A, B)`
+    and `^C*` from bare disjoint `^` in parameters (which is followed by
+    whitespace, as in `^ (i32, i32)*`, `const ^ i32*`, and `^ ref x: i32`, or
+    immediately by a closing bracket or separator `,`, `;`, `:`, `)`, `]`, `}`,
+    as in `C(^)`, `Core.Str(^)`, and `Pair(^, ^B)`). Top-level whitespace
+    terminates `place-unary-expr`, so `^A (i32, i32)*`, `^A .T*`, and
+    `^(A, B) .T*` parse cleanly (even across line breaks), while whitespace
+    after `.` (`^A. B*`), inside an each-name (`^each x each T*`), or after
+    symbolic prefix `*` (`^* p`, rejected by Carbon's operator-fixity rule) is
+    an error; each-names must be parenthesized (`^(each x) each T*`).
 -   **Separating whitespace before a type or category:** Required between
     `<place-expr>` and a following `<pointee type>`, `ref`, or `val`, and
     omitted before outer postfix pointer `*` (which is excluded from
@@ -1311,14 +1316,18 @@ always-const `const ^A`; write `impl forall [^A const] Core.Str(^A) as I` if the
 
 Two anonymous forms adjust parameter aliasing without introducing a name:
 
--   Bare `^` followed by a required space acts like a fresh place-set parameter
-    that is deeply disjoint from all other parameters except `^any` (`^y.any`
-    disjoint from others), while staying in `^default` for return aliasing. It
-    avoids inventing a throwaway name or creating two names for one object, and
-    makes non-overlap immediately visible without checking whether a name
-    repeats. The space disambiguates `p: ^ C*` (disjoint pointer to `C`) from
-    `p: ^C*` (pointer with named place set `^C`). Bare `^` may also appear on
-    value parameters for deep non-overlap:
+-   Bare `^` acts like a fresh place-set parameter that is deeply disjoint from
+    all other parameters except `^any` (`^y.any` disjoint from others), while
+    staying in `^default` for return aliasing. It avoids inventing a throwaway
+    name or creating two names for one object, and makes non-overlap immediately
+    visible without checking whether a name repeats. Following Carbon's
+    [symbolic operator whitespace rules](/docs/design/lexical_conventions/symbolic_tokens.md#overview),
+    prefix `^<place-expr>` has no whitespace after `^`, so `^` is parsed as bare
+    disjoint `^` whenever it is followed by whitespace (disambiguating
+    `p: ^ C*` from `p: ^C*`, and `^ (i32, i32)*` from `^(A, B)`) or immediately
+    by a closing bracket or separator (`,`, `;`, `:`, `)`, `]`, `}` -- so
+    `C(^)`, `Core.Str(^)`, `C(const ^)`, and `Pair(^, ^B)` need no trailing
+    space). Bare `^` may also appear on value parameters for deep non-overlap:
 
     ```carbon
     // `^y` is deeply disjoint from `^x` and `^z`, yet included in `^default`.
