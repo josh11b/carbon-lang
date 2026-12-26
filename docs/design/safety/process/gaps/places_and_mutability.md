@@ -146,8 +146,8 @@ place sets, creating two apparent gaps (both core mechanisms are now restored
 and synced; remaining edge cases are listed below):
 
 1.  **Checked-generic substitution (`GetInt` and deep non-overlap -- core
-    restored `2026-12-26`):** Restored `safety_33b`'s and `safety_53`'s
-    original call-site substitution rule across
+    restored `2026-12-26`):** Restored `safety_33b`'s and `safety_53`'s original
+    call-site substitution rule across
     [places.md](../../places.md#erased-external-place-sets-and-xany),
     [type_erasure.md](../../type_erasure.md#checked-generic-bodies),
     [alias_tracking.md](../../alias_tracking.md#deep-versus-shallow-non-overlap),
@@ -162,13 +162,15 @@ and synced; remaining edge cases are listed below):
     in [library_examples.md](../../library_examples.md) and
     [single_ownership.md](../../single_ownership.md) were also restored to
     `safety_39`'s non-disjoint signatures (removing an unratified bare `^`,
-    with 3-move `~` swap helpers using shallow `[[disjoint(^b1, ^b2)]]` per
+    while 3-move `~` swap helpers keep bare `^` because
+    no-type-based-non-overlap requires `^b2` disjoint from `^b1.Elt` across
+    `~b1`; see
     [decisions/safety_effects.md](../../decisions/safety_effects.md#ownership-transfer-effects-mix-versus-move)),
     so `b1.Swap(ref b2)` on `Core.Buf(^items.Elts i32*)` and same-container
     element swaps work directly. (Private fields and private `owned` place sets
     are already walked by `^self.any` / `^self.owned`, and safe Carbon cannot
-    conjure caller-scoped external place sets from a phantom `T` without a
-    field or `owned` place set.)
+    conjure caller-scoped external place sets from a phantom `T` without a field
+    or `owned` place set.)
 
     **Remaining open sub-items:**
     -   _Associated `let ^B` `shared` containment:_

@@ -65,20 +65,19 @@ The same bug occurs through `~s.Ref(0)` on `Core.Slice(Core.Box(i32))`,
 `Steal(ref *rc)` on `Core.Rc(Core.Box(i32))`, and passing `ref items.Ref(0)`
 through the implicit `ref T -> ref Core.MaybeUnformed(T)` conversion.
 
-**Progress (`2026-12-18`, synced `2026-12-26`):**
+**Progress (`2026-12-18`, synced `2026-12-26`):** Per the `2026-12-18`
+`Core.MaybeUnformed` conversion decision in
+[decisions/initialization.md](../../decisions/initialization.md#directional-coremaybeunformedt-conversions-and-pr-7640-alignment),
 [initialization.md](../../initialization.md#coremaybeunformedt-and-adapter-conversions)
-and
+restricts safe `ref T -> ref Core.MaybeUnformed(T)` call arguments to tracked,
+non-escaping singleton places, and
 [initialization.md](../../initialization.md#initialization-and-move-from-effects)
-now restrict both safe `ref T -> ref Core.MaybeUnformed(T)` call arguments and
-`move_from` / `~` call sites on formed `T` to trackable non-escaping singleton
-local variables and temporarily unformed fields (per the `2026-12-18`
-`Core.MaybeUnformed` decision in
-[decisions/initialization.md](../../decisions/initialization.md#directional-coremaybeunformedt-conversions-and-pr-7640-alignment)),
-rejecting container elements (`Core.Buf`), slices (`Core.Slice`), and `Core.Rc`
-targets. Remaining open: substituted-place checking for `move_from(^*p)` /
-field projections / `let ref` tracing, body-side checks blocking aliasing
-globals / `Core.ThreadLocal` / `Core.Rc` during temporarily unformed field
-windows (Gaps `#24` and `#41`), and regression test cases in
+likewise requires a tracked singleton underlying place for direct `ref T`
+`move_from` call sites (excluding untracked `*p` and container elements such as
+`items.Ref(0)`). Remaining open: substituted-place checking for
+`move_from(^*p)` / field projections / `let ref` tracing, body-side checks
+blocking aliasing globals / `Core.ThreadLocal` / `Core.Rc` during temporarily
+unformed field windows (Gaps `#24` and `#41`), and regression test cases in
 [test_cases.md](../../test_cases.md).
 
 **What to resolve:** Complete the remaining substituted-place, `let ref`

@@ -389,8 +389,11 @@ separately decided in `safety_39`:
     methods (whose field-swap implementations handle aliasing and
     same-container `rows.Ref(i).Swap(ref rows.Ref(j))` safely and avoid
     rejecting `Core.Buf(^items.Elts i32*).Swap` under erased-external
-    substitution) and narrowed the 3-move `~` helpers `SwapBoxes`,
-    `SwapBoxes2`, and `MaybeSwap` to shallow `[[disjoint(^b1, ^b2)]]`.
+    substitution) while keeping deep bare `^` on the 3-move `~` helpers
+    `SwapBoxes`, `SwapBoxes2`, and `MaybeSwap` (because Carbon forbids
+    type-based non-overlap, shallow `[[disjoint(^b1, ^b2)]]` cannot rule out
+    `^b2` overlapping `^b1.Elt` when `var temp = ~b1;` emits
+    `move(^b1, ^temp)`).
 
 ## Assignment overwrite contracts and operations on invalidated pointers
 

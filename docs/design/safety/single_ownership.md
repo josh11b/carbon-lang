@@ -72,8 +72,7 @@ of `^A` subsumes `mix(^A)` at a loss of precision. A multi-argument form
 `mix(^A,` ...`, ^Z)` is shorthand for `mix(^(A,` ...`, Z))`.
 
 ```carbon
-fn SwapBoxes(ref b1: box(i32), ref b2: box(i32))
-    [[disjoint(^b1, ^b2)]]
+fn SwapBoxes(^ ref b1: box(i32), ref b2: box(i32))
     mix(^(b1, b2).Elt) {
   var temp: box(i32) = ~b1;
   b1 = ~b2;
@@ -177,16 +176,14 @@ Cyclic `move` effects express exact swaps, whereas conditional swaps must
 degrade to `mix`:
 
 ```carbon
-fn SwapBoxes2(ref b1: box(i32), ref b2: box(i32))
-    [[disjoint(^b1, ^b2)]]
+fn SwapBoxes2(^ ref b1: box(i32), ref b2: box(i32))
     move(^b1, ^b2) move(^b2, ^b1) {
   var temp: box(i32) = ~b1;
   b1 = ~b2;
   b2 = ~temp;
 }
 
-fn MaybeSwap(ref b1: box(i32), ref b2: box(i32), s: bool)
-    [[disjoint(^b1, ^b2)]]
+fn MaybeSwap(^ ref b1: box(i32), ref b2: box(i32), s: bool)
     // Conditional transfer must use `mix`, not `move`.
     mix(^(b1, b2).Elt) {
   if (s) {

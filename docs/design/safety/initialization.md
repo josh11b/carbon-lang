@@ -1248,10 +1248,13 @@ function signatures explicit about which places become formed or unformed:
     values, and external-place-set wrappers (leaving valid only built-in
     `Core.MaybeUnformed(T)*` pointers and `Core.MaybeUnformed(T)` references).
     At a call site, passing a non-`Core.MaybeUnformed` mutable `ref T` argument
-    to a callee declaring `move_from` (including through implicit
-    `ref T -> ref Core.MaybeUnformed(T)` conversion) requires a tracked,
-    non-escaping singleton underlying place (excluding untracked `*p` or
-    container elements such as `items.Ref(0)`). As a
+    to a callee declaring `move_from` requires a tracked singleton underlying
+    place (excluding untracked `*p` or container elements such as
+    `items.Ref(0)`); when the call goes through implicit
+    `ref T -> ref Core.MaybeUnformed(T)` conversion, the conversion also
+    enforces the non-escaping check in
+    [`Core.MaybeUnformed(T)` and adapter conversions](#coremaybeunformedt-and-adapter-conversions).
+    As a
     [hazard effect](safety_effects.md#interface-and-implementation-matching),
     an interface method with `move_from` permits implementations to declare it,
     and an implementation cannot add `move_from` unless the interface declares
