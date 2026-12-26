@@ -727,6 +727,16 @@ for future work.
         groups in `safety_31` and `safety_46`).
     -   **Minuses:** Verbosity, complexity, and an `impl` lookup wrinkle
         matching any const-superset `impl`.
+    -   **Per-field flow-sensitive `const` tracking without fine-grained types
+        (`2026-12-26`, `josh11b`; open):** Leaning toward tracking `const` on a
+        per-field basis during flow-sensitive immutable borrows even while
+        deferring fine-grained `const` types, so const-preserving getters
+        returning a disjoint member place set (`fn M(const ref self) ->
+        ^self.MField ref Big`) can return mutable while a sibling field `v.e` is
+        immutably borrowed -- kept open pending a detailed soundness review
+        (ensuring unprojected `^A` escapes through callbacks or out-parameters
+        keep the whole-set downgrade, and specifying multi-input projections and
+        forward-declared member place sets).
 -   **Type-filtered immutable borrows (`^x.(as T)`)** (`safety_31`):
     -   Restricts an immutable borrow of `T` at `^x` to pointers targeting types
         that could be part of `T` (adapters, bases/deriveds, field types),

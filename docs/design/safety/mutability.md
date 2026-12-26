@@ -426,6 +426,17 @@ fn BorrowAliases[^A mutable](p: ^A C*, q: ^A C*) {
 }
 ```
 
+> **Open question:** Should flow-sensitive immutable borrows track `const` on a
+> per-field basis -- even while fine-grained `const` types remain in
+> [Future work](#future-work) -- so a const-preserving getter returning a
+> disjoint member place set (such as `fn M(const ref self) -> ^self.MField ref
+> Big`) can still return mutable while a sibling field `v.e` is immutably
+> borrowed, or should the whole overlapping input `^v` downgrade to always-const
+> at the call boundary? Any per-field relaxation must preserve the whole-set
+> downgrade whenever `^self` can escape unprojected (for example, through a
+> callback `call(_: ^A T*)` or out-parameter) and specify multi-input
+> projections and forward-declared member place sets.
+
 ### Copy-depth immutability rules
 
 Because an immutable borrow stands in for copying a value, Carbon enforces

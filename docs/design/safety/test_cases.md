@@ -1101,8 +1101,9 @@ locals).
 Field projections on a deduced place-set union distribute across every
 constituent of the union, `val` returns can borrow from both `ref` and `val`
 parameters simultaneously, and a `const ref self` getter returning a disjoint
-member place set preserves mutability even while a sibling field is immutably
-borrowed:
+member place set stays disjoint from a sibling field's immutable borrow (leaving
+open whether calling the getter _during_ the sibling borrow also returns
+mutable under per-field flow-sensitive `const` tracking):
 
 ```carbon
 class Big {
@@ -1150,35 +1151,60 @@ fn TestValReturnBorrows() {
 class SplitBox {
   let ^MField of Big;
   var e: Big;
+  fn Make(e: Big, m: Big) -> Self { return {.e = e, .m_ = m}; }
   fn M(const ref self) -> ^self.MField ref Big { return self.m_; }
   fn MDefault(const ref self) -> ref Big { return self.m_; }
   private ^MField var m_: Big;
 }
 
-fn TestDisjointConstPreservingGetter() {
-  var v: SplitBox = {.e = {.x = 1}, .m_ = {.x = 2}};
-  let const ^v ref c: SplitBox = v;
+fn TestDisjointMFieldBeforeBorrowOk() {
+  var v: SplitBox = .Make({.x = 1}, {.x = 2});
+  // ✅ Valid: `^v.MField` (`^v.m_`) is disjoint from `^v.e`, so acquiring
+  // `m_mut` before borrowing `v.e` keeps `m_mut` mutable during the borrow.
+  let ref m_mut: Big = v.M();
+  let eb: Big = v.e;
+  m_mut.x += 1;
+  Core.Print(eb.x);
+}
 
+fn TestStaticConstGetterError() {
+  var v: SplitBox = .Make({.x = 1}, {.x = 2});
+  let const ^v ref c: SplitBox = v;
+  // ❌ Error: `c` is statically `const`, so `c.M()` returns `const ^v.MField`.
+  let ref bad: Big = c.M();
+}
+
+fn TestDefaultGetterOverlapsBorrowError() {
+  var v: SplitBox = .Make({.x = 1}, {.x = 2});
+  let eb: Big = v.e;
+  // ❌ Error: `MDefault` returns `^v.any`, which overlaps borrowed `^v.e`.
+  let ref bad: Big = v.MDefault();
+  Core.Print(eb.x);
+}
+
+// Open question (see `mutability.md#immutable-borrows-and-value-acquisition`):
+// whether flow-sensitive per-field `const` tracking allows calling a
+// const-preserving getter returning a disjoint member place set (`^v.MField`)
+// during an active borrow of sibling field `v.e`:
+fn TestGetterDuringSiblingBorrowOpen() {
+  var v: SplitBox = .Make({.x = 1}, {.x = 2});
   let eb: Big = v.e;  // Immutably borrows `^v.e` only.
-  // ✅ Valid: `v` is statically mutable and `^v.MField` (`^v.m_`) is disjoint
-  // from borrowed `^v.e`.
+  // ❓ Open: accepted under per-field flow-sensitive `const` tracking (checked
+  // against substituted `^v.MField`), rejected under whole-`^v` downgrade.
   let ref m_mut: Big = v.M();
   m_mut.x += 1;
-
-  // ❌ Error: `c` is statically `const`, so `c.M()` returns `const ^v.MField`.
-  // let ref bad1: Big = c.M();
-  // ❌ Error: `MDefault` returns `^v.any`, which overlaps borrowed `^v.e`.
-  // let ref bad2: Big = v.MDefault();
   Core.Print(eb.x);
 }
 ```
 
 **Explanation:** Distributing `^(A.d, A.e.m)` over `^A = ^(c1, c2)` keeps
-borrowed field tracking exact without over-borrowing sibling fields. Likewise,
-checking flow-sensitive borrow overlap against the substituted return place set
-`^v.MField` lets a const-preserving `const ref self` getter return a mutable
-reference to an unborrowed sibling field while rejecting statically `const`
-receivers (`c.M()`) and overlapping `^v.any` returns (`v.MDefault()`).
+borrowed field tracking exact without over-borrowing sibling fields. For
+`SplitBox`, `^v.MField` is disjoint from `^v.e` (keeping a previously acquired
+`m_mut` mutable during `eb`'s borrow while rejecting statically `const` `c.M()`
+and overlapping `^v.any` `v.MDefault()`). Whether calling `v.M()` _during_
+`eb`'s borrow also returns mutable by tracking `const` per field
+flow-sensitively remains an open question in
+[mutability.md](mutability.md#immutable-borrows-and-value-acquisition).
 
 ### 12. Sibling-field non-invalidation across a mutating `ref self` method
 
