@@ -200,7 +200,9 @@ fn RcExternalOwnerDestructorUaf() {
 _(Note: two-tier `Core.DestroyPrimitive` / `Core.Destroy` handles destructor
 effect propagation for external-owner types such as `ClearOnDrop` (see
 [Test 22](#22-standard-core-interface-safety-coreextreturn-two-tier-coredestroyprimitive--coredestroy-and-coremove)),
-while concrete `^x.any` generic substitution remains tracked in
+and call-site erased-external substitution is covered in
+[Test 16](#16-deduced-place-set-promotion-omitted-const-in-non-writable-parameters-and-qualifier-only-any-narrowing);
+remaining `#17` sub-items stay tracked in
 [places_and_mutability.md](process/gaps/places_and_mutability.md#17-concrete-xany-excludes-explicit-external-place-sets-during-destruction-and-generic-returns).)_
 
 #### Preserved valid cases
@@ -1754,10 +1756,13 @@ for dynamic observer lifetimes.
 [places.md](places.md#implicit-introduction-on-first-use),
 [places.md](places.md#associated-place-set-constants),
 [mutability.md](mutability.md#mutability-on-place-sets),
+[type_erasure.md](type_erasure.md#checked-generic-bodies),
+[alias_tracking.md](alias_tracking.md#deep-versus-shallow-non-overlap),
 [alias_tracking.md](alias_tracking.md#variance-and-implicit-conversions),
 [cpp_interop.md](cpp_interop.md#returns),
 [library_examples.md](library_examples.md#coreslice),
 [process/gaps/resolved.md](process/gaps/resolved.md#67-place-set-mutability-const-preserving-c-reverse-interop-and-parameter-any-contradictions),
+[process/gaps/places_and_mutability.md](process/gaps/places_and_mutability.md#17-concrete-xany-excludes-explicit-external-place-sets-during-destruction-and-generic-returns),
 [process/gaps/places_and_mutability.md](process/gaps/places_and_mutability.md#78-any-unions-const-and-shared-owned-or-external-place-sets-into-mutable-places).
 
 These tests exercise:
@@ -1771,8 +1776,9 @@ These tests exercise:
     qualifier _const-preserving_ instantiation retaining always-const erased
     external sets, target qualifier _always-const_ for explicit `const` and
     `val` returns, `Core.CppCompat.Const(T)` staying always-const,
-    `Core.Rc.owned` retention on value parameters, and associated place-set
-    qualifier containment.
+    `Core.Rc.owned` retention on value parameters, associated place-set
+    qualifier containment, and call-site erased-external substitution across
+    generic returns and deep non-overlap.
 3.  **Omitted `const` in non-writable parameter positions** and explicit
     `.Widen(`...`)` helpers under non-pointer class invariance.
 
@@ -1943,7 +1949,8 @@ fn TestGetIntSubstituteInvalidationUaf() {
   Core.Print(*p);  // ❌ Error: `p` was invalidated by `items.Clear()`.
 }
 
-fn MutateWhileBorrowed[T: I](const ref a: T, ^ ref b: Core.Buf(i32)) {
+fn MutateWhileBorrowed[T: I](const ref a: T, ^ ref b: Core.Buf(i32))
+    invalidate(^b.Elts.any) {
   // Bare `^` guarantees `disjoint(^a.any, ^b.any)`, so `b.Clear()` does not
   // invalidate `p: ^a.(I.B) i32*`.
   let p: ^a.(I.B) i32* = a.Get();
@@ -2021,9 +2028,12 @@ signature and body (`UseQueue`) while banning `const`-stripping deduction
 narrowing on `^default` and `.any` prevents `Core.Str` and `Core.Arc` from
 poisoning `Identity` and keeps mixed `val`/`const` returns (`ReturnValMixed`,
 `MutAndReturnBoth`) working, while retaining always-const erased external sets
-at const-preserving instantiation (`TestGetIntConst`), enforcing associated
-place-set qualifier containment (`HasConstField`), and retaining `Core.Rc.owned`
-on value parameters (`TestExtractRc`). Omitted `const` in non-writable
+at const-preserving instantiation (`TestGetIntConst`), substituting concrete
+external place sets into erased external sets across generic returns
+(`TestGetIntSubstituteInvalidationUaf`) and deep non-overlap
+(`TestMutateWhileBorrowedOverlapError`), enforcing associated place-set
+qualifier containment (`HasConstField`), and retaining `Core.Rc.owned` on value
+parameters (`TestExtractRc`). Omitted `const` in non-writable
 parameters plus explicit `.Widen(`...`)` keeps `SubSlice` and `Frob`
 implementable in safe Carbon without class covariance.
 
