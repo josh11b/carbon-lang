@@ -46,11 +46,11 @@ allows `shared` place sets to convert to value place sets, assuming value
 operations are read-only and cannot expose `guarded` fields. In pure Carbon
 (expanding Gap #9 beyond Rust `&T`), three safe API patterns violate this:
 
-1.  **`Core.Rc.Deref(self)` and `Core.Rc.Copy(self)`:** A global
-    `var g: Core.Rc(i32)`, `Core.Arc(Core.Rc(i32))`, or `OnceCell(Core.Rc(i32))`
-    permits two threads to call `*g += 1` (mutable non-`shared` `^Q ref i32`)
-    and `var c: Core.Rc(i32) = g;` (non-atomic `refs += 1`), causing data races
-    and double-free with zero `unsafe`.
+1.  **`Core.Rc`'s `Core.IndirectDeref` (`Op(self)`) and `Core.Rc.Copy(self)`:**
+    A global `var g: Core.Rc(i32)`, `Core.Arc(Core.Rc(i32))`, or
+    `OnceCell(Core.Rc(i32))` permits two threads to call `*g += 1` (mutable
+    non-`shared` `^Q ref i32`) and `var c: Core.Rc(i32) = g;` (non-atomic
+    `refs += 1`), causing data races and double-free with zero `unsafe`.
 2.  **`Core.Buf.ValueSpan(self) -> Core.View(^Elts T)`:** Taking value `self`
     from a `shared` `Core.Buf(SyncState)` returns a non-`shared` `Core.View`,
     whose `Ref(0)` returns a non-`shared` `const ref SyncState` that allows
@@ -69,9 +69,10 @@ operations are read-only and cannot expose `guarded` fields. In pure Carbon
     `guarded(g_mu)` field copies that field unlocked.
 
 **What to resolve:** Prevent `shared -> value` conversion from invoking mutating
-or non-`shared`-returning value-`self` methods (such as `Core.Rc.Deref`,
-`Core.Rc.Copy`, `Core.Buf.ValueSpan`, and `Core.Slice.Ref`), and specify how
-`shared` propagates onto external place-set parameters of contained types.
+or non-`shared`-returning value-`self` methods (such as `Core.Rc`'s
+`Core.IndirectDeref`, `Core.Rc.Copy`, `Core.Buf.ValueSpan`, and
+`Core.Slice.Ref`), and specify how `shared` propagates onto external place-set
+parameters of contained types.
 
 **Possible solution(s) [Clear direction with open choices]:**
 

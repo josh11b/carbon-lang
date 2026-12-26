@@ -65,10 +65,24 @@ The same bug occurs through `~s.Ref(0)` on `Core.Slice(Core.Box(i32))`,
 `Steal(ref *rc)` on `Core.Rc(Core.Box(i32))`, and passing `ref items.Ref(0)`
 through the implicit `ref T -> ref Core.MaybeUnformed(T)` conversion.
 
-**What to resolve:** Restrict `~` and `move_from` (and `ref T ->
-ref Core.MaybeUnformed(T)` calls carrying `move_from`) to trackable singleton
-local variables and temporarily unformed fields whose type is restored before
-escape, rejecting references derived from containers, slices, and `Core.Rc`.
+**Progress (`2026-12-18`, synced `2026-12-26`):**
+[initialization.md](../../initialization.md#coremaybeunformedt-and-adapter-conversions)
+and
+[initialization.md](../../initialization.md#initialization-and-move-from-effects)
+now restrict both safe `ref T -> ref Core.MaybeUnformed(T)` call arguments and
+`move_from` / `~` call sites on formed `T` to trackable non-escaping singleton
+local variables and temporarily unformed fields (per the `2026-12-18`
+`Core.MaybeUnformed` decision in
+[decisions/initialization.md](../../decisions/initialization.md#directional-coremaybeunformedt-conversions-and-pr-7640-alignment)),
+rejecting container elements (`Core.Buf`), slices (`Core.Slice`), and `Core.Rc`
+targets. Remaining open: substituted-place checking for `move_from(^*p)` /
+field projections / `let ref` tracing, body-side checks blocking aliasing
+globals / `Core.ThreadLocal` / `Core.Rc` during temporarily unformed field
+windows (Gaps `#24` and `#41`), and regression test cases in
+[test_cases.md](../../test_cases.md).
+
+**What to resolve:** Complete the remaining substituted-place, `let ref`
+tracing, and aliasing-window rules for `~` and `move_from` on formed `T`.
 
 **Possible solution(s) [Clear solution]:**
 
@@ -161,7 +175,7 @@ an owner is moved or swapped.
 [single_ownership.md](../../single_ownership.md#unconditional-transfer-with-move)
 states that `move(^A, ^B)` updates flow-sensitive pointers from `^A.xi` to
 `^B.xi` rather than widening. When a `ref` parameter (such as `Swap`'s
-`^ ref other`) binds to the dereference of a multi-place pointer, `^other` is
+`ref other`) binds to the dereference of a multi-place pointer, `^other` is
 non-singleton at the call site:
 
 ```carbon
@@ -543,23 +557,28 @@ fn ReadUninit() -> i32 {
 }
 ```
 
-**Progress (`2026-12-19`, updated `2026-12-25`):** Caller-side singleton
+**Progress (`2026-12-19`, updated `2026-12-26`):** Caller-side singleton
 checking (`^param` must substitute to singleton `^P` with `X` same-layer
 compatible with `P`'s target formed type `F(P)`, paired with the
 exact-unformed-state check; multi-place substitutions do not mark places
 _definitely initialized_, and non-compatible `X` acts as a
-transition-to-unformed operation) is now specified in
+transition-to-unformed operation) and `safety_26`'s callee-side single-place
+`init(^A)` rule (requiring `^A` to name a single entry place such as a `ref`
+parameter or entry pointer target `^*p`, verified in the callee body as
+initialized to formed `X`) are now specified in
 [initialization.md](../../initialization.md#initialization-and-move-from-effects).
-Remaining open: callee-side verification of `init(^*p)` (rejecting `init(^A)` on
-non-singleton `^A` and requiring initialization strictly through the entry value
-of `p`) and syncing [places.md](../../places.md#ref-parameters) /
-[places.md](../../places.md#var-and-pointer-parameters).
+Remaining open: callee-side `init(^*p)` body verification (requiring
+initialization strictly through the entry value of `p` rather than reassigned
+`p = q` or an aliasing parameter in the same place set) and syncing
+[places.md](../../places.md#ref-parameters) /
+[places.md](../../places.md#var-and-pointer-parameters) where `ref x: C` is
+described as a singleton even when bound to `*p`.
 
-**What to resolve:** Require `init(^A)` to transition a local variable to
-definitely initialized only when the caller's substituted argument place set
-for `^A` is a known singleton naming that exact local (`^a`), treating
-multi-place substitutions as no-ops for initialization state (or rejecting
-non-singleton arguments to `init`).
+**What to resolve:** Complete callee-side verification of `init(^*p)` (through
+the entry value of `p`, excluding reassigned `p` and aliasing parameters) and
+sync [places.md](../../places.md#ref-parameters) /
+[places.md](../../places.md#var-and-pointer-parameters) with the non-singleton
+`ref *p` rules.
 
 **Possible solution(s) [Clear solution]:**
 

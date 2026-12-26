@@ -97,16 +97,20 @@ place-set parameter `^A` breaks down in four ways:
         specified translation.
     -   `mutable` C++ fields mutated inside `const` methods break Carbon
         immutable borrows and `shared` immutability.
-    -   `Core.Optional(T*)` is currently invariant
-        ([alias_tracking.md](../../alias_tracking.md#variance-and-implicit-conversions)),
-        blocking covariant widening of nullable C++ pointers.
+    -   `Core.Optional(T*)` remains invariant through `P1`-`P6` (reaffirmed
+        `2026-12-22`/`2026-12-26`; see
+        [alias_tracking.md](../../alias_tracking.md#variance-and-implicit-conversions)
+        and
+        [decisions/alias_tracking.md](../../decisions/alias_tracking.md#restricting-inner-pointer-covariance-to-always-const-outer-indirections)),
+        blocking covariant widening of nullable C++ pointers until opt-in
+        by-value class variance lands post-`P6`.
 
 **What to resolve:** Decide whether synthesized classes need separate
 always-const and mutable place-set parameters (or per-mutability rules), specify
 how `unknown` reaches explicit class place-set parameters, define rules for
-recursive/nested C++ types and base classes, decide whether `Core.Optional(T*)`
-is covariant, and specify how `_Nonnull` fields and `mutable` members are
-checked or marked `unsafe`.
+recursive/nested C++ types and base classes, coordinate optional post-`P6`
+by-value variance on `Core.Optional(T*)`, and specify how `_Nonnull` fields and
+`mutable` members are checked or marked `unsafe`.
 
 **Possible solution(s) [Clear direction with open choices]:**
 
@@ -125,9 +129,10 @@ checked or marked `unsafe`.
 -   **C++ base classes and shallow `Core.Optional` covariance:** Recurse
     synthesis into C++ base classes, and require `unsafe` on derived-to-base
     upcasts from parameterized synthesized C++ classes to unparameterized C++
-    bases (matching `extend unsafe base`). Make `Core.Optional(^A T*)` shallowly
-    covariant in `^A` by value only, keeping inner place sets invariant (such as
-    `^B` in `Core.Optional(^A (^B T*)*)`).
+    bases (matching `extend unsafe base`). For nullable C++ pointers, adopt
+    optional post-`P6` opt-in by-value covariance (such as `implicit_from`) on
+    `Core.Optional(^A T*)` shallowly in `^A`, keeping inner place sets
+    invariant (such as `^B` in `Core.Optional(^A (^B T*)*)`).
 -   **`_Nonnull`, `mutable`, and complex fields:** Map unchecked C++ `_Nonnull`
     fields to `Core.Optional(T*)` (reconciling with Proposal #6357) or require
     `unsafe` on field reads and default construction; require `unsafe` on
@@ -362,15 +367,15 @@ safe-versus-`unsafe` heuristic and strict-mode soundness claim.
 **Possible solution(s) [Needs deeper design]:**
 
 -   **Targeted heuristic fixes:**
-    -   Replace `cpp_interop.md#returns`'s separate `^(b, *p).any` rule with
-        Gap #78's uniform qualifier-only `^default.any` narrowing (target
-        qualifier _mutable_ for C++ non-`const` returns, target qualifier
-        _always-const_ for C++ `const` returns), automatically retaining
-        explicit mutable external place sets even behind `const` parameters
-        (`std::span<int>::operator[]() const`, `const std::vector<int*>&`,
-        `ref b: Cpp.D(^A)`). For shallow-`const` C++ smart pointers
-        (`const std::unique_ptr<T>&`, `const std::shared_ptr<T>&`), choose
-        between:
+    -   Uniform qualifier-only `^default.any` narrowing (Gap #78, landed
+        `2026-12-21` in [cpp_interop.md](../../cpp_interop.md#returns): target
+        qualifier mutable for C++ non-`const` returns, target qualifier
+        always-const for C++ `const` returns) already replaces the separate
+        `^(b, *p).any` rule and retains explicit mutable external place sets
+        even behind `const` parameters (`std::span<int>::operator[]() const`,
+        `const std::vector<int*>&`, `ref b: Cpp.D(^A)`). For shallow-`const`
+        C++ smart pointers (`const std::unique_ptr<T>&`,
+        `const std::shared_ptr<T>&`), choose between:
         1.  **Model `Cpp.std.unique_ptr` as shallow-`const` (preferred under
             the `2026-12-21` C++ automatic-labeling principle, unified with
             Gaps #40, #46(2), and #78):** Keep `Core.Box` deep-`const`, while
@@ -770,19 +775,25 @@ relocation, hybrid structs, and reassignment.
         Allow `move_from` in checked generics only when `T`'s `Core.Destroy` is
         unconditionally callable on the moved-from or unformed state (matching
         C++ moved-from types and Carbon `Core.UnformedInit` types).
--   **Open choices:** Exact interface split (`Core.Move` versus
-    `Core.TrivialRelocate`), conditional destructive moves
-    (`if (cond) { var y = ~x; }`) on types without a queryable unformed state --
-    both C++ types with a moved-from state such as `Cpp.std.list` (drop flags
-    versus forbidding conditional `~` versus Bullet 2 non-destructive lowering)
-    and native Carbon types with neither a moved-from state nor a queryable
-    unformed state such as a non-trivially-destructible resource wrapper whose
-    bit patterns are all valid (note `Core.Box(i32)` has a null unformed state
-    under #8336; for sentinel-free types, non-destructive lowering is impossible
-    and only drop flags or forbidding conditional `~` apply) -- checked-generic
-    `move_from` destructor rules, hybrid struct teardown, and alignment with
-    PR #7640 (2-state versus 3-state tracking). Related to
-    Gaps #18, #27(3), #36, #38, #44, and #47.
+-   **Open choices (with 3-state tracking settled `2026-12-19`/`2026-12-23` and
+    destructive `Core.Move` separated `2026-12-24`):** Exact interface split
+    between destructive `Core.Move` (already fixed to
+    `move_from(^self) move(^self, ^return)` in
+    [core_interfaces.md](../core_interfaces.md#corecopy-and-coremove)),
+    bitwise `Core.TrivialRelocate`, and a separate non-destructive C++ `T&&`
+    move interface; conditional destructive moves (`if (cond) { var y = ~x; }`,
+    where 3-state tracking already guards `Core.IsUnformed`-capable types in
+    [initialization.md](../../initialization.md#flow-sensitive-tracking-and-uninitialized-declarations))
+    on types without a queryable unformed state -- both C++ types with a
+    moved-from state such as `Cpp.std.list` (drop flags versus forbidding
+    conditional `~` versus Bullet 2 non-destructive lowering) and native Carbon
+    types with neither a moved-from state nor a queryable unformed state such
+    as a non-trivially-destructible resource wrapper whose bit patterns are all
+    valid (note `Core.Box(i32)` has a null unformed state under #8336; for
+    sentinel-free types, non-destructive lowering is impossible and only drop
+    flags or forbidding conditional `~` apply) -- checked-generic `move_from`
+    destructor rules; and hybrid struct teardown. Related to Gaps #18, #27(3),
+    #36, #38, #44, and #47.
 
 ## 46. `shared` to value and C++ `const&` expose `guarded` fields, transitive `std::unique_ptr` wrappers, and unclassified `std::shared_ptr`
 

@@ -39,42 +39,48 @@ cross-cutting cluster map.
 [places.md](../../places.md#associated-place-set-constants),
 [data_race_safety.md](../../data_race_safety.md#shared-place-sets-and-the-shared-effect).
 
-`Core.Deref.Op(const ref self) -> ref Result` and
-`Core.IndexWith.Ref(const ref self, i) -> ref ElementType` return an unannotated
-`ref` (`^self.any ref`) that preserves `self`'s mutability (yielding a mutable
-reference whenever the handle itself is mutable), yet `const ^A T*`,
-`Core.Arc(T)`, `Core.Str`, `Core.View`, and `Core.Slice(const ^A T)` implement
-them returning `const` or `shared` references. Because checked generics check
-bodies against the interface signature and no rule enforces return mutability
-or `shared` compatibility between an interface and its `impl`s (nor specifies
-the mutability of erased external place sets):
+On `2026-12-24`,
+[core_interfaces.md](../core_interfaces.md#corederefprimitive-and-corederef)
+moved `*` / `->` and `a[i]` onto `Core.DerefPrimitive` and
+`Core.IndexWithPrimitive` outputting `ResultExtReturn: Core.ExtReturn`, split
+value-`self` `Core.IndirectDeref` (now used by `Core.Rc` and `Core.Arc`) from
+`ref`-`self` `Core.Deref`, and gave built-in `^A T*` a `Core.DerefPrimitive`
+`impl` supporting `shared` by way of `maybe_shared`; `const` erased-external
+mutability is also now specified (`2026-12-21`/`2026-12-26`). However, the
+named constraints `Core.Deref`, `Core.IndirectDeref`, `Core.IndexRefWith`,
+`Core.IndirectIndexWith`, and `Core.MemberBind` / `Core.BindToRef` still
+hardcode mutable non-`shared` `ref` qualifiers (and unannotated return extended
+types without place sets), and no rule yet enforces return `const`/`shared`
+compatibility between an interface and its `impl`s or defines `shared`
+propagation on erased external place sets:
 
 ```carbon
-fn ClobberDeref[P: Core.Deref where .Result = i32](ref p: P) { *p = 999; }
+fn ClobberIndirect[P: Core.IndirectDeref where .Result = i32](p: P) {
+  *p = 999;
+}
 fn ClobberIdx[C: Core.IndexWith(i64) where .ElementType = char](ref c: C) {
   c[0] = 'X';
 }
-fn BypassLock[P: Core.Deref where .Result = SyncState](ref p: P) {
+fn BypassLock[P: Core.IndirectDeref where .Result = SyncState](p: P) {
   (*p).i = 999;  // Mutates `guarded(mu) var i` without holding `mu`.
 }
 
-var p: const ^x i32* = &x;        ClobberDeref(ref p);  // Strips `const`.
-var s: Core.Str(^eternal) = "hi"; ClobberIdx(ref s);    // Mutates string literal.
-var a: Core.Arc(i32) = .Make(0);  ClobberDeref(ref a);  // Strips `shared` -> race.
-var m: Core.Arc(SyncState) = ...; BypassLock(ref m);    // Bypasses mutex.
+var p: const ^x i32* = &x;        ClobberIndirect(p);  // Strips `const`.
+var s: Core.Str(^eternal) = "hi"; ClobberIdx(ref s);   // Mutates string literal.
+var a: Core.Arc(i32) = .Make(0);  ClobberIndirect(a);  // Strips `shared` -> race.
+var m: Core.Arc(SyncState) = ...; BypassLock(m);       // Bypasses mutex.
 ```
 
-Separately, `Core.Deref.Op` declares `const ref self` while `^A T*`, `Core.Rc`,
-and `Core.Arc` implement value `self`, `shared ^A T*` lacks a `Core.Deref`
-implementation, and pending proposal `#5389`'s `Core.IndexRefWith`,
-`Core.IndirectIndexWith`, and `Core.MemberBind` / `Core.BindToRef` hardcode
-mutable non-`shared` `ref` qualifiers (and unannotated return extended types
-without place sets).
+Separately, `Core.Deref` and `Core.IndexRefWith` still hardcode
+`exttype(ref Self)` (rather than preserving `const` or `shared` receivers on
+owning containers such as `Core.Box` and `Core.Buf`), while `Core.IndexValWith`
+and `Core.MemberBind` / `Core.BindToRef` omit place sets and qualifiers.
 
 **What to resolve:** Specify interface/`impl` matching rules for return
-mutability and `shared`, define how `self`'s erased external place sets carry
-`const` and `shared` in generic bodies, and align `self` binding categories and
-`shared` target qualifiers on `Core.Deref` and `Core.IndexWith`.
+mutability and `shared` on `Core.ExtReturn`, define how `self`'s erased
+external place sets carry `shared` in generic bodies, and generalize receiver
+and return qualifiers/place sets on `Core.Deref`, `Core.IndirectDeref`,
+`Core.IndexWith`, `Core.IndirectIndexWith`, and `Core.MemberBind`.
 
 **Possible solution(s) [Clear direction with open choices]:**
 
@@ -101,11 +107,11 @@ mutability and `shared`, define how `self`'s erased external place sets carry
     would allow mutating an active borrow through `const ref p: Core.Box(i32)`);
     type-level constraints remain sound on indirect interfaces
     (`Core.IndirectDeref`, `Core.IndirectIndexWith`).
--   **Consistent `self` bindings and `shared ^A T*`:** Align `Core.Deref.Op` and
-    `Core.IndexWith.Ref` to `maybe_const_or_shared ref self` (matching Gap #66,
-    so flow-sensitively `shared` `Core.Box` and `Core.Buf` work), keep value
-    `self` on `Core.IndirectDeref` and `Core.IndirectIndexWith`, and add an
-    `impl` for `shared ^A T*`.
+-   **Consistent `self` bindings and `shared ^A T*`:** Align `Core.Deref` and
+    `Core.IndexRefWith` to `maybe_const_or_shared ref self` (matching Gap #66,
+    so flow-sensitively `shared` `Core.Box` and `Core.Buf` work), while keeping
+    value `self` on `Core.IndirectDeref` and `Core.IndirectIndexWith` (and
+    `shared ^A T*` covered by `Core.DerefPrimitive`'s built-in `^A T*` `impl`).
 -   **Open choices:** Surface syntax for example-level qualifier constraints
     (`where ^p.Target mutable`) and `maybe_const_or_shared` on associated place
     sets. On `2026-12-17`
@@ -152,7 +158,17 @@ and synced; remaining edge cases are listed below):
     (preserving each constituent's `(mutability, shared)` qualifier) into
     `^x.any` before return narrowing, deep non-overlap, value-borrow exclusion,
     or `invalidate`, closing both `GetInt` UAF / `const`-stripping and
-    `MutateWhileBorrowed` deep non-overlap bypasses.
+    `MutateWhileBorrowed` deep non-overlap bypasses. Container `.Swap` methods
+    in [library_examples.md](../../library_examples.md) and
+    [single_ownership.md](../../single_ownership.md) were also restored to
+    `safety_39`'s non-disjoint signatures (removing an unratified bare `^`,
+    with 3-move `~` swap helpers using shallow `[[disjoint(^b1, ^b2)]]` per
+    [decisions/safety_effects.md](../../decisions/safety_effects.md#ownership-transfer-effects-mix-versus-move)),
+    so `b1.Swap(ref b2)` on `Core.Buf(^items.Elts i32*)` and same-container
+    element swaps work directly. (Private fields and private `owned` place sets
+    are already walked by `^self.any` / `^self.owned`, and safe Carbon cannot
+    conjure caller-scoped external place sets from a phantom `T` without a
+    field or `owned` place set.)
 
     **Remaining open sub-items:**
     -   _Associated `let ^B` `shared` containment:_
@@ -160,18 +176,11 @@ and synced; remaining edge cases are listed below):
         mutability containment on `let ^B` but does not yet forbid binding a
         non-`shared` associated place set to a `shared` place set (such as a
         `Core.Arc`-backed implementer), coupled to Gap `#14`.
-    -   _Private symbolic fields under separate compilation (`OpaqueBox(T)` /
-        Gap `#64`):_ `places.md` currently defines erased external place sets
-        only on symbolic-root or untyped places, leaving concrete generic
-        wrappers with private `T` fields and Gap `#64`'s recursive fields +
-        `owned` descendants underspecified.
-    -   _Container precision & `Swap` ergonomics under `^Elts` substitution:_
-        Evaluating whether element-destroying container methods drop `.any`
-        (`invalidate(^Elts) + T.TotalEffect(^Elts)`) so clearing
-        `Core.Buf(^items Core.Buf(i32)*)` does not invalidate `^items.Elts`,
-        and changing container `Swap` from deep bare `^` to shallow
-        `[[disjoint(^self, ^other)]]` so `b1.Swap(ref b2)` works on
-        `Core.Buf(^items.Elts i32*)`.
+    -   _Container `Clear`/`Reset` precision under `^Elts` substitution
+        (optional ergonomics choice):_ Evaluating whether element-destroying
+        container methods drop `.any` (`invalidate(^Elts) +
+        T.TotalEffect(^Elts)`) so clearing `Core.Buf(^items Core.Buf(i32)*)`
+        does not invalidate `^items.Elts`.
 
 2.  **Generic container destruction and `Core.Destroy` bound (resolved
     `2026-12-24` / synced across containers):**
@@ -191,13 +200,12 @@ and synced; remaining edge cases are listed below):
     in Gap `#79`).
 
 **What to resolve:** Settle the remaining open sub-items above: `shared`
-containment on associated `let ^B`, recursive public-signature extraction for
-concrete generic wrappers with private symbolic fields (`OpaqueBox(T)` / Gap
-`#64`), and container `invalidate(^Elts)` / shallow-disjoint `Swap` precision.
+containment on associated `let ^B` and the optional container `Clear`/`Reset`
+`invalidate(^Elts)` precision choice.
 
 **Possible solution(s) [Clear direction with open choices]:**
 
--   **Core substitution and container propagation (restored / synced
+-   **Core substitution, container propagation, and `Swap` (restored / synced
     `2026-12-24`–`2026-12-26`):** Keeping concrete `^x.any` excluding
     explicitly named external place sets in non-generic signatures (preserving
     `fn Rebind[^P, ^T](^P ref p: ^T i32*, ^T ref target: i32)`, const-preserving
@@ -205,13 +213,11 @@ concrete generic wrappers with private symbolic fields (`OpaqueBox(T)` / Gap
     substituting concrete external place sets into generic `^x.any` at
     instantiation (preserving exact `(mutability, shared)` qualifiers under
     `2026-12-21` per-constituent narrowing) is now landed, alongside two-tier
-    `Core.DestroyPrimitive` / `T.TotalEffect` across containers.
+    `Core.DestroyPrimitive` / `T.TotalEffect` across containers and
+    `safety_39`'s non-disjoint container `.Swap` signatures.
 -   **Remaining follow-ups:** Forbid binding non-`shared` associated `let ^B`
-    to `shared` place sets; extract erased external place sets recursively from
-    public type signatures across concrete generic wrappers and `owned`
-    descendants (pairing with Gap `#64`); drop `.any` on element-destroying
-    container methods (`invalidate(^Elts) + T.TotalEffect(^Elts)`); and use
-    shallow `[[disjoint(^self, ^other)]]` on container `Swap`. (For the
+    to `shared` place sets, and decide whether element-destroying container
+    methods drop `.any` (`invalidate(^Elts) + T.TotalEffect(^Elts)`). (For the
     remaining `shared` target narrowing piece of per-constituent `.any`, see
     Gap `#78`.)
 
@@ -755,50 +761,35 @@ unification into generic type parameters across both passes.
 [places.md](../../places.md#defaultany-and-return-exclusions),
 [data_race_safety.md](../../data_race_safety.md#shared-place-sets-and-the-shared-effect).
 
-Under [places.md](../../places.md#single-namespace-and-unions), place-set unions
-carry a single combined mutability (`const ^(A, B) == ^(const A, B)`), and under
+Under [places.md](../../places.md#single-namespace-and-unions), explicit
+place-set unions carry a single combined mutability (`const ^(A, B) == ^(const
+A, B)`), and under
 [data_race_safety.md](../../data_race_safety.md#shared-place-sets-and-the-shared-effect),
-`shared` place sets are mutually exclusive with non-`shared` place sets. Because
-[places.md](../../places.md#erased-external-place-sets-and-xany) defines
-`^x.any` as the recursive union of `^x`, `^x.fields.any`, `^x.owned.any`, and
-`^x`'s erased external place sets (and all external place sets for untyped place
-sets such as `^default`), forming `^x.any`, `^default.any`, or `^A.any` on a
-mutable place set collides with inner always-const or `shared` constituents
-across both generic and concrete code:
+`shared` place sets are mutually exclusive with non-`shared` place sets.
+Originally, [places.md](../../places.md#erased-external-place-sets-and-xany)
+collapsed `^x.any`, `^default.any`, and `^A.any` under the same single-qualifier
+union rule, causing inner always-const or `shared` constituents to poison or
+reject mutable default returns (`Identity`, `IdArc`, `ConcreteStr`,
+`MakeQueue`) or strip `const` on generic getters (`GetInt`).
 
-```carbon
-// 1. Generic default return (`-> ^default.any ref T`):
-fn Identity[T: type](ref x: T) -> ref T { return x; }
-// Calling `Identity(ref s)` on mutable `var s: Core.Str(^eternal)` or
-// `Core.Slice(const ^c i32)` pulls `const` into `^default.any`, turning the
-// return into `const ref`; calling `Identity(ref a)` on mutable `Core.Arc(i32)`
-// or `Core.Slice(shared ^g i32)` mixes `shared` and non-`shared` (hard error).
+**Progress (`2026-12-21`–`2026-12-26`):** The non-`shared` core is now resolved
+by per-constituent qualifier-only narrowing on `^default`, `.any`, and return
+`^any` (paired with Gap `#17`'s call-site substitution of erased external place
+sets): `Identity(ref s)`, `Identity(ref a)`, `IdArc(ref a)`, `ConcreteStr`,
+`MakeQueue`, and `GetInt` all preserve per-constituent `(mutability, shared)`
+qualifiers without type-based filtering. What remains open is **`shared` target
+narrowing**: when a return or parameter target position is `shared` (such as
+`-> shared ^default.any ref T` or a `shared ref self` container accessor),
+[places.md](../../places.md#erased-external-place-sets-and-xany) and
+[data_race_safety.md](../../data_race_safety.md#shared-place-sets-and-the-shared-effect)
+do not yet specify which non-`shared` or `shared` constituents of `^default`
+and `.any` are retained, excluded, or promoted (coupled to Gaps `#14`, `#59`,
+and `#66`).
 
-// 2. Concrete, zero generics (`shared owned` on `Core.Arc` or `const owned`):
-fn IdArc(ref a: Core.Arc(i32)) -> ref Core.Arc(i32) { return a; }
-// `^a.owned` is `shared ^DefaultArcPlaceSet`, colliding with non-`shared` `^a`
-// inside `^a.any` / `^default.any`.
-
-// 3. Concrete, zero generics (untyped `^default.any` pulls explicit `const ^C`):
-fn ConcreteStr[^C const](ref s: Core.Str(^C), ref arr: array(u8, 16))
-    -> ref u8 { return arr[0]; }
-// Because `^default` is untyped, `^default.any` includes `const ^C`, poisoning
-// the return to `const ref u8` (and making `-> RingQueue(u8)` ill-formed).
-
-// 4. Explicit `mutable ^A` with `.any` (and `GetInt` const-stripping hazard):
-fn MakeQueue[T: type, ^A mutable](^A ref arr: array(T, 16))
-    -> RingQueue(^A.any T);
-// Instantiating `T = Core.Str(const ^c)` puts `const ^c` into `^A.any`.
-// Conversely, treating `^x.any` as mutable on `fn GetInt[T: I](ref x: T)
-// -> ^x.any i32*` (from `places.md`) strips `const` from `Core.Slice(const ^c i32)`.
-```
-
-**What to resolve:** Define how `.any` (and place-set unions) handles mixed
-mutable, always-const, and `shared` constituents across `^x.any`,
-`^default.any`, and `^A.any` so mutable default returns (`Identity`, `IdArc`,
-`ConcreteStr`) stay usable without stripping `const` or `shared` in generic
-getters (`GetInt`) or smuggling `const`/`shared` into mutable-constrained types
-(`RingQueue`).
+**What to resolve:** Specify `shared` target narrowing on `^default`, `.any`,
+and return `^any` so `shared`-returning APIs interact soundly with `shared`
+constituents, non-`shared` parameters, and `shared ref self` container
+accessors without stripping `shared` or breaking non-`shared` returns.
 
 **Possible solution(s) [Clear direction with open choices]:**
 

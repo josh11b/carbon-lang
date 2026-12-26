@@ -494,7 +494,7 @@ example upgrades (all strictly from descendants of each seeding proposal):
 | [erasure.md](../erasure.md) | `P5` (whole) | Lands with `Core.ExtReturn` / `ResultExtReturn` typecheck-pass versus flow-check-pass erasure directly from `ExtRet`; `P11a` (`safety_effects.md` links in `Overview` and `Overloading and impl selection`, `Core.Box`/`invalidate` walkthrough, and `temporal_safety.md` link at L88); `P11b` (`Core.Effect` inside `Core.ExtReturn` erasure detail); `P17` (cross-thread send sentence); `P19`/`P20` (C++/Rust interop links). |
 | [ownership.md](../ownership.md) | `P7` (whole) | `P8` (forward-declaration and acyclicity links); `P10` (copy-depth link); `P11a` (`invalidate(^A)` syntax plus `safety_effects.md` and `temporal_safety.md` links); `P11b` (upgrade `Core.Box` and `Core.Optional` `T: Core.Destroy` to `T: Core.DestroyPrimitive`); `P12a` (`Core.MaybeUnformed`); `P13` (`single_ownership.md`); `P14` (`multiple_ownership.md`, `Core.Rc`); `P21b` (`library_examples.md` links). |
 | [mechanisms.md](../mechanisms.md) | `P11a` (whole) | Lands with `P1`-`P7`, `P10`, `safety_effects.md`, and `temporal_safety.md` already present. `P12a` (`initialization.md` and `Core.MaybeUnformed` bullets); `P13` (upgrade Overview to `Core.Buf`, add `single_ownership.md` link); `P14`-`P17`, `P19`-`P20` add their own links as docs land. |
-| [safety_effects.md](../safety_effects.md) | `P11a` (split) | Catalog starts with `invalidate(^A)`, `unknown`, and `[[overwrites]]`/`[[ignores]]`. `P11b` wires `Core.Effect` into `Core.ExtReturn` (`Overview`, `Future work`, `effect(E)` catalog row), adds `Effect parameters and associated effects` (`Core.Effect`, `effect(E)`, `E(^y)` before `:` placement, and associated-effects core), and adds the parameterless single-`ref self` `unknown` reduction note; later rows added by `P12a` (`init`, `move_from`, L105-108 examples), `P13` (`mix`, `move`, L50-55 examples, `places.md#return` link [L65-66], subsumption, 'before implied return effects' rule), `P16` (expanding `Effect parameters and associated effects` with HOF `call(`...`)` deduction and `- invalidate(`...`)` exclusions), `P17` (`shared`), `P18` (lock acquire/release, `where locked`, `guarded`, `TryAcquireLock`), and `P19` (`destroy`, `unknown` C++ default, `captures`). |
+| [safety_effects.md](../safety_effects.md) | `P11a` (split) | Catalog starts with `invalidate(^A)`, `unknown`, and `[[overwrites]]`/`[[ignores]]`. `P11b` wires `Core.Effect` into `Core.ExtReturn` (`Overview`, `Future work`, `effect(E)` catalog row), adds `Effect parameters and associated effects` (`Core.Effect`, `effect(E)`, `E(^y)` before `:` placement, and associated-effects core), and adds the parameterless single-`ref self` `unknown` reduction note; later rows/updates added by `P12a` (`init`, `move_from`, L105-108 examples), `P13` (`mix`, `move`, L50-55 examples, `places.md#return` link [L65-66], subsumption, 'before implied return effects' rule), `P14` (`Core.Rc` mention in `The unknown effect`), `P16` (expanding `Effect parameters and associated effects` with HOF `call(`...`)` deduction and `- invalidate(`...`)` exclusions), `P17` (`shared`), `P18` (lock acquire/release, `where locked`, `guarded`, `TryAcquireLock`), and `P19` (`destroy`, `unknown` C++ default, `captures`). |
 | [temporal_safety.md](../temporal_safety.md) | `P11a` (whole) | `P11b` (`Core.DestroyPrimitive.TotalEffect` note in `Relocation, destruction, and ownership transfers`); `P12a` (`Core.MaybeUnformed`); `P13` (`Core.Buf` walkthroughs, `mix`/`move`); `P14` (`Core.Rc`); `P16` (HOF link); `P17` (`shared`); `P19` (C++ link); `P20` (Rust `&mut T` link); `P21b` (`library_examples.md` links). |
 | [initialization.md](../initialization.md) | `P12a` (split) | Lands directly on `P11b`'s `Core.DestroyPrimitive` and associated `Effect`; `P12b` (`Unformed state and runtime enforcement`, `Assignment to unformed and maybe-unformed targets` on `Core.Assign*WithPrimitive`, `Raw-storage initialization, double-initialization, and moves`, plus `Core.Storage` and `AssignWithPrimitive` forwarding notes in `Core.MaybeUnformed(T)`); `P13` (upgrade `PairOfBoxes.Swap` to `move` and raw-storage to `Core.Buf`); `P14` (`Core.Rc` non-escaping `Core.MaybeUnformed` note); `P16` (`call`-constraint and callback clause in non-escaping `Core.MaybeUnformed`); `P17` (cross-thread link); `P18` (globals link); `P19` (`Core.CppCompat.Const` non-overwritability, permissive-mode `cpp_interop.md` link, and C++ non-destructive moves link); `P21b` (`library_examples.md` links). |
 | [single_ownership.md](../single_ownership.md) | `P13` (whole) | `P14` (arena-backed `Core.Rc` link); `P21b` (`library_examples.md` links). |
@@ -967,11 +967,11 @@ updates without repeating every keyword/modifier row.
         touches `P17`). **Retroactive risk.**
     -   **#17 [Blocking]** (Clear direction with open choices): Concrete
         `^x.any` excludes explicit external place sets during destruction and
-        generic returns (call-site substitution and `Core.DestroyPrimitive` /
-        `T.TotalEffect` propagation landed; `let ^B` `shared` containment,
-        private-field generic wrappers, and container `Clear`/`Swap` precision
-        remain open; also touches `P7`, `P11a`, `P11b`, `P14`, `P16`, `P21b`).
-        **Retroactive risk.**
+        generic returns (call-site substitution, `Core.DestroyPrimitive` /
+        `T.TotalEffect` propagation, and `safety_39` `.Swap` signatures landed;
+        `let ^B` `shared` containment and optional container `Clear`/`Reset`
+        precision remain open; also touches `P7`, `P11a`, `P11b`, `P14`, `P16`,
+        `P21b`). **Retroactive risk.**
     -   **#78 [Blocking]** (Clear direction with open choices): `.any` unions
         `const` and `shared` owned or external place sets into mutable places
         (non-`shared` core resolved `2026-12-21`/`2026-12-23` by per-constituent
@@ -1492,7 +1492,8 @@ updates without repeating every keyword/modifier row.
     extended-return model and future alternative-return paths here), and grows
     its catalog in `P11b` (`effect(E)` for associated effects), `P12a`
     (`init`/`move_from`, L105-108), `P13` (`mix`/`move`, L50-55, subsumption,
-    'before implied return effects'), `P16` (higher-order `E(^y)` parameters and
+    'before implied return effects'), `P14` (`Core.Rc` mention in
+    `The unknown effect`), `P16` (higher-order `E(^y)` parameters and
     exclusions), `P17` (`shared`), `P18` (lock acquire/release, `where locked`,
     `guarded`, `TryAcquireLock`), and `P19` (`destroy`, `captures`, C++
     `unknown`). `temporal_safety.md` uses `Core.Box` in walkthroughs until
@@ -1714,15 +1715,15 @@ updates without repeating every keyword/modifier row.
         initialization hardening sites (106L; _decided_; has `Agent analysis`)
 -   **Primary soundness gaps (3 blocking, 1 resolved):**
     -   **#18 [Blocking]** (Clear solution): Moving (`~` / `move_from`) from
-        non-singleton or container-owned references (also touches `P13`,
-        `P21b`).
+        non-singleton or container-owned references (tracked-singleton
+        call-site restriction synced; also touches `P13`, `P21b`).
     -   **#36 [Blocking]** (Clear solution): `move_from` and `~` on locals and
         fields leave existing pointers and wrappers valid (core invalidation
         landed; non-owner mechanics and `move`/`mix` preservation remain).
     -   **#37 [Blocking]** (Clear solution): `init(^A)` and `init(^*p)` on
-        non-singleton places mark uninitialized places formed (caller-side
-        singleton check landed; callee-side `init(^*p)` verification remains;
-        also touches `P2`).
+        non-singleton places mark uninitialized places formed (caller-side and
+        callee-side single-place checks landed; `init(^*p)` entry-value check
+        and `places.md` sync remain; also touches `P2`).
     -   **#68 [Resolved]** (`2026-12-23`, design docs): Uninitialized non-local
         `var` declarations no longer fall back to `Core.UnformedInit` (also
         touches `P18`; toolchain `handle_let_and_var.cpp` follow-up tracked
@@ -1889,8 +1890,10 @@ updates without repeating every keyword/modifier row.
     `ownership.md` (`Core.Rc` copy-depth, leak, and cycle links),
     `mutability.md` (`Core.Rc` copy-depth), `places.md` (`abstract` place sets
     and `Core.Rc` acyclicity carve-out), `alias_tracking.md` (`Core.Rc`
-    acyclicity), `temporal_safety.md` (`Core.Rc` `^Q.any` invalidation),
-    `initialization.md` (`Core.Rc` non-escaping `Core.MaybeUnformed` note), and
+    acyclicity), `safety_effects.md` (`Core.Rc` mention in `The unknown
+    effect`), `temporal_safety.md` (`Core.Rc` `^Q.any` invalidation and
+    `Preventing invalidation` qualification), `initialization.md` (`Core.Rc`
+    non-escaping `Core.MaybeUnformed` note), and
     `single_ownership.md` (arena-backed `Core.Rc` link).
 -   **Closed-world deferrals and Workflow 4 notes:** `multiple_ownership.md`
     defers `Cross-thread safety` (8L), the `shared` paragraph in `unsafe owned`
@@ -2680,7 +2683,7 @@ proposals:
 | #19 (Resolved) | P1 | P2, P5, P6, P10, P12a, P14, P16, P17, P19, P21b | Resolved (`2026-12-18`): separated place-set compatibility from `unsafe adapt` conversions, unified `VoidBase*` widening with `Core.CppCompat.NonConst`, and kept flow-checked implicit `Core.MaybeUnformed(T) -> T` (noting `#7640` delta). |
 | #67 (Resolved) | P2 | P3, P4, P5, P6, P10, P19 | Resolved (`2026-12-23` to `2026-12-26`): Unified B2 promotion, qualifier-only `.any`, Design 2c (`#28` resolved), always-const omitted `const` in writable parameter positions, parameter `^any` desugaring (`P4`), and monotone C++17 reverse-interop overload projection (`P5`/`P19`). |
 | #14 | P3 | P17 | Generic `Core.DerefPrimitive` and `Core.IndexWithPrimitive` strip `const` and `shared`. The `const` half blocks `P3`; the `shared` half (awaiting `danakj` feedback on Unit 56) reaches back into `P3` when `P17` lands. |
-| #17 | P3 | P7, P11a, P11b, P14, P16, P21b | Core call-site substitution of erased external place sets and `Core.DestroyPrimitive` / `T.TotalEffect` container propagation landed; associated `let ^B` `shared` containment, private-field generic wrappers (`OpaqueBox(T)` / `#64`), and container `Clear`/`Swap` precision remain open. |
+| #17 | P3 | P7, P11a, P11b, P14, P16, P21b | Core call-site substitution of erased external place sets, `Core.DestroyPrimitive` / `T.TotalEffect` container propagation, and `safety_39` `.Swap` signatures landed; associated `let ^B` `shared` containment and optional container `Clear`/`Reset` precision remain open. |
 | #78 | P3 | P1, P2, P7, P14, P17, P21b | Non-`shared` core (`Identity`, `IdArc`, `ConcreteStr`, `MakeQueue`/`GetInt`) resolved `2026-12-21`/`2026-12-23` by per-constituent qualifier-only narrowing on `^default`/`.any`; only `shared` target narrowing (`P17`, coupled to `#14`/`#66`) remains open. |
 | #49 | P20 | P3 | Rust `&'static T` interior-mutable returns contradict `^eternal` meaning immutable-forever. Late-stage Rust gap reaching back into `P3`; clarify never-deallocated versus immutable in `P3`. |
 | #29 (Resolved) | P6 | P2, P3 | Resolved (`2026-12-26`): restricted inner-pointer covariance strictly to always-const outer indirections at every nesting depth (`const ref` and omitted `const (`...`*)*` are invariant). |
@@ -2752,8 +2755,8 @@ proposal because none of that proposal's own decisions depend on it):
 | #14 | Clear direction with open choices | `P3` | Blocking | `P17` | Yes | Generic `Core.Deref` and `Core.IndexWith` strip `const` and `shared` |
 | #15 | Clear direction with open choices | `P17` | Blocking | `P14`, `P18`, `P21b` | Yes | `shared` to value conversion feeds value-`self` mutators and strips `shared` |
 | #16 | Clear direction with open choices | `P17` | Blocking | `P5`, `P14`, `P15` | Yes | `Core.Rc` hidden behind wrappers or base classes escapes `shared(^Q)` |
-| #17 | Clear direction with open choices | `P3` | Blocking | `P7`, `P11a`, `P11b`, `P14`, `P16`, `P21b` | Yes | Concrete `^x.any` excludes explicit external place sets during destruction and generic returns (call-site substitution and `Core.DestroyPrimitive` / `T.TotalEffect` propagation landed; `let ^B` `shared` containment, private-field wrappers, and container `Clear`/`Swap` precision open) |
-| #18 | Clear solution | `P12a` | Blocking | `P13`, `P21b` | No | Moving (`~` / `move_from`) from non-singleton or container-owned references |
+| #17 | Clear direction with open choices | `P3` | Blocking | `P7`, `P11a`, `P11b`, `P14`, `P16`, `P21b` | Yes | Concrete `^x.any` excludes explicit external place sets during destruction and generic returns (call-site substitution, `Core.DestroyPrimitive` / `T.TotalEffect` propagation, and `safety_39` `.Swap` signatures landed; `let ^B` `shared` containment and optional container `Clear`/`Reset` precision open) |
+| #18 | Clear solution | `P12a` | Blocking | `P13`, `P21b` | No | Moving (`~` / `move_from`) from non-singleton or container-owned references (tracked-singleton call-site restriction synced) |
 | #19 | Resolved | `P1` | Resolved | `P2`, `P5`, `P6`, `P10`, `P12a`, `P14`, `P16`, `P17`, `P19`, `P21b` | Yes | Mutable adapter place-set compatibility strips `Core.MaybeUnformed` and C++ `const` (resolved `2026-12-18`) |
 | #20 | Clear direction with open choices | `P16` | Blocking | `P3`, `P7`, `P14`, `P18`, `P21b` | Yes | Higher-order effect exclusions miss cross-element multi-owners, `move`/`mix`, and globals |
 | #21 | Clear solution | `P13` | Blocking | `P1`, `P7`, `P21b` | Yes | `mix` and `move` conflict with `may_overlap owned` inline storage |
@@ -2772,7 +2775,7 @@ proposal because none of that proposal's own decisions depend on it):
 | #34 | Clear solution | `P17` | Blocking | `P4`, `P13`, `P20` | Yes | `shared(^b.Elt)` does not propagate upward to owner `^b` or across `move`/`mix` |
 | #35 | Clear direction with open choices | `P18` | Blocking | None | No | Aliased locks and non-singleton `*p` lock paths break mutual exclusion |
 | #36 | Clear solution | `P12a` | Blocking | None | No | `move_from` and `~` on locals and fields leave existing pointers and wrappers valid (core invalidation landed) |
-| #37 | Clear solution | `P12a` | Blocking | `P2` | No | `init(^A)` and `init(^*p)` on non-singleton places mark uninitialized places formed (caller-side check landed) |
+| #37 | Clear solution | `P12a` | Blocking | `P2` | No | `init(^A)` and `init(^*p)` on non-singleton places mark uninitialized places formed (caller-side and callee-side single-place checks landed; `init(^*p)` entry-value check and `places.md` sync open) |
 | #38 | Clear direction with open choices | `P13` | Blocking | `P5`, `P12b`, `P15`, `P17` | Yes | Self-referential owning types break under relocation, copying, sends, and initialization |
 | #39 | Clear direction with open choices | `P16` | Blocking | None | No | Higher-order exclusions, `E(^none)`, `E(^self.Elts)`, and deduction tie-breakers drop live effects |
 | #40 | Clear direction with open choices | `P11a` | Blocking | `P14`, `P16` | Yes | Pure-Carbon `unknown` misses shallow-`const` pointers and `Core.Rc` behind `const ref` or values |

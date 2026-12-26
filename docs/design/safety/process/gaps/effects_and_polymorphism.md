@@ -268,10 +268,10 @@ fn PureCarbonUnknownUaf() {
   var items: Core.Buf(i32) = (1, 2, 3);
   var p: ^items.Elts i32* = &items.Ref(0);
   let c: Clearer(^items) = {.target = &items};
-  // `c` is passed as `const ref`, and concrete `^c.any` excludes explicit
-  // `^items` (Gap #17), so `unknown` does not invalidate `p`.
+  // `c` is passed as `const ref`, yet `c.target` holds a mutable external
+  // pointer into `^items`.
   Invoke(ref c);
-  Core.Print(*p);  // Zero-`unsafe` heap use-after-free.
+  Core.Print(*p);  // Previously UAF before `#17` substitution and `unknown` sync.
 }
 ```
 
@@ -279,11 +279,22 @@ The same bug occurs with `class RcClearer { var rc: Core.Rc(Core.Buf(i32)); }`
 implementing `fn Run(self) unknown` (calling `self.rc->Clear()` through value
 `self`, where `^DefaultRcPlaceSet` is hidden per Gap #16).
 
-**What to resolve:** Define `unknown`'s invalidation to traverse transitively
-through mutable pointers, explicit external place sets, and `Core.Rc` fields
-even when reached behind a `const ref` or value parameter, and reconcile
-[temporal_safety.md](../../temporal_safety.md#preventing-invalidation)'s
-guarantee for shallow-`const` and multiple-ownership wrappers.
+**Progress (`2026-12-21`–`2026-12-26`):** Per-constituent qualifier-only `.any`
+(`2026-12-21`), Gap `#17`'s call-site substitution of erased external place
+sets (`2026-12-26`), and the updates to
+[safety_effects.md](../../safety_effects.md#the-unknown-effect) and
+[temporal_safety.md](../../temporal_safety.md#preventing-invalidation) now
+specify that `unknown`'s `invalidate(^any)` covers mutable external place sets
+(such as `Clearer(^items)`'s `^items`) and `Core.Rc`'s mutable `owned` place
+set even when reached behind `const ref` or value parameters. Remaining open:
+private `Core.Rc` hidden behind wrappers or base classes (`RcClearer` /
+Gap `#16`), blocking active immutable borrows on reachable mutable places under
+`unknown`, shallow-`const` `Cpp.std.unique_ptr` (Gaps `#4(1)` and `#46(2)`),
+and zero-field `Core.ThreadLocal` access (`TlsClearer` / Gap `#24`).
+
+**What to resolve:** Resolve the remaining `unknown` holes above (hidden
+`Core.Rc` under separate compilation, active immutable-borrow blocking,
+shallow-`const` `Cpp.std.unique_ptr`, and `Core.ThreadLocal`).
 
 **Possible solution(s) [Clear direction with open choices]:**
 

@@ -131,15 +131,21 @@ Rust `&T`:
 
 -   **`Core.Rc`:** Deep scoped sharing either marks `^DefaultRcPlaceSet`
     `shared` (temporarily invalidating every unrelated `Core.Rc` in the caller)
-    or fails to block `Core.Rc.Deref` (which takes value `self` -- to which
-    `shared` converts -- and returns mutable non-`shared` `^Q ref T`).
+    or fails to block `Core.Rc`'s `Core.IndirectDeref` (which takes value
+    `self` -- to which `shared` converts -- and returns mutable non-`shared`
+    `^Q ref T`).
 -   **`Core.ThreadLocal(T)`:** `Core.ThreadLocal(T).Get()` returns a
     non-`shared` mutable pointer from a `shared` global
     ([data_race_safety.md](../../data_race_safety.md#globals)), letting a
     callback mutate behind a Rust `&T`.
 -   **Borrow-returning Rust APIs:** Functions such as
     `fn get<'a>(&'a Foo) -> &'a Bar` keep the `&'a Foo` borrow alive past the
-    call, so temporary sharing cannot end when the Rust function returns.
+    call. [rust_interop.md](../../rust_interop.md#shared-references-t) now
+    states that temporary sharing is tracked in the type system for the
+    returned borrow's lifetime (matching `safety_54` and
+    [decisions/flow_sensitivity.md](../../decisions/flow_sensitivity.md#effects-versus-types-for-lifetime-scoped-safety-properties)),
+    but the concrete type-system mechanism for lifetime-scoped borrows (leads
+    issue `#8149`) remains open.
 
 **What to resolve:** Ensure scoped-sharing mechanics cover `Core.Rc`,
 `Core.ThreadLocal`, and return-bound borrows from `&T`.
@@ -197,10 +203,11 @@ has two contradictions with Carbon's invalidation rules:
     Passing `&b` to `RustSwap(&mut Box<i32>)` with shallow `invalidate(^b)`
     leaves `elem_ptr: ^b.Elt i32*` valid after Rust replaces or frees the
     `Box`, causing use-after-free. Mechanism 1 needs deep invalidation
-    (`invalidate(^x.any)`), and Mechanism 2 needs deep non-overlap
-    (`[[disjoint(^a.any, ^b.any)]]`) -- noting also that `^x.any` omits explicit
-    external place sets of concrete types
-    ([places.md](../../places.md#erased-external-place-sets-and-xany)).
+    (`invalidate(^x.owned.any)` or `invalidate(^x.any)`). Mechanism 2 in
+    [rust_interop.md](../../rust_interop.md#disjoint-parameters) now specifies
+    deep non-overlap (`^` / distinct parameters, covering fields, `owned`, and
+    erased external place sets such as callback captures, paired with Gap
+    `#17`'s call-site substitution).
 
 **What to resolve:** Define a non-owner pointer-invalidation effect (or extend
 `invalidate` for Rust `&mut T` boundaries) that invalidates overlapping aliases
