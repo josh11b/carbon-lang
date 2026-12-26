@@ -105,10 +105,20 @@ a design rule, library signature, or gap fix:
 
 ## Workflow 1: Resolve a contradiction or soundness gap
 
-1.  **Check authority and history first:** Search `decisions/` and
-    [vision_and_invariants.md](vision_and_invariants.md) before inventing a
-    solution. Classify the issue as:
+1.  **Check authority, provenance, and history first:** Search `decisions/`
+    (distinguishing recorded human decisions from unratified `### Agent
+    analysis` tightenings),
+    [vision_and_invariants.md](vision_and_invariants.md), and the originating
+    frozen `units/` files (listed in `decisions/` `**Units:**` or
+    [units/index.md](../units/index.md)) before inventing a solution or framing
+    an apparent contradiction as competing design options. Classify the issue
+    as:
     -   _Doc drift_ against an existing human decision in `decisions/`.
+    -   _Distillation omission or unratified agent tightening_ (original intent
+        dropped when distilling `units/` or tightened in `### Agent analysis`,
+        with no later superseding human decision — never restore a rule from
+        `units/` that a later human decision deliberately superseded, and never
+        bypass an external domain owner such as `danakj`).
     -   _External-owner question_ (such as `danakj` on threads, data races, or
         lock-initialization).
     -   _Open design issue_ requiring a new semantic decision.
@@ -118,9 +128,17 @@ a design rule, library signature, or gap fix:
 3.  **Evaluate options against invariants and present one decision at a time:**
     Check every candidate fix against all ten invariants in
     [vision_and_invariants.md](vision_and_invariants.md). Separate
-    already-settled doc-drift or test cleanups from open design questions. For
-    any semantic change not already settled by a human decision in
-    `decisions/`:
+    already-settled doc-drift, distillation-omission, or test cleanups from open
+    design questions, and **land known fixes before open decisions**: whenever
+    an on-topic task surfaces both known fixes (settled doc drift, unambiguous
+    defects, or changes with one clearly preferred recommendation) and open
+    design questions with genuinely competing tradeoffs, stage or commit the
+    known fixes first (when `@` is empty and undescribed, the human has not
+    forbidden editing yet, and Step 4/Step 6 verification gates pass) rather
+    than holding them behind open discussion — without touching unrelated files,
+    mixing into a non-empty or described `@`, or guessing between competing
+    alternatives. For any semantic change not already settled by a human
+    decision in `decisions/`:
     -   **One item at a time:** When a cluster has multiple open items, give at
         most a one-line agenda of the items, then walk through **one item at a
         time** in full (waiting for a decision before presenting the next)
@@ -155,7 +173,9 @@ a design rule, library signature, or gap fix:
     Before editing all coupled design docs, `decisions/`,
     [test_cases.md](../test_cases.md), and
     [proposal_roadmap.md](proposal_roadmap.md) -- including when syncing local
-    safety docs with an external PR -- run the
+    safety docs with an external PR or tightening/loosening a signature
+    constraint -- trace concrete implementations and callee bodies line-by-line
+    and run the
     [Soundness attack checklist](#soundness-attack-checklist) in a fresh
     reviewer context against a compact rule sketch and minimal valid/invalid
     counterexamples (checking Carbon syntax and verifying each `❌` case fails
@@ -195,6 +215,20 @@ a design rule, library signature, or gap fix:
     toolchain-internal names, and elided topic examples), verifying every
     reviewer finding -- including incidental side-notes such as reported broken
     links -- directly against primary files before acting on or surfacing it.
+    Always run post-edit cross-file searches and verify `gaps/` /
+    [proposal_roadmap.md](proposal_roadmap.md) summaries directly against the
+    exact edited spec lines (never from memory or a compaction summary)
+    _before_ invoking the reviewer. To avoid piling up trailing fixup commits:
+    for a single-commit landing, run `prek` and the fresh-context review while
+    changes are still in `@` and fix findings in place before advancing; for a
+    multi-commit stack, verify semantic commits (Step 4 body/soundness trace,
+    post-edit search, and `prek`) before committing each layer, and if the
+    end-of-stack review still finds a defect in an earlier unsubmitted local
+    commit, propose the exact `jj --no-pager squash --into <change-id>` command
+    per [the jj skill](/.agents/skills/jj/SKILL.md) and wait for confirmation
+    rather than automatically appending a trailing fixup commit (never rewrite
+    or propose squashing commits already submitted as a PR, and do not run full
+    subagent reviews after every tiny mechanical commit).
     For purely mechanical follow-up fixups, verify only the modified hunks
     directly rather than repeating full-stack reviews; whenever a follow-up fix
     introduces a new semantic mechanism (such as a new `owned` place set,

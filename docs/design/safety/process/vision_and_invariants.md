@@ -53,9 +53,15 @@ Do not propose fixes that violate these ten invariants:
     assumptions that unsafe or C++ code can violate.
 2.  **Separate compilation and signature-only checking
     ([type_erasure.md](../type_erasure.md), [erasure.md](../erasure.md)):**
-    Checking a function call, generic instantiation, or cross-thread send
-    inspects only static types, place-set parameters, constraints, and effects
-    in signatures — never private fields or callee bodies.
+    Checking a function call, generic instantiation, invalidation, or
+    cross-thread send relies strictly on `.carbon` API-file declarations
+    (static types, place-set parameters, constraints, effects, and API-declared
+    field and `owned` structure walked by `^x.any` and `^x.owned`) — never
+    `.impl.carbon` callee bodies or private pointer contents beyond a concrete
+    type's declared place-set parameters (so invalidation and send checks on
+    concrete types inspect their place-set parameters rather than walking
+    private fields, and opaque boundaries such as hidden `Core.Rc` fields or
+    incomplete C++ Pimpls cannot be inspected).
 3.  **Two-pass checking and static `impl` lookup
     ([flow_sensitivity.md](../flow_sensitivity.md),
     [mutability.md](../mutability.md#two-type-checking-and-impl-lookup),
