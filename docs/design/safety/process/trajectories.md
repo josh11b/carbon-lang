@@ -38,6 +38,7 @@ explicit request) using
 | 1. Safety Unit Markdown Analysis | `26b3c8fe-b769-4c65-a595-c083ea978f7e` | `2026-11-07`–`2026-11-16` | 33 | `661` | `zorznrpu..voowvntq` (+ `intro` workspace for `#8118`) |
 | 2. Safety design docs and process | `fbd9b1f3-06a1-435f-b58e-6b1403bd56a2` | `2026-12-01`–`2026-12-24` | 497 | `15651` | `rqsowsnw..ztrmtzmu` (plus `tynnqyun`) |
 | 3. Standard `Core` interfaces and Org D roadmap | `525a3224-b8ad-4487-b1fe-bbc559313443` | `2026-12-24`–`2026-12-25` | 16 | `916` | `yzmkzyus..uqloqyto` |
+| 4. Gaps `#67`/`#29`, example and test-case audits, and process refinements | `23328012-b3fa-4e5c-b2ab-6550f2a6f243` | `2026-12-25`–`2026-12-26` | 36 | `1257` | `rkrnnsyt..uumzkqou` |
 
 ## Cross-session lessons learned
 
@@ -127,6 +128,21 @@ explicit request) using
     fresh-context adversarial reviewers surfaced structural soundness holes
     (Gap `#79` in `T3.009`; missing `P16 --> P21b`, `P11b`/`P16` syntax
     inversion, and `P12b` `Core.Move` `Core.Box` UAF in `T3.013`).
+-   **One-at-a-time self-contained decision walkthroughs (`T4.012`–`T4.017`):**
+    After replacing terse batched summaries and dropping "Default to less" /
+    "Don't define terms you use fluently", presenting each open decision with
+    explicit connections across baseline, tension, and options converged on
+    single-turn approvals (`1A`, `A1/B1/C1/D1`, `3A`, `4A`, and `SplitBox.M`
+    open tracking) and clean four-commit propagation (`xxmwxxuz..utkwptlo`).
+-   **Targeted fresh-context audits on non-gap refactors (`T4.033`–`T4.035`):**
+    Running three parallel fresh-context reviewers over the 9 commits
+    (`trklvxxs..qokynwyz`) that had skipped fresh review caught 15 concrete
+    verified defects (including unparsable untyped `p: ^*` / `p: ^ *` in
+    `places.md`, invariant-deduction bugs in `TestSliceAndRef*`, a compiling
+    C++17 negative test `BadCpp17WidenStripsConst`, a `Core.Data`
+    auto-synthesis bug on `FormedAssignOnly`, a vacuous `[[overwrites]]` test,
+    and a dropped Gap `#79` caveat on `SumThree`), all fixed in `npvyzxqy..
+    uumzkqou` and verified clean by a follow-up fresh-context reviewer.
 
 ### Recurring agent failure modes
 
@@ -230,6 +246,25 @@ explicit request) using
     (auto-converted into bullets by `rumdl`), Latin-preposition phrasing
     rewritten by `check-google-doc-style` (even inside Markdown links), and
     wrapped `||` lines triggering pipe-table lint (`MD075`).
+-   **Heuristic-driven refactors without defending the status quo (`T4.021`–
+    `T4.022`):** Auditing 20 spec docs for "minimal examples" without testing
+    whether existing bundling carried load-bearing side-by-side contrasts or
+    linear state progressions proposed 11 of 26 splits (42%) that would have
+    lowered exposition quality.
+-   **Writing unqualified rules without stress-testing (`T4.006`–`T4.007`,
+    `T4.019`–`T4.024`):** Turning conversational feedback directly into rigid
+    rules without checking interactions with existing rules or counterexamples
+    produced two immediate patch commits (`qwwlvyqm -> oyxwktkq`, `trklvxxs ->
+    kqzsouxt`).
+-   **Dropping fresh-context review and bundling moves with edits under
+    session-scope creep (`T4.019`–`T4.029`):** Chaining five workstreams in one
+    session triggered compaction and skipped fresh-context verification across 9
+    commits (`trklvxxs..qokynwyz`), leaving 15 verified defects and mixing a
+    1,300-line section reorder with prose rewrites in `qokynwyz`.
+-   **Compressing open questions inside large audit reports (`T4.026`–
+    `T4.027`):** Even after adopting one-at-a-time self-contained explanations,
+    burying the `SplitBox.M` open question as a 3-line bullet inside a 23 KB
+    `test_cases.md` audit forced an extra clarification turn.
 
 ### Room for improvement
 
@@ -280,6 +315,14 @@ explicit request) using
 -   **Ground local shorthand on Turn 1 of a fresh session:** Spell out
     session-specific terms and roadmap proposal IDs (`planned safety proposal
     P11`) on first mention rather than assuming shared jargon.
+-   **Defend the status quo before recommending or staging judgment-call
+    changes:** Separate defects from judgment-call refactors, require audit
+    prompts and reviews to check what the existing version does well, stress-
+    test new rules against counterexamples, and gate empty-`@` staging on
+    verified net improvement (including fresh-context checks for syntax,
+    semantic, multi-file spec, and large `test_cases.md` edits).
+-   **Separate substantial content moves from content edits:** Keep pure
+    section moves and renumbering in their own commit so diffs stay reviewable.
 
 ## Historical trajectory archives
 
@@ -291,3 +334,4 @@ index compact:
 -   [Trajectory 2 (Phases 2.1–2.10): Evolving units, living design docs, and process (`2026-12-01` to `2026-12-18`)](trajectories/trajectory_2_phases_1_to_10.md)
 -   [Trajectory 2 (Phases 2.11–2.17): Syntax, `#7640`, Design 2c, and reorganization (`2026-12-18` to `2026-12-24`)](trajectories/trajectory_2_phases_11_to_17.md)
 -   [Trajectory 3: Standard `Core` interfaces and Org D roadmap (`2026-12-24` to `2026-12-25`)](trajectories/trajectory_3.md)
+-   [Trajectory 4: Gaps `#67`/`#29`, example and test-case audits, and process refinements (`2026-12-25` to `2026-12-26`)](trajectories/trajectory_4.md)
