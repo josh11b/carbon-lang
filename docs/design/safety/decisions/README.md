@@ -51,6 +51,12 @@ decisions to whichever topic file fits best. Add, split, or merge topic files
     Do not mix post-hoc or agent-originated justifications into those sections;
     if the human source does not state a rationale or trade-off, say that it was
     not recorded.
+-   **Record human leans and pushback as they happen:** Whenever a human states
+    a design lean, preferred option, or domain-owner pushback during gap triage,
+    review, or unit discussion (even before the gap is resolved), record it in
+    the matching `decisions/` packet with date and provenance instead of leaving
+    it only in `gaps/` or `trajectories/`. Keep purely agent-generated gap
+    sketches in `gaps/` until a human weighs in.
 -   **Put agent-originated considerations in a separate section:** Record
     additional options, trade-offs, soundness counterexamples, or other
     considerations raised by agent analysis in an optional **Agent analysis**

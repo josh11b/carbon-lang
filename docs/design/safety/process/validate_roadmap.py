@@ -477,10 +477,11 @@ def main() -> int:
                     cov_aa += 1
                 cov_by_owner[owner].append((fname, raw_l))
 
+    decision_files = [
+        p for p in sorted(DECISIONS_DIR.glob("*.md")) if p.name != "README.md"
+    ]
     disk_total = disk_aa = 0
-    for path in sorted(DECISIONS_DIR.glob("*.md")):
-        if path.name == "README.md":
-            continue
+    for path in decision_files:
         dlines = path.read_text(encoding="utf-8").splitlines()
         h2s = [
             i
@@ -503,6 +504,44 @@ def main() -> int:
         errors.append(
             f"Agent analysis count mismatch: "
             f"coverage map={cov_aa}, disk={disk_aa}"
+        )
+    for label, pattern, expected_vals in (
+        (
+            "Overview decisions/ summary",
+            r"`docs/design/safety/decisions/\*\.md`,\s*(\d+)\s+files,\s*"
+            r"(\d+)\s+real\s+decision\s+packets\s+plus\s+(\d+)\s+"
+            r"non-packet\s+cross-reference\s+stubs",
+            (len(decision_files), cov_real, cov_stubs),
+        ),
+        (
+            "Coverage map decisions/ intro",
+            r"all\s+(\d+)\s+files\s+in\s+`docs/design/safety/decisions/`\s*"
+            r"\((\d+)\s+real\s+decision\s+packets\s+plus\s+(\d+)\s+"
+            r"non-packet\s+cross-reference\s+stubs\)",
+            (len(decision_files), cov_real, cov_stubs),
+        ),
+    ):
+        prose_m = re.search(pattern, text)
+        if not prose_m:
+            errors.append(f"Missing expected prose count pattern: {label}")
+        else:
+            got_vals = tuple(int(prose_m.group(i)) for i in (1, 2, 3))
+            if got_vals != expected_vals:
+                errors.append(
+                    f"{label} counts {got_vals} != actual {expected_vals}"
+                )
+
+    aa_m = re.search(
+        r"`Agent analysis\? = Yes`\s+flags\s+the\s+(\d+)\s+packets", text
+    )
+    if not aa_m:
+        errors.append(
+            "Missing expected Coverage map Agent analysis count prose"
+        )
+    elif int(aa_m.group(1)) != cov_aa:
+        errors.append(
+            f"Coverage map prose Agent analysis count ({aa_m.group(1)}) != "
+            f"actual ({cov_aa})"
         )
     for pid in sorted(set(cov_by_owner) | set(card_packets)):
         cov_list = sorted(cov_by_owner.get(pid, []))

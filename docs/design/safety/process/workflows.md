@@ -91,9 +91,13 @@ a design rule, library signature, or gap fix:
     parameters, `dyn` interfaces, `^A.(as T)` downcast erasure, virtual effect
     polarity, and `Core.DynamicDestroy`.
 8.  **Flow sensitivity and two-pass checking:** Take the address (`&p`) of a
-    local pointer with an omitted place set, test loop back-edges and
-    control-flow joins, and check that typecheck-pass `impl` selection,
-    `match_first`, and templates rely only on static types.
+    local pointer with an omitted place set, test expression-position type
+    omissions (`&x as C()*`, `typeof(p)`), test by-value versus by-`ref`
+    closure captures of locals whose type carries an omitted place set, trace
+    typecheck-pass static qualifier propagation through omitted or _unknown_
+    slots, test loop back-edges and control-flow joins, and check that
+    typecheck-pass `impl` selection, `match_first`, and templates rely only on
+    static types.
 9.  **Initialization, unformed state, and leaks:** Test `~` / `move_from` on
     locals, fields, and non-singleton `ref`s; `Core.MaybeUnformed(T)` adapter
     conversions; `Core.Destroy` and `Core.AssignWith` on unformed or
@@ -132,13 +136,15 @@ a design rule, library signature, or gap fix:
 ## Workflow 1: Resolve a contradiction or soundness gap
 
 1.  **Check authority, provenance, and history first:** Search `decisions/`
-    (distinguishing recorded human decisions from unratified `### Agent
-    analysis` tightenings),
-    [vision_and_invariants.md](vision_and_invariants.md), and the originating
-    frozen `units/` files (listed in `decisions/` `**Units:**` or
-    [units/index.md](../units/index.md)) before inventing a solution or framing
-    an apparent contradiction as competing design options. Classify the issue
-    as:
+    (distinguishing recorded human decisions from unratified
+    `### Agent analysis` tightenings),
+    [vision_and_invariants.md](vision_and_invariants.md), the originating frozen
+    `units/` files (listed in `decisions/` `**Units:**` or
+    [units/index.md](../units/index.md)), and -- for open gaps or contradictions
+    only, by way of targeted search on the gap number or construct -- `gaps/`,
+    [trajectories.md](trajectories.md), and `trajectories/` for unpromoted human
+    leans or earlier direction before inventing a solution or framing an
+    apparent contradiction as competing design options. Classify the issue as:
     -   _Doc drift_ against an existing human decision in `decisions/`.
     -   _Distillation omission or unratified agent tightening_ (original intent
         dropped when distilling `units/` or tightened in `### Agent analysis`,
