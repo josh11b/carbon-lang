@@ -1116,7 +1116,8 @@ resolved).
     unformed sentinel under #8336) cannot inspect `self` at runtime inside one
     `AssignWith(ref self: Core.MaybeUnformed(Self),` ...`)` to decide whether to
     destroy old `self` (formed) or skip destruction (moved-from -> double-free),
-    nor does it replace `[[overwrites(^self, ^A)]]` for invalidated pointers.
+    nor does it replace `[[uses(self, ^none)]] [[overwrites(self)]]` for
+    invalidated pointers.
 -   **Drive `=` dispatch with 3-state flow tracking (PR #7640):**
     1.  `definitely unformed` left-hand side lowers to in-place initialization
         (no destructor, no `AssignWith`, no `invalidate`), checking `SwapBoxes`,

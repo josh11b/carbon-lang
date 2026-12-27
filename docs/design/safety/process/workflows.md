@@ -104,8 +104,8 @@ a design rule, library signature, or gap fix:
     invalidated objects; and leaking the object (`Core.Box.Leak` or cycles) so
     its destructor never runs.
 10. **Raw storage and `unsafe` boundaries:** Test `Core.Storage`,
-    `init(ref storage)`, `^unsafe`, `unsafe as`, and `[[ignores]]` /
-    `[[overwrites]]` pointer laundering or sum-type overwrites.
+    `init(ref storage)`, `^unsafe`, `unsafe as`, and `[[uses]]` /
+    `[[overwrites]]` / `^Used` pointer laundering or sum-type overwrites.
 11. **Threads and data races:** Test `shared` versus non-`shared` exclusivity,
     `shared` place versus `shared` place set, `CreateThread` sending `Core.Box`,
     `Core.Rc`, `Core.Arc`, or self-referential classes, `guarded` fields across

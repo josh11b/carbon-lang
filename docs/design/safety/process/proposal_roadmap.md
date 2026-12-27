@@ -60,7 +60,7 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
     -   [Tier 1: Settle before drafting Layer 1 (`P1`-`P6b`)](#tier-1-settle-before-drafting-layer-1-p1-p6b)
     -   [Tier 2: Settle before drafting Layer 2 (`P7`-`P14`)](#tier-2-settle-before-drafting-layer-2-p7-p14)
     -   [Tier 3: Layer 3-4 cross-cutting watch list (`P15`-`P20`)](#tier-3-layer-3-4-cross-cutting-watch-list-p15-p20)
-    -   [Full triage table (`#1`-`#79`)](#full-triage-table-1-79)
+    -   [Full triage table (`#1`-`#80`)](#full-triage-table-1-80)
 
 <!-- tocstop -->
 
@@ -411,8 +411,8 @@ phase's retroactive-risk tier before drafting the proposals it unlocks:
     `require forall`, `Core.ImplicitAsPrimitive` / `Core.AsPrimitive` /
     `Core.AssignWithPrimitive`) in parallel with `P7`-`P9`. Resolve remaining
     [Tier 1 retroactive-risk gaps](#tier-1-settle-before-drafting-layer-1-p1-p6b)
-    (`#75`, `#64` erased external place-set recursion; `#19`, `#29`, `#52`,
-    `#67`, and `#14`'s `const` half are resolved) and remaining Layer 1
+    (`#75`, decided on Option 2 and awaiting propagation; `#19`, `#29`, `#52`,
+    `#64`, `#67`, and `#14`'s `const` half are resolved) and remaining Layer 1
     blockers (`#13`, `#30`, `#61`, `#69`, `#70`; `#28` resolved in design docs),
     tightening any newly hardened prose against
     [Design-doc authoring standard](README.md#design-doc-authoring-standard),
@@ -429,12 +429,12 @@ phase's retroactive-risk tier before drafting the proposals it unlocks:
     [non_safety_proposals.md](non_safety_proposals.md)). Resolve
     [Tier 2 retroactive-risk gaps](#tier-2-settle-before-drafting-layer-2-p7-p14)
     (`#17`, `#27`, `#43`/`#23`, `#53`, `#54`, `#40`/`#56`, `#50`, `#63`,
-    `#45`/`#47`/`#38`, `#21`/`#33`/`#60`, `#65`, `#79`, `#57`, `#51`), `#16`'s
-    single-threaded `Core.Rc` wrapper rule (for `P14`), and remaining Layer 2
-    blockers (`#18`, `#22`, `#26`, `#32`, `#36`, `#37`, `#41`, `#58`, `#72`,
-    `#73`, `#76`; `#68` resolved in design docs), then draft `P7`, run `P8` ||
-    `P9` || (`P10` -> `P11a` -> `P11b` -> (`P11c` || `P12a` -> `P12b`)) in
-    parallel, and join at `P13` -> `P14`.
+    `#45`/`#47`/`#38`, `#21`/`#33`/`#60`, `#80`, `#65`, `#79`, `#57`, `#51`),
+    `#16`'s single-threaded `Core.Rc` wrapper rule (for `P14`), and remaining
+    Layer 2 blockers (`#18`, `#22`, `#26`, `#32`, `#36`, `#37`, `#41`, `#58`,
+    `#72`, `#73`, `#76`; `#68` resolved in design docs), then draft `P7`, run
+    `P8` || `P9` || (`P10` -> `P11a` -> `P11b` -> (`P11c` || `P12a` -> `P12b`))
+    in parallel, and join at `P13` -> `P14`.
 3.  **Phase 3 -- Layer 3 polymorphism, HOFs, remaining `Core` operators, and
     data races (`P15`-`P18`, plus `P21a`):** **Re-evaluate Layer 3 proposal
     boundaries for conceptual coherence first** once Cluster 4 (`#15`, `#16`,
@@ -487,12 +487,12 @@ phase's retroactive-risk tier before drafting the proposals it unlocks:
 | `P8` | L2 | `P7` | Forward-declared place sets and acyclicity | 314 (154+25) | 2+0/0 | 442 / 481 | #53 |
 | `P9` | L2 | `P7` | Infinite regular place sets | 205 (55+15) | 1+0/0 | 237 / 247 | #72 |
 | `P10` | L2 | `P7`, `P6b`, `RefImplicitAs` | Immutable borrows, value acquisition, and two-type impl lookup | 580 (420+25) | 3+2/2 | 744 / 800 | #23, #54 |
-| `P11a` | L2 | `P10` | Safety effects, temporal safety, and hybrid mechanisms | 971 (781+55) | 3+1/2+1s | 1239 / 1378 | #40, #56, #64 |
-| `P11b` | L2 | `P11a` (upgrades `#5389`) | `Core.Effect`, `Core.ExtReturn`, and associated interface effects | ~303 (13+~155) | 3+0/0 | ~583 / ~669 | None (11 secondary) |
+| `P11a` | L2 | `P10` | Safety effects, temporal safety, and hybrid mechanisms | 971 (781+55) | 4+1/1+1s | 1381 / 1520 | #40, #56 (#64 resolved) |
+| `P11b` | L2 | `P11a` (upgrades `#5389`) | `Core.Effect`, `Core.ExtReturn`, and associated interface effects | ~303 (13+~155) | 3+0/0 | ~583 / ~669 | None (12 secondary) |
 | `P11c` | L2 | `P11b`, `Deref` | Const- and place-set-preserving `Core.Deref`, `Core.IndexWith`, and `Core.MemberBind` | ~275 (0+~140) | 1+0/0 | ~347 / ~369 | None (1 secondary) |
 | `P12a` | L2 | `P11b`, `Move` (updates `#7640`) | Initialization safety I: 3-state tracking, `Core.MaybeUnformed`, effects, and hardening | 806 (636+35) | 4+1/1 | 1163 / 1271 | #18, #36, #37 (#68 resolved) |
 | `P12b` | L2 | `P12a`, `Storage` (updates `#7640`) | Initialization safety II: unformed interfaces, assignment, `Core.Storage`, and moves | 494 (339+20) | 3+0/0 | 679 / 735 | #45, #58, #63 |
-| `P13` | L2 | `P8`, `P9`, `P11c`, `P12b` | Single ownership | 674 (484+55) | 4+0/1 | 845 / 882 | #17, #21, #22, #26, #32, #33, #38, #60, #73 |
+| `P13` | L2 | `P8`, `P9`, `P11c`, `P12b` | Single ownership | 674 (484+55) | 4+0/1 | 845 / 882 | #17, #21, #22, #26, #32, #33, #38, #60, #73, #80 |
 | `P14` | L2 | `P13` | Multiple ownership | 484 (309+40) | 3+0/1 | 659 / 708 | #41, #65, #79 |
 | `P15` | L3 | `P14` | Inheritance and dynamic polymorphism | 424 (259+30) | 1+1/0 | 499 / 523 | #31, #57, #77 |
 | `P16` | L3 | `P14` | Higher-order functions and effect deduction | 795 (630+30) | 2+2/1 | 1023 / 1111 | #20, #39, #55, #62 |
@@ -550,8 +550,8 @@ example upgrades (all strictly from descendants of each seeding proposal):
 | [erasure.md](../erasure.md) | `P5` (whole) | Lands with place-set and `const` erasure; `P6b` (`Core.ExtType` / `ResultExtType` and `require forall` typecheck-pass versus flow-check-pass erasure); `P11a` (`safety_effects.md` links in `Overview` and `Overloading and impl selection`, `Core.Box`/`invalidate` walkthrough, and `temporal_safety.md` link at L88); `P11b` (`Core.ExtReturn` / `ResultExtReturn` and `Core.Effect` erasure detail); `P17` (cross-thread send sentence); `P19`/`P20` (C++/Rust interop links). |
 | [ownership.md](../ownership.md) | `P7` (whole) | `P8` (forward-declaration and acyclicity links); `P10` (copy-depth link); `P11a` (`invalidate(^A)` syntax plus `safety_effects.md` and `temporal_safety.md` links); `P11b` (upgrade `Core.Box` and `Core.Optional` `T: Core.Destroy` to `T: Core.DestroyPrimitive`); `P12a` (`Core.MaybeUnformed`); `P13` (`single_ownership.md`); `P14` (`multiple_ownership.md`, `Core.Rc`); `P21b` (`library_examples.md` links). |
 | [mechanisms.md](../mechanisms.md) | `P11a` (whole) | Lands with `P1`-`P7`, `P10`, `safety_effects.md`, and `temporal_safety.md` already present. `P12a` (`initialization.md` and `Core.MaybeUnformed` bullets); `P13` (upgrade Overview to `Core.Buf`, add `single_ownership.md` link); `P14`-`P17`, `P19`-`P20` add their own links as docs land. |
-| [safety_effects.md](../safety_effects.md) | `P11a` (split) | Catalog starts with `invalidate(^A)`, `unknown`, and `[[overwrites]]`/`[[ignores]]`. `P11b` wires `Core.Effect` into `Core.ExtReturn` (`Overview`, `Future work`, `effect(E)` catalog row), adds `Effect parameters and associated effects` (`Core.Effect`, `effect(E)`, `E(^y)` before `:` placement, and associated-effects core), and adds the parameterless single-`ref self` `unknown` reduction note; later rows/updates added by `P12a` (`init`, `move_from`, L105-108 examples), `P13` (`mix`, `move`, L50-55 examples, `places.md#return` link [L65-66], subsumption, 'before implied return effects' rule), `P14` (`Core.Rc` mention in `The unknown effect`), `P16` (expanding `Effect parameters and associated effects` with HOF `call(`...`)` deduction and `- invalidate(`...`)` exclusions), `P17` (`shared`), `P18` (lock acquire/release, `where locked`, `guarded`, `TryAcquireLock`), and `P19` (`destroy`, `unknown` C++ default, `captures`). |
-| [temporal_safety.md](../temporal_safety.md) | `P11a` (whole) | `P11b` (`Core.DestroyPrimitive.TotalEffect` note in `Relocation, destruction, and ownership transfers`); `P12a` (`Core.MaybeUnformed`); `P13` (`Core.Buf` walkthroughs, `mix`/`move`); `P14` (`Core.Rc`); `P16` (HOF link); `P17` (`shared`); `P19` (C++ link); `P20` (Rust `&mut T` link); `P21b` (`library_examples.md` links). |
+| [safety_effects.md](../safety_effects.md) | `P11a` (split) | Catalog starts with `invalidate(^A)`, `unknown`, and `[[uses]]`/`[[overwrites]]`. `P11b` wires `Core.Effect` into `Core.ExtReturn` (`Overview`, `Future work`, `effect(E)` catalog row), adds `Effect parameters and associated effects` (`Core.Effect`, `effect(E)`, `E(^y)` before `:` placement, and associated-effects core), adds `^Used`/`^TotalUsed` to `Input constraints and declaration modifiers`, and adds the parameterless single-`ref self` `unknown` reduction note; later rows/updates added by `P12a` (`init`, `move_from`, L105-108 examples), `P13` (`mix`, `move`, L50-55 examples, `places.md#return` link [L65-66], subsumption, 'before implied return effects' rule), `P14` (`Core.Rc` mention in `The unknown effect`), `P16` (expanding `Effect parameters and associated effects` with HOF `call(`...`)` deduction and `- invalidate(`...`)` exclusions), `P17` (`shared`), `P18` (lock acquire/release, `where locked`, `guarded`, `TryAcquireLock`), and `P19` (`destroy`, `unknown` C++ default, `captures`). |
+| [temporal_safety.md](../temporal_safety.md) | `P11a` (whole) | `P11b` (`Core.DestroyPrimitive.TotalEffect` note in `Relocation, destruction, and ownership transfers` and `Compositional destructor validity (^Used and ^TotalUsed)`); `P12a` (`Core.MaybeUnformed` and `~h` materialization); `P12b` (`Core.IsUnformed.Used` folding); `P13` (`Core.Buf` walkthroughs, `mix`/`move`, `Core.Box` Option B / `Core.Optional` `poison`-niche boundary); `P14` (`Core.Rc` `^Used`); `P15` (`Core.DynamicDestroyPrimitive.TotalUsed`); `P16` (HOF link and closure capture validity check); `P17` (`shared` validity-set extension); `P19` (C++ link); `P20` (Rust `&mut T` link); `P21b` (`library_examples.md` links). |
 | [initialization.md](../initialization.md) | `P12a` (split) | Lands directly on `P11b`'s `Core.DestroyPrimitive` and associated `Effect`; `P12b` (`Unformed state and runtime enforcement`, `Assignment to unformed and maybe-unformed targets` on `Core.Assign*WithPrimitive`, `Raw-storage initialization, double-initialization, and moves`, plus `Core.Storage` and `AssignWithPrimitive` forwarding notes in `Core.MaybeUnformed(T)`); `P13` (upgrade `PairOfBoxes.Swap` to `move` and raw-storage to `Core.Buf`); `P14` (`Core.Rc` non-escaping `Core.MaybeUnformed` note); `P16` (`call`-constraint and callback clause in non-escaping `Core.MaybeUnformed`); `P17` (cross-thread link); `P18` (globals link); `P19` (`Core.CppCompat.Const` non-overwritability, permissive-mode `cpp_interop.md` link, and C++ non-destructive moves link); `P21b` (`library_examples.md` links). |
 | [single_ownership.md](../single_ownership.md) | `P13` (whole) | `P14` (arena-backed `Core.Rc` link); `P21b` (`library_examples.md` links). |
 | [multiple_ownership.md](../multiple_ownership.md) | `P14` (split) | `P17` (`Cross-thread safety`, `shared` paragraph [L208-210], and `Core.Arc` links); `P21b` (`library_examples.md` links). |
@@ -1139,7 +1139,7 @@ DAG-tracked non-safety prerequisites supply the core-Carbon foundations below:
     `Core.Box` mentions in `Permitted flow-sensitive place-set positions` to
     `P7`, the `Acyclicity` bullet (`Flow-check pass`) to `P8`,
     `Infinite regular place sets` link to `P9`, `Two-type checking` link
-    (`Variance`) to `P10`, `[[overwrites(^self, ^A)]]` syntax and
+    (`Variance`) to `P10`, `[[uses]]` / `[[overwrites(self)]]` syntax and
     `temporal_safety.md` link (under
     `Flow-sensitive local assignment and overwrite contracts`) to `P11a`,
     `Core.Rc` (`Core.Rc(^A T*)` invariance, `Core.Rc(C())` /
@@ -1488,11 +1488,11 @@ DAG-tracked non-safety prerequisites supply the core-Carbon foundations below:
 -   **Prerequisites:** `P10` (states conceptually that safety effects attach to
     a function's return, leaving reified `Core.ExtReturn` and `Core.Effect` to
     `P11b`)
--   **Decision load and estimated size:** **3 new decided** + 1 `#8118` + 2
+-   **Decision load and estimated size:** **4 new decided** + 1 `#8118` + 1
     open + 1 superseded packets; **971 spec+prose lines** (135 proposal + 781
-    owned doc sections + 55 incremental diffs); **~1239 total lines** est. /
-    **~1378 lines** high (+268-407 alternatives from 350L raw decided/`#8118` +
-    219L raw open; 51L superseded tracked with 0 active alternative lines).
+    owned doc sections + 55 incremental diffs); **~1381 total lines** est. /
+    **~1520 lines** high (+410-549 alternatives from 600L raw decided/`#8118` +
+    78L raw open; 51L superseded tracked with 0 active alternative lines).
 -   **Living design-doc sections owned:**
     -   [mechanisms.md](../mechanisms.md) (whole file, 238L)
     -   [safety_effects.md](../safety_effects.md) (173L): Overview (10L); Syntax
@@ -1504,8 +1504,11 @@ DAG-tracked non-safety prerequisites supply the core-Carbon foundations below:
     -   [temporal_safety.md](../temporal_safety.md) (whole file, 318L)
 -   **Incremental updates to earlier docs:** Create `safety_effects.md` core
     (seeding `Catalog` with concrete `invalidate(^A)`, `unknown` including
-    `invalidate(^any)`, and `[[overwrites]]`/`[[ignores]]`),
-    `temporal_safety.md` whole, and `mechanisms.md` whole (landing the hybrid
+    `invalidate(^any)`, and `[[uses]]`/`[[overwrites]]`),
+    `temporal_safety.md` whole (with `[[uses(x, ^U)]]` mutability-agnostic
+    validity sets, orthogonal whole-object `[[overwrites(x)]]`, entry
+    invalidation, `&x`/`let ref` blocking, and sibling-pointer rules), and
+    `mechanisms.md` whole (landing the hybrid
     model once both place-set capabilities and safety effects exist, with
     `P1`-`P7` and `P10` already landed), and update `README.md`, `mutability.md`
     (`mechanisms.md` link at L247), `type_erasure.md` (`mechanisms.md` link at
@@ -1513,8 +1516,9 @@ DAG-tracked non-safety prerequisites supply the core-Carbon foundations below:
     at L48, 73), `erasure.md` (both `safety_effects.md` links in `Overview` and
     `Overloading and impl selection`, `Core.Box`/`invalidate` separate-
     compilation example, and `temporal_safety.md` link at L88), `places.md`
-    (`safety_effects.md` links),
-    `alias_tracking.md` (`safety_effects.md` link, `[[overwrites(^self, ^A)]]`
+    (`safety_effects.md` links and validity-set mutability-agnostic note),
+    `alias_tracking.md` (`safety_effects.md` link, `[[uses]]` /
+    `[[overwrites(self)]]`
     syntax, and `temporal_safety.md` link), `ownership.md` (`invalidate(^A)`
     syntax plus `safety_effects.md` and `temporal_safety.md` links), and
     `/docs/design/functions.md` (trailing safety effects).
@@ -1550,7 +1554,7 @@ DAG-tracked non-safety prerequisites supply the core-Carbon foundations below:
     `higher_order_functions.md` (`P16`), `data_race_safety.md` (`P17`),
     `cpp_interop.md` (`P19`), `rust_interop.md` (`P20`), and
     `library_examples.md` (`P21b`).
--   **Owned `decisions/` packets (3 new decided, 1 `#8118`, 2 open, 1
+-   **Owned `decisions/` packets (4 new decided, 1 `#8118`, 1 open, 1
     superseded; 4 with `Agent analysis`):**
     -   [flow_sensitivity.md](../decisions/flow_sensitivity.md): Effects versus
         types for lifetime-scoped safety properties (61L; _decided_)
@@ -1563,13 +1567,13 @@ DAG-tracked non-safety prerequisites supply the core-Carbon foundations below:
     -   [safety_effects.md](../decisions/safety_effects.md): Function effect
         annotation syntax (175L; _decided_; has `Agent analysis`)
     -   [safety_effects.md](../decisions/safety_effects.md): Assignment
-        overwrite contracts and operations on invalidated pointers (141L;
-        _open_; has `Agent analysis`)
+        overwrite contracts and operations on invalidated pointers (250L;
+        _decided_; has `Agent analysis`)
     -   [safety_effects.md](../decisions/safety_effects.md): Alternative return
         paths, error returns, and per-branch effects (78L; _open_)
     -   [safety_effects.md](../decisions/safety_effects.md): Runtime semantics
         of invalidated pointers (poison and comparison) (54L; _decided_)
--   **Primary soundness gaps (3):**
+-   **Primary soundness gaps (2 blocking, 1 resolved):**
     -   **#40 [Blocking]** (Clear direction with open choices): Pure-Carbon
         `unknown` misses shallow-`const` pointers and `Core.Rc` behind
         `const ref` or values (also touches `P14`, `P16`). **Retroactive risk.**
@@ -1577,10 +1581,11 @@ DAG-tracked non-safety prerequisites supply the core-Carbon foundations below:
         contradicts "broadest / unrestricted" for `shared`, `move_from` on `T`,
         and lock state changes (also touches `P11b`, `P12a`, `P15`, `P17`,
         `P18`). **Retroactive risk.**
-    -   **#64 [Blocking]** (Clear direction with open choices):
-        `[[ignores(^A)]]` permits laundering invalidated pointers and lacks
-        conditional container-destructor propagation (also touches `P3`, `P6a`,
-        `P7`, `P11b`, `P21b`). **Retroactive risk.**
+    -   **#64 [Resolved]** (`2026-12-27`, unified `[[uses(x, ^U)]]` +
+        orthogonal whole-object `[[overwrites(x)]]` + monotonic
+        qualifier-agnostic `^Used`/`^TotalUsed` + `Core.Box` Option B; also
+        touches `P3`, `P6a`, `P7`, `P11b`, `P21b`). **Retroactive risk
+        cleared.**
 -   **Secondary gap touches (owned elsewhere):** #1, #5, #10, #17, #33, #43,
     #44, #50, #55, #58, #60, #63, #65, #73, #76
 
@@ -1624,14 +1629,19 @@ DAG-tracked non-safety prerequisites supply the core-Carbon foundations below:
     `/docs/design/expressions/bitwise.md`, and
     `/docs/design/generics/details.md` (associated `Core.Effect` constants);
     land the final two-tier destructor family (`Core.DestroyPrimitive` /
-    `Core.Destroy` / `Core.SubobjectDestroy` / `Core.StaticDestroy` plus
-    built-in pointer `Core.DestroyPrimitive` with `[[ignores(^A)]]`) in
-    `/docs/design/values.md`, upgrade `ownership.md` (`Core.Box`/`Core.Optional`
-    to `T: Core.DestroyPrimitive`) and `temporal_safety.md`
-    (`Core.DestroyPrimitive.TotalEffect` propagation note), and land defaulted
+    `Core.Destroy` / `Core.SubobjectDestroy` / `Core.StaticDestroy` /
+    `Core.TrivialDestroy` with `let ^Used validity;` / `^SubobjectUsed` /
+    `^TotalUsed` and built-in pointer `Core.DestroyPrimitive` with
+    `where ^Used = ^none;`) in
+    `/docs/design/values.md`, add `let ^Used validity;` to
+    `places.md#associated-place-set-constants`, upgrade `ownership.md`
+    (`Core.Box`/`Core.Optional` to `T: Core.DestroyPrimitive`) and
+    `temporal_safety.md` (`Core.DestroyPrimitive.TotalEffect` propagation note
+    and `Compositional destructor validity`), and land defaulted
     associated `Core.Effect <= unknown = invalidate(^self.owned.any)` on
     `Core.AssignWithPrimitive` / `Core.AssignWith` plus built-in pointer
-    `[[overwrites(^self, ^A)]]` (`^B <= ^A`) in `/docs/design/assignment.md`.
+    `[[uses(self, ^none)]] [[overwrites(self)]]` (`^B <= ^A`) in
+    `/docs/design/assignment.md`.
 -   **Closed-world deferrals and Workflow 4 notes:** Introducing
     `Core.ExtReturn` here alongside `Core.Effect` ensures the extra layer
     separate from `Core.ExtType` is immediately justified by `P11a`'s concrete
@@ -1684,7 +1694,7 @@ DAG-tracked non-safety prerequisites supply the core-Carbon foundations below:
         has `Agent analysis`)
 -   **Primary soundness gaps:** None.
 -   **Secondary gap touches (owned elsewhere):** #17, #28, #44, #55, #56, #57,
-    #58, #62, #63, #64, #79
+    #58, #62, #63, #64, #79, #80
 
 #### P11c: Const- and place-set-preserving `Core.Deref`, `Core.IndexWith`, and `Core.MemberBind`
 
@@ -1879,7 +1889,10 @@ DAG-tracked non-safety prerequisites supply the core-Carbon foundations below:
     final associated-effect `Core.AssignUnformedWithPrimitive` /
     `Core.AssignToUnformedWithPrimitive` /
     `Core.AssignDefaultOrUnformedWithPrimitive` (including pointer
-    `[[overwrites(^self, ^A)]]` with `^B <= ^A`), two-pass post-`rhs` 3-state
+    `[[uses(self, ^none)]] [[overwrites(self)]]` with `^B <= ^A`, and
+    `Core.IsUnformed` `default let ^Used validity = ^self.any;` folded into
+    `Core.IsUnformed`-guarded destruction), update `temporal_safety.md`
+    (`Core.IsUnformed.Used` folding), two-pass post-`rhs` 3-state
     `=` dispatch, `AssignWithPrimitive` forwarding, and hardening
     byte-initialization contracts, add the `AssignWith` exclusion
     in `flow_sensitivity.md#impl-lookup-rules`, and add the `Core.Storage`
@@ -1963,7 +1976,7 @@ DAG-tracked non-safety prerequisites supply the core-Carbon foundations below:
         effects (`mix` versus `move`) (57L; _decided_; has `Agent analysis`)
     -   [safety_effects.md](../decisions/safety_effects.md): Ordering of
         user-supplied effects and implied return effects (47L; _decided_)
--   **Primary soundness gaps (9):**
+-   **Primary soundness gaps (10):**
     -   **#17 [Blocking]** (Clear direction with open choices): Typed
         single-owning container and wrapper `invalidate(^Elts.any)` /
         `invalidate(^Elt.any)` under `#17` substitution breaks `Core.Destroy`,
@@ -1994,6 +2007,10 @@ DAG-tracked non-safety prerequisites supply the core-Carbon foundations below:
         `P11a`). **Retroactive risk.**
     -   **#73 [Blocking]** (Clear solution): Body verification for `mix` and
         `move` through temporaries is unspecified (also touches `P11a`).
+    -   **#80 [Blocking]** (Clear direction with open choices): Multi-element
+        container and array teardown allows one element's `TotalEffect` to
+        invalidate a sibling element's `TotalUsed` (also touches `P11b`,
+        `P21b`). **Retroactive risk.**
 -   **Secondary gap touches (owned elsewhere):** #18, #23, #34, #47, #53, #55,
     #57, #62, #63, #66
 
@@ -2643,7 +2660,7 @@ DAG-tracked non-safety prerequisites supply the core-Carbon foundations below:
         factory methods lack checked constraints (also touches `P2`, `P7`).
 -   **Secondary gap touches (owned elsewhere):** #8, #15, #17, #18, #19, #20,
     #21, #22, #23, #24, #25, #26, #27, #28, #32, #48, #51, #57, #58, #59, #63,
-    #64, #66, #78, #79
+    #64, #66, #78, #79, #80
 
 ### Post-proposal plain PR (non-proposal)
 
@@ -2784,7 +2801,7 @@ never present unreviewed agent analysis as human rationale:
 | [safety_effects.md](../decisions/safety_effects.md) | `invalidate` effect versus lifetime type capabilities | 60 | proposed (#8118) | Yes | `P11a` | direction #8118; detail here |
 | [safety_effects.md](../decisions/safety_effects.md) | Function effect annotation syntax | 175 | decided | Yes | `P11a` | decided |
 | [safety_effects.md](../decisions/safety_effects.md) | Ownership transfer effects (`mix` versus `move`) | 57 | decided | Yes | `P13` | decided |
-| [safety_effects.md](../decisions/safety_effects.md) | Assignment overwrite contracts and operations on invalidated pointers | 141 | open | Yes | `P11a` | open |
+| [safety_effects.md](../decisions/safety_effects.md) | Assignment overwrite contracts and operations on invalidated pointers | 250 | decided | Yes | `P11a` | decided |
 | [safety_effects.md](../decisions/safety_effects.md) | Alternative return paths, error returns, and per-branch effects | 78 | open | No | `P11a` | open |
 | [safety_effects.md](../decisions/safety_effects.md) | Runtime semantics of invalidated pointers (poison and comparison) | 54 | decided | No | `P11a` | decided |
 | [safety_effects.md](../decisions/safety_effects.md) | Ordering of user-supplied effects and implied return effects | 47 | decided | No | `P13` | decided |
@@ -2816,17 +2833,19 @@ never present unreviewed agent analysis as human rationale:
 
 ## Complete `soundness_gaps.md` triage and retroactive-risk register
 
-All 41 active retroactive-risk gaps (plus resolved `#19`, `#29`, `#52`, and
-`#67`) are tiered below by the execution gate they block so authors can settle
-early-layer hazards first without conflating them with late-layer watch items:
+All 41 active retroactive-risk gaps (plus resolved `#19`, `#29`, `#52`, `#64`,
+and `#67`) are tiered below by the execution gate they block so authors can
+settle early-layer hazards first without conflating them with late-layer watch
+items:
 
 ### Tier 1: Settle before drafting Layer 1 (`P1`-`P6b`)
 
-These 6 gaps (2 remaining; `#19`, `#29`, `#52`, and `#67` resolved, and `#14`'s
-`const` half resolved with its `danakj`-owned `shared` half tracked in Tier 3)
-directly affect `P1`-`P6b` syntax, `const` mutability, erased external place
-sets, or flow-sensitivity rules. Resolve the remaining gaps before finalizing
-Layer 1 proposals:
+These 6 gaps (1 remaining: `#75`, decided on Option 2 and awaiting propagation;
+`#19`, `#29`, `#52`, `#64`, and `#67` resolved, and `#14`'s `const` half
+resolved with its `danakj`-owned `shared` half tracked in Tier 3) directly
+affect `P1`-`P6b` syntax, `const` mutability, erased external place sets, or
+flow-sensitivity rules. Resolve the remaining gap before finalizing Layer 1
+proposals:
 
 | Gap(s) | Primary proposal(s) | Affected earlier / peer proposals | Why it poses retroactive risk |
 | :--- | :--- | :--- | :--- |
@@ -2834,12 +2853,12 @@ Layer 1 proposals:
 | #67 (Resolved) | P2 | P3, P4, P5, P6a, P10, P19 | Resolved (`2026-12-23` to `2026-12-26`): Unified B2 promotion, qualifier-only `.any`, Design 2c (`#28` resolved), always-const omitted `const` in writable parameter positions, parameter `^any` desugaring (`P4`), and monotone C++17 reverse-interop overload projection (`P5`/`P19`). |
 | #29 (Resolved) | P6a | P2, P3 | Resolved (`2026-12-26`): restricted inner-pointer covariance strictly to always-const outer indirections at every nesting depth (`const ref` and omitted `const (`...`*)*` are invariant). |
 | #52 (Resolved) | P6a | P1, P2, P5 | Resolved (`2026-12-27`, Option A + `3A`): restricted local omitted flow-sensitive place sets to outermost pointers, local `ref` outer place sets, built-in value aggregates, and by-value closure captures (replacing `P5`'s `var p: C()* = &x;`, `P1`'s behind-`*` comment, and `P2`'s local-omission prose), postponing all class and container variance to a post-`P13` proposal. |
-| #75 | P6a | P5, P10 | `SwapWith` covariant widening back-propagation into generic type parameters touches `P5`'s two-pass flow-sensitivity rules and `P10`'s `impl` lookup. |
-| #64 | P11a | P3, P6a, P7, P11b, P21b | `[[ignores(^A)]]` permits laundering invalidated pointers, and its candidate solution extends erased external place sets recursively across fields and `owned` descendants (`P3`) while adding an associated `let ^Ignored <= ^self.any` (or erased-external bound) to `Core.DestroyPrimitive` / `Core.SubobjectDestroy` (`P11b`). |
+| #75 | P6a | P5, P10 | `SwapWith` covariant widening back-propagation into generic type parameters touches `P5`'s two-pass flow-sensitivity rules and `P10`'s `impl` lookup (decided `2026-12-27` on Option 2, awaiting propagation). |
+| #64 (Resolved) | P11a | P3, P6a, P7, P11b, P21b | Resolved (`2026-12-27`): unified positive `[[uses(x, ^U)]]` (checked by entry invalidation) + orthogonal whole-object `[[overwrites(x)]]` + monotonic qualifier-agnostic `^Used`/`^TotalUsed` + `Core.Box` Option B (`private var dealloc: Dealloc;`); requires only clarifying nested unowned external place sets substituted into `^x.any` in `P3` (zero normative change to `P3`), with multi-element container/array teardown logged separately as Tier 2 Gap `#80`. |
 
 ### Tier 2: Settle before drafting Layer 2 (`P7`-`P14`)
 
-These 20 gaps govern ownership, forward declarations (`#53`, now off the
+These 21 gaps govern ownership, forward declarations (`#53`, now off the
 critical path of `P10`-`P12b`), two-type `impl` lookup (`#54`), `unknown` and
 `invalidate` effects, moves, and multiple ownership. Resolve them before
 finalizing Layer 2 proposals:
@@ -2856,6 +2875,7 @@ finalizing Layer 2 proposals:
 | #63 | P12b | P6b, P11a, P11b, P13, P21b | Unordered `invalidate` plus `move` and missing `move` on owning move-assignments retroactively affect `P11a`'s unordered effect-composition rule and `Core.AssignWithPrimitive` / `Core.AssignWith` (`P6b`/`P11b`/`P21b`; sub-item 1 and 2-state tracking resolved). |
 | #45, #47, #38 | P12b, P13, P20 | P5, P15, P17, P18, P19 | C++ non-destructive moves (`#45`), Rust bitwise relocation (`#47`), and self-referential owning types (`#38`) all couple `Core.Move` versus bitwise relocation (`Core.TrivialRelocate`). Coordinate in `P12b`/`P13` so `P19`/`P20` do not invalidate early move rules. |
 | #21, #33, #60 | P13 | P1, P7, P11a, P15, P21b | `#21` introduces `^A.disjoint_owned` (touching `P1` syntax and `P7` `^A.owned`); `#33` (`move(^A, ^B)` binary effect polarity) and `#60` (shallow `invalidate` subsuming `mix`) reach back into `P11a`'s effect-polarity and subsumption rules. |
+| #80 | P13 | P11b, P21b | Multi-element container and array teardown (`Core.Buf`, `Core.HeapArray`, `RingBuffer`, `Core.Map`, `Core.Set`, `array(T, N)`) allows one element's `TotalEffect` to invalidate a sibling element's `TotalUsed`; reaches back into `P11b`'s `Core.DestroyPrimitive` / container-element teardown constraints and `P21b` container declarations. |
 | #65 | P14 | P8, P11a, P17 | `private abstract ^DefaultRcPlaceSet` / `^DefaultArcPlaceSet` cross-function effect propagation contradicts `P8`'s rule forbidding private place sets in public signatures and `P11a`'s effect propagation. |
 | #79 | P14 | P11b, P16, P17, P21a, P21b | `Core.Destroy` local-temporary suppression allows zero-`unsafe` heap UAF by way of `Core.Rc` / `Core.Arc` `unsafe owned` `abstract ^Q` (both laundering `ClearOnDrop` and leaking pointer slots); reaches back into `P11b`'s two-tier `Core.Destroy` bound, `P14`'s `Core.Rc`, `P17`'s `Core.Arc`, and `P21a`'s `Core.Iterate.ElementType: Core.Destroy`. |
 | #57 | P15 | P7, P11b, P13, P21b | Retroactively changes `Core.Box` / `BoxDeallocate` (`P7`/`P13`/`P21b`) from `T: Core.DestroyPrimitive` to `T: Core.DynamicDestroyPrimitive` (`P15`, building on `P11b`) plus vtable size/alignment. |
@@ -2881,7 +2901,7 @@ boundaries) before finalizing Layers 3-4:
 | #7, #8, #10 | P20 | P4, P7, P11a, P15, P17, P18, P19, P21b | `#7` (`!Sync` Rust `&T` may require a single-thread-only immutable borrow mode and synthetic `^CurrentThread` across `P15`/`P17`/`P18`); `#8` requires declaration-visible `Core.UnsafeCell(T)` for LLVM `readonly`/`noalias` and Rust `&T`, updating `Core.Atomic`/`Mutex`/`OnceCell` (`P17`/`P18`); `#10` extends `invalidate` beyond owner-gated mutable-owner invalidation (or adds a boundary effect), affecting `P4`/`P7`/`P11a`/`P19`. |
 | #49 | P20 | P17, P18 | `^eternal` was postponed out of Layer 1 (`places.md#Future work`) to settle alongside `P17`/`P18` `shared` globals, Cluster 4, and Gap `#8` `Core.UnsafeCell`; chooses between split `const`/`shared ^eternal` versus unified `shared ^eternal` plus a deep-immutability rule, together with `P20` Rust `&'static T` inputs. |
 
-### Full triage table (`#1`-`#79`)
+### Full triage table (`#1`-`#80`)
 
 Every active entry in [soundness_gaps.md](soundness_gaps.md) is tagged either
 **Blocking** (resolve before finalizing the primary proposal) or
@@ -2953,7 +2973,7 @@ proposal because none of that proposal's own decisions depend on it):
 | #61 | Clear direction with open choices | `P2` | Blocking | `P4`, `P14`, `P20` | No | `var` parameter callee non-overlap lacks call-site ownership checks and contradicts multi-`Core.Rc` `var` parameters |
 | #62 | Clear direction with open choices | `P16` | Blocking | `P1`, `P3`, `P5`, `P11b`, `P13`, `P15` | Yes | Type-level `U.I1 = C(^Self.Elts)`, `Core.Move` narrowing (sub-item 2 resolved `2026-12-24`), and parameterless local-class captures |
 | #63 | Clear direction with open choices | `P12b` | Blocking | `P6b`, `P11a`, `P11b`, `P13`, `P21b` | Yes | Unordered `invalidate` plus `move` and owning move-assignment `move` (sub-item 1 and 2-state tracking resolved) |
-| #64 | Clear direction with open choices | `P11a` | Blocking | `P3`, `P6a`, `P7`, `P11b`, `P21b` | Yes | `[[ignores(^A)]]` permits laundering invalidated pointers and lacks conditional container-destructor propagation |
+| #64 | Resolved | `P11a` | Resolved | `P3`, `P6a`, `P7`, `P11b`, `P21b` | Yes | `[[ignores(^A)]]` laundering and container teardown (resolved `2026-12-27`: unified `[[uses]]` + `[[overwrites]]` + `^Used`/`^TotalUsed` + `Core.Box` Option B; multi-element teardown split to `#80`) |
 | #65 | Clear direction with open choices | `P14` | Blocking | `P8`, `P11a`, `P17` | Yes | `private abstract ^DefaultRcPlaceSet` and `^DefaultArcPlaceSet` cross-function effect propagation |
 | #66 | Clear direction with open choices | `P17` | Blocking | `P13`, `P18`, `P21b` | Yes | Concrete owning containers in `library_examples.md` lack `shared ref self` accessors |
 | #67 | Resolved | `P2` | Resolved | `P3`, `P4`, `P5`, `P6a`, `P10`, `P19` | Yes | Place-set mutability, const-preserving C++ reverse interop, and parameter `^any` contradictions (resolved `2026-12-23` to `2026-12-26`) |
@@ -2969,3 +2989,4 @@ proposal because none of that proposal's own decisions depend on it):
 | #77 | Clear direction with open choices | `P15` | Blocking | None | No | `extend unsafe base` declaration-only escape hole and `extend base:` qualifier checking |
 | #78 | Clear direction with open choices | `P17` | Blocking | `P1`, `P2`, `P3`, `P7`, `P14`, `P21b` | Yes | `.any` unions `const` and `shared` owned or external place sets into mutable places (non-`shared` core resolved `2026-12-21`/`2026-12-23`; `danakj`-owned `shared` target narrowing open in Cluster 4) |
 | #79 | Clear direction with open choices | `P14` | Blocking | `P11b`, `P16`, `P17`, `P21a`, `P21b` | Yes | `Core.Destroy` local-temporary suppression allows zero-`unsafe` UAF by way of `Core.Rc` and `Core.Arc` `unsafe owned` `abstract ^Q` |
+| #80 | Clear direction with open choices | `P13` | Blocking | `P11b`, `P21b` | Yes | Multi-element container and array teardown allows one element's `TotalEffect` to invalidate a sibling element's `TotalUsed` |

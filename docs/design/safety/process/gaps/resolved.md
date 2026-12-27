@@ -14,6 +14,7 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 -   [28. Pointer parameters naming an enclosing const-preserving class parameter](#28-pointer-parameters-naming-an-enclosing-const-preserving-class-parameter)
 -   [29. Const-preserving parameters break covariant `const ref` and `const (`...`*)*` parameters](#29-const-preserving-parameters-break-covariant-const-ref-and-const--parameters)
 -   [52. Flow-sensitive omitted inner place sets behind pointers, views, and `Core.Rc` violate invariance](#52-flow-sensitive-omitted-inner-place-sets-behind-pointers-views-and-corerc-violate-invariance)
+-   [64. `[[ignores(^A)]]` permits laundering invalidated pointers and lacks conditional container-destructor propagation](#64-ignoresa-permits-laundering-invalidated-pointers-and-lacks-conditional-container-destructor-propagation)
 -   [67. Place-set mutability, const-preserving C++ reverse interop, and parameter `^any` contradictions](#67-place-set-mutability-const-preserving-c-reverse-interop-and-parameter-any-contradictions)
 -   [68. Uninitialized non-local `var` declarations fall back to `Core.UnformedInit`](#68-uninitialized-non-local-var-declarations-fall-back-to-coreunformedinit)
 
@@ -289,6 +290,107 @@ direction (`T2.261`) and extended it uniformly across Layer 1 (`P1`-`P6b`):
     `owned` declarations with `disjoint owned` widening-move invalidation
     (`BoxMoveHeapUaf`) and `base`/`abstract`/`dyn` soundness guards
     (`BaseClassVarianceUaf`).
+
+## 64. `[[ignores(^A)]]` permits laundering invalidated pointers and lacks conditional container-destructor propagation
+
+**Status:** Resolved (`2026-12-27` -- unified positive `[[uses(x, ^U)]]` +
+orthogonal whole-object `[[overwrites(x)]]` + monotonic qualifier-agnostic
+`^Used` / `^SubobjectUsed` / `^TotalUsed` + `Core.Box` Option B) -- recorded in
+[temporal_safety.md](../../temporal_safety.md#operations-on-objects-with-invalidated-pointers),
+[places.md](../../places.md#associated-place-set-constants),
+[safety_effects.md](../../safety_effects.md#input-constraints-and-declaration-modifiers),
+[alias_tracking.md](../../alias_tracking.md#flow-sensitive-local-assignment-and-overwrite-contracts),
+[initialization.md](../../initialization.md#unformed-state-and-runtime-enforcement),
+[single_ownership.md](../../single_ownership.md#arenas),
+[multiple_ownership.md](../../multiple_ownership.md#corerc),
+[inheritance.md](../../inheritance.md#virtual-method-safety-effects),
+[core_interfaces.md](../core_interfaces.md#coredestroyprimitive-coredestroy-coresubobjectdestroy-corestaticdestroy-coretrivialdestroy-and-coredynamicdestroyprimitive),
+[library_examples.md](../../library_examples.md#corebox),
+[decisions/safety_effects.md](../../decisions/safety_effects.md#assignment-overwrite-contracts-and-operations-on-invalidated-pointers),
+and
+[test_cases.md](../../test_cases.md#32-entry-invalidation-uses-whole-object-overwrites-and-compositional-used--totalused-destruction)
+([#15](../../test_cases.md#15-monotonic-place-set-widening-across-dynamic-observer-unregistration-and-used-destruction)).
+
+**Affected docs:**
+[temporal_safety.md](../../temporal_safety.md#invalidation-rules),
+[temporal_safety.md](../../temporal_safety.md#operations-on-objects-with-invalidated-pointers),
+[places.md](../../places.md#erased-external-place-sets-and-xany),
+[core_interfaces.md](../core_interfaces.md#coredestroyprimitive-coredestroy-coresubobjectdestroy-corestaticdestroy-coretrivialdestroy-and-coredynamicdestroyprimitive),
+[library_examples.md](../../library_examples.md#corebox),
+[library_examples.md](../../library_examples.md#corebuf),
+[test_cases.md](../../test_cases.md#15-monotonic-place-set-widening-across-dynamic-observer-unregistration-and-used-destruction).
+
+**Resolution (`2026-12-27`):**
+
+-   **Unified positive `[[uses(x, ^U)]]` + entry invalidation (replacing
+    `[[ignores]]` and rejecting `Core.MaybeInvalid(T)`):** Every parameter
+    defaults to full validity (`Invalidated(arg)` empty, substituting explicit
+    and nested unowned external place sets alongside `^self.any`, clearing Gap
+    `#64` off `P3` Tier 1 risk). `[[uses(x, ^U)]]` (and `[[uses(*p, ^U)]]` for
+    a valid pointer `p`'s pointee) narrows parameter `x`'s required-valid places
+    to qualifier-agnostic validity set `^U` (covering both non-`shared` and
+    `shared` constituents). At function entry, every unowned pointer,
+    reference, and unowned external place-set argument inside `x` (including
+    erased type-parameter place sets and internal sibling pointers) not
+    contained in `^U` starts invalidated, blocking dereferences, reads, copies,
+    moves, returns, out-parameter stores, swaps, non-narrowing closure
+    captures, `&expr`, `let ref r = expr;`, and `==` / `<` comparisons
+    (preventing LLVM `poison`-branch UB). Call-site argument materializations
+    (`Core.Move.Op`, `Core.Copy.Op`, `Core.ImplicitAsPrimitive.Convert`) check
+    their own validity preconditions first; normal functions cannot exit
+    leaving any caller-reachable place (a `ref` parameter, a dereferenceable
+    pointer, view, or `Core.Rc` target, an owned subobject thereof, or a
+    global) with a newly invalidated internal sibling pointer; and
+    sibling-target invalidations propagate onto live pointers, references, and
+    owners containing that class.
+-   **Orthogonal whole-object `[[overwrites(x)]]`:** Replaces two-argument
+    `[[overwrites(^x, ^A)]]` on mutable `ref x`, requiring every subobject of
+    `x` to be valid on normal exit, clearing all of `Invalidated(arg)` on
+    singleton `^arg`, and replacing a flow-sensitive local's place set only
+    when `^arg` is a singleton disjoint from all other writable parameters in
+    the call. Built-in `^A T*` assignment uses `[[uses(self, ^none)]]
+    [[overwrites(self)]]`; owning assignment pairs `[[overwrites(self)]]` with
+    `[[uses(self, ^self.(Core.DestroyPrimitive.TotalUsed))]]`.
+-   **Compositional monotonic `^Used` / `^SubobjectUsed` / `^TotalUsed`
+    validity sets (`let ^Used validity;`):** `Core.SubobjectDestroy`
+    synthesizes `^SubobjectUsed` as the union of field and base `TotalUsed`
+    sets (checking reverse-order teardown); `Core.DestroyPrimitive` declares
+    `default let ^Used validity = ^self.any;` and `final let ^TotalUsed
+    validity = ^(Used, self.(Core.SubobjectDestroy.SubobjectUsed));` (binding
+    `^Used = ^none` on compiler-generated `"no_op"` `impl`s, built-in `^A T*`,
+    and `Core.TrivialDestroy` where `.^TotalUsed = ^none`, while `Core.Destroy`
+    leaves `.^TotalUsed` unconstrained and custom `Op` exit checks for every
+    field or base `f` that no invalidation newly added to `Invalidated(f)`
+    during `Op` overlaps `f`'s `TotalUsed`); `Core.DynamicDestroyPrimitive`
+    adds an upper-bounded `let ^TotalUsed validity;` (`Derived.TotalUsed <=
+    Base.TotalUsed`); generic containers (`Core.Buf`, `Core.HeapArray`,
+    `Core.UnsafeHeapArray`, `RingBuffer`, `Core.Map`, `Core.Set`,
+    `Core.Optional`, `Core.MaybeUnformed`, `Core.Rc`, `Core.Arc`, `OnceCell`)
+    propagate element `TotalUsed`; `Core.Optional` adds a
+    `T: Core.TrivialDestroy` `"no_op"` (`^Used = ^none`) arm and forbids
+    packing a discriminant into an unowned pointer niche of any
+    non-trivially-destructible type (preserving place-set-independent layout);
+    and `Core.IsUnformed` adds `default let ^Used validity = ^self.any;`
+    (`^A T*` binds `^A`, synthesized `Core.IsUnformed` unions both
+    `Core.UnformedInvalid.StructT` and `Core.UnformedHarden.StructT`), folding
+    every invoked `Core.IsUnformed.Used` (including recursively across
+    member-wise composites) into unformed-safe destruction validity.
+-   **`Core.Box` Option B (`private var dealloc: Dealloc;`):**
+    `Core.Box(T, Dealloc)` stores `private var dealloc: Dealloc;` (with public
+    `alias ^Deallocator = ^dealloc;`, keeping zero-size empty deallocators
+    zero-overhead while supporting stateful deallocators), `BoxDeallocate`
+    requires `Core.Move & Core.TrivialDestroy` with instance-level
+    `default let ^Used validity = ^self.any;` and `Op(self, p: T*)` taking
+    `[[uses(self, ^Used)]] [[uses(*p, ^p->(Core.DestroyPrimitive.TotalUsed))]]`,
+    and `Core.Box.DestroyPrimitive` unions
+    `^Elt.(Core.DestroyPrimitive.TotalUsed)` with
+    `^Deallocator.(BoxDeallocate.Used)`.
+-   **Follow-up logged separately as Layer 2 Gap `#80`:** Pre-existing
+    multi-element container and array teardown (`T.TotalEffect` invalidating a
+    sibling element's `TotalUsed` in `Core.Buf`, `Core.HeapArray`,
+    `RingBuffer`, `Core.Map`, `Core.Set`, `array(T, N)`) was surfaced during
+    adversarial review and tracked separately in
+    [gaps/effects_and_polymorphism.md](effects_and_polymorphism.md#80-multi-element-container-and-array-teardown-allows-one-elements-totaleffect-to-invalidate-a-sibling-elements-totalused).
 
 ## 67. Place-set mutability, const-preserving C++ reverse interop, and parameter `^any` contradictions
 

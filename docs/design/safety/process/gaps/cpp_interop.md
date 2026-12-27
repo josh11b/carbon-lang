@@ -671,8 +671,10 @@ resolved interface/`impl` matching for imported C++ `unknown` destructors
 [the `unknown` effect](../../safety_effects.md#the-unknown-effect) -- coupled to
 Gap #56 -- satisfy `Core.Destroy`, while pointer-carrying `Cpp.ClearGuard(^v)`
 satisfies `Core.DestroyPrimitive`). Conversely, trivially destructible
-synthesized classes such as `Cpp.D(^A)` still lack a `[[ignores(^A)]]` contract
-on destruction, rejecting valid teardown after `^A` is invalidated.
+synthesized classes such as `Cpp.D(^A)` still need their compiler-synthesized
+`Core.DestroyPrimitive` / `Core.TrivialDestroy` `impl`s to bind `^Used = ^none`
+(matching Gap `#64`'s resolved rule for trivially destructible Carbon types),
+so valid teardown after `^A` is invalidated is not rejected.
 
 **What to resolve:** Specify where `unsafe` attaches for non-trivially
 destructible imported C++ classes carrying external place sets (covering
@@ -698,14 +700,16 @@ post-invalidation destructor errors.
     composed with `Core.SubobjectDestroy` lets C++ destructors propagate
     `unknown` through generic containers (`Core.Box(Cpp.ClearGuard(^v))`) and,
     paired with Gaps #1 and #40, invalidate mutable `^A.owned.any`.
--   **Synthesize `[[ignores(^self, ^A)]]` for trivial C++ destructors:** Mark
-    trivially destructible imported C++ classes as ignoring their external place
-    sets on destruction (matching Gap #64 for trivially destructible Carbon
-    types).
+-   **Synthesize `^Used = ^none` / `Core.TrivialDestroy` for trivial C++
+    destructors:** Mark trivially destructible imported C++ classes as binding
+    `^Used = ^none` (and satisfying `Core.TrivialDestroy`, where
+    `.^TotalUsed = ^none`), matching Gap `#64`'s resolved rule for trivially
+    destructible Carbon types while keeping non-trivial C++ destructors on
+    default full validity `^Used = ^self.any`.
 -   **Open choice:** Whether non-trivially destructible `Cpp.X(^A)` requires
     `unsafe` at construction (including aggregate init and container embedding)
-    or cannot implement safe `Core.DestroyPrimitive`, and synthesizing
-    `[[ignores]]` on trivial C++ destructors (Gap #64).
+    or cannot implement safe `Core.DestroyPrimitive`, and mapping trivial C++
+    destructors onto `Core.TrivialDestroy` (`^Used = ^none`).
 
 ## 45. C++ non-destructive moves contradict Carbon's unformed-destruction invariant
 

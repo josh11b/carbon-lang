@@ -18,19 +18,19 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 -   [56. `unknown` contradicts "broadest / unrestricted" for `shared`, `move_from` on `T`, and lock state changes](#56-unknown-contradicts-broadest--unrestricted-for-shared-move_from-on-t-and-lock-state-changes)
 -   [57. `Core.DynamicDestroy.Op` is declared safe and `Core.Box` deallocators mishandle polymorphic destruction](#57-coredynamicdestroyop-is-declared-safe-and-corebox-deallocators-mishandle-polymorphic-destruction)
 -   [62. Type-level `U.I1 = C(^Self.Elts)`, `Core.Move` narrowing, and parameterless local-class captures](#62-type-level-ui1--cselfelts-coremove-narrowing-and-parameterless-local-class-captures)
--   [64. `[[ignores(^A)]]` permits laundering invalidated pointers and lacks conditional container-destructor propagation](#64-ignoresa-permits-laundering-invalidated-pointers-and-lacks-conditional-container-destructor-propagation)
 -   [71. Static factory methods lack checked constraints](#71-static-factory-methods-lack-checked-constraints)
 -   [74. Constant-condition branch pruning and unreachable-code diagnostics are unspecified](#74-constant-condition-branch-pruning-and-unreachable-code-diagnostics-are-unspecified)
 -   [77. `extend unsafe base` declaration-only escape hole and `extend base:` qualifier checking](#77-extend-unsafe-base-declaration-only-escape-hole-and-extend-base-qualifier-checking)
 -   [79. `Core.Destroy` local-temporary suppression allows zero-`unsafe` UAF by way of `Core.Rc` and `Core.Arc` `unsafe owned` `abstract ^Q`](#79-coredestroy-local-temporary-suppression-allows-zero-unsafe-uaf-by-way-of-corerc-and-corearc-unsafe-owned-abstract-q)
+-   [80. Multi-element container and array teardown allows one element's `TotalEffect` to invalidate a sibling element's `TotalUsed`](#80-multi-element-container-and-array-teardown-allows-one-elements-totaleffect-to-invalidate-a-sibling-elements-totalused)
 
 <!-- tocstop -->
 
 Open design-level soundness gaps and compiler-specification rules for safety
-effects, `Core.Effect`, higher-order functions, `unknown`, `[[ignores]]`, type
-erasure, inheritance/downcasts, `Core.DynamicDestroy`, static factories, and
-branch pruning. See [soundness_gaps.md](../soundness_gaps.md) for the readiness
-summary and cross-cutting cluster map.
+effects, `Core.Effect`, higher-order functions, `unknown`, `[[uses]]` / `^Used`,
+type erasure, inheritance/downcasts, `Core.DynamicDestroy`, static factories,
+and branch pruning. See [soundness_gaps.md](../soundness_gaps.md) for the
+readiness summary and cross-cutting cluster map.
 
 ## 20. Higher-order effect exclusions miss cross-element multi-owners, `move`/`mix`, and globals
 
@@ -626,117 +626,6 @@ instance-scoped parameterization and require external place-set parameters
     concrete returns, and synthesized versus explicit local-class place-set
     parameters. Related to Gaps #17, #21, #22, #32, #36, and #38.
 
-## 64. `[[ignores(^A)]]` permits laundering invalidated pointers and lacks conditional container-destructor propagation
-
-**Affected docs:**
-[temporal_safety.md](../../temporal_safety.md#invalidation-rules),
-[temporal_safety.md](../../temporal_safety.md#operations-on-objects-with-invalidated-pointers),
-[library_examples.md](../../library_examples.md#corebuf),
-[test_cases.md](../../test_cases.md#15-monotonic-place-set-widening-across-dynamic-observer-unregistration-and-ignores-destruction).
-
-Three gaps break `[[ignores(^A)]]`:
-
-1.  **Point-in-time laundering UAF:**
-    [temporal_safety.md](../../temporal_safety.md#operations-on-objects-with-invalidated-pointers)
-    describes `[[ignores(^A)]]` as promising not to dereference pointers
-    targeting `^A`, without forbidding copying, moving, or returning them.
-    Because invalidation acts at a point in time, returning an invalidated
-    pointer creates a fresh valid pointer after the invalidation:
-
-    ```carbon
-    class Holder(^A of i32) {
-      var p: ^A i32*;
-      fn Launder(self) -> ^A i32* [[ignores(^A)]] { return self.p; }
-    }
-
-    fn LaunderUaf() {
-      var b: Core.Buf(i32) = .Make();
-      b.PushBack(1);
-      var h: Holder(^b.Elts) = {.p = &b.Front()};
-      b.PushBack(2);  // Invalidates `h`.
-      var q: ^b.Elts i32* = h.Launder();  // Fresh post-invalidation pointer!
-      Core.Print(*q);  // Zero-`unsafe` heap use-after-free.
-    }
-    ```
-
-2.  **Unscoped parameter hazard:** `[[ignores(^A)]]` does not identify which
-    parameter may be invalidated, allowing
-    `fn DerefOther(ref self, other: ^A i32*) -> i32 [[ignores(^A)]] { return *other; }`
-    to accept an invalidated `other`.
-
-3.  **Missing container-destructor propagation:** `ObserverList`'s destructor
-    ([test_cases.md](../../test_cases.md#15-monotonic-place-set-widening-across-dynamic-observer-unregistration-and-ignores-destruction))
-    destroys `self.list: Core.Buf(^Obs Observer*)` after `^Obs` is invalidated,
-    yet `Core.Buf.Destroy` (and `Core.Box`, `Core.Optional`, `Core.HeapArray`,
-    `Matrix`, `RingBuffer`, `Core.Rc`, `Core.Arc`) has no conditional
-    `[[ignores]]` propagation.
-
-**What to resolve:** Scope `[[ignores]]` to specific parameters, block every
-path that extracts or compares an invalidated pointer, and propagate ignored
-place sets conditionally through generic container destructors.
-
-**Possible solution(s) [Clear direction with open choices]:**
-
--   **Scope `[[ignores(^x, ^A)]]` and check bodies by entry invalidation:** A
-    syntactic blocklist forbidding copies and returns is still bypassed by
-    out-parameter moves (`out = ~self.p;`) and `poison` comparisons
-    (`if (self.p == q)`). Instead, check `fn F(`...`, ref x: T,`
-    ...`) [[ignores(^x, ^A)]]` by **initializing `x` (and all subobjects
-    carrying `^A`) as already invalidated on `^A` at function entry**. Normal
-    flow checking then rejects every read, dereference, copy, move, return,
-    out-parameter store, swap, and comparison of invalidated pointers while
-    permitting access to non-`^A` fields, `[[overwrites]]` reassignment, and
-    nested `[[ignores]]` calls (with `^A T*`'s trivial `Core.Destroy` as the
-    primitive base case). Under this model, `[[overwrites(^x, ^A)]]` is the
-    exact same entry state plus a valid-on-exit obligation.
--   **Dualize destructor validity from `^Ignored` to monotonic required-valid
-    `^Used` / `^TotalUsed` on `Core.DestroyPrimitive` (eliminating `P3`
-    retroactive risk):** The tentative `SubobjectIgnored` intersection note in
-    [core_interfaces.md](../core_interfaces.md) fails even on trivial
-    `class Split(^A, ^B) { var pa: ^A i32*; var pb: ^B i32*; var n: i32; }`
-    (`^A ∩ ^B ∩ ^none = ^none`), and complementing `^Ignored` against a universe
-    of all external place sets forced extending `P3`'s erased external place
-    sets recursively across concrete container fields. Instead, dualize to
-    monotonic required-valid always-const instance-associated place sets
-    mirroring `Effect` / `SubobjectEffect` / `TotalEffect`:
-    -   `Core.SubobjectDestroy` synthesizes `let ^SubobjectUsed const;` as the
-        **union** of field and base `TotalUsed`s (`Split(^A, ^B)` gets `^none`;
-        `Mixed(^A, ^B)` with a `StrictObserverList(^B)` field automatically gets
-        `^B`).
-    -   `Core.DestroyPrimitive` declares `default let ^Used const = const
-        ^self.any;` (protecting custom `Op` destructors such as
-        `StrictObserverList` and non-trivial C++ `~C()` by default, while
-        `const ^self.any` excludes `shared` constituents automatically per
-        [places.md](../../places.md#erased-external-place-sets-and-xany) and
-        [places.md](../../places.md#associated-place-set-constants)) and
-        `final let ^TotalUsed const = ^(^Used,
-        ^self.(Core.SubobjectDestroy.SubobjectUsed));`, while compiler-generated
-        default `"no_op"` `impl`s, built-in `^A T*`, and `Core.TrivialDestroy`
-        bind `^Used = ^none`.
-    -   `Core.DynamicDestroyPrimitive` adds a virtual upper bound
-        `let ^TotalUsed const;` (`Derived.TotalUsed <= Base.TotalUsed`).
-    -   Generic containers propagate `^Used` alongside `Effect`: `Core.Buf(T)`
-        and `Core.Optional(T)` bind
-        `^self.Elts.(Core.DestroyPrimitive.TotalUsed)` /
-        `^self.Elt.(Core.DestroyPrimitive.TotalUsed)`; `Core.Box(T, Dealloc)`
-        pairs `^Elt.TotalUsed` with type-level `Dealloc.(BoxDeallocate.Used)`
-        (`^none` on `DefaultBoxDeallocate`, `const ^A` on zero-size phantom
-        `BumpArenaAllocator.Deallocator(^A)`) so
-        `box(^Obs Observer*, Deallocator(^arena.Elts))` ignores `^Obs` while
-        still rejecting destruction after `arena.Reset()`; and `Core.Rc(T, ^Q)`
-        binds `^Q.(as T).(Core.DestroyPrimitive.TotalUsed)`.
-    -   This requires **no normative change to `P3`** (at most clarifying in
-        [places.md](../../places.md#erased-external-place-sets-and-xany) that
-        concrete external place sets substituted into symbolic `^x.any` include
-        those nested in type arguments, already needed by `GetInt`, and removing
-        the broken `SubobjectIgnored` prose mention in `core_interfaces.md` and
-        `decisions/erasure_and_polymorphism.md`).
--   **Open choice:** Parameter-scoped `[[ignores(^x, ^A)]]` /
-    `[[overwrites(^x, ^A)]]` + monotonic `^Used` versus `Core.MaybeInvalid(T)`
-    (which still needs `^Used`-style propagation for generic containers and
-    complicates partial invalidation on multi-parameter types). Related to Gaps
-    #17, #28, and #44.
-
 ## 71. Static factory methods lack checked constraints
 
 **Affected docs:**
@@ -916,3 +805,99 @@ destructors under `Core.Destroy`).
     algorithms) versus separating `Core.Destroy` from a single-owned constraint,
     and how this coordinates with Gaps #16, #17, and #65. Related to Gaps #16,
     #17, #20, #40, and #65.
+
+## 80. Multi-element container and array teardown allows one element's `TotalEffect` to invalidate a sibling element's `TotalUsed`
+
+**Affected docs:**
+[core_interfaces.md](../core_interfaces.md#coredestroyprimitive-coredestroy-coresubobjectdestroy-corestaticdestroy-coretrivialdestroy-and-coredynamicdestroyprimitive),
+[single_ownership.md](../../single_ownership.md#heap-allocation-primitives-and-containers),
+[library_examples.md](../../library_examples.md#corebuf),
+[library_examples.md](../../library_examples.md#corearray),
+[library_examples.md](../../library_examples.md#coremap-and-coreset).
+
+Multi-element containers (`Core.Buf`, `Core.HeapArray`, `Core.UnsafeHeapArray`,
+`RingBuffer`, `Core.Map`, `Core.Set`) and fixed-size arrays (`Core.Array(T, N)`
+/ `array(T, N)`) destroy elements sequentially (in a loop or reverse index
+order) while constraining elements only on `T: Core.DestroyPrimitive`. When
+`T.TotalEffect` can invalidate a place set in `T.TotalUsed` (or in `Core.Map`,
+when `K.TotalEffect` can invalidate `V.TotalUsed` or the other way around),
+destroying the first element invalidates the remaining elements' required-valid
+pointers before their destructors run, causing a zero-`unsafe` heap
+use-after-free:
+
+```carbon
+class ClearOrRead(^B mutable of Core.Buf(i32), ^E of i32)
+    [[may_overlap(^B, ^E)]] {
+  var owner: ^B Core.Buf(i32)*;
+  var elem: ^E i32*;
+  var do_clear: bool;
+
+  impl as Core.DestroyPrimitive {
+    where Effect(^self) = invalidate(^B.Elts.any);
+    where ^Used = ^(B, E);
+    private fn Op(ref self: partial Self) invalidate(^B.Elts.any)
+        [[uses(self, ^Used)]] {
+      if (self.do_clear) {
+        self.owner->Clear();
+      } else {
+        Core.Print(*self.elem);
+      }
+    }
+  }
+}
+
+fn MultiElementTeardownUaf() {
+  var b: Core.Buf(i32) = (1, 2);
+  var arr: array(ClearOrRead(^b, ^b.Elts), 2) = (
+      {.owner = &b, .elem = &b.Ref(0), .do_clear = false},
+      {.owner = &b, .elem = &b.Ref(0), .do_clear = true},
+  );
+  // Scope exit destroys `arr[1]` first (calling `b.Clear()` and freeing
+  // `^b.Elts`), then destroys `arr[0]` (dereferencing dangling `*self.elem`)
+  // with zero `unsafe`. The same UAF triggers in `Core.Buf`, `Core.HeapArray`,
+  // `RingBuffer`, `Core.Map(ClearOnDrop(^b), DropReader(^b.Elts))`, and
+  // `Core.Set`.
+}
+```
+
+The same multi-element self-invalidation bug occurs during `Core.Buf.Clear`,
+`Core.HeapArray.Realloc`, `RingBuffer.Clear`, and `Core.Map.Clear` /
+`Core.Set.Clear`, as well as on `Core.Map` when `K.TotalEffect` invalidates
+`V.TotalUsed` or `V.TotalEffect` invalidates `K.TotalUsed`. (For `Core.Box(T,
+Dealloc)`, Gap `#64` closed the single-owner counterpart directly by
+constraining `BoxDeallocate: Core.Move & Core.TrivialDestroy`.)
+
+**What to resolve:** Prevent multi-element container and array teardown (and
+`Clear` / `Realloc`) from letting one element's `TotalEffect` invalidate a
+sibling element's `TotalUsed` (or another key/value's `TotalUsed` in
+`Core.Map`).
+
+**Possible solution(s) [Clear direction with open choices]:**
+
+-   **Require non-self-invalidating element teardown on multi-element
+    containers and arrays:** Add a compile-time check (mirroring
+    `Core.SubobjectDestroy`'s reverse-order field check for structs/classes)
+    requiring that `T.TotalEffect(^Elts)` does not invalidate `T.TotalUsed`
+    (for `Core.Array(T, N)` with `N >= 2`, `Core.Buf(T)`, `Core.HeapArray(T)`,
+    `Core.UnsafeHeapArray(T)`, `RingBuffer(T)`, and `Core.Set(K)`), and for
+    `Core.Map(K, V)` requiring `K.TotalEffect` and `V.TotalEffect` not to
+    invalidate `^(K.TotalUsed, V.TotalUsed)`. Notice this automatically passes
+    every standard `Core.Destroy` single-owned element type (whose `TotalEffect`
+    invalidates only `^self.owned.any`, disjoint from sibling elements' owned
+    storage once Gap `#79` excludes `unsafe owned` `^Q`), as well as pure
+    external-owner guards such as `ClearOnDrop(^b)` (whose `TotalUsed` is `^b`,
+    disjoint from `invalidate(^b.Elts.any)`), while rejecting `ClearOrRead(^b,
+    ^b.Elts)` and `Core.Map(ClearOnDrop(^b), DropReader(^b.Elts))`.
+-   **Constrain standard multi-element containers to `T: Core.Destroy` (or a
+    dedicated `Core.ElementDestroy` constraint):** Restricting `Core.Buf` /
+    `Core.HeapArray` / `Core.Map` to a named constraint encoding
+    non-self-invalidating teardown avoids ad-hoc per-container syntax, at the
+    cost of deciding whether `Core.Buf(Cpp.ClearGuard(^v))` (where C++
+    `unknown` can invalidate any mutable external place) stays supported or
+    requires a separate `unsafe` / unchecked container.
+-   **Open choices:** Exact constraint spelling (non-overlap between
+    `TotalEffect` and `TotalUsed`, versus a `Core.Destroy` /
+    `Core.ElementDestroy` bound, versus special-casing `array(T, N)` when
+    `N >= 2`), and how this interacts with imported C++ `unknown` destructors
+    inside containers (Gaps `#17`, `#44`, `#56`, and `#79`). Related to Gaps
+    `#17`, `#20`, `#44`, `#56`, `#64`, and `#79`.
