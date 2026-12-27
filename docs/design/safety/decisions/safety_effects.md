@@ -644,6 +644,9 @@ dereferencing interfaces, while keeping `()`-returning and multi-method
 `Core.Effect` constants and destructive `Core.Move` on fixed
 `move_from(^self) move(^self, ^return)` (see
 [decisions/erasure_and_polymorphism.md#standard-core-interface-safety-design-coreextreturn-associated-coreeffect-and-two-tier-constraints](erasure_and_polymorphism.md#standard-core-interface-safety-design-coreextreturn-associated-coreeffect-and-two-tier-constraints)).
+On `2026-12-26`, `josh11b` further scoped `Core.ExtReturn` strictly to the
+safety design rather than a pre-safety prerequisite because safety effects alone
+justify its extra complexity over `Core.ExtType` ahead of alternative returns.
 
 ## Runtime semantics of invalidated pointers (poison and comparison)
 

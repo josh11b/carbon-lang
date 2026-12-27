@@ -1923,7 +1923,12 @@ returns, and how returns determine `const` versus const-preserving mutability.
 -   **Always-const versus const-preserving returns (and no `mutable` modifier
     on returns):** `const` on the return or a `const`-declared place set yields
     always-const; otherwise mutability matches the caller's place sets
-    (const-preserving).
+    (const-preserving). On `2026-12-26` (`josh11b`), confirmed per-slot return
+    always-const narrowing: writing `const` on one element of a compound return
+    (such as `fn SplitPoint(const ref point: {.x: i32, .y: i32}) -> (ref i32,
+    const ref i32) { return (point.x, point.y); }`) makes only that return slot
+    (`^return.1`) always-const without affecting sibling slots (`^return.0`),
+    `^point`, or `^point.any`, which remain const-preserving.
     -   **No `mutable` modifier on returns (`2026-02-04`, attendees: `josh11b`,
         `zygoloid`, `chandlerc`):** Rejected adding a `mutable` modifier on
         return types to restrict a mixed-mutability signature (such as
@@ -1947,7 +1952,9 @@ place sets of places in an untyped place set `^A` (needed for soundness of
 [ownership.md#corerc-and-corearc-destruction-invalidating-qany](ownership.md#corerc-and-corearc-destruction-invalidating-qany)).
 On `2026-12-18`, `.erased_external` was dropped from surface syntax because it
 had no practical surface-code uses; erased external place sets remain part of
-the semantics of `^x.any` and deep non-overlap. **Open sub-questions:** whether
+the semantics of `^x.any` and deep non-overlap. On `2026-12-26` (`josh11b`),
+adopted per-slot return always-const narrowing (`SplitPoint`) as recorded above.
+**Open sub-questions:** whether
 pointers and other types (or variant versus
 invariant positions) differ for return exclusions; whether explicit `const` on a
 `val` return should be invalid (`safety_32` states it should not be written);
@@ -1956,7 +1963,11 @@ return-only deduced place sets); and undecided `^eternal` (and whether
 `const ^any` includes `^eternal` -- postponed out of Layer 1 on `2026-12-27`
 [`josh11b`] into [places.md#future-work](../places.md#future-work), leaving
 read-only static storage such as string literals to satisfy deduced or omitted
-always-const `Core.Str` place-set arguments without a surface `^eternal` root).
+always-const `Core.Str` place-set arguments without a surface `^eternal` root,
+while keeping open `josh11b`'s `2026-12-27` option to unify `^eternal` under
+`shared ^eternal` paired with a rule identifying `shared` data without `guarded`
+fields or interior mutability as immutable for globals and Rust interop, versus
+splitting `const ^eternal` and `shared ^eternal`).
 
 ### Agent analysis
 
@@ -1980,16 +1991,14 @@ call-site substitution of erased external place sets (preserving per-constituent
 [type_erasure.md](../type_erasure.md#checked-generic-bodies), and
 [alias_tracking.md](../alias_tracking.md#deep-versus-shallow-non-overlap).
 
-On `2026-12-27`, agent analysis for postponing `^eternal` (moving Gap `#49` off
-Tier 1 to Tier 3 for `P17`/`P18`/`P20`) documented two open Layer 3-4 options in
-Gap `#49`: (a) split `const ^eternal` / `shared ^eternal` versus (b) unifying
-`^eternal` under `shared ^eternal` paired with a deep-immutability rule (types
-containing no `guarded` fields, no interior mutability such as
-`Core.UnsafeCell`/`Core.Atomic`/`Core.Mutex`, and no non-`shared` pointers,
-external place sets, or `Core.Rc`) permitting a one-way conversion from a
-`shared` place set to always-const while preserving `shared` exclusivity and
-invalidation (coupled to Gaps `#8`, `#15`, `#16`, `#42`, `#59`, `#66`, and
-`#78`).
+On `2026-12-27`, agent readiness analysis for postponing `^eternal` (moving Gap
+`#49` off Tier 1 to Tier 3 for `P17`/`P18`/`P20`) analyzed the deep-immutability
+boundary required for `josh11b`'s unified `shared ^eternal` option (excluding
+`guarded` fields, interior mutability such as
+`Core.UnsafeCell`/`Core.Atomic`/`Core.Mutex`, and non-`shared` pointers,
+external place sets, or `Core.Rc`, while preserving `shared` exclusivity and
+invalidation across a one-way `shared` to always-const conversion) and mapped
+its coupling to Gaps `#8`, `#15`, `#16`, `#42`, `#59`, `#66`, and `#78`.
 
 ## Qualifier-only narrowing on `^default` and `.any` (no type-based filtering)
 
