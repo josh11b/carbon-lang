@@ -53,7 +53,7 @@ attribute it explicitly as unverified.
 
 ## Soundness attack checklist
 
-Apply this thirteen-point checklist whenever proposing or adversarially checking
+Apply this fourteen-point checklist whenever proposing or adversarially checking
 a design rule, library signature, or gap fix:
 
 1.  **Aliasing and self-overlap:** Call the API with aliased arguments
@@ -70,8 +70,14 @@ a design rule, library signature, or gap fix:
 4.  **Mutability and const-preservation:** Test mixed read-only and mutable
     arguments deducing one `^A`, invariant parameter positions
     (`Core.Slice(^A T)`), pointer parameters naming an enclosing
-    const-preserving class parameter, and active immutable borrows
-    (`let v: T = x;`) across mutations or callbacks.
+    const-preserving class parameter, active immutable borrows
+    (`let v: T = x;`) across mutations or callbacks, const-preserving
+    associated place sets and generic interfaces at both endpoints (a mutable
+    receiver instantiated with an always-const view such as `Core.Str` and a
+    statically always-const receiver `[^A const]` instantiated with a mutable
+    view such as `Core.Slice(^m Big)` across an active immutable borrow), and
+    instance-associated place sets overlapping a value parameter's conservative
+    copy-depth borrow (`^p` / `^p.owned`).
 5.  **Checked generics and erasure:** Instantiate generic `T` with a type
     carrying erased external place sets, unknown value representation (copy
     versus reference), unknown destructor effects, `final impl`,
@@ -86,8 +92,8 @@ a design rule, library signature, or gap fix:
     polarity, and `Core.DynamicDestroy`.
 8.  **Flow sensitivity and two-pass checking:** Take the address (`&p`) of a
     local pointer with an omitted place set, test loop back-edges and
-    control-flow joins, and check that typecheck-pass `impl` selection and
-    templates rely only on static types.
+    control-flow joins, and check that typecheck-pass `impl` selection,
+    `match_first`, and templates rely only on static types.
 9.  **Initialization, unformed state, and leaks:** Test `~` / `move_from` on
     locals, fields, and non-singleton `ref`s; `Core.MaybeUnformed(T)` adapter
     conversions; `Core.Destroy` and `Core.AssignWith` on unformed or
@@ -100,14 +106,28 @@ a design rule, library signature, or gap fix:
     `shared` place versus `shared` place set, `CreateThread` sending `Core.Box`,
     `Core.Rc`, `Core.Arc`, or self-referential classes, `guarded` fields across
     `Unlock()` and locked path-prefix mutation, and globals.
-12. **Syntax, lexing, and parsing:** Check new keywords or tokens against
-    `toolchain/lex/token_kind.def` and grammar precedence or ambiguity against
-    `toolchain/parse/` (`precedence.cpp`, `handle_expr.cpp`,
-    `handle_binding_pattern.cpp`, `handle_function.cpp`); test identifier
+12. **Syntax, lexing, and parsing:** Check new keywords, tokens, and reserved
+    keyword tokens in binding or `^` positions (such as `Self`) against
+    `toolchain/lex/token_kind.def`, check grammar precedence or ambiguity
+    against the relevant `toolchain/parse/` handlers (such as `precedence.cpp`,
+    `handle_expr.cpp`, `handle_binding_pattern.cpp`, `handle_function.cpp`, and
+    the `handle_*.cpp` handlers for any amended construct), and test identifier
     shadowing inside `^` expressions.
 13. **C++ and Rust interop:** Test shallow-`const` C++ types (`std::unique_ptr`,
     `std::span`), C++ non-destructive moves, `unknown` effects, and Rust
     `&T`/`&mut T` aliasing, `!Sync`, and `UnsafeCell` boundaries.
+14. **`Core.ExtType`, `fwd`, and `implicit_into`/`implicit_from` variance**
+    *(applies to rules, interfaces, or constraints touching `Core.ExtType`,
+    `fwd`, `*Primitive` interfaces, or `implicit_into`/`implicit_from`; skip on
+    plain `type`-level features)*: Test symmetric `Core.ExtType` forwarding
+    (`fn Id[E: Core.ExtType](fwd x: E) -> fwd E`) with non-copying `val`
+    (`Core.Box(Big)`, `Core.Rc`) and `ref` inputs so `Core.ConvertsInto` and
+    `Core.ConvertsFrom` cannot asymmetrically drop borrows or strip qualifiers;
+    test both `ref` and `val` receivers, copying versus non-copying arguments
+    and elements (`i32` versus `Big`/`Core.Rc`), `var` returns into `val`
+    slots, and existential deduction of associated place sets under
+    `implicit_from` covariance (exact/minimal binding rather than an arbitrary
+    superset).
 
 ## Workflow 1: Resolve a contradiction or soundness gap
 
