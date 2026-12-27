@@ -40,6 +40,7 @@ explicit request) using
 | 3. Standard `Core` interfaces and Org D roadmap | `525a3224-b8ad-4487-b1fe-bbc559313443` | `2026-12-24`–`2026-12-25` | 16 | `916` | `yzmkzyus..uqloqyto` |
 | 4. Gaps `#67`/`#29`, example and test-case audits, and process refinements | `23328012-b3fa-4e5c-b2ab-6550f2a6f243` | `2026-12-25`–`2026-12-26` | 36 | `1257` | `rkrnnsyt..uumzkqou` |
 | 5. Gap `#17` provenance, 74-gap provenance audit, and workflow refinements | `065a4d0f-2948-42e8-8ae0-e63a97818b27` | `2026-12-26` | 15 | `488` | `nzmqtspv..szylsvpu` |
+| 6. `P3` triage, non-safety proposals, `^eternal` postponement, and process trimming | `9c772f67-d866-410f-8e2b-a4a4d2a0a386` | `2026-12-26`–`2026-12-27` | 15 | `593` | `yvpvtsrr..nttlxqkm` |
 
 ## Cross-session lessons learned
 
@@ -154,6 +155,18 @@ explicit request) using
     `T5.006`):** Syncing `Core.DestroyPrimitive`, Gap `#17`'s restored
     substitution, and verified provenance-audit drifts upfront cleared noise
     from the open `P3` backlog before evaluating genuinely competing choices.
+-   **Verifying live GitHub PRs before reorganizing roadmap prerequisites
+    (`T6.002`–`T6.005`):** Inspecting open PRs (`#8363`, `#8336`, `#7521`,
+    `#7536`, `#8183`–`#8189`) directly prevented inventing duplicate proposals
+    and surfaced concrete boundary deltas (`#7521` stopping at function
+    arguments; `#8336` `Core.HashMap`/`Core.HashSet` naming drift).
+-   **Measuring and trimming required agent reading (`T6.013`–`T6.014`):**
+    Scoping [workflows.md](workflows.md) startup reading to Core rule +
+    Soundness attack checklist + only the active workflow, replacing the
+    430-word `Settled semantics` changelog cell in
+    [vision_and_invariants.md](vision_and_invariants.md), and removing verbatim
+    cross-file rule copies cut startup load ~35% (`~14.2k -> ~9.2k` tokens)
+    without dropping guardrails.
 
 ### Recurring agent failure modes
 
@@ -296,6 +309,23 @@ explicit request) using
     out of 10, while summarizing post-compaction spec edits from memory
     introduced a self-contradiction in `#37` and a provenance overclaim in
     `#18` (`nyussnzv`).
+-   **Looser soundness and syntax checks on deferred option sketches and
+    mechanical sweeps (`T6.005`, `T6.007`):** Summarizing Option B
+    (`shared ^eternal` + deep immutability) loosely dropped `safety_43`'s
+    pointer/`Core.Rc` exclusion (breaking shallow-`const` versus deep-`shared`),
+    and rewriting [safety_effects.md](../safety_effects.md) during a
+    `fn(`...`)` -> `call(`...`)` sweep introduced invalid
+    `[FT: call() invalidate(^A)]` syntax.
+-   **Split-doc closed-world links, cross-proposal decision packets, and
+    `process/*.py` misses (`T6.005`, `T6.007`):** Adding `[Future
+    work](#future-work)` inside `P2`'s section of [places.md](../places.md)
+    created a forward link to `P3`, removing `eternal` from `P1` skipped `P1`'s
+    `Const-West syntax` decision packet, and grepping only Markdown missed stale
+    `ExtRet` in [validate_roadmap.py](validate_roadmap.py).
+-   **Rule/process bloat from verbatim duplication (`T6.013`):** Copying global
+    rules verbatim into [workflows.md](workflows.md) and
+    [README.md](README.md) alongside an ever-growing `Settled semantics`
+    changelog diluted attention until trimmed.
 
 ### Room for improvement
 
@@ -360,9 +390,16 @@ explicit request) using
     deliberate later human decisions or overriding domain owners).
 -   **Verify before committing, and re-read exact edited lines after
     compaction:** Run concrete implementation/body traces, post-edit cross-file
-    searches, and `prek` before advancing `jj`; review single-commit landings
-    in `@`, propose `jj squash --into` for defects in unsubmitted local stacks,
-    and never write `gaps/` or roadmap summaries from compaction memory.
+    searches (including `process/*.py`), and `prek` before advancing `jj`;
+    sanity-check deferred option sketches and rewritten syntax-sweep snippets;
+    fold verified review defect fixes directly into unpushed, unsubmitted
+    commits in the current in-flight stack (`jj squash --into`); and never
+    write `gaps/` or roadmap summaries from compaction memory.
+-   **Finish in-progress work across pivots, then run the end-of-conversation
+    routine:** Keep newly built problems, approaches, and partial solutions
+    together until persisted in files, then reflect, apply any warranted rule
+    updates in a separate commit, checkpoint [trajectories.md](trajectories.md),
+    and draft a grounded next-session kickoff prompt.
 
 ## Historical trajectory archives
 
@@ -376,3 +413,4 @@ index compact:
 -   [Trajectory 3: Standard `Core` interfaces and Org D roadmap (`2026-12-24` to `2026-12-25`)](trajectories/trajectory_3.md)
 -   [Trajectory 4: Gaps `#67`/`#29`, example and test-case audits, and process refinements (`2026-12-25` to `2026-12-26`)](trajectories/trajectory_4.md)
 -   [Trajectory 5: Gap `#17` provenance, 74-gap provenance audit, and workflow refinements (`2026-12-26`)](trajectories/trajectory_5.md)
+-   [Trajectory 6: `P3` triage, non-safety proposals, `^eternal` postponement, and process trimming (`2026-12-26` to `2026-12-27`)](trajectories/trajectory_6.md)
