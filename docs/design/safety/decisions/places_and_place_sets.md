@@ -491,10 +491,15 @@ the variable's own place set (or a descendant of it). Four mechanisms can
 otherwise create such cycles: unrestricted untyped forward declarations in
 `safety_46` (`let ^P; ^P var p: Optional(Rc(C(^P)))`, `let ^B; ^B var b:
 buf(C(^B))`, or mutually recursive `^P`/`^Q` declarations); pass-2
-flow-sensitive place-set widening in `safety_30` (expanding `C()` on
-`Optional(Rc(C()))` to `^p`, expanding `Outer()` to descendant `^o.x.Elts`,
-expanding `Core.Buf(Node())` to `^b.Elts.x.Elts`, or forming a mutual cycle `a
-<-> b`); `move`/`mix` flow-sensitive rewrites (`o1.x.Swap(ref o2.x)` rewriting
+flow-sensitive place-set widening in `safety_30` (originally including
+expanding `C()` on `Optional(Rc(C()))` to `^p`, expanding `Outer()` to
+descendant `^o.x.Elts`, expanding `Core.Buf(Node())` to `^b.Elts.x.Elts`, or
+forming a mutual cycle `a <-> b` -- local omission inside `Core.Rc` and
+invariant classes was later rejected in the typecheck pass on `2026-12-27`,
+leaving local pointers and built-in aggregates covered by flow-sensitive
+acyclicity; see
+[alias_tracking.md#restricting-local-flow-sensitive-omitted-place-sets-to-widenable-positions](alias_tracking.md#restricting-local-flow-sensitive-omitted-place-sets-to-widenable-positions));
+`move`/`mix` flow-sensitive rewrites (`o1.x.Swap(ref o2.x)` rewriting
 `o2: Outer(^o1.x.Elts)` into `Outer(^o2.x.Elts)`); and unowned pointers
 targeting an `abstract` place set (`Core.Rc(Outer(^Q), abstract ^Q)`,
 `Core.Rc(Core.Buf(Elem), abstract ^G)`, or cross-`abstract` `^G1 -> ^G2` owned
@@ -1608,18 +1613,25 @@ parameters are resolved from constraints, and where overlap constraints live.
 
 ### Decision and rationale
 
-Adopted the rules above (`safety_33`). Reaffirmed on `2026-12-22` (`josh11b`):
-non-pointer parameterized classes stay invariant through `P1`-`P6a` (preserving
-the `2026-07-14` invariance-first rollout). Opt-in by-value covariance on
-external class place-set parameters (candidate syntax:
+Adopted the rules above (`safety_33`). Reaffirmed on `2026-12-22` and
+`2026-12-27` (`josh11b`): non-pointer parameterized classes and containers stay
+invariant through Layer 1 (`P1`-`P6b`, preserving the `2026-07-14`
+invariance-first rollout and keeping class/container variance out of Layer 1).
+Opt-in, compiler-checked place-set covariance on both external class place-set
+parameters (candidate syntax:
 [PR #5389](https://github.com/carbon-language/carbon-lang/pull/5389)'s
-`implicit_from`, mirroring `implicit_into` for future contravariance) is
-deferred to a separate optional proposal after `P6a` because variance is
-expected to be controversial and involves syntax choices while nothing
-normative in `P1`-`P18` depends on it. Open sub-questions: whether to also
-forbid unions of one deduced plus one explicit place set (set difference --
-likely forbid until a use case appears), and whether to support `[[^A == ^B]]`
-(complexity concern for general paths versus short alias use case).
+`implicit_from`, mirroring `implicit_into` for future contravariance) and
+erased-only type parameters of uniquely owning containers (enabling omitted
+inner place sets in `Core.Optional(i32*)`, `Core.Box(i32*)`, and
+`Core.Buf(i32*)` alongside by-value widening without a separate
+unique-ownership feature; see
+[alias_tracking.md#restricting-local-flow-sensitive-omitted-place-sets-to-widenable-positions](alias_tracking.md#restricting-local-flow-sensitive-omitted-place-sets-to-widenable-positions))
+is deferred to a dedicated post-`P13` proposal once `owned`, `implicit_from`,
+`invalidate`, `~`, `move`, and `Core.Buf` have landed. Open sub-questions:
+whether to also forbid unions of one deduced plus one explicit place set (set
+difference -- likely forbid until a use case appears), and whether to support
+`[[^A == ^B]]` (complexity concern for general paths versus short alias use
+case).
 
 ### Agent analysis
 
@@ -1635,8 +1647,9 @@ place-set covariance or `.Widen()`/`.AsConst()` helpers:
     `Core.Slice(^A T) as Core.ImplicitAsPrimitive(Core.Slice(^B T))` to collide
     with `final` identity `T as ImplicitAs(T)`
     ([generics/details.md](/docs/design/generics/details.md)).
--   Flow-sensitive destination place sets
-    (`var copy: Core.Slice(const i32) = s;`) omit the target place set in Pass 1
+-   Flow-sensitive destination place sets (once opt-in class covariance enables
+    omitted local class place sets such as
+    `var copy: Core.Slice(const i32) = s;`) omit the target place set in Pass 1
     and select identity rather than a custom widening `impl`.
 -   `if`/`else` (`CommonTypeWith`) and multi-argument union deduction
     (`Frob`, `DeduceSame`, `Same[^A](s1, s2)`) require computing a third union
@@ -1646,15 +1659,19 @@ place-set covariance or `.Widen()`/`.AsConst()` helpers:
     blocks chaining `String -> Core.Str(^self.Elts)` with a user
     `Core.Str(^self.Elts) -> Core.Str(^B)` conversion.
 
-By contrast, opt-in by-value covariance on erased external place-set parameters
-(`implicit_from ^Elt`, verified against class fields while keeping `ref`,
-mutable `*`, and element type `T` invariant) is a zero-cost
-representation-preserving no-op with no Pass-1 coherence or adapter overhead,
-strictly backwards-compatible to add in an optional post-`P6a` proposal (and
-synthesizes `Core.ImplicitAsPrimitive` witnesses automatically). Until that
-optional proposal lands, safe bodies returning invariant views from narrower
-sources write explicit return place sets (`-> Core.Slice(^b.Elts i32)`) or call
-explicit widening helpers (`.AsConst()`, `.Widen()`).
+By contrast, opt-in place-set covariance on external place-set parameters
+(`implicit_from ^Elt`) and erased-only type parameters of uniquely owning
+containers (verified against `.carbon` API fields and non-`unsafe` `owned`
+declarations, emitting `invalidate(^src.owned.any)` on widening moves across
+`disjoint owned` storage and guarding `base`/`abstract`/`dyn` inheritance,
+while keeping `ref`, mutable `*`, `Core.Rc`, and layout-changing `T`
+conversions invariant) is a zero-cost representation-preserving no-op with no
+Pass-1 coherence or adapter overhead, strictly backwards-compatible to add in
+a dedicated post-`P13` proposal (and synthesizes `Core.ImplicitAsPrimitive`
+witnesses automatically). Until that proposal lands, safe bodies returning
+invariant views from narrower sources write explicit return place sets
+(`-> Core.Slice(^b.Elts i32)`) or call explicit widening helpers (`.AsConst()`,
+`.Widen()`).
 
 ## Default return place set (`^default.any`) versus narrow and mode-specific defaults
 

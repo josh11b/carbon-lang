@@ -482,6 +482,157 @@ incorporated into
     C++ `const T* const*` maps through invariant `Core.Optional` until opt-in
     by-value class variance is designed.
 
+## Restricting local flow-sensitive omitted place sets to widenable positions
+
+-   **Status:** decided _(`2026-12-27`, building on `2026-12-13` multi-level
+    pointer direction)_
+-   **Units:**
+    [safety_28](../units/safety_28_type_equality_and_place_sets.md),
+    [safety_29](../units/safety_29_flow_sensitivity_and_impl_selection.md),
+    [safety_30](../units/safety_30_points-to_and_aliasing.md),
+    [safety_33](../units/safety_33_place_set_parameter_declarations.md)
+-   **Related:**
+    [alias_tracking.md#permitted-flow-sensitive-place-set-positions](../alias_tracking.md#permitted-flow-sensitive-place-set-positions),
+    [flow_sensitivity.md#auto-deduction](../flow_sensitivity.md#auto-deduction),
+    [places.md#place-sets-in-types](../places.md#place-sets-in-types),
+    [places_and_place_sets.md#pointer-variance-and-forbidding-multi-deduced-unions-in-parameters](places_and_place_sets.md#pointer-variance-and-forbidding-multi-deduced-unions-in-parameters)
+
+### Problem
+
+`safety_28` (`var p: C(i32, ^A)* = &a;` comment), `safety_29`
+(`var p: C()* = &x;`), and `safety_30` (giving the flow case precedence over
+the invariant case) allowed local variables to omit inner place sets behind
+pointers, views, `ref` bindings, `Core.Rc`, and invariant class parameters
+(such as `class IndirectPtr(^A, ^B) { var pp: ^A (^B i32*)*; }`). Because the
+flow-check pass widens omitted place sets at joins, loop back-edges, and calls
+without changing runtime bytes, widening any non-covariant slot lets safe code
+write shorter-lived addresses into statically narrower objects, causing
+zero-`unsafe` stack use-after-free.
+
+### Options considered
+
+1.  **Forbid omitted flow-sensitive place sets behind indirections and on
+    invariant classes/containers, postponing all class and container place-set
+    variance out of Layer 1 (`Option A` + `3A` + post-`P13` opt-in variance)**
+    (`2026-12-13` multi-level pointer direction and `2026-12-27` final
+    decision, `josh11b`, adopted):
+    -   Permit omitted flow-sensitive place sets only in widenable positions of
+        local declarations, `auto` bindings, and by-value closure captures:
+        outermost pointer place sets, local `ref` bindings' own outer place
+        sets, and built-in value aggregates (`(T, U)`, structural structs, and
+        `array(T, N)` / `Core.Array(T, N)`).
+    -   Reject omitted inner place sets behind any `*` (including always-const
+        `const (i32*)*`, matching `2026-12-13`'s uniform multi-level pointer
+        rule), `ref` bindings, views, `Core.Rc`/`Core.Arc`, and all invariant
+        non-pointer parameterized classes and containers.
+    -   Unify future support for omitted place sets in uniquely owning
+        containers (`Core.Optional(i32*)`, `Core.Box(i32*)`, `Core.Buf(i32*)`)
+        and covariant classes (`Core.Str()`, `Core.Slice(i32)`, `C()`,
+        `ObserverList()`) under one compiler-checked opt-in place-set variance
+        mechanism (covering both external `^A` and erased-only container `T`
+        parameters, verified against `.carbon` API fields and non-`unsafe`
+        `owned` declarations) in a dedicated proposal after `P13`.
+    -   **Pluses:** Simple, uniform rule with no _Conflict_ join state, no
+        private-field API leakage, no temporary `Core`-only compiler magic in
+        Layer 1, and no forward dependency on `owned`, `implicit_from`,
+        `invalidate`, `~`, or `move`; strictly additive to add opt-in class and
+        container variance after `P13` and to relax `const (i32*)*` (`3B`)
+        later if wanted.
+    -   **Minuses:** Rejects `var p: C()* = &x;`, `var pp: auto = &p;` (on
+        flow-sensitive `p`), and local `Core.Optional(i32*)` / `Core.Str()` /
+        `C()` widening until opt-in place-set variance lands.
+2.  **Allow non-widening omitted inner place sets behind indirections with a
+    _Conflict_ join state (`Option B`)** (`2026-12-27`, rejected):
+    -   **Pluses:** Preserves `var p: C()* = &x;` (for mutable `C(^A)`),
+        `var pp: auto = &p;`, and `var s: auto = ptrs.AsSlice();`.
+    -   **Minuses:** Splits flow-sensitive slots into widenable versus
+        non-widening across two-pass deduction (`<=` closure and `SwapWith`
+        back-propagation), adds an unnamable _Conflict_ state with destructor
+        complexity, and delays invariance diagnostics from declarations to
+        later joins or calls.
+3.  **Auto-infer structural widenability from `.carbon` API fields and
+    single-`owned` declarations (`W2`)** (`2026-12-27`, rejected):
+    -   **Pluses:** Supports `Core.Optional(i32*)`, `Core.Buf(i32*)`, `C()`,
+        and `ObserverList()` immediately with zero new syntax.
+    -   **Minuses:** Leaks private fields into the public API (refactoring a
+        private pointer field into `Core.Rc` or pointer-to-pointer silently
+        breaks callers) and irreversibly splits auto-inferred local variance
+        from opt-in conversion variance.
+4.  **Bless `Core` views/containers in Layer 1 (`W1a`) or pull opt-in variance
+    syntax into Layer 1 (`W1b`)** (`2026-12-27`, not adopted):
+    -   **Minuses:** `W1a` introduces temporary `Core`-only compiler magic
+        before `owned` even lands; `W1b` creates a normative forward dependency
+        on `owned`, `implicit_from`, `invalidate`, and `move` (needed to verify
+        container `T` variance and `disjoint owned` widening moves) and puts
+        variance syntax on Layer 1's critical path.
+5.  **Forbid omitted inner place sets inside uniquely owning containers
+    permanently (`1B`, strict outermost-only)** (`2026-12-27`, rejected as
+    permanent end state):
+    -   **Minuses:** Permanently rejects idiomatic nullable local pointers
+        (`var p: Core.Optional(i32*) = .None;`) and pointer buffers
+        (`Core.Buf(i32*)`), which `1A` by way of opt-in place-set variance will
+        support cleanly once `owned` and `move` land.
+6.  **Exempt always-const outer built-in pointers (`3B`: `var pp: const
+    (i32*)*`) immediately** (`2026-12-27`, deferred):
+    -   **Pluses:** Symmetric with settled inner-pointer covariance.
+    -   **Minuses:** Extra edge-case cliff between `const (i32*)*` versus
+        `^M (i32*)*`, `(i32*)*`, and `const C()*` for a rare local pattern;
+        kept strictly additive to relax later.
+
+### Decision and rationale
+
+Adopted option 1 (`2026-12-27`, `josh11b`, formalizing `2026-12-13`'s rule that
+for multi-level pointers only the outermost pointer may omit its place set):
+forbid omitted flow-sensitive place sets behind `*`/`ref` (including
+`const (i32*)*`, since relaxing to `3B` later is strictly additive) and on
+invariant classes/containers in Layer 1, and unify uniquely owning container
+omission (`1A`) and class place-set widening under opt-in variance annotations
+in a dedicated post-`P13` proposal rather than adding a separate
+unique-ownership feature or `Core`-only Layer 1 magic.
+
+### Agent analysis
+
+Fresh-context adversarial review (`2026-12-27`) identified six soundness and
+edge-case hardenings incorporated into
+[alias_tracking.md](../alias_tracking.md#permitted-flow-sensitive-place-set-positions),
+[flow_sensitivity.md](../flow_sensitivity.md#auto-deduction), and the
+post-`P13` variance plan:
+
+-   **Expression-position omission ban:** Forbid omitted flow-sensitive place
+    sets in `as` / `unsafe as` casts (`Smuggle(&x as C()*, &b)` stack UAF),
+    explicit generic type arguments (`F[C()](&x)`), qualified constructor
+    types (`Core.Optional(i32*).Some(&a)`), `exttype(`...`)`, `typeof(p)` /
+    `exttypeof(p)` in non-widenable positions, and global/`static` variables.
+-   **Typecheck-pass static qualifier propagation through _unknown_:**
+    Propagate mutable, always-const, `shared`, and `auto`-deduced
+    const-preserving qualifiers through _unknown_ deduced parameters
+    (conservatively downgrading unconstrained _unknown_ `^A` to always-const
+    when an uncovered always-const _const-bound_ argument is present, while
+    keeping `[^A mutable]` mutable for flow-check coverage verification), and
+    reject `^unsafe` in omitted slots.
+-   **By-value versus by-`ref` closure captures:** Permit compiler-synthesized
+    by-value captures (`[p]`, `[var q: auto = p]`, default `[let]`/`[var]`) as
+    independent widenable slots while rejecting all by-`ref` captures
+    (`[ref p]`, `[const ref p]`, default `[ref]`) of locals with omitted slots.
+-   **Built-in aggregate updates and static defaults:** Specify `array(T, N)` /
+    `Core.Array(T, N)` single-slot non-singleton element widening versus
+    whole-array replacement, include direct tuple/struct members and `arr[i]`
+    in flow-check expansion while excluding arbitrary `ref`-returning calls,
+    and distinguish static class defaults (`Core.Rc(i32)`'s
+    `^DefaultRcPlaceSet`) from omitted flow-sensitive slots.
+-   **`disjoint owned` widening-move soundness (`BoxMoveHeapUaf`):** Unlike
+    Rust, Carbon's `disjoint owned` preserves live pointers (`p: ^b.Elt `...`*`)
+    across same-type moves (`~b`); widening across a move of any `disjoint
+    owned` subobject (including nested inside `Core.Optional` or aggregates)
+    would otherwise cause zero-`unsafe` heap UAF, so post-`P13` widening moves
+    must emit `invalidate(^src.owned.any)`.
+-   **`base`/`abstract`/`dyn` soundness (`BaseClassVarianceUaf`):** Checking
+    only a `base` class's own fields is unsound because a derived class in
+    another file can hold an invariant field (`Core.Rc(^A i32*)`) covered by the
+    base's parameter; post-`P13` variance must either forbid opt-in covariance
+    on `base`/`abstract` classes and `dyn` interfaces or verify every derived
+    class / `dyn` implementation's fields and forbid `extend unsafe base`.
+
 ## Cross-topic references
 
 -   [Copy-depth immutability and immutable borrows](capabilities.md#immutability-depth-for-shared-owners-copy-depth-versus-deep-const)
