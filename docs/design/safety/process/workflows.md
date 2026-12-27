@@ -142,11 +142,19 @@ a design rule, library signature, or gap fix:
         open items exist, then walk through one item in full and wait (unless
         asked for all items at once; use this same compact format when a
         semantic open question surfaces in an audit).
-    -   **Self-contained explanation:** State the settled baseline, exact
-        tension, and plain-language options with concrete caller/callee
-        examples and downsides -- inline referenced rules, invariants, and
-        snippets rather than citing bare IDs, historical model names, or
-        file/line pointers.
+    -   **Problem-first, self-contained explanation:** Give the problem
+        statement primary weight before comparing options: for non-trivial
+        semantic or architectural decisions, show with concrete code what
+        currently breaks, why obvious fixes fail against competing
+        requirements, and what invariants or downstream constraints any
+        solution must satisfy, explaining those rules directly in plain
+        language rather than leaning on gap/proposal/PR/unit IDs, historical
+        labels, or file/line pointers (keep provenance links peripheral). Then
+        present plain-language options with concrete caller/callee examples
+        and honest downsides. Scale depth to complexity -- keep simple,
+        localized choices (such as a spelling or narrow edge-case rejection)
+        to a few crisp sentences instead of manufacturing naive-fix
+        walkthroughs.
     -   **Stage versus wait:** Wait for human approval whenever competing
         tradeoffs remain open, a settled invariant would relax, or a large
         multi-layer stack is needed. Only stage directly in an empty `@`
