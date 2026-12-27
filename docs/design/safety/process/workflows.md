@@ -26,7 +26,11 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 This document defines repeatable procedures and adversarial verification gates
 for Carbon's memory safety design docs and evolution proposals. Read
 [README.md](README.md) and [vision_and_invariants.md](vision_and_invariants.md)
-before starting any workflow below.
+first, then read
+[Core rule](#core-rule-separate-authoring-from-adversarial-verification),
+[Soundness attack checklist](#soundness-attack-checklist), and **only the
+single `Workflow` section matching your active task** (skip unrelated
+workflows).
 
 ## Core rule: separate authoring from adversarial verification
 
@@ -129,48 +133,26 @@ a design rule, library signature, or gap fix:
     rules involved.
 3.  **Evaluate options against invariants and present one decision at a time:**
     Check every candidate fix against all ten invariants in
-    [vision_and_invariants.md](vision_and_invariants.md). Separate
-    already-settled doc-drift, distillation-omission, or test cleanups from open
-    design questions, and **land known fixes before open decisions**: whenever
-    an on-topic task surfaces both known fixes (settled doc drift, unambiguous
-    defects, or changes with one clearly preferred recommendation) and open
-    design questions with genuinely competing tradeoffs, stage or commit the
-    known fixes first (when `@` is empty and undescribed, the human has not
-    forbidden editing yet, and Step 4/Step 6 verification gates pass) rather
-    than holding them behind open discussion — without touching unrelated files,
-    mixing into a non-empty or described `@`, or guessing between competing
-    alternatives. For any semantic change not already settled by a human
-    decision in `decisions/`:
-    -   **One item at a time:** When a cluster has multiple open items, give at
-        most a one-line agenda of the items, then walk through **one item at a
-        time** in full (waiting for a decision before presenting the next)
-        unless the human explicitly asks for all items in one turn.
-    -   **Self-contained explanation:** State the settled baseline rules, the
-        exact problem or tension, each option in plain English with concrete
-        caller and callee behavior (not only formal desugarings or coded option
-        IDs), side-by-side examples showing where options diverge, and honest
-        downsides. Aim for explicit connections between baseline, tension, and
-        options without verbose padding, and apply this same compact format
-        when a semantic open question surfaces inside a larger audit report
-        rather than compressing it into a brief bullet. Inline the substance of
-        every referenced rule, invariant, or example snippet instead of citing
-        bare invariant numbers (such as "Invariant #6"), file/line pointers,
-        historical model names, or unquoted example identifiers.
-    -   **When to stage a proposed change in `@` versus wait first:** When the
-        item has a **single clearly preferred recommendation** (no genuinely
-        competing mutually exclusive tradeoffs), you have verified that the
-        change is a net improvement (checking the status quo and completing
-        Step 4's fresh-context soundness or syntax check and `prek` first), the
-        edit is localized enough to review cleanly in a fresh uncommitted `@`
-        change, `@` is empty and undescribed, and the human did not ask not to
-        edit yet, you may stage the proposed recommendation directly in `@`
-        (explicitly flagging `@` in chat as a proposed change awaiting human
-        ratification) alongside the full self-contained explanation so the
-        human can review explanation and `jj diff` in one round trip. Wait for
-        human approval before editing landing-target design docs whenever
-        multiple genuinely competing tradeoffs remain open, a settled
-        invariant would be relaxed, or the fix requires a large multi-layer
-        stack whose direction should be settled on a compact rule sketch first.
+    [vision_and_invariants.md](vision_and_invariants.md). Separate settled doc
+    drift / known fixes from genuinely open design choices and land known fixes
+    first when `@` is empty and undescribed (without mixing into a non-empty `@`
+    or guessing between competing alternatives). For any unratified semantic
+    choice:
+    -   **One item at a time:** Give at most a one-line agenda when multiple
+        open items exist, then walk through one item in full and wait (unless
+        asked for all items at once; use this same compact format when a
+        semantic open question surfaces in an audit).
+    -   **Self-contained explanation:** State the settled baseline, exact
+        tension, and plain-language options with concrete caller/callee
+        examples and downsides -- inline referenced rules, invariants, and
+        snippets rather than citing bare IDs, historical model names, or
+        file/line pointers.
+    -   **Stage versus wait:** Wait for human approval whenever competing
+        tradeoffs remain open, a settled invariant would relax, or a large
+        multi-layer stack is needed. Only stage directly in an empty `@`
+        (flagged as proposed awaiting ratification) when a single clearly
+        preferred recommendation has a localized diff and passed Step 4 and
+        `prek`.
 4.  **Adversarially attack the approved rule sketch before full propagation:**
     Before editing all coupled design docs, `decisions/`,
     [test_cases.md](../test_cases.md), and
@@ -222,56 +204,38 @@ a design rule, library signature, or gap fix:
         affected proposal's packets -- not only the packet currently open --
         reconciling any directly contradicted decision without rewriting
         historical audit notes.
-6.  **Run hygiene checks, fresh-context review, and `prek`:** Run a mechanical
-    hygiene scan (shell `grep` or a fast lightweight reviewer) on modified
-    `docs/design/safety/*.md` (excluding [test_cases.md](../test_cases.md))
-    checking that body text outside `## References` and
-    `## Alternatives considered` contains no `proposal`, `PR #`, `pending`,
-    `follow-on`, `/proposals/`, `carbon-lang/pull/`, `docs.google.com`, or
-    `units/`/`decisions/`/`process/` references, and that `## References` lists
-    only accepted proposals, pending external prerequisite proposals (marked
-    `(Pending) proposal`), public external references, and linked leads issues.
-    Run one full fresh-context review of the landed diff for cross-file
-    consistency, closed-world roadmap boundaries, and
-    [Design-doc authoring standard](README.md#design-doc-authoring-standard)
-    compliance (final-state voice, BLUF/Strunk conciseness, no
-    toolchain-internal names, and elided topic examples), verifying every
-    reviewer finding -- including incidental side-notes such as reported broken
-    links -- directly against primary files before acting on or surfacing it.
-    Always run post-edit cross-file searches and verify `gaps/` /
-    [proposal_roadmap.md](proposal_roadmap.md) summaries directly against the
-    exact edited spec lines (never from memory or a compaction summary)
-    _before_ invoking the reviewer. To avoid piling up trailing fixup commits:
-    for a single-commit landing, run `prek` and the fresh-context review while
-    changes are still in `@` and fix findings in place before advancing; for a
-    multi-commit stack, verify semantic commits (Step 4 body/soundness trace,
-    post-edit search, and `prek`) before committing each layer. If the
-    end-of-stack review finds a verified defect (soundness bug, invalid syntax,
-    closed-world or cross-file mismatch, broken link, stale reference, or lint
-    failure -- not a competing design choice or judgment-call refactor) in an
-    earlier unpushed, unsubmitted commit in the current in-flight stack (above
-    the human's last reviewed checkpoint), fold the fix directly into that
-    commit with `jj --no-pager squash --into <change-id>` rather than appending
-    a trailing fixup commit -- isolating the fix in a fresh commit whenever `@`
-    also modifies the same file, preserving the destination description and
-    commit trailers (`Author`, `Co-authored-by:`, `Assisted-by:`), verifying
-    zero rebase conflicts and clean `prek`, and reporting every amended change
-    ID in chat. Never rewrite commits already pushed, submitted as a PR, or
-    previously reviewed and accepted, and ask before `abandon`, reordering,
-    merging distinct commits, rewriting descriptions, or resolving rebase
-    conflicts (and do not run full subagent reviews after every tiny mechanical
-    commit).
-    For purely mechanical follow-up fixups, verify only the modified hunks
-    directly rather than repeating full-stack reviews; whenever a follow-up fix
-    introduces a new semantic mechanism (such as a new `owned` place set,
-    conversion rule, or demotion rule), run one focused fresh-context soundness
-    check scoped to that mechanism and its interactions before closing. Run
-    `./scripts/jj_prek.sh --files <modified files>` while iterating per
-    [the prek skill](/.agents/skills/prek/SKILL.md) until clean (wrapping
-    Markdown lines to `<= 78` characters on initial edits, never starting a
-    wrapped continuation line with `+` or `-`, avoiding prepositions rewritten
-    by `check-google-doc-style`, and avoiding wrapped `||` lines to prevent
-    `rumdl` re-runs).
+6.  **Run hygiene checks, fresh-context review, and `prek`:**
+    -   **Mechanical hygiene and pre-review sync:** Scan modified
+        `docs/design/safety/*.md` (excluding [test_cases.md](../test_cases.md))
+        so body text outside `## References` and `## Alternatives considered`
+        contains no `proposal`, `PR #`, `pending`, `follow-on`, `/proposals/`,
+        `carbon-lang/pull/`, `docs.google.com`, or
+        `units/`/`decisions/`/`process/` references, and `## References` lists
+        only accepted proposals, pending external prerequisites (marked
+        `(Pending) proposal`), public references, and linked leads issues.
+        Verify `gaps/` and [proposal_roadmap.md](proposal_roadmap.md) directly
+        against the edited spec lines (never from memory or compaction
+        summaries) _before_ invoking the reviewer.
+    -   **Fresh-context review:** Run one full review of the diff (cross-file
+        consistency, closed-world roadmap boundaries, and
+        [Design-doc authoring standard](README.md#design-doc-authoring-standard)),
+        verifying every finding -- including incidental side-notes -- directly
+        against primary files before acting or surfacing. Skip full re-reviews
+        for purely mechanical follow-up fixups; run one focused soundness check
+        if a follow-up adds a new semantic mechanism.
+    -   **Landing and in-flight squashing:** Fix single-commit review findings
+        in `@` before advancing. On a multi-commit unpushed, unsubmitted
+        in-flight stack (above the last reviewed checkpoint), fold verified
+        defect fixes directly into the introducing commit with
+        `jj --no-pager squash --into <change-id>` instead of appending trailing
+        fixup commits (isolate in a fresh commit if `@` also modifies the file,
+        preserve destination descriptions and attribution trailers, confirm zero
+        rebase conflicts, and report amended change IDs). Never rewrite pushed,
+        PR-submitted, or previously reviewed commits; ask before `abandon`,
+        reordering, merging, description edits, or resolving rebase conflicts.
+    -   **`prek`:** Run `./scripts/jj_prek.sh --files <modified files>` until
+        clean (wrap Markdown `<= 78` chars, avoid starting wrapped lines with
+        `+`/`-` or wrapped `||`, follow Google doc style).
 
 ## Workflow 2: Audit cross-document consistency and soundness
 
@@ -438,19 +402,15 @@ fresh reviewer context** and record each gate's required output:
     not affect this proposal's own decisions, and verify any new syntax against
     `toolchain/lex/` and `toolchain/parse/`.
 4.  **Size, style, and hygiene gate** _(required output: decision count,
-    measured line count, and `prek` result)_: Report substantive new decision
-    count (target 1–5; flag `>= 7` for split review) alongside spec+prose lines
-    and total lines including `Alternatives considered` (advisory ~1,200 /
-    ~1,600 readability hints; no minimum floor) and verify `## Proposal` and
-    `## Details` stay concise
-    (bounded roughly by
-    [proposal #8118](/proposals/p008118-memory-safety-intro.md#proposal)), check
-    BLUF / inverted-pyramid structure, Strunk's conciseness rules (active voice,
-    positive form, concrete language, omit needless words; reject AI puffery
-    such as `leverage`, `crucial`, `seamless`, `robust`, or empty `-ing`
-    clauses), template completeness, `decisions/` `Status` and design-doc
-    `Alternatives considered`/`References` sync, and a clean `prek` run per
-    [the prek skill](/.agents/skills/prek/SKILL.md).
+    measured line count, and `prek` result)_: Verify sizing against
+    [Workflow 3 Step 2](#workflow-3-design-the-proposal-dependency-dag) (1-5
+    new decisions; flag `>= 7`; advisory ~1,200 / ~1,600 lines) and check
+    concise `## Proposal` / `## Details` (bounded roughly by
+    [proposal #8118](/proposals/p008118-memory-safety-intro.md#proposal)),
+    BLUF and Strunk conciseness (reject AI puffery such as `leverage`,
+    `crucial`, `seamless`, `robust`, or empty `-ing` clauses), template
+    completeness, `decisions/` `Status` and design-doc `Alternatives
+    considered`/`References` sync, and clean `prek`.
 
 ## Workflow 5: Update the trajectory log
 
@@ -552,12 +512,10 @@ for the human to edit and file.
     or local `process/` / `decisions/` / `units/` paths. Use full
     `https://github.com/carbon-language/carbon-lang/blob/trunk/`... URLs rather
     than repository-relative `/docs/`... links, which break on GitHub Issues.
-    Use plain prose (or _italics_ when visual distinction helps) for model
-    states such as mutable, always-const, and const-preserving, reserving
-    backticks strictly for literal text appearing in source code and keeping
-    prose ellipses (...) outside backticks in inline text unless `...` is
-    literal source syntax such as Carbon's `...` variadic operator. State each
-    tradeoff in one plain, concrete sentence rather than compressed shorthand.
+    Follow the
+    [authoring standard](README.md#design-doc-authoring-standard)'s backtick
+    and ellipsis rules, and state each tradeoff in one plain, concrete sentence
+    rather than compressed shorthand.
 4.  **Adversarially review -- then verify "blockers" against the compiler:** Run
     a fresh-context adversarial review checking parser/keyword hazards,
     soundness, missing alternatives, scope, neutrality, and Carbon

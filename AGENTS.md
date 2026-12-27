@@ -43,5 +43,4 @@ read these working guides first:
 -   [Safety design vision and invariants](/docs/design/safety/process/vision_and_invariants.md)
     (load-bearing invariants, non-goals, and human-authority boundaries)
 -   [Safety design workflows and adversarial checks](/docs/design/safety/process/workflows.md)
-    (task playbooks, soundness attack checklist, and proposal verification
-    gates)
+    (read Core rule, Soundness attack checklist, and only the matching workflow)

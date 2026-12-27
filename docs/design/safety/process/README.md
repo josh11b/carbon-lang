@@ -35,24 +35,16 @@ This effort has two goals:
     each proposal:
     -   Documents all alternatives considered, their tradeoffs, and the decision
         rationale, grounded in public human provenance (public Google Docs,
-        GitHub leads issues, or accepted proposals — never local `units/`,
+        GitHub leads issues, or accepted proposals -- never local `units/`,
         `decisions/`, `process/`, or internal URLs such as `jots/`).
     -   Introduces or depends on every input needed to evaluate its decisions
         (no unintroduced forward dependencies or forward links to unlanded
         docs).
-    -   Scopes each proposal by **decision count** — targeting **1–5
-        substantive new design decisions** per proposal with **no minimum line
-        floor** (crisp ~150–250 line single-decision proposals are welcome) and
-        using **~1,200 spec+prose / ~1,600 total lines** strictly as an advisory
-        readability hint (freely exceeded by example-rich single-topic specs or
-        zero-decision reference catalogs such as
-        [library_examples.md](../library_examples.md), while
-        [test_cases.md](../test_cases.md) lands last as a plain PR rather than a
-        formal evolution proposal).
-    -   Updates existing `/docs/design/` documents outside `docs/design/safety/`
-        whose rules, syntax, or `Core` interfaces the proposal directly amends
-        (keeping `core/prelude/` and `toolchain/` as separate implementation
-        work).
+    -   Follows decision-scoped sizing and splitting rules in
+        [Workflow 3](workflows.md#workflow-3-design-the-proposal-dependency-dag)
+        (1-5 substantive new decisions, no minimum line floor, updating
+        affected `/docs/design/` docs while keeping `core/prelude/` and
+        `toolchain/` separate).
     -   May leave open questions documented when none of the proposal's own
         decisions depend on the answer.
 
@@ -64,21 +56,12 @@ Work proceeds in three stages:
     [soundness_gaps.md](soundness_gaps.md) in sync.
 2.  **Design the proposal dependency DAG**
     ([proposal_roadmap.md](proposal_roadmap.md)): slice landing-target design
-    docs, `decisions/` packets, non-safety `/docs/design/` updates, and open
-    gaps into coherent single-topic proposals. Cross-cutting docs such as
-    `safety_effects.md`'s effect catalog grow incrementally as safety categories
-    land, mechanism-defining `Core` interface updates land directly in their
-    introducing proposals while safety updates to the remaining standard
-    operator and control-flow interfaces (all staged in
-    [core_interfaces.md](core_interfaces.md) for non-safety `/docs/design/`
-    docs) land in their own dedicated proposal separate from the zero-decision
-    class catalog
-    ([library_examples.md](../library_examples.md), which lands whole after the
-    language specifications to avoid rewriting placeholder stubs), and
-    [test_cases.md](../test_cases.md) lands last as a plain PR (not a formal
-    evolution proposal) to guide implementation.
+    docs, `decisions/` packets, non-safety `/docs/design/` updates (staged in
+    [core_interfaces.md](core_interfaces.md)), and open gaps into coherent
+    single-topic proposals per
+    [Workflow 3](workflows.md#workflow-3-design-the-proposal-dependency-dag).
 3.  **Draft and adversarially verify each proposal** using
-    [workflows.md](workflows.md),
+    [Workflow 4](workflows.md#workflow-4-draft-and-verify-an-incremental-proposal),
     [the proposals skill](/.agents/skills/proposals/SKILL.md), and
     [the proposal template](/proposals/scripts/template.md).
 
@@ -104,8 +87,9 @@ context in this order to stay grounded without exhausting context:
 2.  [vision_and_invariants.md](vision_and_invariants.md) for load-bearing design
     invariants, non-goals, settled versus provisional boundaries, and
     human-authority rules.
-3.  The matching playbook and adversarial rubric in
-    [workflows.md](workflows.md).
+3.  In [workflows.md](workflows.md), read **Core rule**, **Soundness attack
+    checklist**, and only the single `Workflow` section matching the active
+    task (skip unrelated workflows).
 4.  Only the specific landing-target design docs, `decisions/` packets,
     topic gap files indexed by [soundness_gaps.md](soundness_gaps.md) (under
     `gaps/`, with resolved entries in [gaps/resolved.md](gaps/resolved.md)), or
@@ -169,15 +153,12 @@ Landing-target specification docs (`docs/design/safety/*.md`, excluding
     diffs. State rules in language terms (never toolchain-internal names such as
     `DestroyImpl`, `TrivialDestroyImpl`, `TypePrefix`/`TypePostfix`,
     `IntLiteral` tokens, or "canonical constant IDs"; use _typecheck pass_ and
-    _flow-check pass_ rather than `Pass 1`/`Pass 2`), use mutable, always-const,
-    and const-preserving (without backticks -- using _italics_ if visual
-    distinction is needed -- and never `maybe_const`) for the three model-level
-    place-set mutability states while reserving backticks strictly for literal
-    text appearing in source code (such as the `const` or `mutable` keywords)
-    and keeping prose ellipses (...) outside backticks in inline text unless
-    `...` is literal source syntax such as Carbon's `...` variadic operator, and
-    apply Strunk's rules (active voice, positive form, concrete language, omit
-    needless words; break up dense multi-clause parenthetical bullets).
+    _flow-check pass_ rather than `Pass 1`/`Pass 2`), write mutable,
+    always-const, and const-preserving without backticks (never `maybe_const`;
+    reserve backticks for literal source text and keep prose ellipses outside
+    backticks), and apply Strunk's rules (active voice, positive form, concrete
+    language, omit needless words; break up dense multi-clause parenthetical
+    bullets).
 
 ## Authority hierarchy
 
