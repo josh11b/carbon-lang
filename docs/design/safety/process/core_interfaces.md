@@ -57,9 +57,14 @@ associated output `ResultExtReturn: Core.ExtReturn` unifies value `self` versus
 [dereferencing customization](/docs/design/values.md#dereferencing-customization)
 still sketches a stale `interface Pointer` (while
 `core/prelude/operators/deref.carbon` defines `Core.CppUnsafeDeref`), and
-pending proposal `#5389` did not migrate `Core.Deref` onto `Core.ExtType`, so
-safety updates to `Core.DerefPrimitive` / `Core.Deref` land in both
-`/docs/design/values.md` and `/docs/design/expressions/pointer_operators.md`.
+pending proposal `#5389` did not migrate `Core.Deref` onto `Core.ExtType`. A
+dedicated non-safety `Deref` proposal after `#5389` introduces
+`Core.DerefPrimitive` (on `ResultExtType: Core.ExtType`), `Core.Deref`, and
+`Core.IndirectDeref` in `/docs/design/values.md` and
+`/docs/design/expressions/pointer_operators.md`, after which safety proposals
+add place sets and qualifiers (`P3` / `P17`) and upgrade `ResultExtType` to
+`ResultExtReturn: Core.ExtReturn` (`P11b`; see
+[non_safety_proposals.md](non_safety_proposals.md#prerequisites-to-the-safety-dag)).
 The `Core.Deref` and `Core.IndirectDeref` named constraints pin
 `ResultExtReturn` to effect-free `Core.ExtType` (single owners such as
 [`Core.Box`](../library_examples.md#corebox) return `^Elt ref T` preserving
@@ -608,15 +613,16 @@ final impl forall [^A, T: type] ^A T* as Core.DestroyPrimitive {
 
 Indirect calls lower to `Core.CallPrimitive` (with named constraint `Core.Call`
 and `call(`...`)` / `call[val/ref/var](`...`)` facet type syntax supporting
-`ref` and `var` parameters). `Core.ExtReturn` (embedding `Core.ExtType` as a
-single-branch, effect-free return, pairing return `Core.ExtType` with
-`Core.Effect`, and generalizing to sums of `(ExtType_i, Effect_i)` return
-alternatives in future work) serves as the associated return output
-`ResultExtReturn: Core.ExtReturn` across `Core.CallPrimitive` and all
-single-method value- or reference-returning `*Primitive` operator, conversion,
-indexing, and dereferencing interfaces so higher-order functions and operators
-deduce and propagate `Core.Effect` without adding effects to `Core.ExtType`
-(see
+`ref` and `var` parameters; `#8363`'s `Core.UnsafeCall`, with its `final`
+blanket from `Core.Call`, pairs with this once `#8363` and `P11b` land).
+`Core.ExtReturn` (embedding `Core.ExtType` as a single-branch, effect-free
+return, pairing return `Core.ExtType` with `Core.Effect`, and generalizing to
+sums of `(ExtType_i, Effect_i)` return alternatives in future work) serves as
+the associated return output `ResultExtReturn: Core.ExtReturn` across
+`Core.CallPrimitive` and all single-method value- or reference-returning
+`*Primitive` operator, conversion, indexing, and dereferencing interfaces so
+higher-order functions and operators deduce and propagate `Core.Effect` without
+adding effects to `Core.ExtType` (see
 [effect propagation with `Core.Effect`](../higher_order_functions.md#effect-propagation-with-coreeffect)
 and [safety effects](../safety_effects.md#overview)). `()`-returning and
 multi-method `*Primitive` interfaces (`Core.Assign*WithPrimitive`,

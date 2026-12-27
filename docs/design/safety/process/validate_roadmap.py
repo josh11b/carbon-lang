@@ -231,7 +231,7 @@ def main() -> int:
     for cm in card_matches:
         hdr = cm.group(1).strip()
         body = cm.group(2)
-        m_id = re.match(r"^(P\d+[ab]?|ExtRet|TC):", hdr)
+        m_id = re.match(r"^(P\d+[ab]?|TC):", hdr)
         if not m_id:
             continue
         pid = m_id.group(1)
@@ -267,7 +267,7 @@ def main() -> int:
                 card_primary[pid].add(gnum)
                 tm = re.search(r"also\s+touches\s+([^;)]+)", gbody)
                 touches = (
-                    set(re.findall(r"`(P\d+[ab]?|ExtRet|TC)`", tm.group(1)))
+                    set(re.findall(r"`(P\d+[ab]?|TC)`", tm.group(1)))
                     if tm
                     else set()
                 )
@@ -400,7 +400,7 @@ def main() -> int:
             )
 
     for pid, row in summary_rows.items():
-        if pid in ("P0", "#5389", "ExtRet", "#7640", "TC"):
+        if pid in ("P0", "TC") or row["layer"] in ("Ext", "Non-safety"):
             continue
         pg_col = row["primary_gaps"]
         listed_g = {int(x) for x in re.findall(r"#(\d+)", pg_col)}
