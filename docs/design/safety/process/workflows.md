@@ -134,10 +134,11 @@ a design rule, library signature, or gap fix:
 3.  **Evaluate options against invariants and present one decision at a time:**
     Check every candidate fix against all ten invariants in
     [vision_and_invariants.md](vision_and_invariants.md). Separate settled doc
-    drift / known fixes from genuinely open design choices and land known fixes
-    first when `@` is empty and undescribed (without mixing into a non-empty `@`
-    or guessing between competing alternatives). For any unratified semantic
-    choice:
+    drift and known fixes (including user-raised process updates) from genuinely
+    open design choices and land known fixes first when `@` is empty and
+    undescribed (without mixing into a non-empty `@`, bundling into another
+    topic, or guessing between competing alternatives). For any unratified
+    semantic choice:
     -   **One item at a time:** Give at most a one-line agenda when multiple
         open items exist, then walk through one item in full and wait (unless
         asked for all items at once; use this same compact format when a
