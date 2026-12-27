@@ -243,31 +243,44 @@ the static type is available during the typecheck pass, for four reasons:
 
 When the initializer's static type cannot be determined during the typecheck
 pass because it depends on flow-sensitive state, `auto` falls back to an omitted
-place-set argument tracked in the flow-check pass:
+place-set argument tracked in the flow-check pass whenever every unknown
+place-set slot sits in a permitted widenable position (top-level pointers, a
+local `ref` binding's own outer place set, built-in value aggregates, or
+by-value closure captures), preserving the expression's typecheck-pass static
+qualifier (mutable, always-const, `shared`, or const-preserving when combining
+mutable flow-sensitive and const-preserving inputs):
 
 ```carbon
-class C(^A) { ... }
-fn F[^A, ^B](p: ^B C(^A)*) -> ^A i32*;
+fn F[^A](p: ^A i32*) -> ^A i32*;
 
-fn Example[^A](ref x: C(^A)) {
-  // Both `p`'s pointer place set and `C`'s place-set argument are
-  // flow-sensitive.
-  var p: C()* = &x;
+fn Example(ref x: i32) {
+  // `p`'s outermost pointer place set is omitted and flow-sensitive.
+  var p: i32* = &x;
 
   // `F` returns a pointer whose place set derives from `p`'s flow-sensitive
-  // state, so `q` gets a flow-sensitive place set checked in the flow-check
-  // pass.
+  // state, so `q` gets an omitted flow-sensitive place set checked in the
+  // flow-check pass.
   var q: auto = F(p);
 }
 ```
 
+If falling back to flow-sensitive tracking would place an unknown place set in
+a non-widenable position -- such as behind an indirection (`var pp: auto = &p;`
+or `let ref r: auto = p;` on flow-sensitive `p`) or inside an invariant
+parameterized class -- the typecheck pass rejects the `auto` declaration, and
+the developer writes an explicit static type instead.
+
 Terse `=>` functions (both named local functions and lambdas) follow the same
 two-pass split when inferring their return extended type
 ([terse `=>` returns](places.md#terse--returns)): if a local `=>` function
-captures a flow-sensitive local pointer (such as `var p: i32* = &i; fn
-DerefP[p]() => *p;` or `let f: auto = fn [p] => *p;`), the typecheck pass infers
-the non-safety core of `Core.ExtType` (`ref i32`) and the flow-check pass tracks
-the captured return place set (`^i`) flow-sensitively.
+captures a flow-sensitive local pointer by value (such as `var p: i32* = &i; fn
+DerefP[p]() => *p;` or `let f: auto = fn [p] => *p;`), the capture allocates an
+independent flow-sensitive slot, the typecheck pass infers the non-safety core
+of `Core.ExtType` (`ref i32`), and the flow-check pass tracks the captured
+return place set (`^i`) flow-sensitively. By-`ref` captures (`[ref p]`,
+`[const ref p]`) of a local whose type carries an omitted place set are rejected
+in the typecheck pass (capturing a `let ref` binding whose referent type has no
+omitted place sets forwards only its outer `ref` place set).
 
 > **Open question:** If overloading on optional safety components proves rare,
 > should `auto` deduce a flow-sensitive type instead? Alternatively, Carbon

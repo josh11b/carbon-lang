@@ -157,7 +157,7 @@ fn MakeView(unused x: D, const ref y: D) -> PtrView() {
 fn NonValueReturn() {
   var a: D = {.n = 1};
   var b: D = {.n = 2};
-  let view: PtrView() = MakeView(a, ref b);
+  let view: auto = MakeView(a, ref b);
   // ✅ Allowed: `PtrView` cannot hold the value borrow of `a`, so `a`'s borrow
   // ended when `MakeView` returned.
   a.n = 3;
@@ -305,19 +305,23 @@ and
         `call(`...`)` facet types, returns, and locals stays always-const.
     -   Otherwise, any mutable `^A ref x: T` use makes `^A` mutable.
     -   Otherwise (every parameter use is always-const), `^A` is always-const.
--   For **omitted** place sets, non-return bare uses (`p: T*`,
-    `Core.Slice(T)`, `Core.Optional(T*)`) default to mutable unless the class
-    parameter is declared `const` (`Core.Str()`), omitted `const` in a
-    non-writable parameter position (`p: const T*`, `s: Core.Slice(const T)`,
+-   For **omitted** place sets in function signatures, non-return bare uses
+    (`p: T*`, `Core.Slice(T)`, `Core.Optional(T*)`) default to mutable unless
+    the class parameter is declared `const` (`Core.Str()`), omitted `const` in
+    a non-writable parameter position (`p: const T*`, `s: Core.Slice(const T)`,
     `opt: Core.Optional(const T*)`) introduces a fresh const-preserving
     `^_1 <= ^default`, and omitted `const` in a writable parameter position
     (`ref a: const T*`, `ref s: Core.Slice(const T)`, `var a: const T*`,
     `const ref p: const T*`, `pp: (const T*)*`, `s: Core.Slice(const T*)`,
     `r: Core.Rc(const T*)`) introduces a fresh always-const
-    `^_1 const <= ^default` (not blocking promotion). When `^default` has at
-    least one mutable contributor and no const-preserving contributor (excluding
-    value and `var` parameters' own places, erased external sets, and parameter
-    `^any`), unannotated non-`const`, non-`val` uses of `^default.any` select
+    `^_1 const <= ^default` (not blocking promotion). Local variables omit
+    place sets only on outermost pointers, local `ref` bindings' own outer
+    place sets, built-in value aggregates, and by-value closure captures (not
+    behind `*`/`ref` or on invariant parameterized classes). When `^default`
+    has at least one mutable contributor and no const-preserving contributor
+    (excluding value and `var` parameters' own places, erased external sets,
+    and parameter `^any`), unannotated non-`const`, non-`val` uses of
+    `^default.any` select
     target qualifier _mutable_ and drop statically always-const and `shared`
     constituents.
 -   On returns, writing `const` (or targeting a class parameter declared

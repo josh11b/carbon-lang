@@ -271,14 +271,14 @@ fn F() {
 
 To destroy its own owner, `C` needs an unowned place-set parameter `^R`
 containing `^p`, which forces `p`'s own type to mention `^p` before `p` exists.
-Using `auto`, eliding the place set for flow-sensitive tracking, or using a
-forward-declared place set does not bypass this: the
+Using `auto`, omitting the place set (already rejected inside invariant
+`Core.Optional` and `Core.Rc`), or using a forward-declared place set does not
+bypass this: the
 [acyclicity restriction](places.md#destruction-order-globals-and-acyclicity)
 forbids cycles in the place-dependency graph across both forward-declared place
-sets and flow-sensitive place-set updates, rejecting
-`let ^P; ^P var p: Core.Optional(Core.Rc(C(^P)))`, flow-sensitive
-`var p: Core.Optional(Core.Rc(C()))` widening to include `^p` (or forming a
-mutual cycle across two variables), and the analogous `buf(C(^B))` cases.
+sets and flow-sensitive place-set updates on local pointers and built-in
+aggregates, rejecting `let ^P; ^P var p: Core.Optional(Core.Rc(C(^P)))` and the
+analogous `buf(C(^B))` cases.
 
 Cyclic `Core.Rc` graphs built solely through `unsafe owned` `abstract` edges
 (such as `class Node { var next: Core.Optional(Core.Rc(Node)); }`) remain

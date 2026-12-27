@@ -17,6 +17,7 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
     -   [Overlap constraints](#overlap-constraints)
 -   [Variance and implicit conversions](#variance-and-implicit-conversions)
 -   [Two-pass place-set deduction](#two-pass-place-set-deduction)
+    -   [Permitted flow-sensitive place-set positions](#permitted-flow-sensitive-place-set-positions)
     -   [Typecheck pass](#typecheck-pass)
     -   [Flow-check pass](#flow-check-pass)
     -   [Forbidden unions in parameters](#forbidden-unions-in-parameters)
@@ -303,6 +304,66 @@ Consistent with [flow sensitivity](flow_sensitivity.md), deduction runs in two
 passes: the typecheck pass over static place sets, and the flow-check pass over
 flow-sensitive locals.
 
+### Permitted flow-sensitive place-set positions
+
+Omitted (flow-sensitive) place sets are permitted only inside function bodies
+on local declarations (`var`, `let`, `let ref`), `auto`-deduced local bindings,
+and compiler-synthesized by-value closure captures (`[p]`, `[var q: auto = p]`,
+and default `[let]`/`[var]` captures), and only in _widenable_ (covariant,
+uniquely owned) positions of the binding's type:
+
+-   An outermost pointer place set (`var p: i32* = &a;`, `var q: const i32* =
+    &a;`, `let p: i32* = &a;`) or a local `ref` binding's own outermost
+    reference place set (`let ref r: i32 = *p;`, `let ref r: ^a i32* = p;`)
+    whose referent type carries no omitted place sets.
+-   Recursively inside built-in value aggregates -- tuples `(T, U)`, structural
+    structs `{.f: T}`, and `array(T, N)` (equivalently `Core.Array(T, N)`):
+    tuple and struct elements track independent omitted slots, while
+    `array(i32*, N)` tracks one shared element slot (initialized to `^none`
+    when empty or uninitialized, widened on element writes `arr[i] = &c;` per
+    [non-singleton place-set updates](#non-singleton-place-set-updates), and
+    replaced only by whole-array assignment `arr = (&a, &a);`).
+-   By-value closure captures, which allocate a fresh independent slot
+    initialized from the captured variable's current flow-sensitive place set
+    (unaffected by later reassignments to the outer local).
+
+Every omitted slot fixes its static qualifier during the typecheck pass:
+mutable for bare `T*` or `let ref`, always-const for `const T*` or
+`let const ref`, `shared` for `shared T*` or `let shared ref`, and
+const-preserving when deduced by `auto` from mixed mutable and const-preserving
+arguments. Flow-check widening never changes a slot's static qualifier, and
+omitted slots reject `^unsafe` (requiring explicit `^unsafe T*` or static
+`auto`).
+
+The typecheck pass rejects omitted flow-sensitive place sets in every other
+position inside a function body (as well as on file-scope globals and `static`
+class variables):
+
+-   **Behind any indirection (`*` or `ref`):** multi-level pointers
+    (`var p: C()* = &x;`, `var pp: (i32*)* = &p1;`, `var pp: const (i32*)* =
+    &p1;`, `var pp: ^M (i32*)* = x;`), `ref` bindings (`let ref r: C() = x;`,
+    `let ref r: i32* = p;`), and all by-`ref` closure captures (`[ref p]`,
+    `[const ref p]`, default `[ref]`) of a local whose type carries an omitted
+    place set (such as `var p: i32*` or `var s: {.p: i32*}`; capturing a
+    `let ref` binding whose referent type carries no omitted place sets, such as
+    `let ref r: i32 = b.Ref();`, forwards only its outer `ref` place set and
+    remains allowed).
+-   **Inside non-pointer parameterized classes and containers:** `var c: C()`,
+    `var s: Core.Str()`, `var s: Core.Slice(i32)`, `var s: Core.Slice(i32*)`,
+    `var v: Core.View(i32*)`, `var opt: Core.Optional(i32*)`,
+    `var b: Core.Box(i32*)`, and `var r: Core.Rc(C())`. (Class parameters with
+    a static default argument -- such as `Core.Rc(i32)` defaulting to
+    `^DefaultRcPlaceSet` -- supply a static place set rather than an omitted
+    flow-sensitive slot and remain valid.)
+-   **Through `auto` deduction when any unknown slot lands in a non-widenable
+    position:** `var pp: auto = &p;`, `let ref r: auto = p;`, and
+    `let ref r: auto = s.p;` (for flow-sensitive `p` or `s: {.p: i32*}`),
+    requiring an explicit static type instead.
+-   **In expression-position types:** casts (`as` / `unsafe as`, such as
+    `&x as C()*`), explicit generic type arguments (`F[C()](&x)`), qualified
+    constructor types (`Core.Optional(i32*).Some(&a)`), `exttype(`...`)`, and
+    `typeof(p)` / `exttypeof(p)` used in a non-widenable position.
+
 ### Typecheck pass
 
 During the typecheck pass, each argument place set is either static (known) or
@@ -323,8 +384,21 @@ affects checking against a _fixed_ `^A`. The compiler visits the explicit
 parameters in order and applies the first case that matches (so the flow case
 takes precedence over the invariant case):
 
--   _Flow case:_ If the argument's place set is flow-sensitive, the compiler
-    marks the parameter _unknown_ unless it is already _fixed_.
+-   _Flow case:_ If the argument's place set is flow-sensitive (a local
+    variable or direct member/element of a local built-in aggregate whose
+    omitted slot sits in a widenable position), the compiler marks the
+    parameter _unknown_ unless it is already _fixed_, and propagates the
+    argument's typecheck-pass static qualifier into the parameter:
+    -   Mutable and const-preserving inputs combine to const-preserving; any
+        always-const non-`const` argument makes an unconstrained parameter
+        always-const (rejecting mutable-constrained `[^A mutable]`).
+    -   For an unconstrained parameter `^A` still _unknown_ after visiting all
+        parameters, any always-const _const-bound_ argument not already covered
+        by `^A`'s statically known non-`const` lower bound makes `^A`'s
+        typecheck-pass static qualifier always-const; for mutable-constrained
+        `[^A mutable]`, `^A` stays mutable and _const-bound_ coverage is
+        checked in the flow-check pass.
+    -   Mixing `shared` with non-`shared` is rejected in the typecheck pass.
 -   _Invariant case:_ Otherwise, if the parameter position is invariant
     `const`-wrapped (`Core.Str(^A)`, `Core.View(^A T)`, or
     `Core.Slice(const ^A T)`), the compiler checks `arg_ps == const ^F` if `^A`
@@ -421,12 +495,15 @@ var p2: i32* = &b;  // flow-sensitive, initially `^b`
 TwoRef(ref p1, ref p2);
 ```
 
--   When a flow-sensitive place set appears in an invariant position (including
-    `ref p2`, const-preserving `const ref p2`, and const-preserving
-    `const (`...`*)*`), the local's flow-sensitive place set expands to match
-    the deduced parameter value (and rejects always-const expansion when the
-    local pointer is statically mutable), whereas always-const covariant
-    positions (`F2c`, `F3c`) widen the argument without expanding the local:
+-   When a flow-sensitive place set (a local pointer or a direct field/element
+    of a local built-in aggregate, including `pair.0`, `s.p`, and `arr[i]` on
+    local `array(T, N)` -- not an arbitrary `ref`-returning call) appears in an
+    invariant position (including `ref p2`, const-preserving `const ref p2`,
+    and const-preserving `const (`...`*)*`), the local's flow-sensitive place
+    set expands to match the deduced parameter value (and rejects always-const
+    expansion when the local pointer is statically mutable), whereas
+    always-const covariant positions (`F2c`, `F3c`) widen the argument without
+    expanding the local:
 
 ```carbon
 fn Assign[^X](y: ^X i32*, ref z: ^X i32*) {
@@ -461,10 +538,9 @@ overwrites `b` with an alias of `*a`.
     [acyclicity restriction](places.md#destruction-order-globals-and-acyclicity),
     rejecting any update that creates ancestor/descendant self-containment for
     an unowned external argument or closes a dependency cycle containing any
-    unowned or forward-declared edge (such as expanding
-    `var opt: Core.Optional(Core.Rc(C()))` to include `^opt`, expanding
-    `var o: Outer()` to `^o.x.Elts`, or rewriting `o2: Outer(^o1.x.Elts)` into
-    `Outer(^o2.x.Elts)` through `Swap`).
+    unowned or forward-declared edge (such as expanding a local aggregate
+    `var o: {.p: const i32*, .x: buf(i32)}` to `^o.x.Elts`, or rewriting
+    `o2: Outer(^o1.x.Elts)` into `Outer(^o2.x.Elts)` through `Swap`).
 
 ### Forbidden unions in parameters
 
@@ -566,33 +642,38 @@ fn G[^A](ref c: C(^A), a: const ^A i32*) {
 }
 ```
 
-Inside a function body, a local `C()` tracks its place-set argument
-flow-sensitively, widening across calls to `G` and becoming invalidated if any
-target leaves scope:
+Inside a function body, a local built-in aggregate such as `{.p: const i32*}`
+tracks its pointer field's place set flow-sensitively, widening across calls
+and becoming invalidated if any target leaves scope:
 
 ```carbon
+fn GStruct[^A](ref c: {.p: const ^A i32*}, a: const ^A i32*) {
+  c.p = a;  // ✅
+}
+
 fn H() {
   var v1: i32 = 0;
-  // `c` has a flow-sensitive place-set argument, initially `^v1`.
-  var c: C() = {.p = &v1};
+  // `c.p` has a flow-sensitive place set, initially `^v1`.
+  var c: {.p: const i32*} = {.p = &v1};
   var v2: i32 = 1;
 
-  G(ref c, &v1);  // ✅ `^v1` is in `C(^v1)`.
-  G(ref c, &v2);  // ✅ Flow-sensitive place set widens to `^(v1, v2)`.
+  GStruct(ref c, &v1);  // ✅ `^v1` is in `^v1`.
+  GStruct(ref c, &v2);  // ✅ Flow-sensitive place set widens to `^(v1, v2)`.
 
   if (true) {
     var v3: i32 = 1;
-    G(ref c, &v3);  // Widens `c` to `^(v1, v2, v3)`.
-  }  // Exiting scope invalidates `^v3`, invalidating `c` and `c.p`.
+    GStruct(ref c, &v3);  // Widens `c.p` to `^(v1, v2, v3)`.
+  }  // Exiting scope invalidates `^v3`, invalidating `c.p`.
 
   // ❌ Error: `c.p` was invalidated when `v3` went out of scope.
   c.p;
 }
 ```
 
-If `C` defines a custom destructor that does not opt into running with an
-invalidated `^A`, destroying `v2` before `c` also causes an error when `c`'s
-destructor runs.
+For a class `C(^A)` with a custom destructor that does not opt into running
+with an invalidated `^A`, destroying a target in `^A` (such as `v2` for
+`var c: C(^(v1, v2))`) before `c` also causes an error when `c`'s destructor
+runs.
 
 ### Flow-sensitive local assignment and overwrite contracts
 
@@ -644,22 +725,38 @@ cannot remove any place from the set.
 
 ## Future work
 
--   We may add opt-in, compiler-checked user-defined variance on class place-set
-    parameters (candidate syntax: `implicit_from` for by-value covariance on
-    external place-set parameters such as
-    `class Core.Slice(implicit_from ^Elt of T: type)`, with `implicit_into` as
-    the mirror for future contravariance). By-value covariance on an erased
-    place-set parameter is a zero-cost representation-preserving no-op verified
-    against all fields (keeping `ref`, mutable `*`, and element type parameters
-    `T` invariant), allowing safe bodies to return views through omitted
-    `^default.any` returns (such as `SubStr`, `Frob`, `MakeSlice`, and
-    `MakeQueue`) and widen mutable or const-preserving slices to always-const
-    without explicit `.Widen()` or `.AsConst()` calls, while supporting
-    `if`/`else` (`CommonTypeWith`) and union deduction just as raw pointers do.
-    Non-pointer parameterized classes remain invariant by default, and safe
-    bodies returning views from narrower sources name the return place set
-    explicitly (for example, `-> Core.Slice(^b.Elts i32)`) or call explicit
-    widening helpers such as `Core.Slice.AsConst`.
+-   We may add opt-in, compiler-checked user-defined place-set variance on
+    class parameters -- both external place-set parameters (candidate syntax:
+    `implicit_from` for by-value covariance on `Core.Slice(^Elt of T)`,
+    `Core.Str`, `Core.View`, and user classes, with `implicit_into` for future
+    contravariance) and erased-only place-set covariance on type parameters of
+    uniquely owning containers (such as `Core.Optional(T)`, `Core.Box(T)`, and
+    `Core.Buf(T)`, distinct from layout-changing `Core.ImplicitAs` conversions
+    such as `i32` to `i64`). The compiler verifies every opt-in parameter
+    against `.carbon` API fields and non-`unsafe` `owned` declarations
+    (`disjoint owned` and `may_overlap owned` allow erased covariance in their
+    element type, whereas `unsafe owned` such as `Core.Rc`/`Core.Arc`,
+    `^unsafe`, mutable or const-preserving external pointers, `guarded` fields,
+    `Core.Atomic`, `call(`...`)` parameters, opaque/incomplete types, and
+    unused/phantom parameters remain invariant). Two soundness rules govern
+    that extension: (1) widening across a move of any `disjoint owned`
+    subobject must emit `invalidate(^src.owned.any)` rather than preserving
+    live heap pointers into it, and (2) `base`/`abstract` classes and `dyn`
+    interfaces must either disallow opt-in covariance or require every derived
+    class and `dyn` implementation to verify covariance on its own fields and
+    forbid `extend unsafe base`. Enabling opt-in place-set covariance extends
+    both by-value implicit widening (replacing explicit `.Widen()` and
+    `.AsConst()` helpers, supporting `if`/`else` and union deduction) and
+    flow-sensitive local place-set omission uniformly to covariant classes and
+    uniquely owning containers (such as `Core.Optional(i32*)`, `Core.Box(i32*)`,
+    `Core.Buf(i32*)`, `Core.Str()`, and `Core.Slice(i32)`). Non-pointer
+    parameterized classes remain invariant by default, and safe bodies
+    returning views from narrower sources name the return place set explicitly
+    (for example, `-> Core.Slice(^b.Elts i32)`) or call explicit widening
+    helpers such as `Core.Slice.AsConst`.
+-   Allowing omitted inner pointer place sets behind always-const built-in
+    pointers (`var pp: const (i32*)* = &p1;`) and `Core.View(i32*)` remains a
+    strictly additive future option matching settled inner-pointer covariance.
 -   Once contravariant place-set parameters exist, deduction will extend to
     positions with opposite variance.
 

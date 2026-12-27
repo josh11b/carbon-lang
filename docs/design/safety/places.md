@@ -97,9 +97,9 @@ var p: ^A i32*;
     such as `^default` and `^x.any`. Using prefix `^` here conflicts with the
     current [bitwise complement operator](/docs/design/expressions/bitwise.md);
     see [Future work](#future-work).
--   `^none` is the empty place set, containing no places (for example, in
-    `var p: Core.Optional(i32*) = .None;`, the inner pointer's place set is
-    `^none`, typed `Core.Optional(^none i32*)`).
+-   `^none` is the empty place set, containing no places (for example,
+    `Core.Optional(^none i32*) = .None`, or an empty flow-sensitive local array
+    `var arr: array(i32*, 0) = ();` whose element place set starts at `^none`).
 -   `^default` is a compiler-declared, implicit const-preserving deduced
     place-set parameter (`default` is a reserved keyword) that collects
     unannotated parameter place sets in a function signature.
@@ -191,7 +191,7 @@ fn F[^A](var a: C(i32, ^A)) -> C(i32, ^A) {
   // ^ declares deduced `^A`
 
   var p: C(i32, ^A)* = &a;
-  //     ^      ^ explicit (or omitted for flow-sensitive tracking)
+  //     ^      ^ explicit (required behind `*`)
   //     ^ pointer place set omitted and flow-sensitive (initially `^a`)
   return ~a;
 }
@@ -664,7 +664,7 @@ is const-preserving and defaults to mutable so mutable views work smoothly when
 migrating from C++ (matching C++ `std::span`, while Carbon already uses values
 for immutable cases). Read-only static storage such as string literals is never
 invalidated and satisfies a deduced or omitted always-const `Core.Str` place-set
-argument (for example, `var s: Core.Str() = "hi";` or passing `"hi"` to
+argument (for example, `let s: auto = "hi";` or passing `"hi"` to
 `fn Print(s: Core.Str())`); explicit surface naming for never-invalidated static
 storage is left to [Future work](#future-work).
 
@@ -680,12 +680,15 @@ when every later parameter is optional and the argument need not supply a type:
 -   `^<id1> [const | mutable] of <id2>: <constraint>` is required because it
     deduces `<id2>`.
 
-In non-return contexts with a default place set (function parameters and local
-variables), an omitted explicit argument or type-only argument without `const`
-defaults to mutable unless the parameter is marked `const`. In return
-positions, an omitted argument instead defaults to `^default.any` (or
-`const ^default.any` when written with `const` or when the parameter is marked
-`const`), narrowed by qualifier as described in
+In non-return contexts with a default place set (function parameters, plus
+permitted local-variable omissions on outermost pointers, local `ref` bindings'
+own outer place sets, built-in value aggregates, and by-value closure
+captures), an omitted explicit argument or type-only argument without `const`
+defaults to mutable unless the parameter is marked `const`. Non-pointer
+parameterized classes and inner positions behind `*` or `ref` cannot omit place
+sets on local variables. In return positions, an omitted argument instead
+defaults to `^default.any` (or `const ^default.any` when written with `const`
+or when the parameter is marked `const`), narrowed by qualifier as described in
 [erased external place sets and `^x.any`](#erased-external-place-sets-and-xany).
 
 | Declaration  | Mutability of default argument (non-return) |
@@ -770,12 +773,12 @@ produces an always-const place set:
 // `T` deduced as `i32`; for explicit `[^A]`, `^Elt` is always-const `const ^A.(as i32)`.
 Core.Slice(const ^A i32)
 
-// In a parameter or local, uses contextual default; `T` is `i32`; `^Elt` is mutable.
+// In a parameter, uses contextual default; `T` is `i32`; `^Elt` is mutable.
 Core.Slice(i32)
 
 // In a non-writable parameter, introduces fresh const-preserving `^_1 <= ^default`;
 // in a writable parameter (`ref s: Core.Slice(const i32)`), introduces fresh
-// always-const `^_1 const <= ^default`; in a return or local, `^Elt` is always-const.
+// always-const `^_1 const <= ^default`; in a return, `^Elt` is always-const.
 Core.Slice(const i32)
 
 // ❌ Error: cannot deduce `T`.
@@ -1857,7 +1860,8 @@ appends to the place set rather than replacing it (see
 -   We may add shorthand so `str` means `Core.Str()` without empty parentheses.
 -   Classes with many place-set parameters may gain struct-pattern arguments
     (such as `ManyPointers({.^B = ^x})`) so callers can override a subset of
-    place-set arguments while leaving the rest flow-sensitive.
+    place-set arguments while leaving covariant parameters flow-sensitive (once
+    class parameters support opt-in covariance).
 -   We may add place-set equality constraints `[[^A == ^B]]` so signatures can
     name compound expressions such as `^(B.C, E, F.G)` concisely.
 -   An eternal place set (provisional `^eternal`, analogous to Rust's
