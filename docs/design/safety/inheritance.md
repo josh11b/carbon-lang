@@ -204,16 +204,20 @@ generics follow the same rule (see
 [interface and implementation matching](safety_effects.md#interface-and-implementation-matching)).
 Polymorphic dynamic-type destruction (`Core.DynamicDestroyPrimitive`, whose
 associated `TotalEffect(^self) <= unknown` is bounded by
-`<= invalidate(^self.owned.any)` on the `Core.DynamicDestroy` named constraint)
-follows the same virtual-effect bounding rule: for a `final` type, `TotalEffect`
-matches `Core.DestroyPrimitive.TotalEffect`, whereas for a `base` or `abstract`
-class, the base class's `DynamicDestroyPrimitive.TotalEffect` must cover every
-derived class's `TotalEffect` (defaulting to `invalidate(^self.owned.any)` so
-ordinary polymorphic bases satisfy `Core.DynamicDestroy`, with wider bounds such
-as `unknown` requiring an explicit declaration on the base class) so destroying
-a base-class or `dyn` handle conservatively covers every derived destructor's
-invalidations. When a `virtual` or `abstract` const-preserving method that
-projects to two or more C++ overloads is exported to C++, C++ exposes
+`<= invalidate(^self.owned.any)` on the `Core.DynamicDestroy` named constraint
+and whose associated validity set `TotalUsed` bounds every derived class's
+required-valid places) follows the same virtual bounding rule: for a `final`
+type, `TotalEffect` and `TotalUsed` match `Core.DestroyPrimitive`, whereas for
+a `base` or `abstract` class, `DynamicDestroyPrimitive.TotalEffect` must cover
+every derived class's `TotalEffect` (defaulting to `invalidate(^self.owned.any)`
+so ordinary polymorphic bases satisfy `Core.DynamicDestroy`, with wider bounds
+such as `unknown` requiring an explicit declaration on the base class) and
+`DynamicDestroyPrimitive.TotalUsed` must cover every derived class's `TotalUsed`
+(`Derived.TotalUsed <= Base.TotalUsed`, defaulting to full validity of `self`
+with narrower bounds opt-in on the base class) so destroying a base-class or
+`dyn` handle conservatively covers every derived destructor's invalidations and
+validity requirements. When a `virtual` or `abstract` const-preserving method
+that projects to two or more C++ overloads is exported to C++, C++ exposes
 non-virtual inline forwarding overloads over the single erased virtual vtable
 slot and disallows direct C++ subclass overrides (see
 [calling Carbon from C++](cpp_interop.md#calling-carbon-from-c)).

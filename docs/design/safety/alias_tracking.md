@@ -702,17 +702,22 @@ p_static_a = p_flow;
 ```
 
 To let the compiler replace rather than widen a flow-sensitive place set on
-assignment, we expect `Core.AssignWith` implementations to use two provisional
-overwrite contracts (detailed in
+assignment, `Core.AssignWithPrimitive` implementations compose two orthogonal
+provisional contracts (detailed in
 [operations on objects with invalidated pointers](temporal_safety.md#operations-on-objects-with-invalidated-pointers)):
 
--   An overwrite-after-destroy contract guaranteeing that every control path
-    overwrites `lhs` with `rhs` after reading or destroying the old value, for
-    valid owning types that must free previous storage before replacing it.
--   A stronger overwrite-without-reading contract (placeholder
-    `[[overwrites(^self, ^A)]]`) guaranteeing that `lhs` is never read before
-    being overwritten, for trivially destructible built-in pointers so code can
-    reassign an invalidated pointer without error.
+-   `[[overwrites(self)]]` guarantees that every normal return path overwrites
+    `self` with valid values. When `^self` is a statically known singleton
+    place, it clears `Invalidated(self)`; when `^self` is additionally disjoint
+    from every other writable parameter in the call (as in
+    `Core.AssignWithPrimitive`), it also replaces rather than widens a
+    flow-sensitive local's place set.
+-   `[[uses(self, ^U)]]` narrows what must be valid in `self` on entry:
+    trivially destructible built-in pointers write `[[uses(self, ^none)]]
+    [[overwrites(self)]]` so code can reassign an invalidated pointer without
+    reading it, whereas owning types pair `[[overwrites(self)]]` with
+    `[[uses(self, ^self.(Core.DestroyPrimitive.TotalUsed))]]` (or full
+    validity) so assignment destroys the old value before replacing `self`.
 
 ### Non-singleton place-set updates
 

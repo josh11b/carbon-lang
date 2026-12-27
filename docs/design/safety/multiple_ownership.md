@@ -117,10 +117,12 @@ class Core.Rc(
 
   impl as Core.DestroyPrimitive {
     where Effect(^self) = invalidate(^Q.any);
+    where ^Used = ^Q.(as T).(Core.DestroyPrimitive.TotalUsed);
     // Invalidates unowned references returned by `Deref` and anything `T`
     // transitively owns, but not `self.data` in surviving `Core.Rc` objects
     // because `^Q` is `owned`.
-    private fn Op(ref self: partial Self) invalidate(^Q.any);
+    private fn Op(ref self: partial Self)
+        invalidate(^Q.any) [[uses(self, ^Used)]];
   }
 
   impl forall [^S const of Self]

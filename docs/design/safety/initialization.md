@@ -251,10 +251,22 @@ composite categories:
         or be skipped when genuinely _definitely unformed_.
 
 -   **`Core.IsUnformed`**
-    (`require impls Core.UnformedInit; fn Op(self: Core.MaybeUnformed(Self)) -> bool;`):
+    (`require impls Core.UnformedInit; default let ^Used validity = ^self.any;
+    fn Op(self: Core.MaybeUnformed(Self)) -> bool [[uses(self, ^Used)]];`):
     Tests whether an object holds any unformed representation (normal or
-    hardened). Purity and returning `true` on every unformed representation and
-    `false` on every formed value are safety preconditions of `unsafe impl`.
+    hardened). Purity, honoring `^Used`, and returning `true` on every unformed
+    representation and `false` on every formed value are safety preconditions
+    of `unsafe impl`. Built-in `^A T*` binds `^Used = ^A` (comparing a freed
+    `poison` pointer against null and branching is undefined behavior), and
+    synthesized `Core.IsUnformed` for `Core.UnformedInvalid` unions
+    `Core.IsUnformed.Used` across all participating fields of both
+    `Core.UnformedInvalid.StructT` and `Core.UnformedHarden.StructT` (while
+    `Core.Box(T)` uses a custom `Core.IsUnformed` binding `^Used = ^none`
+    because its `StructT` inspects only owning `^Elt T*`, keeping
+    `IsUnformed.Used` disjoint from `T`'s external place sets and
+    `^Deallocator`). `Core.IsUnformed`-guarded destruction (including
+    recursively across member-wise composites' members) folds every invoked
+    `Core.IsUnformed.Used` into destruction validity.
     `Core.MaybeUnformed(T)` itself does **not** implement `Core.IsUnformed`
     (preventing `Core.Optional(Core.MaybeUnformed(T))` from conflating
     `.Some(unformed)` with `.None`); callers invoke
@@ -743,8 +755,8 @@ defaulted associated `Effect`):
     -   _Special cases:_ Non-movable (`!Core.Move`) types needing _maybe
         unformed_ assignment implement `Core.AssignUnformedWithPrimitive(U)`
         directly (arm 1). Built-in pointers `^A T*` get dedicated
-        `[[overwrites(^self, ^A)]]` arms with `Effect = ()` taking
-        `other: ^B T*` (`^B <= ^A`) across `Core.AssignWithPrimitive`,
+        `[[uses(self, ^none)]] [[overwrites(self)]]` arms with `Effect = ()`
+        taking `other: ^B T*` (`^B <= ^A`) across `Core.AssignWithPrimitive`,
         `Core.AssignUnformedWithPrimitive`, and
         `Core.AssignToUnformedWithPrimitive` so reassigning an invalidated
         _maybe unformed_ pointer succeeds.
@@ -762,7 +774,8 @@ defaulted associated `Effect`):
     `Core.MaybeUnformed(T) as Core.AssignWithPrimitive(U)` to
     `T as Core.AssignToUnformedWithPrimitive(U)` (covering both `val U` and
     move-only `var U`, with a prioritized first arm for
-    `Core.MaybeUnformed(^A T*)` carrying `[[overwrites(^self, ^A)]]`), without
+    `Core.MaybeUnformed(^A T*)` carrying
+    `[[uses(self, ^none)]] [[overwrites(self)]]`), without
     giving `Core.AssignWithPrimitive.Op` an `init(^self)` effect. This ensures
     checked-generic `=` on `Core.MaybeUnformed(T)` matches concrete `m = u;`
     whenever `T` satisfies `Core.AssignToUnformedWithPrimitive(U)` (taking
@@ -1002,19 +1015,23 @@ backing storage (such as `Core.Buf`, `Core.Optional` default storage, and
         non-destructible `T`. `Core` provides `Core.DestroyPrimitive` through
         a `final match_first` block:
         -   For `T: Core.UnformedInit & Core.TrivialDestroy`, the first arm has
-            a `"no_op"` runtime body while still emitting
-            `Effect(^self) = invalidate(^self.Elt.any)` so explicit
+            a `"no_op"` runtime body binding `^Used = ^none` while still
+            emitting `Effect(^self) = invalidate(^self.Elt.any)` so explicit
             `Core.StaticDestroy` and `Core.DynamicDestroyPrimitive` invalidate
             live `^self.Elt` handles.
         -   For `T: Core.UnformedInit & Core.DestroyPrimitive`, the fallback arm
             emits `invalidate(^self.Elt.any)` composed with
-            `T.TotalEffect(^self.Elt)`, propagating `T`'s destruction effects
+            `T.TotalEffect(^self.Elt)` and propagates
+            `^self.Elt.(Core.DestroyPrimitive.TotalUsed)` (unioned with every
+            `Core.IsUnformed.Used` invoked by `T`'s unformed-safe destruction,
+            including recursively across member-wise composites) in `^Used`,
+            propagating `T`'s destruction effects and validity requirements
             while satisfying `Core.Destroy` whenever `T` does because
             `^self.Elt.any <= ^self.owned.any`.
         -   `Core.MaybeUnformed(T)` explicitly implements `Core.TrivialDestroy`
             whenever `T: Core.UnformedInit & Core.TrivialDestroy` (including in
-            checked generics) and preserves `T`'s `[[ignores]]` contracts and
-            unformed-safe destruction rule.
+            checked generics) and preserves `T`'s unformed-safe destruction
+            rule.
     -   _Implicit conversion:_ `Core` provides a standalone
         `final impl forall [T: Core.Copy & Core.UnformedInit] T as Core.ImplicitAs(Core.MaybeUnformed(T))`,
         leaving identity `T as Core.ImplicitAs(T)` non-`final` because

@@ -464,13 +464,25 @@ carries `^Elts` as an unowned external place-set argument (using a provisional
 
 ```carbon
 interface BoxDeallocate {
-  unsafe fn Op[T: Core.DestroyPrimitive](p: T*)
-      effect(invalidate(^p->any) + T.TotalEffect(^*p));
+  require impls Core.Move & Core.TrivialDestroy;
+  default let ^Used validity = ^self.any;
+  unsafe fn Op[T: Core.DestroyPrimitive](self, p: T*)
+      effect(invalidate(^p->any) + T.TotalEffect(^*p))
+      [[uses(self, ^Used)]]
+      [[uses(*p, ^p->(Core.DestroyPrimitive.TotalUsed))]];
 }
 
 class Core.Box(T: Core.DestroyPrimitive,
                Dealloc: BoxDeallocate = DefaultBoxDeallocate) {
   disjoint owned ^Elt of T;
+  private var ptr: ^Elt T*;
+  // Zero-size empty fields (`DefaultBoxDeallocate`, `Deallocator(^Elts)`) add
+  // no size or padding, while also supporting stateful deallocators.
+  private var dealloc: Dealloc;
+  alias ^Deallocator = ^dealloc;
+  // `Core.DestroyPrimitive` binds:
+  //   `where ^Used = ^(Elt.(Core.DestroyPrimitive.TotalUsed),
+  //                   Deallocator.(BoxDeallocate.Used));`
   // ...
 }
 
@@ -480,8 +492,11 @@ class BumpArenaAllocator {
 
   class Deallocator(^A) {
     impl as BoxDeallocate {
-      unsafe fn Op[T: Core.DestroyPrimitive](p: T*)
-          effect(invalidate(^p->any) + T.TotalEffect(^*p)) {
+      where ^Used = ^A;
+      unsafe fn Op[T: Core.DestroyPrimitive](self, p: T*)
+          effect(invalidate(^p->any) + T.TotalEffect(^*p))
+          [[uses(self, ^Used)]]
+          [[uses(*p, ^p->(Core.DestroyPrimitive.TotalUsed))]] {
         unsafe Core.StaticDestroy(ref *p);
       }
     }
@@ -494,10 +509,11 @@ class BumpArenaAllocator {
 }
 ```
 
-Because `Deallocator(^Elts)` carries `^Elts` as an external place-set argument
-in the `Core.Box`'s type, calling `Reset` invalidates any surviving `Core.Box`
-from that arena, so the compiler rejects running its destructor afterward. For
-arena-backed `Core.Rc`, see
+Because `Deallocator(^Elts)` binds `^Used = ^Elts`, `Core.Box`'s `^TotalUsed`
+unions `T`'s `TotalUsed` with `^Elts`: destroying
+`box(^Obs Observer*, Deallocator(^Elts))` succeeds after `^Obs` is invalidated,
+while calling `Reset` invalidates `^Elts` so the compiler rejects running the
+box's destructor afterward. For arena-backed `Core.Rc`, see
 [multiple ownership future work](multiple_ownership.md#future-work).
 
 > **Open question:** How should an arena-backed `Core.Box` link its owned place

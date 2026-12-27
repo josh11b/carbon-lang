@@ -20,6 +20,7 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
     -   [Point-in-time invalidation and separate compilation](#point-in-time-invalidation-and-separate-compilation)
     -   [Relocation, destruction, and ownership transfers](#relocation-destruction-and-ownership-transfers)
 -   [Operations on objects with invalidated pointers](#operations-on-objects-with-invalidated-pointers)
+    -   [Compositional destructor validity (`^Used` and `^TotalUsed`)](#compositional-destructor-validity-used-and-totalused)
 -   [Preventing invalidation](#preventing-invalidation)
 -   [Runtime semantics of invalidated pointers](#runtime-semantics-of-invalidated-pointers)
 -   [Alternatives considered](#alternatives-considered)
@@ -140,7 +141,8 @@ fn ReassignOrDiscard() {
   // ✅ Reassigning overwrites `p2` without reading it, restoring validity.
   p2 = &items.Ref(0);
   Core.Print(*p2);
-  // ✅ `p1` leaves scope safely because pointer destruction ignores its target.
+  // ✅ `p1` leaves scope safely because pointer destruction requires no valid
+  // pointee (`^TotalUsed = ^none`).
 }
 ```
 
@@ -190,7 +192,20 @@ data declares an `invalidate(^A)` [safety effect](safety_effects.md):
     invalidates owning pointers or
     [`unsafe owned` place-set parameters](multiple_ownership.md#unsafe-owned-place-set-parameters)
     (such as `Core.Rc`'s `^Q`), so owners without invalidated unowned external
-    place-set arguments remain valid and can always run their destructors.
+    place-set arguments remain valid and can always run their destructors. Each
+    live binding or subobject `x` tracks a flow-sensitive set `Invalidated(x)`
+    of place sets on which it has been invalidated since creation or last valid
+    overwrite (unioned across control-flow joins and loop back-edges). When
+    `invalidate(^P)` invalidates an internal sibling pointer field of a class
+    (such as `s.p: ^s.b.Elt i32*`), it also records `^P` on live pointers,
+    references, and owners whose pointee or element type contains that class.
+-   A normal function (anything other than `Core.DestroyPrimitive.Op`) cannot
+    exit normally leaving any caller-reachable place (a `ref` parameter, a
+    dereferenceable pointer, view, or `Core.Rc` target, an owned subobject
+    thereof, or a global) with a newly invalidated internal sibling pointer;
+    methods that invalidate a sibling field's owned storage must repair or
+    clear internal pointers into it before returning so callers behind generics
+    or encapsulation never observe an invalidated subobject.
 -   It does not apply to the return value of the function emitting the effect.
 -   Invalidating or ending the lifetime of a `shared` place is a compile-time
     error (see
@@ -253,44 +268,124 @@ Different mutations invalidate different scopes of owned data (see
 
 ## Operations on objects with invalidated pointers
 
-By default, the compiler rejects any method call -- including a non-trivial
-destructor -- on an object whose unowned external place-set argument has been
-invalidated. An [arena](single_ownership.md#arenas) returning
-`box(T, Deallocator(^Elts))` relies on this default: each box must be
-destroyed before `Reset`, and the compiler rejects destroying any box that
-outlives `Reset`.
+By default, every parameter of a function or method (and every custom
+destructor) requires _full validity_: every unowned pointer, reference, and
+unowned external place-set argument in the argument's type and subobjects must
+be valid (`Invalidated(arg)` empty). An
+[arena](single_ownership.md#arenas) returning `box(T, Deallocator(^Elts))`
+relies on this default: each box must be destroyed before `Reset`, and the
+compiler rejects destroying any box that outlives `Reset`.
 
-Individual methods still need a way to opt into running on an object after one
-of its external place-set arguments is invalidated. Common cases include
-reassigning an invalidated pointer, destroying a trivially destructible pointer,
-and replacing a local wrapper that owns a string alongside an invalidated
-pointer into a buffer (where replacing the wrapper destroys the old string
-without reading the invalidated pointer). Provisional method annotations using
-placeholder `[[`...`]]` syntax express these contracts:
+Individual operations opt into running on partially or fully invalidated
+arguments through two orthogonal provisional contracts (`[[`...`]]` syntax is
+provisional):
 
--   `[[overwrites(^self, ^A)]]` guarantees that every control path overwrites
-    all pointers in `^self` targeting `^A` without reading them first. The
-    method may run when only `^A` in `self` has been invalidated (not when other
-    arguments such as `rhs` are invalidated), restoring a singleton `^self` to
-    valid afterward and replacing rather than widening a flow-sensitive local's
-    place set.
--   `[[ignores(^A)]]` guarantees that the method never reads pointers targeting
-    `^A`, so it may run even after `^A` is invalidated.
+-   **Entry validity precondition `[[uses(x, ^U)]]`:** Narrows parameter `x`'s
+    required-valid places to a qualifier-agnostic _validity set_ `^U` (covering
+    both non-`shared` and `shared` constituents without qualifier conflict,
+    like `invalidate(^P.any)`, and forbidden in pointer, reference, or return
+    types; `[[uses(*p, ^U)]]` narrows only the pointee of a valid pointer `p`).
+    -   _Call-site check:_ Allowed iff `Invalidated(arg)` does not overlap `^U`,
+        checked independently per parameter. Any call-site argument
+        materialization (`Core.Move.Op`, `Core.Copy.Op`, or
+        `Core.ImplicitAsPrimitive.Convert`) must satisfy its own validity
+        precondition first, so only direct `ref` bindings, non-copying `val`
+        bindings, or built-in bitwise-copying `val` bindings pass an
+        invalidated argument into `[[uses]]`.
+    -   _Body check (entry invalidation):_ At function entry, every unowned
+        pointer, reference, and unowned external place-set argument inside `x`
+        (whether an external parameter of `x`'s type, an erased external place
+        set of a type parameter, or an internal sibling pointer such as
+        `^self.b.Elt`) whose place set is not contained in `^U` starts
+        invalidated. Owners themselves stay valid unless they carry an unowned
+        external place set outside `^U`. Normal flow checking then blocks every
+        dereference, read, copy, `Core.Move`, return, out-parameter store,
+        swap, non-narrowing closure capture, address-of (`&expr`), reference
+        binding (`let ref r = expr;`), and `==` / `<` comparison on invalidated
+        subobjects (preventing LLVM `poison`-branch UB), while allowing reads
+        of valid sibling fields or owners, reassignment through
+        `[[overwrites]]`, and calls to functions whose `[[uses]]` permits the
+        invalidated state.
+    -   _Constraints and interfaces:_ `[[uses]]` is constraint-only (it does
+        not promote implicit `^A`) and contravariant on input preconditions
+        (`impl.U <= interface.U` and `override.U <= base.U`).
+-   **Output overwrite guarantee `[[overwrites(x)]]`:** Applies to a mutable
+    `ref x` parameter (guarantee polarity on interfaces: every `impl` must
+    satisfy an interface's `[[overwrites]]` and may add it). On every normal
+    return path, the callee must overwrite `x` so no subobject of `x` remains
+    invalidated on exit. At call sites, `[[overwrites(x)]]` clears
+    `Invalidated(arg)` only when `^arg` is a statically known singleton place
+    (non-singleton `ref` targets such as `^(p1, p2) ref` stay invalidated). On
+    flow-sensitive locals,
+    it replaces rather than widens the local's place set only when `^arg` is a
+    singleton disjoint from every other writable parameter in the call (see
+    [flow-sensitive local assignment and overwrite contracts](alias_tracking.md#flow-sensitive-local-assignment-and-overwrite-contracts)).
 
-Built-in pointer types `^A T*` use `[[overwrites(^self, ^A)]]` on assignment and
-`[[ignores(^A)]]` on destruction. Valid owning types need a separate, weaker
-overwrite-after-destroy contract so assignment can replace a flow-sensitive
-place set after destroying the old value (see
-[flow-sensitive local assignment and overwrite contracts](alias_tracking.md#flow-sensitive-local-assignment-and-overwrite-contracts)).
+Composing `[[uses]]` and `[[overwrites]]` orthogonally handles both built-in
+pointers and owning types:
 
-> **Open question:** What mechanism and syntax should let a method opt into
-> running on a parameter with an invalidated place-set argument? Candidates
-> include method annotations such as `[[ignores(^A)]]` and
-> `[[overwrites(^self, ^A)]]`, an `out` parameter mode, or a
-> `Core.MaybeInvalid(T)` wrapper type paired with an effect like `init` for
-> validity. Method annotations like `[[overwrites]]` handle structs where only
-> one of several pointers was invalidated more directly than wrapping the whole
-> struct.
+-   Built-in `^A T*` assignment uses
+    `[[uses(self, ^none)]] [[overwrites(self)]]` to overwrite an invalidated
+    pointer without reading it (restoring validity and replacing a singleton
+    flow-sensitive pointer's place set).
+-   Owning-type assignment (such as `Core.Box(T)`) pairs `[[overwrites(self)]]`
+    with `[[uses(self, ^self.(Core.DestroyPrimitive.TotalUsed))]]` (or full
+    validity) so assignment destroys the old value before overwriting `self`.
+-   Non-reading accessors such as `Core.Slice.Size(self)` and
+    `Core.Buf.Size(self)` use `[[uses(self, ^none)]]`.
+
+### Compositional destructor validity (`^Used` and `^TotalUsed`)
+
+Destruction uses the same `[[uses]]` mechanism parameterized by monotonic
+associated validity sets on `Core.DestroyPrimitive`, `Core.SubobjectDestroy`,
+and `Core.DynamicDestroyPrimitive`:
+
+-   `Core.SubobjectDestroy` synthesizes `let ^SubobjectUsed validity;` as the
+    union of every field's and base's `TotalUsed` (checking reverse-order
+    teardown so destroying a later field or base does not add an invalidation
+    to `Invalidated(f)` overlapping an earlier field's or base's `TotalUsed`)
+    and runs `Op` with `[[uses(self, ^SubobjectUsed)]]`.
+-   `Core.DestroyPrimitive` declares `default let ^Used validity = ^self.any;`
+    (evaluating to full validity of `self` for custom `Op` destructors such as
+    `StrictObserverList`, `SharedReader`, and non-trivial C++ destructors),
+    `final let ^TotalUsed validity = ^(Used,
+    self.(Core.SubobjectDestroy.SubobjectUsed));` (preventing any custom `Op`
+    from bypassing a subobject's `TotalUsed`), and runs `Op` with
+    `[[uses(self, ^Used)]]`. Compiler-generated `"no_op"` `impl`s, built-in
+    `^A T*`, and `Core.TrivialDestroy` bind `^Used = ^none` (so plain wrappers
+    and `ObserverList` with no custom `Op` automatically get `TotalUsed =
+    ^none`), while `Core.Destroy` leaves `.TotalUsed` unconstrained so everyday
+    checked generics stay boilerplate-free. On normal exit of a custom
+    `Core.DestroyPrimitive.Op`, for every field or base `f`, no invalidation
+    newly added to `Invalidated(f)` during `Op` (ignoring entry invalidation
+    from `^Used`) may overlap `f`'s `TotalUsed`.
+-   `Core.DynamicDestroyPrimitive` declares an upper-bounded
+    `let ^TotalUsed validity;` (`Derived.TotalUsed <= Base.TotalUsed`), copying
+    `Core.DestroyPrimitive.TotalUsed` for `final` types and defaulting to full
+    validity of `self` on `base` and `abstract` classes.
+-   Generic containers propagate `TotalUsed` monotonically by union: `Core.Buf`,
+    `Core.HeapArray`, `Core.UnsafeHeapArray`, `RingBuffer`, `Core.Optional`,
+    and `Core.MaybeUnformed` propagate their element `TotalUsed` (with
+    `Core.Optional` and `Core.MaybeUnformed` giving `Core.TrivialDestroy`
+    elements a `"no_op"` `^Used = ^none` arm); `Core.Rc` and `Core.Arc`
+    propagate `^Q.(as T).(Core.DestroyPrimitive.TotalUsed)`; and
+    `Core.Box(T, Dealloc)` unions `^Elt.(Core.DestroyPrimitive.TotalUsed)` with
+    `^self.Deallocator.(BoxDeallocate.Used)` so an arena-backed
+    `box(^Obs Observer*, Deallocator(^arena.Elts))` permits teardown after
+    `^Obs` is invalidated while rejecting teardown after `arena.Reset()`.
+-   **Runtime `poison`-niche boundary:** Because branching on a comparison of
+    an invalidated (`poison`) pointer is undefined behavior, `Core.Optional`
+    (and multi-alternative sum types) must never pack its discriminant into an
+    unowned pointer niche of a non-trivially-destructible type (preserving
+    place-set-independent layout: trivially destructible `Core.Optional(^A T*)`
+    uses a `"no_op"` destructor and owning niches such as `Core.Box.ptr` stay
+    valid). Similarly, `Core.IsUnformed` declares `default let ^Used validity =
+    ^self.any;` (`^A T*` binds `^A`), and `Core.IsUnformed`-guarded destruction
+    (including recursively across member-wise composites) folds every invoked
+    `Core.IsUnformed.Used` into destruction validity.
+
+> **Open question:** What final surface syntax should replace the provisional
+> `[[uses(x, ^U)]]`, `[[overwrites(x)]]`, and `let ^Used validity;` spellings?
 
 ## Preventing invalidation
 

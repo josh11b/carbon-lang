@@ -213,11 +213,11 @@ reference parameter-named place sets without cluttering the parameter list.
 -   Declaration modifiers: `guarded(<path>) var` marks a local, member, or
     global variable as guarded by the named lock object (see
     [guarded variables](data_race_safety.md#corethreadguard-coremutex-and-guarded-variables)).
--   Invalidated-object opt-in contracts: by default the compiler rejects method
-    calls on an invalidated object; provisional annotations
-    `[[overwrites(^self, ^A)]]` and `[[ignores(^A)]]` opt specific operations
-    (such as pointer assignment and destruction) into running after `^A` is
-    invalidated (see
+-   Invalidated-object opt-in contracts: by default every parameter requires
+    full validity; provisional annotations `[[uses(x, ^U)]]` (and associated
+    validity sets `^Used` / `^TotalUsed` on destruction) narrow entry validity
+    to `^U`, while orthogonal `[[overwrites(x)]]` guarantees overwriting `x`
+    with valid values on every normal exit path (see
     [operations on objects with invalidated pointers](temporal_safety.md#operations-on-objects-with-invalidated-pointers)
     and
     [overwrite contracts](alias_tracking.md#flow-sensitive-local-assignment-and-overwrite-contracts)).

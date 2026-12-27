@@ -936,6 +936,10 @@ separate) and never filters constituents by type:
     always-const.
 -   **Invalidation effects (`invalidate(^P.any)`):** cover all reachable mutable
     and `shared` owners without qualifier conflict.
+-   **Validity sets (`[[uses]]` and destruction `^Used` / `^TotalUsed`):**
+    cover all reachable non-`shared` and `shared` constituents without
+    qualifier conflict, and are usable only in validity positions (never in
+    pointer, reference, or return types).
 
 If qualifier narrowing leaves a return place set empty (for example,
 `fn Bad(s: Core.Str()) -> RingQueue(char)` or `fn Bad(s: Core.Str()) -> ref
@@ -950,14 +954,16 @@ Explicitly named external place sets of concrete typed places stay out of
 `^x.any` in signatures where they already have names. By contrast, when a
 generic signature erases a concrete type behind a symbolic type parameter `T`,
 `^x.any` includes `x`'s erased external place sets; instantiating `T` with a
-concrete type substitutes that concrete type's external place sets (preserving
-each constituent's `(mutability, shared)` qualifier) into `^x.any` before
-evaluating return qualifier narrowing, deep non-overlap, value-borrow
-exclusion, or `invalidate(^x.any)`. This lets checked generic code return
-pointers obtained from interface methods soundly while keeping concrete
-`^s.any` separate from explicitly named external parameters, and lets
-operations such as `Core.Rc`'s `invalidate(^Q.any)` cover external owners
-mutated by a payload's destructor (for inheritance in `^x.any`, see
+concrete type substitutes every unowned external place-set argument occurring
+anywhere in that concrete type's structure (top-level place-set parameters,
+nested type arguments such as `Wrap(^A i32*)` or `Core.Buf(^A i32*)`, tuples,
+structs, and arrays -- preserving each constituent's `(mutability, shared)`
+qualifier) into `^x.any` before evaluating return qualifier narrowing, deep
+non-overlap, value-borrow exclusion, or `invalidate(^x.any)`. This lets checked
+generic code return pointers obtained from interface methods soundly while
+keeping concrete `^s.any` separate from explicitly named external parameters,
+and lets operations such as `Core.Rc`'s `invalidate(^Q.any)` cover external
+owners mutated by a payload's destructor (for inheritance in `^x.any`, see
 [base-class place-set parameters](inheritance.md#base-class-place-set-parameters)):
 
 ```carbon
@@ -1626,6 +1632,17 @@ preserving qualifier containment:
 
 A class can expose private fields or owned place sets to satisfy an associated
 place set using a public `alias` or a forward-declared member place set.
+
+Interfaces that parameterize entry-validity preconditions (such as destruction
+and deallocation) can also declare qualifier-agnostic _validity-set_ associated
+constants using provisional `let ^<id> validity;` syntax (supporting `default`
+and `final` bindings). Unlike access-qualified associated place sets, validity
+sets cover both non-`shared` and `shared` constituents without qualifier
+conflict, permit unioning non-`shared` and `shared` place sets, and cannot
+appear in pointer, reference, or return types. Defaulting a validity set to
+`^self.any` on an interface's symbolic `Self` denotes _full validity_ of
+`self`, substituting every explicit and nested unowned external place-set
+argument of the concrete implementing type alongside `^self.any`.
 
 > **Open questions:**
 >
