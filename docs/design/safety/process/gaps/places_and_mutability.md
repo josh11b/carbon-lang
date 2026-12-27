@@ -69,7 +69,7 @@ fn BypassLock[P: Core.IndirectDeref where .Result = SyncState](p: P) {
 }
 
 var p: const ^x i32* = &x;        ClobberIndirect(p);  // Strips `const`.
-var s: Core.Str(^eternal) = "hi"; ClobberIdx(ref s);   // Mutates string literal.
+var s: Core.Str() = "hi";         ClobberIdx(ref s);   // Mutates string literal.
 var a: Core.Arc(i32) = .Make(0);  ClobberIndirect(a);  // Strips `shared` -> race.
 var m: Core.Arc(SyncState) = ...; BypassLock(m);       // Bypasses mutex.
 ```

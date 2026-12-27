@@ -35,7 +35,6 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
     -   [Terse `=>` returns](#terse--returns)
     -   [Special return place sets](#special-return-place-sets)
         -   [`^any`](#any)
-        -   [`^eternal`](#eternal)
         -   [`^return`](#return)
         -   [Existential return place sets](#existential-return-place-sets)
 -   [Place-set shortcuts](#place-set-shortcuts)
@@ -476,7 +475,7 @@ place-postfix        ::= ('.' | '->') path-segment
 path-root            ::= identifier | 'self' | 'Self' | 'base'
                        | 'Core' | 'Cpp' | 'package'
                        | 'default' | 'any' | 'none' | 'return'
-                       | 'eternal' | 'unsafe'
+                       | 'unsafe'
 word-segment         ::= identifier | 'base' | 'any' | 'owned'
 path-segment         ::= word-segment | integer-literal
 place-expr-list      ::= place-item (',' place-item)* ','?
@@ -536,8 +535,8 @@ projection-path      ::= word-segment (('.' | '->') path-segment)*
     while accessing a member or projection on a pointee writes `^p->any` or
     `^p->Elts` (equivalent to `^(*p).any` or `^(*p).Elts`).
 -   **Global keywords (no contextual keywords):** Special roots (`any`, `none`,
-    `eternal`, alongside existing `default`, `return`, `unsafe`) and special
-    projections (`any`, `owned`) are global keywords, preserving
+    alongside existing `default`, `return`, `unsafe`) and special projections
+    (`any`, `owned`) are global keywords, preserving
     [raw identifiers](/docs/design/lexical_conventions/words.md#raw-identifiers)
     uniformly. Special projections resolve only inside `^` expressions,
     preventing local variables or struct fields from silently shadowing `^any`
@@ -627,7 +626,11 @@ class Core.View(^Elt const of T: type);
 of code (matching C++ experience with `std::string_view`), whereas `Core.Slice`
 is const-preserving and defaults to mutable so mutable views work smoothly when
 migrating from C++ (matching C++ `std::span`, while Carbon already uses values
-for immutable cases).
+for immutable cases). Read-only static storage such as string literals is never
+invalidated and satisfies a deduced or omitted always-const `Core.Str` place-set
+argument (for example, `var s: Core.Str() = "hi";` or passing `"hi"` to
+`fn Print(s: Core.Str())`); explicit surface naming for never-invalidated static
+storage is left to [Future work](#future-work).
 
 In contexts with a default place set, an explicit place-set argument is optional
 when every later parameter is optional and the argument need not supply a type:
@@ -1128,7 +1131,7 @@ fn BadVar(var x: i32) => x;
 
 ### Special return place sets
 
-Four additional forms handle return relationships beyond `^default.any`:
+Three additional forms handle return relationships beyond `^default.any`:
 
 #### `^any`
 
@@ -1144,13 +1147,6 @@ passing a value disjoint from `ref` parameters can rely on a `ref` return not
 referencing that value without annotating value parameters (unsafe code
 returning a reference to a value parameter must write something explicit such as
 `^(any, x)`).
-
-#### `^eternal`
-
-`^eternal` (analogous to Rust's `'static`) would contain objects that are never
-mutated or invalidated, such as global `let` backing storage, string literals,
-and possibly immutable leaked objects. Because places in `^eternal` are never
-invalidated, `const ^any` could include `^eternal`.
 
 #### `^return`
 
@@ -1171,7 +1167,8 @@ F() -> ^A i32*`) is illegal.
 > **Open questions:** How should `^return` name components of multi-part returns
 > (for example, `^return.0` or `^return.x`)? What concrete syntax should
 > existential return place sets use, and are they also needed for pointers to
-> private globals beyond `^eternal` and public place-set aliases?
+> private globals beyond public place-set aliases (or a future static/eternal
+> place set; see [Future work](#future-work))?
 
 ## Place-set shortcuts
 
@@ -1551,13 +1548,13 @@ as permissive as `^self.any`'s public mutability, and must not bind a non-`share
 associated place set (mutable, const-preserving, or always-const) to a `shared`
 place set (such as `Core.Arc`'s `shared ^Q`). Binding a const-preserving `let
 ^B` to an always-const place set not visible as `const` in `Self`'s public
-signature (such as `const ^self.Sum`, a `Core.CppCompat.Const(T)` field, or a
-private `^eternal` field) is rejected and requires `let ^B const`; binding to a
-const-preserving external parameter of `Self` (such as `Core.Slice(^A i32)`'s
-`^A`) remains valid because `^A` is visible in `Self`'s public signature and
-included in `^self.any` at instantiation. A class can expose private fields or
-owned place sets to satisfy an associated place set using a public `alias` or a
-forward-declared member place set.
+signature (such as `const ^self.Sum` or a `Core.CppCompat.Const(T)` field) is
+rejected and requires `let ^B const`; binding to a const-preserving external
+parameter of `Self` (such as `Core.Slice(^A i32)`'s `^A`) remains valid because
+`^A` is visible in `Self`'s public signature and included in `^self.any` at
+instantiation. A class can expose private fields or owned place sets to satisfy
+an associated place set using a public `alias` or a forward-declared member
+place set.
 
 > **Open questions:**
 >
@@ -1573,9 +1570,7 @@ forward-declared member place set.
 >     `Core.Slice(^A)`, where `^A` may stay mutable when `self` is `const`)
 >     compared to owners
 >     (such as `buf(T)`, where `^self.Elts` follows `self`'s mutability)?
-> 3.  Should an `impl` be able to bind an associated place set to `^eternal` (or
->     should `const ^self.any` include `^eternal`)?
-> 4.  What concrete syntax should we use for receiver projection
+> 3.  What concrete syntax should we use for receiver projection
 >     (`^x.(I.Elts)` versus `^x.Elts`), `impl` binding (`^self.Elts` versus
 >     `^Self.Elts`), generic `where` constraints
 >     (`T: Container where .^Elts <= ^A`), and `dyn` compatibility?
@@ -1802,6 +1797,24 @@ appends to the place set rather than replacing it (see
     place-set arguments while leaving the rest flow-sensitive.
 -   We may add place-set equality constraints `[[^A == ^B]]` so signatures can
     name compound expressions such as `^(B.C, E, F.G)` concisely.
+-   An eternal place set (provisional `^eternal`, analogous to Rust's
+    `'static`, adopting whatever special-root syntax
+    [#8347](https://github.com/carbon-language/carbon-lang/issues/8347)
+    settles) could explicitly name objects that are never invalidated or
+    destroyed -- such as global `let` backing storage, string literals returned
+    from functions, `shared` globals, leaked objects, and Rust `&'static`
+    references. Two models remain open alongside `shared` globals and Rust
+    interoperability: (1) distinct `const ^eternal` (pure immutable) and
+    `shared ^eternal` (synchronized interior-mutable) forms, or (2) unifying
+    `^eternal` under `shared` (`shared ^eternal`) together with a
+    deep-immutability rule (types containing no `guarded` fields, no interior
+    mutability, and no non-`shared` pointers, external place sets, or
+    multiple-ownership handles such as `Core.Rc`) that permits a one-way
+    conversion from a `shared` place set to always-const while preserving
+    `shared` exclusivity and invalidation. Whether an `impl` may bind an
+    associated place set to `^eternal` (or whether `const ^any` /
+    `const ^self.any` may widen to include immutable eternal storage) also
+    remains open.
 -   Public terse `=>` methods returning private fields could widen private place
     sets to an enclosing public place set (such as a declared public member
     place set or `^self.any`) if a clear rule is found for disambiguating

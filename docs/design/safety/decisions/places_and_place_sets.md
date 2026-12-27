@@ -634,7 +634,9 @@ questions remain open in
     `disjoint` or `owned` guarantees on associated place sets.
 2.  Modifier placement (`safety_33`) and const-preserving interaction with
     `const ref self` versus `ref self` for views versus owners.
-3.  Whether an `impl` may bind an associated place set to `^eternal`.
+3.  Whether an `impl` may bind an associated place set to `^eternal`
+    _(postponed out of Layer 1 on `2026-12-27`, `josh11b`, into
+    [places.md#future-work](../places.md#future-work))_.
 4.  Exact surface syntax for receiver projection, `impl` binding, generic
     `where` constraints, and `dyn` compatibility.
 
@@ -887,23 +889,28 @@ discussions refined the grammar and keyword rules in
 -   **Single namespace (`2026-12-14`):** Introducing `^A` reserves `A` in that
     lexical scope as a notional reference valid only inside `^` expressions (not
     in `typeof(A)` or value expressions).
--   **Global keywords (`2026-12-14`, updated `2026-12-18`):** Special place-set
-    roots (`any`, `none`, `eternal`) and special projections (`any`, `owned`)
-    are global keywords rather than contextual keywords -- consistent with
-    Carbon's rule against contextual keywords -- resolving as projections only
-    inside `^` while leaving ordinary member lookup (with `r#` raw identifiers
-    for colliding names) untouched outside `^`. On `2026-12-18`, `.fields`,
-    `.erased_external`, and `.mutable` were dropped from surface syntax to keep
-    the language smaller and simpler until a demonstrated need arises: `.fields`
-    was unused outside spec prose (`^x` already overlaps all fields of `x`,
-    classes can declare named place sets for private fields, and requiring a
-    return to be an inline field rather than owned storage such as `Core.Box`
-    leaks an implementation detail into method contracts), `.erased_external`
-    had no practical surface-code use (erased external place sets remain part of
-    `^x.any` and deep non-overlap semantics), and `.mutable` had no code or
-    diagnostic uses because mutating effects (`invalidate`, `mix`) already
-    filter to mutable owners automatically (note `mutable` remains a candidate
-    keyword for place-set parameter and declaration modifiers).
+-   **Global keywords (`2026-12-14`, updated `2026-12-18`, `2026-12-27`):**
+    Special place-set roots (`any`, `none`, and initially `eternal`) and special
+    projections (`any`, `owned`) are global keywords rather than contextual
+    keywords -- consistent with Carbon's rule against contextual keywords --
+    resolving as projections only inside `^` while leaving ordinary member
+    lookup (with `r#` raw identifiers for colliding names) untouched outside
+    `^`. On `2026-12-18`, `.fields`, `.erased_external`, and `.mutable` were
+    dropped from surface syntax to keep the language smaller and simpler until a
+    demonstrated need arises: `.fields` was unused outside spec prose (`^x`
+    already overlaps all fields of `x`, classes can declare named place sets for
+    private fields, and requiring a return to be an inline field rather than
+    owned storage such as `Core.Box` leaks an implementation detail into method
+    contracts), `.erased_external` had no practical surface-code use (erased
+    external place sets remain part of `^x.any` and deep non-overlap semantics),
+    and `.mutable` had no code or diagnostic uses because mutating effects
+    (`invalidate`, `mix`) already filter to mutable owners automatically (note
+    `mutable` remains a candidate keyword for place-set parameter and
+    declaration modifiers). On `2026-12-27` (`josh11b`), `eternal` was postponed
+    out of Layer 1 (`P1`/`P3`) into
+    [places.md#future-work](../places.md#future-work) to settle alongside
+    `shared` globals and Rust interop (Gap `#49`), leaving `any` and `none` as
+    the new global special roots in `P1`.
 
 Open sub-questions: omitting the space before `^` (`const^A`), replacing `^` for
 bit-flip / bit-xor (pending
@@ -944,7 +951,8 @@ refinements above:
     showed that `any`, `none`, `eternal`, `fields`, `erased_external`, `owned`,
     and `mutable` were unreserved (`.fields`, `.erased_external`, and `.mutable`
     projections were subsequently dropped from surface syntax on `2026-12-18`,
-    while `mutable` remains a parameter/declaration modifier). Agent review
+    `eternal` was postponed out of Layer 1 on `2026-12-27`, and `mutable`
+    remains a parameter/declaration modifier). Agent review
     noted that allowing a local variable or struct field named `any` to shadow
     `^any` or `.any` inside `^` is a soundness hazard (silently narrowing
     `invalidate(^x.any)`), and flagged notional `A` escaping into `typeof(A)` or
@@ -1905,7 +1913,10 @@ invariant positions) differ for return exclusions; whether explicit `const` on a
 `val` return should be invalid (`safety_32` states it should not be written);
 naming return place sets for effects (`^return` from `safety_39` versus
 return-only deduced place sets); and undecided `^eternal` (and whether
-`const ^any` includes `^eternal`).
+`const ^any` includes `^eternal` -- postponed out of Layer 1 on `2026-12-27`
+[`josh11b`] into [places.md#future-work](../places.md#future-work), leaving
+read-only static storage such as string literals to satisfy deduced or omitted
+always-const `Core.Str` place-set arguments without a surface `^eternal` root).
 
 ### Agent analysis
 
@@ -1928,6 +1939,17 @@ call-site substitution of erased external place sets (preserving per-constituent
 [places.md](../places.md#erased-external-place-sets-and-xany),
 [type_erasure.md](../type_erasure.md#checked-generic-bodies), and
 [alias_tracking.md](../alias_tracking.md#deep-versus-shallow-non-overlap).
+
+On `2026-12-27`, agent analysis for postponing `^eternal` (moving Gap `#49` off
+Tier 1 to Tier 3 for `P17`/`P18`/`P20`) documented two open Layer 3-4 options in
+Gap `#49`: (a) split `const ^eternal` / `shared ^eternal` versus (b) unifying
+`^eternal` under `shared ^eternal` paired with a deep-immutability rule (types
+containing no `guarded` fields, no interior mutability such as
+`Core.UnsafeCell`/`Core.Atomic`/`Core.Mutex`, and no non-`shared` pointers,
+external place sets, or `Core.Rc`) permitting a one-way conversion from a
+`shared` place set to always-const while preserving `shared` exclusivity and
+invalidation (coupled to Gaps `#8`, `#15`, `#16`, `#42`, `#59`, `#66`, and
+`#78`).
 
 ## Qualifier-only narrowing on `^default` and `.any` (no type-based filtering)
 

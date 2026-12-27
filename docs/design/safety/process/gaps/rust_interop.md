@@ -524,7 +524,7 @@ lowering that does not turn unwinding into undefined behavior.
 **Affected docs:**
 [rust_interop.md](../../rust_interop.md#shared-references-t),
 [places.md](../../places.md#defaultany-and-return-exclusions),
-[places.md](../../places.md#eternal).
+[places.md](../../places.md#future-work).
 
 Two contradictions arise around Rust `'static` references and Carbon `^eternal`:
 
@@ -544,22 +544,28 @@ Two contradictions arise around Rust `'static` references and Carbon `^eternal`:
     variable causes stack use-after-free and Rust `readonly` UB in safe code.
 
 2.  **`&'static` interior-mutable returns contradict `^eternal`:**
-    [places.md](../../places.md#eternal) defines `^eternal` as pointing to
-    memory _"never mutated or invalidated"_ and suggests `const ^any` could
+    Early sketches (now postponed out of Layer 1 into
+    [places.md](../../places.md#future-work)) defined `^eternal` as pointing to
+    memory _"never mutated or invalidated"_ and suggested `const ^any` could
     include `^eternal`. Safe Rust `pub fn get_counter() -> &'static AtomicI32`
     has zero parameters (empty `^default`, rejected by
     [places.md](../../places.md#defaultany-and-return-exclusions)) and is
     interior-mutable, contradicting "never mutated".
 
 **What to resolve:** Map `'static` Rust inputs to permanent lifetime effects
-without breaking `&'static mut T` or `!Sync` types, and define `^eternal` so it
-supports both pure-immutable literals (`Core.Str(^eternal)`) and synchronized
-interior-mutable statics (`&'static AtomicI32`, Carbon globals).
+without breaking `&'static mut T` or `!Sync` types, and design `^eternal`
+alongside `P17`/`P18` `shared` globals and `P20` Rust interop so it supports
+both pure-immutable literals (`Core.Str`) and synchronized interior-mutable
+statics (`&'static AtomicI32`, Carbon globals). (Layer 1 no longer introduces
+`^eternal`; read-only static storage such as string literals satisfies a deduced
+or omitted always-const `Core.Str` place-set argument without a surface
+`^eternal` root.)
 
 **Possible solution(s) [Clear direction with open choices]:**
 
--   **Split `^eternal` into two qualified forms:** Define `^eternal` as the
-    lifetime property ("never invalidated or destroyed") with two qualifiers:
+-   **Option A -- Split `^eternal` into two qualified forms:** Define `^eternal`
+    as the lifetime property ("never invalidated or destroyed") with two
+    qualifiers:
     1.  `shared ^eternal` for `T: Sync` Rust `&'static T` returns, Carbon
         `shared` globals, and synchronized leaks. `shared ^eternal` must **not**
         convert to non-`shared` `const ^any`, or `guarded` fields inside a
@@ -572,6 +578,42 @@ interior-mutable statics (`&'static AtomicI32`, Carbon globals).
         non-overlap); instead allow `const ^eternal` explicitly in
         associated-place bounds (`<= ^(self.any, const eternal)`, excluding
         `shared ^eternal`).
+-   **Option B -- Unify `^eternal` as `shared ^eternal` plus a deep
+    immutability (`Freeze`) rule:** Define `^eternal` inherently as `shared`
+    (`shared ^eternal`, aligning with `shared` globals and `safety_43`'s
+    future-work note in
+    [data_race_safety.md](../../data_race_safety.md#future-work) and
+    [decisions/threads.md](../../decisions/threads.md#default-unnamed-place-set-for-shared-place-sets)),
+    paired with a deep-immutability rule allowing a **one-way conversion** from
+    a `shared` place set to always-const -- while preserving `shared`
+    exclusivity against mutable aliases and preserving invalidation (such as
+    `Core.Arc` destruction and Gap `#59` `Unlock()` invalidation) -- when the
+    target type contains no `guarded` fields, no interior mutability
+    (`Core.UnsafeCell`, `Core.Atomic`, `Core.Mutex`), and no non-`shared`
+    pointers, non-`shared` external place sets, or `Core.Rc` (matching
+    `safety_43`'s "neither pointers nor `guarded var`s" condition, or allowing
+    only `shared` pointers to deeply immutable targets; excluding non-`shared`
+    pointers/views is required because Carbon `const` is shallow while `shared`
+    is deep, so converting `shared ref Node(^A)` or `shared ref Core.Slice(^A)`
+    to `const ref` would allow unlocked mutation through `*n.p` or `s.Ref(0)`).
+    This unifies string literals, pure-immutable globals, dereferenced
+    `Core.Arc(i32)` payloads (`*a: shared ^Q ref i32`, distinct from the
+    atomic-refcounted `Core.Arc` handle itself), and `&'static T` while keeping
+    `shared ^eternal AtomicI32` and `guarded` structs strictly `shared`.
+    Settling Option B depends on four Layer 3-4 mechanisms (explaining why
+    `^eternal` stays deferred past Layer 1):
+    1.  Declaration-visible interior mutability (`Core.UnsafeCell`, Gap #8) so
+        deep immutability checks across separate compilation boundaries;
+    2.  Deep recursion across single-ownership boundaries (for example,
+        `Core.Box(SyncState)` and `Core.Buf(Core.AtomicInt)` must not qualify as
+        deeply immutable) as well as pointers, views, and handles (`Node(^A)`,
+        `Core.Slice(^A)`, `Core.Rc`, coupled to Gaps #15 and #16);
+    3.  Cluster 4 `shared` / `Core.DeepShared` and type-constraint decisions
+        with `danakj` (Gaps #15, #16, #59, #66, #78), including whether checked
+        generics (`fn F[T: type](shared ref x: T)`) require an explicit
+        deep-immutability constraint; and
+    4.  Global initialization/destruction rules (Gap #42) plus associated-place
+        and `const ^any` widening rules.
 -   **Map `&'static T` inputs by `Sync` and exclusivity:**
     1.  Map `T: Sync` Rust `&'static T` (and `'static`-bounded generic, struct,
         and closure inputs) to permanent unstructured `shared(^x)`. Reject or
@@ -582,11 +624,13 @@ interior-mutable statics (`&'static AtomicI32`, Carbon globals).
         through `&'static mut T`, causing data races and UB. `&'static mut T`
         requires permanent exclusive invalidation and non-destroyability,
         satisfiable only by leaked exclusive allocations.
--   **Open choices:** Support for `&'static mut T` and generic `T: 'static`,
-    coupling to `!Sync` handling (Gap #7), and whether generic returns accept
-    `^x.(I.B) = const ^eternal` by way of covariant conversion into `^x.any`
-    or require explicit `^(x.any, const eternal)`. Related to
-    Gaps #7, #8, #9, #15, #25, #27, #34, and #62.
+-   **Open choices:** Split `const`/`shared ^eternal` (Option A) versus unified
+    `shared ^eternal` + deep immutability (Option B), support for
+    `&'static mut T` and generic `T: 'static`, coupling to `!Sync` handling
+    (Gap #7), and whether generic returns accept immutable `^eternal` in
+    `^x.(I.B)` by way of covariant conversion into `^x.any` or require explicit
+    `^(x.any, const eternal)` / `^(x.any, shared eternal)`. Related to Gaps #7,
+    #8, #9, #15, #16, #25, #27, #34, #42, #59, #62, #66, and #78.
 
 ## 50. LLVM `poison` semantics for freed pointers contradicts safe Rust raw-pointer equality and Gap #13
 

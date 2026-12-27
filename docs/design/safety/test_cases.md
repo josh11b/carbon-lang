@@ -1877,8 +1877,8 @@ fn TestSliceAndRefAlwaysConstError[^E const](cs: Core.Slice(^E i32)) {
 // always-const external set and `Core.Arc`'s `shared` owned storage.
 fn Identity[T: type](ref x: T) -> ref T { return x; }
 
-fn TestIdentity(var s: Core.Str(^eternal)) {
-  let ref rs: Core.Str(^eternal) = Identity(ref s);  // ✅ Mutable `ref`.
+fn TestIdentity[^E const](var s: Core.Str(^E)) {
+  let ref rs: Core.Str(^E) = Identity(ref s);  // ✅ Mutable `ref`.
 
   var a: Core.Arc(i32) = .Make(1);
   let ref ra: Core.Arc(i32) = Identity(ref a);  // ✅ Mutable `ref`.
@@ -1897,9 +1897,9 @@ fn BadStrRef(s: Core.Str()) -> ref char { return s[0]; }
 
 // Value parameter `x: T` does not block `^default` from selecting mutable.
 fn GenericUse[T: type](x: T, ref y: i32) -> ref i32 { return y; }
-fn TestGenericUse(s: Core.Str(^eternal)) {
+fn TestGenericUse[^E const](s: Core.Str(^E)) {
   var m: i32 = 1;
-  // ✅ Even with always-const `Core.Str(^eternal)` as `T`, `-> ref i32` stays mutable.
+  // ✅ Even with always-const `Core.Str(^E)` as `T`, `-> ref i32` stays mutable.
   let ref r: i32 = GenericUse(s, ref m);
   r += 1;
 }
