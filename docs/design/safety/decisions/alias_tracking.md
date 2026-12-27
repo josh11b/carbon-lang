@@ -633,6 +633,103 @@ post-`P13` variance plan:
     on `base`/`abstract` classes and `dyn` interfaces or verify every derived
     class / `dyn` implementation's fields and forbid `extend unsafe base`.
 
+## Parameter-only covariant slot deduction without `impl`-head back-propagation
+
+-   **Status:** decided _(`2026-12-27`, awaiting specification propagation)_
+-   **Units:** [safety_30](../units/safety_30_points-to_and_aliasing.md),
+    [safety_33](../units/safety_33_place_set_parameter_declarations.md)
+-   **Related:**
+    [alias_tracking.md#two-pass-place-set-deduction](../alias_tracking.md#two-pass-place-set-deduction),
+    [alias_tracking.md#impl-selection-and-coreimplicitas](../alias_tracking.md#impl-selection-and-coreimplicitas),
+    [places.md#type-equality](../places.md#type-equality),
+    [erasure_and_polymorphism.md#erasing-place-set-parameters-before-lowering-versus-checked-generic-specialization](erasure_and_polymorphism.md#erasing-place-set-parameters-before-lowering-versus-checked-generic-specialization)
+
+### Problem
+
+`safety_30` illustrated `fn FSwap[U: type, T: SwapWith(U)](p: T, q: U) -> (T,
+U)` widening `pa: ^a i32*` and `pb: ^b i32*` to `T = U = ^(a, b) i32*` to match
+`impl forall [^A] ^A i32* as SwapWith(^A i32*)`, alongside `DeduceSame[T:
+type](p: T, q: T)` unifying two pointer arguments of the same `T`. Should
+Carbon push covariant widening from selected `impl` headers back into distinct
+generic type parameters `T` and `U`, or restrict covariant pointer-slot
+deduction to the called function's own parameter list and `[[^A <= ^B]]`
+constraints?
+
+### Options considered
+
+1.  **Parameter-only covariant slot deduction — no `impl`-head back-propagation
+    (Option 2)** (`2026-12-27`, `josh11b`, adopted):
+    -   Run two-pass covariant/invariant pointer-slot deduction and `[[^A <=
+        ^B]]` closure strictly over the called function's own parameter list
+        and constraints (`DeduceSame(pa, pb)`, `Min(pa, pb)`, `Swap(ref p1,
+        ref p2)`, `fn F[^A](p: ^A i32*, q: ^A i32*)`), finalizing `T` and `U`
+        before checking interface constraints.
+    -   Keep `Core.CallPrimitive` and `implicit_into` interface parameters
+        (`Core.AssignWithPrimitive`) widening directly on their own `impl`
+        heads, without letting a nested invariant constraint (`T: SwapWith(U)`)
+        rewrite already-deduced `T` and `U`.
+    -   **Pluses:** Simpler compiler and simpler language; preserves one-way
+        deduction (`deduce T, U -> check impls`) with zero interaction with
+        future `match_first` `const`/`mutable` specialization; keeps function
+        calling (`Core.CallPrimitive` `implicit_into` arguments) and
+        `implicit_into` `impl` lookup in sync; matches Carbon's divergence from
+        Rust (linear Pass-1 deduction + forward Pass-2 dataflow + `const` on
+        place sets rather than Rust's global NLL region solver and separate
+        `&T`/`&mut T` constructors); strictly additive to revisit if real
+        generic code later warrants it.
+    -   **Minuses:** Reverses `safety_30`'s `FSwap(pa, pb)` example (callers
+        write explicit widening casts, or signatures unify `T` as
+        `[T: SwapWith(T)](p: T, q: T)` or use two-parameter `impl`s like
+        `KeepWith`), and does not expand a flow-sensitive `ref dst` through a
+        two-parameter wrapper `[T: Core.AssignWith(U), U: type](ref dst: T,
+        src: U)` (direct `p_flow = pb` and single-parameter `Core.AssignWith(T)`
+        still work).
+2.  **Unified constraint-based two-pass deduction with `impl`-head
+    back-propagation (Option 1)** (`safety_30`, `2026-12-27`, not adopted):
+    -   Feed `impl`-head equalities and `impl` `<=` constraints back into the
+        same two-pass constraint graph for covariant pointer slots of `T` and
+        `U`, validating sibling constraints (`[^A mutable]`, `[[disjoint]]`)
+        only after closure completes.
+    -   **Pluses:** Preserves `safety_30`'s `FSwap(pa, pb)` and heterogeneous
+        `SetTo(ref p_flow, pb)` wrappers without explicit casts.
+    -   **Minuses:** Couples `impl` lookup back into generic type deduction,
+        introduces non-local widening from distant `impl` headers, complicates
+        any future `match_first` `const`/`mutable` specialization, and had only
+        `SwapWith` itself as an example across the entire safety design corpus.
+
+### Decision and rationale
+
+Adopted Option 2 (`2026-12-27`, `josh11b`): keep the compiler and language
+simpler by restricting covariant pointer-slot widening and `<=` closure to the
+called function's own parameters and constraints without `impl`-head
+back-propagation into distinct generic type parameters. Everyday shared-type
+generics (`DeduceSame`, `Min`, `Swap`), binary operators (`Core.EqWith`,
+`Core.CommonTypeWith`, `Core.AssignWithPrimitive`), and higher-order callbacks
+already work without `impl`-head back-propagation, `Core.CallPrimitive`'s
+`implicit_into` parameters keep function calls and `implicit_into` `impl`
+lookup in sync, and re-enabling back-propagation later remains strictly
+additive.
+
+### Agent analysis
+
+Counterexamples constructed during Gap `#75` triage (`2026-12-27`) confirm that
+even for direct parameter unification (`DeduceSame`, `AssignGeneric`) — and any
+future `impl`-head back-propagation — pointer-slot deduction must enforce:
+
+-   **Invariant guards (`FSwapRef` / `MutFirst` stack UAF):** Never widen static
+    slots when `T` appears in an invariant parameter position (`ref`,
+    const-preserving `const ref` / `const *`, mutable `*`, non-pointer classes)
+    or when an inner pointer sits behind a mutable or const-preserving outer
+    pointer (do not invent spurious `const` downgrades on two mutable outer
+    pointers).
+-   **Static-qualifier preservation for flow-sensitive locals:** Invariant
+    flow-sensitive `ref` arguments expand their place set in the flow-check pass
+    while keeping their static qualifier fixed in the typecheck pass (rejecting
+    always-const widening into a statically mutable `p_flow`), and covariant
+    mixed mutable/always-const calls propagate always-const through _unknown_
+    slots in the typecheck pass before `auto` widenability and `[^A mutable]`
+    validation.
+
 ## Cross-topic references
 
 -   [Copy-depth immutability and immutable borrows](capabilities.md#immutability-depth-for-shared-owners-copy-depth-versus-deep-const)

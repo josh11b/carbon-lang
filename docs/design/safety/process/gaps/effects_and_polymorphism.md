@@ -689,28 +689,53 @@ place sets conditionally through generic container destructors.
     nested `[[ignores]]` calls (with `^A T*`'s trivial `Core.Destroy` as the
     primitive base case). Under this model, `[[overwrites(^x, ^A)]]` is the
     exact same entry state plus a valid-on-exit obligation.
--   **Add an associated `^Ignored` place set on `Core.Destroy`:** A coarse
-    boolean ("ignores all erased external place sets of `T`") breaks
-    multi-parameter types such as `class Two(^A, ^B)` whose destructor ignores
-    `^A` but dereferences `^B`. Adding `let ^Ignored <= ^self.any;` (defaulting
-    to `^none`; or bounding `^Ignored` to `self`'s erased external place sets if
-    surface syntax is added) on `Core.Destroy` lets `Core.Buf(T)` declare
-    `^Ignored = ^self.Elts.(Core.Destroy.Ignored)` and `Core.Box(T, Dealloc)`
-    declare `^Ignored = ^self.Elt.(Core.Destroy.Ignored)` (keeping `Dealloc`'s
-    `^arena.Elts` non-ignored), checks polymorphically in checked generics, and
-    compiler-synthesizes `^Ignored` as `self`'s erased external place sets for
-    `Core.TrivialDestroy` types (including trivially destructible C++ classes in
-    Gap #44). Note that under
-    [places.md](../../places.md#erased-external-place-sets-and-xany), erased
-    external place sets currently cover only symbolic-root or untyped places,
-    not fields or recursive `owned` descendants of concrete containers; extend
-    erased external place sets recursively across fields and `owned` descendants
-    (paired with Gap #17's concrete external-place-set substitution so
-    `Two(^A, ^B)`'s `^Ignored = ^A` satisfies the bound, whether bounded by
-    `^self.any` or by erased external place sets).
--   **Open choice:** Surface mechanism (`[[ignores(^x, ^A)]]` and associated
-    `^Ignored` versus `Core.MaybeInvalid(T)`). Related to Gaps #17, #28, and
-    #44.
+-   **Dualize destructor validity from `^Ignored` to monotonic required-valid
+    `^Used` / `^TotalUsed` on `Core.DestroyPrimitive` (eliminating `P3`
+    retroactive risk):** The tentative `SubobjectIgnored` intersection note in
+    [core_interfaces.md](../core_interfaces.md) fails even on trivial
+    `class Split(^A, ^B) { var pa: ^A i32*; var pb: ^B i32*; var n: i32; }`
+    (`^A ∩ ^B ∩ ^none = ^none`), and complementing `^Ignored` against a universe
+    of all external place sets forced extending `P3`'s erased external place
+    sets recursively across concrete container fields. Instead, dualize to
+    monotonic required-valid always-const instance-associated place sets
+    mirroring `Effect` / `SubobjectEffect` / `TotalEffect`:
+    -   `Core.SubobjectDestroy` synthesizes `let ^SubobjectUsed const;` as the
+        **union** of field and base `TotalUsed`s (`Split(^A, ^B)` gets `^none`;
+        `Mixed(^A, ^B)` with a `StrictObserverList(^B)` field automatically gets
+        `^B`).
+    -   `Core.DestroyPrimitive` declares `default let ^Used const = const
+        ^self.any;` (protecting custom `Op` destructors such as
+        `StrictObserverList` and non-trivial C++ `~C()` by default, while
+        `const ^self.any` excludes `shared` constituents automatically per
+        [places.md](../../places.md#erased-external-place-sets-and-xany) and
+        [places.md](../../places.md#associated-place-set-constants)) and
+        `final let ^TotalUsed const = ^(^Used,
+        ^self.(Core.SubobjectDestroy.SubobjectUsed));`, while compiler-generated
+        default `"no_op"` `impl`s, built-in `^A T*`, and `Core.TrivialDestroy`
+        bind `^Used = ^none`.
+    -   `Core.DynamicDestroyPrimitive` adds a virtual upper bound
+        `let ^TotalUsed const;` (`Derived.TotalUsed <= Base.TotalUsed`).
+    -   Generic containers propagate `^Used` alongside `Effect`: `Core.Buf(T)`
+        and `Core.Optional(T)` bind
+        `^self.Elts.(Core.DestroyPrimitive.TotalUsed)` /
+        `^self.Elt.(Core.DestroyPrimitive.TotalUsed)`; `Core.Box(T, Dealloc)`
+        pairs `^Elt.TotalUsed` with type-level `Dealloc.(BoxDeallocate.Used)`
+        (`^none` on `DefaultBoxDeallocate`, `const ^A` on zero-size phantom
+        `BumpArenaAllocator.Deallocator(^A)`) so
+        `box(^Obs Observer*, Deallocator(^arena.Elts))` ignores `^Obs` while
+        still rejecting destruction after `arena.Reset()`; and `Core.Rc(T, ^Q)`
+        binds `^Q.(as T).(Core.DestroyPrimitive.TotalUsed)`.
+    -   This requires **no normative change to `P3`** (at most clarifying in
+        [places.md](../../places.md#erased-external-place-sets-and-xany) that
+        concrete external place sets substituted into symbolic `^x.any` include
+        those nested in type arguments, already needed by `GetInt`, and removing
+        the broken `SubobjectIgnored` prose mention in `core_interfaces.md` and
+        `decisions/erasure_and_polymorphism.md`).
+-   **Open choice:** Parameter-scoped `[[ignores(^x, ^A)]]` /
+    `[[overwrites(^x, ^A)]]` + monotonic `^Used` versus `Core.MaybeInvalid(T)`
+    (which still needs `^Used`-style propagation for generic containers and
+    complicates partial invalidation on multi-parameter types). Related to Gaps
+    #17, #28, and #44.
 
 ## 71. Static factory methods lack checked constraints
 

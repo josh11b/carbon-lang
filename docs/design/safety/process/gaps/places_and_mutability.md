@@ -690,14 +690,31 @@ generic type parameters `T`, `U`, and return `(T, U)` (unsound if `T` appears in
 an invariant parameter position such as `ref p: T`) or how it handles
 flow-sensitive locals unknown during Pass 1.
 
-**What to resolve:** Specify covariant back-propagation from `impl`-head
-unification into generic type parameters across both passes.
+**What to resolve:** Specify covariant pointer-slot deduction across both passes
+(coupled to Gap `#69`'s `<=` closure) and update
+[alias_tracking.md](../../alias_tracking.md#impl-selection-and-coreimplicitas)
+to reflect the settled Option 2 rule.
 
-**Possible solution(s) [Clear solution]:**
+**Progress (`2026-12-27`):** Settled on **Option 2** (`josh11b`, recorded in
+[decisions/alias_tracking.md](../../decisions/alias_tracking.md#parameter-only-covariant-slot-deduction-without-impl-head-back-propagation)):
+restrict covariant pointer-slot deduction and Gap `#69`'s `<=` closure strictly
+to the called function's own parameter list and constraints (`DeduceSame(pa,
+pb)`, `AssignGeneric(pb, ref p_flow)`), finalizing `T` and `U` before `impl`
+lookup and dropping `SwapWith` `impl`-head back-propagation (strictly additive
+to revisit later). Awaits Workflow 1 Steps 4–6 rule-sketch verification and
+specification propagation alongside Gap `#69` (and `#70` cycle-termination
+check).
 
--   Represent covariant pointer place-set slots of `T` and `U` as deducible
-    `at least` / `unknown` variables (and `fixed` whenever `T` or `U` appears in
-    an invariant parameter position), reusing Gap #69's two-pass `<=` closure.
+**Possible solution(s) [Decided — awaiting spec propagation]:**
+
+-   **Adopted (Option 2, `2026-12-27`):** Represent pointer place-set slots of
+    deduced generic `type` parameters as covariant (_at least_ / _unknown_),
+    invariant static (_fixed_), or invariant flow-sensitive (_unknown_ with
+    fixed static qualifier) in the called function's own two-pass deduction
+    solver (sharing Gap `#69`'s `<=` closure), finalizing `T` and `U` before
+    checking `impl` constraints and updating `alias_tracking.md`'s `SwapWith`
+    example to show explicit widening casts or single-parameter
+    `[T: SwapWith(T)]` alongside `KeepWith`.
 
 ## 78. `.any` unions `const` and `shared` owned or external place sets into mutable places
 
