@@ -222,13 +222,22 @@ a design rule, library signature, or gap fix:
     for a single-commit landing, run `prek` and the fresh-context review while
     changes are still in `@` and fix findings in place before advancing; for a
     multi-commit stack, verify semantic commits (Step 4 body/soundness trace,
-    post-edit search, and `prek`) before committing each layer, and if the
-    end-of-stack review still finds a defect in an earlier unsubmitted local
-    commit, propose the exact `jj --no-pager squash --into <change-id>` command
-    per [the jj skill](/.agents/skills/jj/SKILL.md) and wait for confirmation
-    rather than automatically appending a trailing fixup commit (never rewrite
-    or propose squashing commits already submitted as a PR, and do not run full
-    subagent reviews after every tiny mechanical commit).
+    post-edit search, and `prek`) before committing each layer. If the
+    end-of-stack review finds a verified defect (soundness bug, invalid syntax,
+    closed-world or cross-file mismatch, broken link, stale reference, or lint
+    failure -- not a competing design choice or judgment-call refactor) in an
+    earlier unpushed, unsubmitted commit in the current in-flight stack (above
+    the human's last reviewed checkpoint), fold the fix directly into that
+    commit with `jj --no-pager squash --into <change-id>` rather than appending
+    a trailing fixup commit -- isolating the fix in a fresh commit whenever `@`
+    also modifies the same file, preserving the destination description and
+    commit trailers (`Author`, `Co-authored-by:`, `Assisted-by:`), verifying
+    zero rebase conflicts and clean `prek`, and reporting every amended change
+    ID in chat. Never rewrite commits already pushed, submitted as a PR, or
+    previously reviewed and accepted, and ask before `abandon`, reordering,
+    merging distinct commits, rewriting descriptions, or resolving rebase
+    conflicts (and do not run full subagent reviews after every tiny mechanical
+    commit).
     For purely mechanical follow-up fixups, verify only the modified hunks
     directly rather than repeating full-stack reviews; whenever a follow-up fix
     introduces a new semantic mechanism (such as a new `owned` place set,
