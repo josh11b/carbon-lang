@@ -41,6 +41,7 @@ explicit request) using
 | 4. Gaps `#67`/`#29`, example and test-case audits, and process refinements | `23328012-b3fa-4e5c-b2ab-6550f2a6f243` | `2026-12-25`–`2026-12-26` | 36 | `1257` | `rkrnnsyt..uumzkqou` |
 | 5. Gap `#17` provenance, 74-gap provenance audit, and workflow refinements | `065a4d0f-2948-42e8-8ae0-e63a97818b27` | `2026-12-26` | 15 | `488` | `nzmqtspv..szylsvpu` |
 | 6. `P3` triage, non-safety proposals, `^eternal` postponement, and process trimming | `9c772f67-d866-410f-8e2b-a4a4d2a0a386` | `2026-12-26`–`2026-12-27` | 15 | `593` | `yvpvtsrr..nttlxqkm` |
+| 7. Gap `#14` (`const` half), `safety_35` Q2, `exttype` / `require forall`, and `P6a`/`P6b`/`P11c` split | `e95a381d-0c16-4a04-9cd0-f1dbfb1b53af` | `2026-12-27` | 30 | `696` | `rltkplnz..xmoyqwqm` |
 
 ## Cross-session lessons learned
 
@@ -167,6 +168,20 @@ explicit request) using
     [vision_and_invariants.md](vision_and_invariants.md), and removing verbatim
     cross-file rule copies cut startup load ~35% (`~14.2k -> ~9.2k` tokens)
     without dropping guardrails.
+-   **Problem-first exposition plus pre-propagation Step 4 sketch attacks
+    (`T7.003`–`T7.024`):** Expanding open-decision tensions with concrete
+    naive-fix walkthroughs and running fresh-context Step 4 on the compact Gap
+    `#14` + `safety_35` Q2 rule sketch caught 7 verified soundness, typing,
+    syntax, and DAG bugs upfront (including symmetric-`Id` `exttype(val T)`
+    heap UAF, `AlwaysConstCaller` Q2 soundness, type-level `^Target` outside
+    `require forall`, reserved `Self` in `[^Self]`, and the `P10`/`P11b`
+    `Core.ExtReturn` contradiction) before editing 21 files.
+-   **Scoping follow-up diff verifiers and folding fixes into in-flight commits
+    (`T7.027`):** Giving the diff reviewer and surgical follow-up verifier
+    bounded target file lists kept review latency short while catching 8 real
+    Carbon syntax, propagation, and closed-world defects (including
+    `impl exttype(`...`)` double-wrapping `Self`), all folded directly into
+    their introducing commits (`jj squash --into`) with zero rebase conflicts.
 
 ### Recurring agent failure modes
 
@@ -326,6 +341,24 @@ explicit request) using
     rules verbatim into [workflows.md](workflows.md) and
     [README.md](README.md) alongside an ever-growing `Settled semantics`
     changelog diluted attention until trimmed.
+-   **Authoring Carbon generics/`#5389` snippets from memory (`T7.027`):**
+    Writing doc and test snippets without verifying exact `#5389` and Carbon
+    generics rules introduced multiple syntax bugs caught only in diff review:
+    call-site `[`...`]` deduced arguments and `return fwd ~x` in `fn Id`,
+    `fn Op(^S ref self)` promoting to mutable, `fn Op(fwd self: exttype(^S
+    ref/val Self))` double-wrapping `Self` inside `impl exttype(`...`)`,
+    omitted leading `^` in `^P.(Core.Deref.Target)`, forward-referencing
+    runtime `^c` inside `[`...`]`, and conflating const-preserving parameter
+    `const ref` with always-const `[^B const] ^B ref`.
+-   **Narrow post-edit grep scopes and unbounded subagent runs (`T7.021`,
+    `T7.027`):** Grepping only removed/renamed identifiers (`IndirectDeref`,
+    `P6`) after adding a new syntax restriction (`exttype(`...`)`
+    non-defaulting) missed an existing bare `exttype(ref DummyRhs)` test
+    (`test_cases.md:3646`) and unquantified `exttype(val ...)` interfaces
+    (`Core.AssignDefaultOrUnformedWith`, `EqWith`, `OrderedWith`, compound
+    assignment); meanwhile, leaving the Step 4 `research-google` subagent
+    without a focused target scope let it run 119 steps (>13 min) before
+    requiring a nudge.
 
 ### Room for improvement
 
@@ -400,6 +433,13 @@ explicit request) using
     together until persisted in files, then reflect, apply any warranted rule
     updates in a separate commit, checkpoint [trajectories.md](trajectories.md),
     and draft a grounded next-session kickoff prompt.
+-   **Grep every existing occurrence of any tightened syntax construct, and
+    scope subagent reviews tightly:** When restricting existing syntax (such as
+    `exttype(`...`)`), grep all occurrences of that construct across specs,
+    `core_interfaces.md`, and `test_cases.md` (not only renamed tokens), verify
+    new Carbon generics/`#5389` snippets against primary docs before authoring,
+    and scope fresh-context subagent review prompts to the exact files/diffs
+    under attack.
 
 ## Historical trajectory archives
 
@@ -414,3 +454,4 @@ index compact:
 -   [Trajectory 4: Gaps `#67`/`#29`, example and test-case audits, and process refinements (`2026-12-25` to `2026-12-26`)](trajectories/trajectory_4.md)
 -   [Trajectory 5: Gap `#17` provenance, 74-gap provenance audit, and workflow refinements (`2026-12-26`)](trajectories/trajectory_5.md)
 -   [Trajectory 6: `P3` triage, non-safety proposals, `^eternal` postponement, and process trimming (`2026-12-26` to `2026-12-27`)](trajectories/trajectory_6.md)
+-   [Trajectory 7: Gap `#14` (`const` half), `safety_35` Q2, `exttype` / `require forall`, and `P6a`/`P6b`/`P11c` split (`2026-12-27`)](trajectories/trajectory_7.md)
