@@ -48,7 +48,7 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
     -   [12. Aliased mutable container and element references, interleaved value borrows, and cross-type `^default` overlap](#12-aliased-mutable-container-and-element-references-interleaved-value-borrows-and-cross-type-default-overlap)
     -   [13. Distributive `val`-return field projections and disjoint `const ref self` getters](#13-distributive-val-return-field-projections-and-disjoint-const-ref-self-getters)
     -   [14. Sibling-field non-invalidation across a mutating `ref self` method](#14-sibling-field-non-invalidation-across-a-mutating-ref-self-method)
-    -   [15. Monotonic place-set widening across dynamic observer unregistration and `[[ignores]]` destruction](#15-monotonic-place-set-widening-across-dynamic-observer-unregistration-and-ignores-destruction)
+    -   [15. Monotonic place-set widening across dynamic observer unregistration and `^Used` destruction](#15-monotonic-place-set-widening-across-dynamic-observer-unregistration-and-used-destruction)
     -   [16. Deduced place-set promotion, omitted `const` in non-writable parameters, and qualifier-only `.any` narrowing](#16-deduced-place-set-promotion-omitted-const-in-non-writable-parameters-and-qualifier-only-any-narrowing)
     -   [17. Explicit versus implicit named place-set mutability](#17-explicit-versus-implicit-named-place-set-mutability)
     -   [18. Omitted `const` in writable parameter positions and per-slot return `const`](#18-omitted-const-in-writable-parameter-positions-and-per-slot-return-const)
@@ -76,6 +76,14 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
         -   [Case 30c: `Core.IndirectIndexWith`, `Core.IndexRefWith`, `Core.IndexWith`, `Core.IndexValWith`, and `Core.MemberBind`](#case-30c-coreindirectindexwith-coreindexrefwith-coreindexwith-coreindexvalwith-and-corememberbind)
         -   [Case 30d: `safety_35` Open Q2 Rule A (direct substitution and both-directions generic body)](#case-30d-safety_35-open-q2-rule-a-direct-substitution-and-both-directions-generic-body)
     -   [31. Permitted local flow-sensitive omitted place sets and invariance rejection](#31-permitted-local-flow-sensitive-omitted-place-sets-and-invariance-rejection)
+-   [Validity contracts and compositional destruction](#validity-contracts-and-compositional-destruction)
+    -   [32. Entry-invalidation `[[uses]]`, whole-object `[[overwrites]]`, and compositional `^Used` / `^TotalUsed` destruction](#32-entry-invalidation-uses-whole-object-overwrites-and-compositional-used--totalused-destruction)
+        -   [Case 32a: Entry invalidation (`[[uses]]`) blocks laundering, `poison`-branch UB, `&expr` / `let ref`, unscoped parameters, and materialization UAF](#case-32a-entry-invalidation-uses-blocks-laundering-poison-branch-ub-expr--let-ref-unscoped-parameters-and-materialization-uaf)
+        -   [Case 32b: Positive `[[uses]]` on overlapping parameters and erased generic type parameters](#case-32b-positive-uses-on-overlapping-parameters-and-erased-generic-type-parameters)
+        -   [Case 32c: Compositional `^Used` / `^TotalUsed` across fields, containers, arenas, `Core.Rc` / `Core.Arc`, and `Core.DynamicDestroyPrimitive`](#case-32c-compositional-used--totalused-across-fields-containers-arenas-corerc--corearc-and-coredynamicdestroyprimitive)
+        -   [Case 32d: Internal sibling pointers, normal-exit invariant, and pointer-alias propagation](#case-32d-internal-sibling-pointers-normal-exit-invariant-and-pointer-alias-propagation)
+        -   [Case 32e: Runtime `poison`-niche boundary (`Core.Optional` and `Core.IsUnformed.Used`)](#case-32e-runtime-poison-niche-boundary-coreoptional-and-coreisunformedused)
+        -   [Case 32f: Whole-object `[[overwrites(x)]]` restoration and flow-sensitive replacement](#case-32f-whole-object-overwritesx-restoration-and-flow-sensitive-replacement)
 
 <!-- tocstop -->
 
@@ -448,8 +456,9 @@ fn LoopBackEdgeValid() {
     } else {
       p = &x;
     }
-    // ✅ Valid: every path overwrites `p` through `[[overwrites(^self, ^A)]]`
-    // before reading `*p`, restoring validity on every iteration.
+    // ✅ Valid: every path overwrites `p` through `[[uses(self, ^none)]]
+    // [[overwrites(self)]]` before reading `*p`, restoring validity on every
+    // iteration.
     Core.Print(*p);
   }
 }
@@ -458,7 +467,8 @@ fn LoopBackEdgeValid() {
 **Explanation:** Forward-declared `let ^A` (and flow-sensitive `var p: i32*`)
 must propagate invalidation across loop back-edges, not only after the loop
 exits. Unconditional reassignment on all paths into the dereference restores `p`
-to valid because pointer assignment carries `[[overwrites(^self, ^A)]]`.
+to valid because pointer assignment carries `[[uses(self, ^none)]]
+[[overwrites(self)]]`.
 
 ### 5. Per-parameter tuple return precision preserving default aliasing
 
@@ -1643,7 +1653,7 @@ store `i32`, public aliases `^AElts` and `^VElts` preserve field-level
 non-overlap across encapsulation boundaries so `invalidate(^c.VElts)`
 invalidates only `pb` and preserves `pa`.
 
-### 15. Monotonic place-set widening across dynamic observer unregistration and `[[ignores]]` destruction
+### 15. Monotonic place-set widening across dynamic observer unregistration and `^Used` destruction
 
 **Affected docs and units:**
 [cpp_interop.md](cpp_interop.md#migrating-c-callback-and-observer-patterns),
@@ -1652,9 +1662,12 @@ invalidates only `pb` and preserves `pa`.
 
 Registering an observer in an `ObserverList(^Obs)` backed by a forward-declared
 place set `^Obs` tracks observer lifetimes monotonically. Two boundaries
-follow: reverse-order scope destruction succeeds only when
-`Core.DestroyPrimitive` opts into `[[ignores(^Obs)]]`, and dynamically removing
-an inner-scope observer cannot remove `^obs` from `^Obs`:
+follow: reverse-order scope destruction succeeds automatically when
+`ObserverList` has no custom `Core.DestroyPrimitive.Op` (its compiler-generated
+`"no_op"` `Op` binds `^Used = ^none` and `Core.Buf(^Obs Observer*)` propagates
+`TotalUsed = ^none`) or when a custom `Op` explicitly narrows `^Used` to exclude
+`^Obs`, while dynamically removing an inner-scope observer cannot remove `^obs`
+from `^Obs`:
 
 ```carbon
 class Observer {
@@ -1677,14 +1690,9 @@ class ObserverList(^Obs mutable of Observer) {
       i += 1;
     }
   }
-
-  // Open design work: container-destructor `[[ignores]]` propagation and
-  // parameter-scoped `[[ignores(^self, ^Obs)]]` syntax are still open:
-  impl as Core.DestroyPrimitive {
-    where Effect(^self) = invalidate(^self.owned.any);
-    // Opts into destroying `self.list` without reading pointers in `^Obs`.
-    private fn Op(ref self: partial Self) [[ignores(^Obs)]];
-  }
+  // No custom `Core.DestroyPrimitive`: compiler-generated `"no_op"` binds
+  // `^Used = ^none`, and `self.list` (`buf(^Obs Observer*)`) has
+  // `TotalUsed = ^none`, so `ObserverList.TotalUsed == ^none`.
 }
 
 class StrictObserverList(^Obs mutable of Observer) {
@@ -1694,13 +1702,33 @@ class StrictObserverList(^Obs mutable of Observer) {
     self.list.PushBack(obs);
   }
   impl as Core.DestroyPrimitive {
-    where Effect(^self) = invalidate(^self.owned.any);
-    // Does NOT opt into `[[ignores(^Obs)]]`.
-    private fn Op(ref self: partial Self);
+    // Custom `Op` inherits default `Effect = ()` (subobject teardown supplies
+    // `self.list`'s effect) and default `^Used = ^self.any` (full validity,
+    // covering `^Obs`).
+    private fn Op(ref self: partial Self) [[uses(self, ^Used)]];
   }
 }
 
-fn AcceptedForwardOrderWithoutIgnores() {
+class LoggingObserverList(^Obs mutable of Observer, ^Log mutable of i32) {
+  private var list: buf(^Obs Observer*);
+  private var log: ^Log i32*;
+  fn Make(log: ^Log i32*) -> Self { return {.list = .Make(), .log = log}; }
+  fn AddObserver(ref self, obs: ^Obs Observer*) invalidate(^self.owned) {
+    self.list.PushBack(obs);
+  }
+  impl as Core.DestroyPrimitive {
+    // Inherits default `Effect = ()` (`SubobjectDestroy` supplies `self.list`'s
+    // effect) and opts into using only `^Log` during teardown; `self.list`
+    // starts invalidated at entry (only its `Size()`/`[[uses(self, ^none)]]`
+    // methods remain callable).
+    where ^Used = ^Log;
+    private fn Op(ref self: partial Self) [[uses(self, ^Used)]] {
+      *self.log = self.list.Size();
+    }
+  }
+}
+
+fn AcceptedForwardOrderWithCustomDestroy() {
   var obs: Observer = {.count = 0};
   var strict_list: StrictObserverList(^obs) = .Make();
   strict_list.AddObserver(&obs);
@@ -1710,21 +1738,35 @@ fn AcceptedForwardOrderWithoutIgnores() {
 
 fn AcceptedReverseOrderDestruction() {
   let ^Obs of Observer;
+  var log_count: i32 = 0;
   var impl_list: ObserverList(^Obs) = .Make();
+  var log_list: LoggingObserverList(^Obs, ^log_count) = .Make(&log_count);
   ^Obs var obs: Observer = {.count = 0};
   impl_list.AddObserver(&obs);
+  log_list.AddObserver(&obs);
   impl_list.Notify();  // ✅ `obs` is alive.
-  // ✅ Scope exit destroys `obs` first (invalidating `^Obs`), then runs
-  // `ObserverList`'s destructor cleanly because it declares `[[ignores(^Obs)]]`.
+  // ✅ Scope exit destroys `obs` first (invalidating `^Obs`), then destroys
+  // `log_list` (`TotalUsed = ^log_count`, still valid) and `impl_list`
+  // (`TotalUsed = ^none`) cleanly.
 }
 
-fn RejectedReverseOrderWithoutIgnores() {
+fn RejectedReverseOrderWithDefaultUsed() {
   let ^Obs of Observer;
   var strict_list: StrictObserverList(^Obs) = .Make();
   ^Obs var obs: Observer = {.count = 0};
   strict_list.AddObserver(&obs);
-  // ❌ Error at scope exit: destroying `obs` invalidates `strict_list`'s `^Obs`
-  // before `StrictObserverList`'s non-ignoring destructor runs.
+  // ❌ Error at scope exit: destroying `obs` invalidates `^Obs <= TotalUsed`
+  // before `StrictObserverList`'s custom destructor runs.
+}
+
+fn RejectedReverseOrderWhenLogInvalidated() {
+  var obs: Observer = {.count = 0};
+  let ^Log of i32;
+  ^Log var outer_log: i32 = 0;
+  var log_list: LoggingObserverList(^obs, ^Log) = .Make(&outer_log);
+  ^Log var inner_log: i32 = 0;
+  // ❌ Error at scope exit: destroying `inner_log` invalidates `^Log`, which
+  // overlaps `log_list`'s `TotalUsed = ^Log`.
 }
 
 fn RejectedDynamicUnregistration() {
@@ -1744,12 +1786,13 @@ fn RejectedDynamicUnregistration() {
 ```
 
 **Explanation:** Carbon tracks container element lifetimes statically and
-monotonically. `AcceptedReverseOrderDestruction` and
-`RejectedReverseOrderWithoutIgnores` pin down the exact boundary of
-`[[ignores(^Obs)]]` on destructors, while `RejectedDynamicUnregistration`
-documents the intentional conservative static rejection that motivates heap
-multiple ownership (`Core.Rc` with weak-pointer handles) or generational handles
-for dynamic observer lifetimes.
+monotonically. `AcceptedReverseOrderDestruction`,
+`RejectedReverseOrderWithDefaultUsed`, and
+`RejectedReverseOrderWhenLogInvalidated` pin down the exact boundary of
+compositional `^Used` / `^TotalUsed` on destructors, while
+`RejectedDynamicUnregistration` documents the intentional conservative static
+rejection that motivates heap multiple ownership (`Core.Rc` with weak-pointer
+handles) or generational handles for dynamic observer lifetimes.
 
 ### 16. Deduced place-set promotion, omitted `const` in non-writable parameters, and qualifier-only `.any` narrowing
 
@@ -3724,8 +3767,9 @@ fn BadReadUninitializedDefaultOrUnformed[
 }
 
 // `final match_first` forwarding lets checked-generic `Core.AssignWith` match
-// concrete `Core.MaybeUnformed(T)` assignment (including `[[overwrites]]` on
-// invalidated pointers) without minting definitely initialized state:
+// concrete `Core.MaybeUnformed(T)` assignment (including `[[uses(self, ^none)]]
+// [[overwrites(self)]]` on invalidated pointers) without minting definitely
+// initialized state:
 fn GenericAssign[T: Core.AssignWith(U), U: type](ref x: T, u: U)
     invalidate(^x.owned.any) {
   x = u;
@@ -3742,8 +3786,9 @@ fn ForwardMaybeUnformedAssignOk() {
     ^A var local: i32 = 2;
     mp = &local;
   }  // `local` ends, invalidating `^A` (so `mp` holds an invalidated pointer).
-  // ✅ Prioritized `Core.MaybeUnformed(^A T*)` arm preserves `[[overwrites]]`,
-  // allowing assignment to overwrite invalidated `mp` with valid `&alive`.
+  // ✅ Prioritized `Core.MaybeUnformed(^A T*)` arm carries
+  // `[[uses(self, ^none)]] [[overwrites(self)]]`, allowing assignment to
+  // overwrite invalidated `mp` with valid `&alive`.
   let pv: ^alive i32* = &alive;
   mp.((Core.MaybeUnformed(^A i32*)).impl(
       Core.AssignWithPrimitive(exttype(val ^alive i32*)).Op))(pv);
@@ -3765,8 +3810,8 @@ fn BadGenericAssignInvalidatedPtr() {
     ^A var local: i32 = 1;
     mp = &local;
   }  // Invalidates `^A` (so `mp` holds an invalidated pointer).
-  // ❌ Error: `GenericAssign` has no `[[overwrites]]` contract on `ref x`, so
-  // passing invalidated `mp` is rejected at the call site.
+  // ❌ Error: `GenericAssign` has no `[[uses(x, ^none)]]` contract on `ref x`,
+  // so passing invalidated `mp` is rejected at the call site.
   let pv: ^valid i32* = &valid;
   GenericAssign(ref mp, pv);
 }
@@ -4702,3 +4747,566 @@ inner place sets behind `*` (including `const (i32*)*` and `^M (i32*)*`),
 `ref`, by-`ref` captures, `auto` indirections, expression-position casts/type
 arguments/`typeof`, invariant classes and containers (`IndirectPtr`, `Core.Rc`,
 `Core.Slice`, `Core.Optional`, etc.), and `^unsafe`.
+
+## Validity contracts and compositional destruction
+
+### 32. Entry-invalidation `[[uses]]`, whole-object `[[overwrites]]`, and compositional `^Used` / `^TotalUsed` destruction
+
+**Decisions and affected docs:**
+[decisions/safety_effects.md](decisions/safety_effects.md#assignment-overwrite-contracts-and-operations-on-invalidated-pointers),
+[temporal_safety.md](temporal_safety.md#operations-on-objects-with-invalidated-pointers),
+[places.md](places.md#associated-place-set-constants),
+[single_ownership.md](single_ownership.md#arenas),
+[initialization.md](initialization.md#unformed-state-and-runtime-enforcement),
+[alias_tracking.md](alias_tracking.md#flow-sensitive-local-assignment-and-overwrite-contracts),
+[process/core_interfaces.md](process/core_interfaces.md#coredestroyprimitive-coredestroy-coresubobjectdestroy-corestaticdestroy-coretrivialdestroy-and-coredynamicdestroyprimitive),
+[library_examples.md](library_examples.md#corebox),
+[process/gaps/resolved.md](process/gaps/resolved.md#64-ignoresa-permits-laundering-invalidated-pointers-and-lacks-conditional-container-destructor-propagation).
+
+#### Case 32a: Entry invalidation (`[[uses]]`) blocks laundering, `poison`-branch UB, `&expr` / `let ref`, unscoped parameters, and materialization UAF
+
+```carbon
+class Holder(^A of i32) {
+  var p: ^A i32*;
+  var size: i32;
+
+  // ✅ Valid: `self.size` does not overlap invalidated `self.p`.
+  fn Size(self) -> i32 [[uses(self, ^none)]] { return self.size; }
+
+  // ❌ Error: entry invalidation marks `self.p` invalidated; returning it
+  // would launder a dangling pointer back to valid.
+  fn Launder(self) -> ^A i32* [[uses(self, ^none)]] { return self.p; }
+
+  // ❌ Error: comparing invalidated `self.p` with `==` and branching would
+  // trigger LLVM `poison`-branch undefined behavior.
+  fn BranchPoison[^B](self, q: ^B i32*) -> bool [[uses(self, ^none)]] {
+    if (self.p == q) {
+      return true;
+    }
+    return false;
+  }
+
+  // ❌ Error: forming `&self.p` or `let ref r = self.p;` while `self.p` has
+  // non-empty `Invalidated` is forbidden (prevents laundering through a ref).
+  fn BadAddrOf(ref self) [[uses(self, ^none)]] {
+    let q: ^self.p (^A i32*)* = &self.p;
+    Core.Print((q != q) as i32);
+  }
+  fn BadLetRef(ref self) [[uses(self, ^none)]] {
+    let ref r: ^A i32* = self.p;
+    Core.Print(self.size);
+  }
+}
+
+// Body ✅: `[[uses(h, ^none)]]` narrows only `h`, leaving `other` valid at
+// entry so `*other` is safe inside the body.
+fn DerefOther[^A](ref h: Holder(^A), other: ^A i32*) -> i32
+    [[uses(h, ^none)]] {
+  return *other;
+}
+
+fn CallDerefOtherRejected() {
+  let ^A of i32;
+  ^A var x: i32 = 1;
+  var h: Holder(^A) = {.p = &x, .size = 1};
+  var p2: ^A i32* = &x;
+  if (true) {
+    ^A var tmp: i32 = 2;
+    p2 = &tmp;
+  }  // `^A` invalidated on both `h` and `p2`.
+  // ❌ Error at call site: `other` requires full validity independently of
+  // `h`'s `[[uses(h, ^none)]]`.
+  Core.Print(DerefOther(ref h, p2));
+}
+
+class NonTrivialCopy(^A of i32) {
+  value_rep = const ref;
+  var p: ^A i32*;
+  impl as Core.Copy {
+    fn Op(self) -> Self {
+      let _ = *self.p;  // Requires full validity of `self`.
+      return {.p = self.p};
+    }
+  }
+}
+class CustomMove(^A of i32) {
+  var p: ^A i32*;
+  impl as Core.Move {
+    fn Op(ref self) -> Self move_from(^self) move(^self, ^return) {
+      let _ = *self.p;  // Requires full validity of `self`.
+      return {.p = self.p};
+    }
+  }
+}
+
+fn AcceptNonCopyVal[^A](x: NonTrivialCopy(^A)) [[uses(x, ^none)]] {}
+fn AcceptCopyVar[^A](var x: NonTrivialCopy(^A)) [[uses(x, ^none)]] {}
+fn AcceptMovedVar[^A](var x: CustomMove(^A)) [[uses(x, ^none)]] {}
+
+fn TestMaterializationChecks() {
+  let ^A of i32;
+  ^A var alive: i32 = 1;
+  var nc: NonTrivialCopy(^A) = {.p = &alive};
+  var cm: CustomMove(^A) = {.p = &alive};
+  var b: buf(i32) = (1, 2);
+  var s: Core.Slice(^b.Elts i32) = b.AsSlice();
+  if (true) {
+    ^A var dead: i32 = 2;
+    nc.p = &dead;
+    cm.p = &dead;
+  }  // `^A` invalidated on `nc` and `cm`.
+  b.PushBack(3);  // `^b.Elts` invalidated on `s`.
+
+  // ✅ Non-copying `val` binding (`value_rep = const ref`) and built-in
+  // bitwise-copying `Core.Slice` `val` binding run no user materialization:
+  AcceptNonCopyVal(nc);
+  Core.Print(s.Size());
+
+  // ❌ Error: materializing `var x` from lvalue `nc` calls `Core.Copy.Op`,
+  // which requires full validity of `nc`.
+  AcceptCopyVar(nc);
+
+  // ❌ Error: `~cm` calls `Core.Move.Op`, which requires full validity of `cm`.
+  AcceptMovedVar(~cm);
+}
+```
+
+#### Case 32b: Positive `[[uses]]` on overlapping parameters and erased generic type parameters
+
+```carbon
+class Work(^C, ^S) [[may_overlap(^C, ^S)]] {
+  var ctx: ^C i32*;
+  var scratch: ^S i32*;
+
+  // Positive `[[uses(self, ^C)]]` stays sound even when `^C` and `^S` alias.
+  fn ReadCtx(self) -> i32 [[uses(self, ^C)]] { return *self.ctx; }
+}
+
+fn TestWorkOverlap() {
+  var ctx: i32 = 10;
+  let ^Scratch of i32;
+  ^Scratch var s0: i32 = 1;
+  var disjoint_work: Work(^ctx, ^Scratch) = {.ctx = &ctx, .scratch = &s0};
+  if (true) {
+    ^Scratch var s1: i32 = 2;
+    disjoint_work.scratch = &s1;
+  }  // `^Scratch` invalidated; `^ctx` stays valid.
+  Core.Print(disjoint_work.ReadCtx());  // ✅ `^C = ^ctx` is valid.
+
+  let ^X of i32;
+  ^X var x0: i32 = 3;
+  var aliased_work: Work(^X, ^X) = {.ctx = &x0, .scratch = &x0};
+  if (true) {
+    ^X var x1: i32 = 4;
+    aliased_work.scratch = &x1;
+  }  // `^X` invalidated.
+  // ❌ Error: `^C = ^X` overlaps `Invalidated(aliased_work)`.
+  Core.Print(aliased_work.ReadCtx());
+}
+
+class GenericPair(T: Core.DestroyPrimitive, ^A of i32) {
+  var t: T;
+  var p: ^A i32*;
+  fn UseT(ref self) [[uses(self, ^self.t.any)]];
+}
+
+fn TestGenericPairErasedExternal() {
+  let ^A of i32;
+  let ^B of i32;
+  ^A var a0: i32 = 1;
+  ^B var b0: i32 = 2;
+  var gp: GenericPair(^B i32*, ^A) = {.t = &b0, .p = &a0};
+  if (true) {
+    ^A var a1: i32 = 3;
+    gp.p = &a1;
+  }  // Invalidates `^A` only; `^gp.t.any` covers `^B` (not `^A`).
+  gp.UseT();  // ✅ `^B` stays valid.
+
+  if (true) {
+    ^B var b1: i32 = 4;
+    gp.t = &b1;
+  }  // Invalidates `^B`.
+  // ❌ Error: `^B` overlaps `^gp.t.any` required by `UseT`.
+  gp.UseT();
+}
+```
+
+#### Case 32c: Compositional `^Used` / `^TotalUsed` across fields, containers, arenas, `Core.Rc` / `Core.Arc`, and `Core.DynamicDestroyPrimitive`
+
+```carbon
+class UsesA(^A of i32) {
+  var p: ^A i32*;
+  impl as Core.DestroyPrimitive {
+    where ^Used = ^A;
+    private fn Op(ref self: partial Self) [[uses(self, ^Used)]] {
+      Core.Print(*self.p);
+    }
+  }
+}
+class UsesNone(^B of i32) {
+  var p: ^B i32*;
+  impl as Core.DestroyPrimitive {
+    where ^Used = ^none;
+    private fn Op(ref self: partial Self) [[uses(self, ^Used)]] {}
+  }
+}
+// Synthesized `SubobjectUsed` unions `UsesA.TotalUsed` (`^A`) and
+// `UsesNone.TotalUsed` (`^none`) -> `Split.TotalUsed == ^A`.
+class Split(^A of i32, ^B of i32) {
+  var a: UsesA(^A);
+  var b: UsesNone(^B);
+}
+
+fn TestSplitAndContainers() {
+  var x: i32 = 1;
+  let ^B of i32;
+  ^B var b0: i32 = 2;
+  var sp: Split(^x, ^B) = {.a = {.p = &x}, .b = {.p = &b0}};
+  ^B var b_dead: i32 = 3;
+  // ✅ Scope exit destroys `b_dead` first (invalidating `^B`), then destroys
+  // `sp` (`TotalUsed == ^x`, still valid).
+
+  let ^Obs of Observer;
+  ^Obs var o_alive: Observer = {.count = 0};
+  let p_obs: ^Obs Observer* = &o_alive;
+  var buf_ptrs: buf(^Obs Observer*) = .Make();
+  var rc_ptr: Core.Rc(^Obs Observer*) = .Make(p_obs);
+  var arena: BumpArenaAllocator = .Make();
+  var arena_box: box(^Obs Observer*, BumpArenaAllocator.Deallocator(^arena.Elts)) =
+      arena.Allocate(p_obs);
+  ^Obs var o_dead: Observer = {.count = 1};
+  buf_ptrs.PushBack(&o_dead);
+  // ✅ Scope exit destroys `o_dead` first (invalidating `^Obs`), then destroys
+  // `arena_box` (`TotalUsed = ^arena.Elts`), `arena`, `rc_ptr` (`^none`), and
+  // `buf_ptrs` (`^none`) cleanly.
+}
+
+fn BadContainersWithCustomElementDestroy() {
+  let ^Obs of Observer;
+  var buf_strict: buf(StrictObserverList(^Obs)) = .Make();
+  buf_strict.PushBack(StrictObserverList(^Obs).Make());
+  var rc_strict: Core.Rc(StrictObserverList(^Obs)) =
+      .Make(StrictObserverList(^Obs).Make());
+  ^Obs var o: Observer = {.count = 0};
+  buf_strict.Ref(0).AddObserver(&o);
+  rc_strict->AddObserver(&o);
+  // ❌ Error at scope exit: destroying `o` invalidates `^Obs`, which overlaps
+  // `TotalUsed` of both `buf_strict` and `rc_strict`.
+}
+
+fn BadArenaBoxAfterReset() {
+  var arena: BumpArenaAllocator = .Make();
+  let ^Obs of Observer;
+  ^Obs var o: Observer = {.count = 0};
+  let p_obs: ^Obs Observer* = &o;
+  var b: box(^Obs Observer*, BumpArenaAllocator.Deallocator(^arena.Elts)) =
+      arena.Allocate(p_obs);
+  arena.Reset();  // Invalidates `^arena.Elts`.
+  // ❌ Error at scope exit: `b`'s `TotalUsed` includes `^arena.Elts` by way of
+  // `Deallocator(^arena.Elts).(BoxDeallocate.Used)`.
+}
+
+// Qualifier-agnostic validity sets retain `shared ^Q` (preventing a
+// zero-`unsafe` heap UAF when `Core.Arc` drops before a custom reader):
+class SharedReader(shared ^Q of i32) {
+  var p: shared ^Q i32*;
+  impl as Core.DestroyPrimitive {
+    // Default `^Used = ^self.any` is qualifier-agnostic and retains `shared ^Q`.
+    private fn Op(ref self: partial Self) [[uses(self, ^Used)]] {
+      Core.Print(*self.p);
+    }
+  }
+}
+
+fn BadArcDestroyedBeforeSharedReader() {
+  abstract shared ^MyArc;
+  var reader_opt: Core.Optional(SharedReader(shared ^MyArc)) = .None;
+  if (true) {
+    var arc: Core.Arc(i32, abstract shared ^MyArc) = .Make(42);
+    reader_opt = .Some({.p = &(*arc)});
+  }  // Destroying `arc` emits `invalidate(^MyArc.any)`.
+  // ❌ Error at scope exit: `SharedReader.TotalUsed` retains `shared ^MyArc`,
+  // which overlaps `Invalidated(reader_opt)`.
+}
+
+// `Core.DynamicDestroyPrimitive.TotalUsed` acts as an upper bound:
+base class BaseWithNone(^W of i32) {
+  impl as Core.DestroyPrimitive {
+    where ^Used = ^none;
+    private fn Op(ref self: partial Self) [[uses(self, ^Used)]] {}
+  }
+  // Suppose `BaseWithNone` declares `DynamicDestroyPrimitive.TotalUsed = ^none`.
+}
+class BadDerivedWiderUsed(^W of i32) {
+  extend base: BaseWithNone(^W);
+  var p: ^W i32*;
+  // ❌ Error: `Derived.TotalUsed` (`^W`) is not `<= Base.TotalUsed` (`^none`).
+  impl as Core.DestroyPrimitive {
+    where ^Used = ^W;
+    private fn Op(ref self: partial Self) [[uses(self, ^Used)]] {
+      Core.Print(*self.p);
+    }
+  }
+}
+```
+
+#### Case 32d: Internal sibling pointers, normal-exit invariant, and pointer-alias propagation
+
+```carbon
+class BoxAndPtr {
+  var b: box(i32);
+  var p: ^b.Elt i32*;
+
+  fn Make(x: i32) -> Self {
+    var b: box(i32) = .Make(x);
+    var p: ^b.Elt i32* = &(*b);
+    return {.b = ~b, .p = p};
+  }
+  fn UseP(self) -> i32 { return *self.p; }
+
+  impl as Core.DestroyPrimitive {
+    where Effect(^self) = invalidate(^self.owned.any);
+    where ^Used = ^none;
+    private fn Op(ref self: partial Self) invalidate(^self.owned.any)
+        [[uses(self, ^Used)]] {
+      Core.Print(*self.b);  // ✅ `self.b` is an owner (valid at entry).
+      // ❌ Error: entry invalidation marks internal sibling pointer `self.p`
+      // invalidated because `^self.b.Elt` is not `<= ^none`.
+      Core.Print(*self.p);
+    }
+  }
+}
+
+// ❌ Error: normal functions (other than `Core.DestroyPrimitive.Op`) cannot
+// exit leaving any caller-reachable place (including `ref` parameters or
+// dereferenceable pointer targets) with a newly invalidated internal sibling
+// pointer (`x.p` still points into the destroyed `x.b.Elt`).
+fn BadLeaveSiblingInvalid(ref x: BoxAndPtr) invalidate(^x.b.Elt.any) {
+  x.b = .Make(99);
+}
+fn BadLeaveSiblingInvalidViaPtr[^A mutable of BoxAndPtr](p: ^A BoxAndPtr*)
+    invalidate(^A.owned.any) {
+  p->b = .Make(99);
+}
+
+fn BadPointerAliasSiblingInvalidation() {
+  var s: BoxAndPtr = .Make(1);
+  let q: ^s BoxAndPtr* = &s;
+  s.b = .Make(2);  // Invalidates `^s.b.Elt`, propagating onto live `q`.
+  // ❌ Error: `Invalidated(q)` records `^s.b.Elt`, blocking `q->UseP()`.
+  Core.Print(q->UseP());
+}
+```
+
+#### Case 32e: Runtime `poison`-niche boundary (`Core.Optional` and `Core.IsUnformed.Used`)
+
+```carbon
+class OwnedWithPtr(^Obs of Observer) {
+  var b: box(i32);
+  var p: ^Obs Observer*;
+  // No custom `DestroyPrimitive.Op`: `TotalUsed == ^none`.
+}
+
+class CustomUnformedWithPtr(^Obs of Observer) {
+  private var b: box(i32);
+  private var p: ^Obs Observer*;
+
+  // Delegates its unformed sentinel to unowned `^Obs Observer*`, so
+  // `Core.IsUnformed.Used == ^Obs` (checking `p` against null after `^Obs` is
+  // freed would branch on LLVM `poison`).
+  final unsafe impl as Core.IsUnformed;
+  final unsafe impl as Core.UnformedInvalid {
+    where StructT = {.p: Core.MaybeUnformed(^Obs Observer*)};
+    where Value = {.p = (^Obs Observer*).impl(Core.UnformedInit.Op)()};
+  }
+  final unsafe impl as Core.IsUnformed {
+    where ^Used = ^Obs;
+    fn Op(self: Core.MaybeUnformed(Self)) -> bool [[uses(self, ^Used)]] {
+      return self.p.((^Obs Observer*).impl(Core.IsUnformed.Op))();
+    }
+  }
+}
+
+fn TestPoisonNicheAndIsUnformed() {
+  let ^Obs of Observer;
+  var opt_ptr: Core.Optional(^Obs Observer*) = .None;
+  var opt_owned: Core.Optional(OwnedWithPtr(^Obs)) = .None;
+  var mu_ptr: Core.MaybeUnformed(^Obs Observer*);
+  if (true) {
+    ^Obs var o: Observer = {.count = 0};
+    opt_ptr = .Some(&o);
+    opt_owned = .Some({.b = .Make(1), .p = &o});
+    mu_ptr = &o;
+  }  // `o` destroyed -> `^Obs` invalidated.
+  // ✅ All three teardowns succeed at scope exit:
+  // - `Core.Optional(^Obs Observer*)` selects the `TrivialDestroy` `"no_op"`
+  //   arm (`^Used = ^none`, never branching on its null niche at teardown).
+  // - `Core.Optional(OwnedWithPtr(^Obs))` has `TotalUsed = ^none` and does not
+  //   pack its discriminant into the unowned `^Obs Observer*` niche.
+  // - `Core.MaybeUnformed(^Obs Observer*)` selects its `TrivialDestroy`
+  //   `"no_op"` arm (`^Used = ^none`).
+}
+
+fn BadOptionalHasValueOnInvalidatedPtr() {
+  let ^Obs of Observer;
+  var opt_ptr: Core.Optional(^Obs Observer*) = .None;
+  if (true) {
+    ^Obs var o: Observer = {.count = 0};
+    opt_ptr = .Some(&o);
+  }
+  // ❌ Error: `HasValue` requires full validity (reading the null niche on an
+  // invalidated pointer would branch on LLVM `poison`).
+  if (opt_ptr.HasValue()) {}
+}
+
+fn BadMaybeUnformedWithUnownedSentinel() {
+  let ^Obs of Observer;
+  var mu: Core.MaybeUnformed(CustomUnformedWithPtr(^Obs));
+  if (true) {
+    ^Obs var o: Observer = {.count = 0};
+    // Suppose `mu` is initialized with `&o` on a dynamic branch.
+  }  // `^Obs` invalidated.
+  // ❌ Error at scope exit: `Core.IsUnformed`-guarded destruction of `mu`
+  // folds `Core.IsUnformed.Used` (`^Obs`) into destruction validity.
+}
+```
+
+#### Case 32f: Whole-object `[[overwrites(x)]]` restoration and flow-sensitive replacement
+
+```carbon
+class TwoPtrs(^A of i32, ^B of i32) [[may_overlap(^A, ^B)]] {
+  var a: ^A i32*;
+  var b: ^B i32*;
+
+  // ✅ Callee overwrites every subobject before normal return.
+  fn ResetBoth(ref self, a: ^A i32*, b: ^B i32*)
+      [[uses(self, ^none)]] [[overwrites(self)]] {
+    self.a = a;
+    self.b = b;
+  }
+
+  // ❌ Error: `[[overwrites(self)]]` requires every subobject of `self` to be
+  // valid on exit, but `self.b` remains invalidated from entry.
+  fn BadPartialOverwrite(ref self, a: ^A i32*)
+      [[uses(self, ^none)]] [[overwrites(self)]] {
+    self.a = a;
+  }
+
+  // ✅ Keeps `self.b` valid at entry and overwrites `self.a` before exit.
+  fn ResetFirst(ref self, a: ^A i32*)
+      [[uses(self, ^B)]] [[overwrites(self)]] {
+    self.a = a;
+  }
+}
+
+fn TestWholeObjectOverwrites() {
+  let ^X of i32;
+  let ^Y of i32;
+  ^X var x0: i32 = 1;
+  ^Y var y0: i32 = 2;
+  var tp_disjoint: TwoPtrs(^X, ^Y) = {.a = &x0, .b = &y0};
+  var tp_overlap: TwoPtrs(^X, ^X) = {.a = &x0, .b = &x0};
+  if (true) {
+    ^X var dead: i32 = 3;
+    tp_disjoint.a = &dead;
+    tp_overlap.a = &dead;
+  }  // `^X` invalidated; `^Y` stays valid.
+
+  tp_disjoint.ResetFirst(&x0);  // ✅ `^B = ^Y` valid; restores `tp_disjoint`.
+  Core.Print(*tp_disjoint.a + *tp_disjoint.b);
+
+  tp_overlap.ResetBoth(&x0, &x0);  // ✅ `[[uses(self, ^none)]]` restores both.
+  Core.Print(*tp_overlap.a + *tp_overlap.b);
+}
+
+fn BadResetFirstOnOverlap() {
+  let ^X of i32;
+  ^X var x0: i32 = 1;
+  var tp_overlap: TwoPtrs(^X, ^X) = {.a = &x0, .b = &x0};
+  if (true) {
+    ^X var dead: i32 = 3;
+    tp_overlap.a = &dead;
+  }  // `^X` invalidated.
+  // ❌ Error: `^B = ^X` overlaps `Invalidated(tp_overlap)`.
+  tp_overlap.ResetFirst(&x0);
+}
+
+fn PickPtrRef[^A, ^B, T: type](cond: bool, ^A ref a: T, ^B ref b: T)
+    -> ^(A, B) ref T {
+  if (cond) {
+    return a;
+  }
+  return b;
+}
+
+fn TestPtrToPtrAndNonSingletonOverwrite(cond: bool) {
+  let ^C of i32;
+  ^C var alive: i32 = 1;
+  var p_alive: ^C i32* = &alive;
+  var pp: ^p_alive (^C i32*)* = &p_alive;
+  if (true) {
+    ^C var dead: i32 = 2;
+    p_alive = &dead;
+  }  // `^C` invalidated on both `p_alive` and `pp`.
+  p_alive = &alive;
+  pp = &p_alive;  // ✅ Singleton `[[overwrites(self)]]` clears all of `Invalidated(pp)`.
+  Core.Print(**pp);
+
+  var p1: ^C i32* = &alive;
+  var p2: ^C i32* = &alive;
+  let ref r: ^C i32* = PickPtrRef(cond, ref p1, ref p2);  // Place set `^(p1, p2)`.
+  if (true) {
+    ^C var dead2: i32 = 3;
+    p1 = &dead2;
+  }  // `^C` invalidated on `p1`, `p2`, and `r`.
+  r = &alive;  // ✅ Allowed (`[[uses(self, ^none)]]`), but non-singleton `^r` does NOT clear `Invalidated(p1)`.
+  // ❌ Error: `p1` remains invalidated because `^r` (`^(p1, p2)`) is not a singleton.
+  Core.Print(*p1);
+}
+
+fn OverwriteThenRestoreFromAlias[^A, ^B <= ^A](
+    ref dst: ^A i32*, ref other: ^A i32*, a: ^B i32*)
+    [[uses(dst, ^none)]] [[overwrites(dst)]] {
+  let tmp: ^A i32* = other;
+  dst = a;
+  other = tmp;
+}
+
+fn TestFlowSensitiveReplacementDisjointness() {
+  var live: i32 = 1;
+  var p: i32* = &live;
+  if (true) {
+    var dead: i32 = 2;
+    p = &dead;
+  }  // `p` invalidated (`^dead`).
+  p = &live;  // ✅ Singleton disjoint `[[overwrites(self)]]` replaces `^flow.*p` with `^live`.
+  Core.Print(*p);
+
+  var q: i32* = &live;
+  if (true) {
+    var soon_dead: i32 = 3;
+    q = &soon_dead;
+    // `q` aliases writable `other`, so `[[overwrites(dst)]]` cannot replace
+    // `^flow.*q` with `^B` (`^live`); it widens `^flow.*q` to `^(soon_dead, live)`.
+    OverwriteThenRestoreFromAlias(ref q, ref q, &live);
+  }  // `soon_dead` destroyed -> invalidates `q`.
+  // ❌ Error: `q` was invalidated when `soon_dead` left scope.
+  Core.Print(*q);
+}
+```
+
+**Explanation:** Case 32a verifies that entry invalidation blocks every
+laundering path (returns, `==` / `<` `poison` comparisons, `&expr`, `let ref`,
+unscoped sibling parameters, and user `Core.Copy` / `Core.Move` argument
+materialization) while permitting non-copying `val` and bitwise-copying `val`
+bindings. Case 32b shows why positive `[[uses]]` remains sound under
+overlapping place-set arguments and erased generic type parameters where
+negative `[[ignores]]` fails. Case 32c exercises monotonic `^Used` /
+`^TotalUsed` across multi-field composition, `Core.Buf`, `Core.Box` Option B
+arenas, `Core.Rc`, qualifier-agnostic `shared` `Core.Arc`, and
+`Core.DynamicDestroyPrimitive`. Case 32d covers internal sibling pointers, the
+normal-exit sibling validity invariant, and pointer-alias invalidation
+propagation. Case 32e pins the `Core.Optional` / `Core.IsUnformed` runtime
+`poison`-niche boundary. Case 32f verifies whole-object `[[overwrites(x)]]`
+exit checking, singleton vs non-singleton validity restoration, and singleton
+disjoint flow-sensitive place-set replacement.
