@@ -359,21 +359,9 @@ and the
 [2026-12-17 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.6un82re27krq#heading=h.axqy1r59v5cs))
 favored parameterizing the returned extended type with safety constraints
 (extending the generic extended-types proposal) rather than splitting out a
-separate `SharedDeref` interface.
-
-### Agent analysis
-
-On `2026-12-24`, [core_interfaces.md](../process/core_interfaces.md) moved `*` /
-`->` and `a[i]` onto `Core.DerefPrimitive` (following `#5389`'s `*Primitive`
-pattern) and `#5389`'s `Core.IndexWithPrimitive`, both outputting
-`ResultExtReturn: Core.ExtReturn`, and split value-`self` `Core.IndirectDeref`
-(`Core.Rc`, `Core.Arc`, built-in pointers) from `ref`-`self` `Core.Deref`
-(superseding the earlier `2026-12-13` provisional `const ref self` edit on
-`Core.Deref.Op` and `Core.IndexWith.Ref`). Gap `#14` tracks generalizing
-receiver and return place sets and qualifiers on the named constraints
-(`Core.Deref`, `Core.IndirectDeref`, `Core.IndexRefWith`,
-`Core.IndirectIndexWith`, `Core.IndexValWith`, and `Core.MemberBind`), keeping
-the `const` + place-set half separate from the `danakj`-owned `shared` half.
+separate `SharedDeref` interface. For the settled `const` and place-set design
+of `Core.Deref`, `Core.IndexWith`, and `Core.MemberBind`, see
+[Const-preserving `Core.Deref`, `Core.IndexWith`, and `Core.MemberBind`](#const-preserving-corederef-coreindexwith-and-corememberbind).
 
 ## Not extending value acquisitions into non-value returns
 
@@ -873,3 +861,114 @@ for option A:
     (`~o.s`), or default aggregate assignment (`o.s = s`) could overwrite C++
     `const` fields in place without invalidation (violating C++
     `[basic.life]/8`).
+
+## Const-preserving `Core.Deref`, `Core.IndexWith`, and `Core.MemberBind`
+
+-   **Status:** decided _(`2026-12-27`, `josh11b` for the `const` and place-set
+    half; `shared` half remains deferred to `P17` / `danakj`)_
+-   **Units:** [safety_31](../units/safety_31_const_and_mutable.md)
+-   **Related:**
+    [core_interfaces.md#corederefprimitive-and-corederef](../process/core_interfaces.md#corederefprimitive-and-corederef),
+    [core_interfaces.md#coreindexwithprimitive-coreindexwith-and-coreindirectindexwith](../process/core_interfaces.md#coreindexwithprimitive-coreindexwith-and-coreindirectindexwith),
+    [places_and_place_sets.md#extended-type-literals-value-place-sets-and-require-forall-in-constraints](places_and_place_sets.md#extended-type-literals-value-place-sets-and-require-forall-in-constraints),
+    [Safety Unit No. 56 `Core.Deref` comment (2026-12-17)](https://docs.google.com/document/d/1j1DvXHBo32YJlV1o2Y8HTVkkwPfxDFB9wH7ouOGQ6wM/edit?disco=doco.AYjjDXjpvgKD-t1aF1eNhQ)
+
+### Problem
+
+Pending proposal `#5389`'s `Core.IndexRefWith`, `Core.IndirectIndexWith`,
+`Core.IndexValWith`, `Core.BindToRef`, and `Core.BindToVal` (and the planned
+`Deref` proposal's `Core.Deref`) hardcode mutable `ref` or unannotated `val`
+extended types without place sets or `const` preservation, stripping `const`
+and element place sets in checked generics (Gap `#14`). Owning containers must
+also keep a single `ref` `*Primitive` `impl` per type so flow-sensitively
+`shared` receivers in `P17` never force typecheck-pass `impl` selection to
+choose between two `impl`s (Gap `#66`).
+
+### Options considered
+
+1.  **Trimmed named-constraint tier with `require forall` over erased place
+    sets, plus `*Primitive` directly on stdlib containers** (`2026-12-27`,
+    `josh11b`, adopted)
+    -   Drop provisional `Core.IndirectDeref`: `Core.Deref` is the `val Self`
+        mutable pointer constraint (with type-level `let ^Target mutable of
+        Result;` declared outside `require forall [^S const of Self]`), and
+        `Core.ConstDeref` is its always-const companion (`let ^Target const of
+        Result;`) -- the only new `Const*` named constraint.
+    -   `Core.Box(T)` implements `Core.DerefPrimitive` directly (one
+        const-preserving `ref` `impl` returning `^S.Elt ref T` and one `val`
+        `impl` returning `^S.Elt val T`), leaving an optional `ref Self` deref
+        named constraint for later if needed. Built-in `^A T*` keeps `^A`
+        non-`maybe_unsafe`; `Core.Rc` implements `Core.DerefPrimitive`
+        returning `^Q ref T` (satisfying `Core.Deref` and `Core.ConstDeref`);
+        `Core.Arc` returns `shared ^Q ref T` (failing both).
+    -   `Core.IndexValWith` (`require forall [^S const of Self, ^I const of
+        SubscriptType]` returning `^S.any val ElementType`) handles read-only
+        generic indexing across owners, mutable views, read-only views
+        (`Core.Str`, `Core.View`, `Core.Slice(const ^e T)`), and copying
+        ranges without copying non-copying elements.
+    -   `Core.IndexRefWith` (`require forall [^S of Self, ^I const of
+        SubscriptType]` returning `^S.any ref ElementType` with erased-external
+        substitution) handles const-preserving reference indexing;
+        `Core.IndexWith` is a conjunctive `match_first` requiring both
+        `IndexRefWith` and `IndexValWith`; `Core.IndirectIndexWith` uses
+        type-level `let ^Elts mutable of ElementType;`.
+    -   `Core.BindToVal(T)` and `Core.BindToRef(T)` use `extend require forall`
+        returning `^L.any val/ref Result`; compiler-synthesized
+        `Core.MemberBind` for `ref self` methods stays const-preserving,
+        deferring `[^L mutable]` enforcement to `Core.CallPrimitive`.
+    -   Standard-library owners (`Core.Buf`, `Core.HeapArray`, `Core.Array`)
+        and views (`Core.Str`, `Core.Slice`, `Core.View`) implement
+        `Core.IndexWithPrimitive` directly so concrete calls keep exact
+        `^S.Elts`/`^Elt` place sets and one `ref` `impl` per owner.
+    -   **Pluses:** Optimizes for everyday generic function constraints and
+        progressive disclosure; adds only one new named constraint
+        (`Core.ConstDeref`) while dropping `Core.IndirectDeref`; keeps a
+        single `ref` `*Primitive` `impl` per owning container compatible with
+        `P17` `shared`; updating or adding named constraints later is low
+        impact.
+    -   **Minuses:** Read-only generic indexing that requires taking `&c[i]`
+        (a `const ref`) over always-const views such as `Core.Str` or
+        `Core.View` must constrain `Core.IndexWithPrimitive` directly unless a
+        `ConstIndex*` constraint is added later; `Core.IndexWith` rejects
+        always-const views and `Range` because it requires `Core.IndexRefWith`.
+2.  **Full `Const*` named-constraint set** (rejected `2026-12-27`, `josh11b`)
+    -   Adds `Core.ConstDeref`, `Core.ConstIndirectIndexWith`,
+        `Core.ConstIndexRefWith`, `Core.ConstIndexWith`, and
+        `Core.BindToConstRef` alongside `Core.IndirectDeref`.
+    -   **Pluses:** Gives every read-only `ref`-returning indexing and
+        member-binding case a named constraint without writing `*Primitive`.
+    -   **Minuses:** Doubles the operator constraint surface area even though
+        `Core.IndexValWith` and `Core.BindToVal` already handle zero-copy
+        read-only generic access for non-copying elements.
+3.  **Drop named constraints and expose `*Primitive` only** (rejected)
+    -   **Pluses:** Smallest constraint count.
+    -   **Minuses:** Forces everyday checked generics to write `Core.ExtType`,
+        `exttype(`...`)`, and `require forall` directly, breaking progressive
+        disclosure.
+4.  **Qualifier-parameterized named constraints (`danakj` Unit 56 direction
+    applied to `const`)** (deferred for `shared` in `P17`; rejected for Layer
+    1/2 `const` constraints `2026-12-27`, `josh11b`)
+    -   Parameterizes `Core.Deref` / `Core.Index*` by a qualifier or
+        mutability/constraint parameter instead of separate mutable versus
+        `Const` constraints.
+    -   **Pluses:** Unifies mutable, always-const, and future `shared` return
+        qualifiers under one constraint family.
+    -   **Minuses:** Adds parameter noise to the overwhelmingly common
+        everyday generic-function constraints (`[P: Core.Deref]`,
+        `[C: Core.IndexValWith(i32)]`); incompatible with progressive
+        disclosure for simple read-only and mutable generics while remaining
+        additive if a parameterized constraint is later introduced for `shared`
+        in `P17`.
+
+### Decision and rationale
+
+Adopted option 1 (`2026-12-27`, `josh11b`), landing directly on `P11b`'s
+`ResultExtReturn: Core.ExtReturn` in `P11c` (after `P6b` establishes
+`Core.ExtType` place-set rules and safety-local erased place-set
+`require forall`), while leaving `shared` return-qualifier parameterization to
+`P17` / `danakj`. Everyday generic code uses `Core.Deref`, `Core.ConstDeref`,
+`Core.IndexValWith`, `Core.IndexRefWith`, `Core.IndexWith`,
+`Core.IndirectIndexWith`, `Core.BindToVal`, and `Core.BindToRef`; standard
+library owners and views implement `Core.DerefPrimitive` and
+`Core.IndexWithPrimitive` directly with a single `ref` `impl` per owner so
+`P17`'s `shared` extension stays purely additive.

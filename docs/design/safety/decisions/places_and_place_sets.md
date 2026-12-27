@@ -581,7 +581,9 @@ adopted option 1 and extended the rule across `places.md`, `alias_tracking.md`,
 ## Interface associated place-set constants and containment
 
 -   **Status:** decided _(core model in `safety_35` -- instance-associated and
-    bounded by `^self.any` or interface arguments; four follow-up questions
+    bounded by `^self.any` or interface arguments; `2026-12-27` `josh11b`
+    resolved Open Q2 with direct substitution matching copy-depth immutability
+    and postponed Open Q3 `^eternal` out of Layer 1; two follow-up questions
     remain open)_
 -   **Units:**
     [safety_35](../units/safety_35_place_set_associated_constants.md),
@@ -593,9 +595,11 @@ adopted option 1 and extended the rule across `places.md`, `alias_tracking.md`,
 ### Problem
 
 How interfaces declare associated place-set constants, whether they are
-projected from the receiver instance or only from the implementing type, and
-what `impl`s may bind them to while keeping generic checking sound when concrete
-external place sets are erased.
+projected from the receiver instance or only from the implementing type, what
+`impl`s may bind them to while keeping generic checking sound when concrete
+external place sets are erased, and how a const-preserving associated place set
+(`let ^Elts of T;`) behaves when instantiated with views versus owners under
+`const ref self` versus `ref self`.
 
 ### Options considered
 
@@ -608,10 +612,8 @@ external place sets are erased.
         when an `impl` binds to an external place set (`Slice(^A)`) and when it
         binds to `^self`, `^self.fields`, or `^self.owned` with multiple
         instances `x: T`, `y: T` in scope.
-    -   **Minuses / open points:** Several follow-up details remain open (listed
-        below), including `2026-02-19`'s question on `dyn` compatibility
-        (contrasting with Rust, which puts lifetimes only in interface
-        parameters and requires no unset associated constants for `dyn`).
+    -   **Minuses / open points:** Cross-instance overlap (`disjoint`/`owned`
+        annotations) and exact surface syntax / `dyn` compatibility remain open.
 2.  **Purely type-level associated place-set constants (`^T.impl(I.B)`)**
     (earlier `safety_33b` sketch; evaluated `2026-12-12`)
     -   **Pluses:** Simpler projection syntax when an `impl` only references
@@ -619,25 +621,63 @@ external place sets are erased.
     -   **Minuses:** Unsound when an `impl` binds to `^self`, `^self.fields`, or
         `^self.owned` and two instances `x: T`, `y: T` exist in scope, because
         `y`'s return place set would match `^T.impl(I.B)` and convert to
-        `^x.any`.
+        `^x.any`. (By contrast, declaring `let ^Target` outside a named
+        constraint's `require forall [^S` ...`]` clause is structurally
+        non-`^self`-dependent and safely type-level because `val Self -> ref
+        Result` cannot reference `^self` or single-owned `^self.owned`.)
+3.  **Open Q2 instantiation rule for const-preserving `let ^Elts of T;`
+    (`2026-12-27`, `josh11b`):**
+    -   _Rule A (direct substitution, adopted):_ Substituting `^self = ^c`
+        directly into the `impl`'s binding makes owners (`where ^Elts =
+        ^self.Elts`) inherit `^c`'s mutability while views (`where ^Elts = ^A`)
+        keep `^A`'s own mutability (an always-const `^B ref cms: Core.Slice(^x
+        i32)` with `[^B const]` stays mutable `^x`; `Core.Slice(const ^e i32)`
+        and `Core.Str()` stay always-const `const ^e`), matching copy-depth
+        immutability. Inside a checked generic body, `^c.(I.Elts)` stays
+        const-preserving in both directions (neither promoted to mutable on
+        mutable `^c` nor degraded to always-const on `[^A const]`).
+        -   **Pluses:** Matches copy-depth immutability uniformly for owners and
+            views; no extra `const` propagation surprises on shallow views;
+            sound across both mutable and `[^A const]` generic callers.
+        -   **Minuses:** A generic caller with an always-const `[^A const]`
+            receiver `^A ref c: C` cannot assume `^c.(I.Elts)` is always-const
+            when calling callbacks across an active immutable borrow of
+            `c.Front()`.
+    -   _Rule B (intersect `^c` and `^Elts` mutability, rejected):_ Downgrades
+        `^c.(I.Elts)` to always-const whenever `^c` is always-const, even for
+        views (making an always-const `^B ref cms: Core.Slice(^x i32)`
+        always-const).
+        -   **Pluses:** Guarantees an always-const receiver `c: C` never yields
+            mutable access through `^c.(I.Elts)`.
+        -   **Minuses:** Contradicts copy-depth immutability on views (diverging
+            from concrete `cms.Ref(0)`).
 
 ### Decision and rationale
 
 Adopted option 1 (`2026-12-12` human review, reconciling `safety_35`,
-`safety_33b`, and `safety_40`): associated place-set constants are associated
-with the receiver instance rather than only the type, and `impl` bindings are
-restricted to `^self.any` or arguments to the interface itself. Four follow-up
-questions remain open in
-[safety_35](../units/safety_35_place_set_associated_constants.md#open-questions):
+`safety_33b`, and `safety_40`) and option 3 Rule A (`2026-12-27`, `josh11b`):
+
+-   Interface associated place-set constants are tied to the receiver instance
+    rather than only the type, and `impl` bindings are restricted to `^self.any`
+    or arguments to the interface itself.
+-   Named constraints may declare a type-level (non-`^self`-dependent)
+    associated place set `let ^Target` outside `require forall [^S` ...`]`,
+    deduced to the exact minimal place set under `implicit_from` covariance.
+-   Instantiating a const-preserving `^c.(I.Elts)` substitutes `^self = ^c`
+    directly into the `impl`'s binding (matching copy-depth immutability), while
+    inside a checked generic body `^c.(I.Elts)` stays const-preserving in both
+    directions (neither promoted to mutable on mutable `^c` nor degraded to
+    always-const on `[^A const]`).
+
+Two follow-up questions remain open in
+[safety_35](../units/safety_35_place_set_associated_constants.md#open-questions)
+(Open Q2 resolved `2026-12-27`; Open Q3 `^eternal` postponed out of Layer 1 on
+`2026-12-27`, `josh11b`, into
+[places.md#future-work](../places.md#future-work)):
 
 1.  Cross-instance overlap and whether interfaces or generic bounds can specify
     `disjoint` or `owned` guarantees on associated place sets.
-2.  Modifier placement (`safety_33`) and const-preserving interaction with
-    `const ref self` versus `ref self` for views versus owners.
-3.  Whether an `impl` may bind an associated place set to `^eternal`
-    _(postponed out of Layer 1 on `2026-12-27`, `josh11b`, into
-    [places.md#future-work](../places.md#future-work))_.
-4.  Exact surface syntax for receiver projection, `impl` binding, generic
+2.  Exact surface syntax for receiver projection, `impl` binding, generic
     `where` constraints, and `dyn` compatibility.
 
 ### Agent analysis
@@ -1569,12 +1609,12 @@ parameters are resolved from constraints, and where overlap constraints live.
 ### Decision and rationale
 
 Adopted the rules above (`safety_33`). Reaffirmed on `2026-12-22` (`josh11b`):
-non-pointer parameterized classes stay invariant through `P1`-`P6` (preserving
+non-pointer parameterized classes stay invariant through `P1`-`P6a` (preserving
 the `2026-07-14` invariance-first rollout). Opt-in by-value covariance on
 external class place-set parameters (candidate syntax:
 [PR #5389](https://github.com/carbon-language/carbon-lang/pull/5389)'s
 `implicit_from`, mirroring `implicit_into` for future contravariance) is
-deferred to a separate optional proposal after `P6` because variance is
+deferred to a separate optional proposal after `P6a` because variance is
 expected to be controversial and involves syntax choices while nothing
 normative in `P1`-`P18` depends on it. Open sub-questions: whether to also
 forbid unions of one deduced plus one explicit place set (set difference --
@@ -1610,7 +1650,7 @@ By contrast, opt-in by-value covariance on erased external place-set parameters
 (`implicit_from ^Elt`, verified against class fields while keeping `ref`,
 mutable `*`, and element type `T` invariant) is a zero-cost
 representation-preserving no-op with no Pass-1 coherence or adapter overhead,
-strictly backwards-compatible to add in an optional post-`P6` proposal (and
+strictly backwards-compatible to add in an optional post-`P6a` proposal (and
 synthesizes `Core.ImplicitAsPrimitive` witnesses automatically). Until that
 optional proposal lands, safe bodies returning invariant views from narrower
 sources write explicit return place sets (`-> Core.Slice(^b.Elts i32)`) or call
@@ -2426,7 +2466,7 @@ Agent adversarial review (`2026-12-23`) additionally noted:
     `-> ref i32 { return a; }` widens the return place set from `^a` to
     `^default.any`, and editing a public `=>` expression directly changes its
     inferred API contract.
--   Under `P1`-`P6` class place-set invariance, `=>` improves view ergonomics
+-   Under `P1`-`P6a` class place-set invariance, `=>` improves view ergonomics
     (for example,
     `fn SliceStr(s: Core.Str(), start: i64, count: i64) => s.SubStr(start, count);`
     infers `Core.Str(^_1)` matching `s`'s fresh parameter rather than widening
@@ -2646,6 +2686,89 @@ Agent conflict auditing (`2026-12-15`) led to two updates in
     Design 2c (above), keeping explicit `[^A]` and `impl` headers on uniform
     type-expression rules while letting implicit `^A` in `fn` parameter lists
     mirror omitted place-set defaults.
+
+## Extended-type literals, value place sets, and `require forall` in constraints
+
+-   **Status:** decided _(`2026-12-27`, `josh11b`)_
+-   **Units:** None (arose reconciling `#5389` `Core.ExtType` with place sets
+    and Gap `#14`)
+-   **Related:**
+    [places.md#place-set-argument-syntax](../places.md#place-set-argument-syntax),
+    [erasure.md#overloading-and-impl-selection](../erasure.md#overloading-and-impl-selection),
+    [capabilities.md#const-preserving-corederef-coreindexwith-and-corememberbind](capabilities.md#const-preserving-corederef-coreindexwith-and-corememberbind),
+    (pending) proposal
+    [#5389](https://github.com/carbon-language/carbon-lang/pull/5389)
+
+### Problem
+
+How `exttype(`...`)` literals spell place sets and qualifiers so identical
+tokens denote the same `Core.ExtType` value in every context, how `exttype(val
+T)` stays sound when the same `Core.ExtType` variable appears in both parameter
+and return positions (such as `fn Id(generic E: Core.NoVarExtType, fwd x: E) ->
+fwd E`), and
+how named constraints universally quantify erased place-set parameters without
+requiring general higher-ranked `type` witness tables.
+
+### Options considered
+
+1.  **Non-defaulting `exttype(`...`)`, uniform `exttype(val T) ==
+    exttype(^none val T)`, and safety-local erased place-set `require forall`**
+    (`2026-12-27`, `josh11b`, adopted)
+    -   `exttype(`...`)` is a non-defaulting context (like class fields):
+        every `ref` requires an explicit `^` place set (`exttype(^A ref T)`
+        inherits `^A`'s mutability; `exttype(const ^A ref T)` is always-const;
+        `exttype(shared ^A ref T)` is `shared`), nested pointer/view arguments
+        cannot omit place sets, and `const ^A val T` / `shared ^A val T` are
+        rejected.
+    -   Bare `exttype(val T)` uniformly means `exttype(^none val T)` in both
+        `Core.ConvertsInto` and `Core.ConvertsFrom`. Copying types (`i32`,
+        `char`, `^A T*`, `Core.Slice`, `Core.Str`, `Core.View`) collapse
+        `exttype(^A val T)` to `exttype(val T)`, while non-copying or symbolic
+        types do not convert `^A val T -> val T`, blocking zero-`unsafe` heap
+        UAF through `Id(exttype(val Core.Box(Big)), b)`.
+    -   `Core.ConvertsInto` / `Core.ConvertsFrom` enforce place-set containment
+        and mutability monotonicity, reject `^unsafe` unless `maybe_unsafe`,
+        and do not convert `shared ^A ref T` to non-`shared` `^B val T`.
+    -   Named constraints may write `require forall [^S` ...`]` strictly over
+        erased place-set parameters (unifying `Core.ValSelf(I)` onto
+        `forall [^S const of Self] exttype(^S val Self)` and `Core.RefSelf(I)`
+        onto `forall [^S of Self] exttype(^S ref Self)`), lowering to a single
+        unquantified witness in the typecheck pass with zero runtime overhead.
+    -   **Pluses:** Identical `exttype(`...`)` tokens always produce the same
+        `Core.ExtType` value; sound under symmetric forwarding; zero runtime
+        witness overhead; LL(1)-unambiguous syntax (`forall` is already a
+        keyword) forward-compatible with general higher-ranked facets later;
+        avoids adding a blocking non-safety `RequireForall` prerequisite.
+    -   **Minuses:** Named constraints accepting arbitrary `val` inputs must
+        quantify `^S const of Self` / `^U const of U`, and non-copying `val`
+        `*Primitive` `impl`s write `fwd self: Self` (bound to
+        `exttype(^S val` ...`)` by the `impl` header) to tie
+        `^self = ^S`; general `require forall [T:` ...`]` over `type` parameters
+        remains future work.
+2.  **Context-dependent omitted `^` inside `exttype(`...`)` or asymmetric
+    `exttype(val T)`** (rejected)
+    -   Allowing bare `exttype(ref T)` / `exttype(const ref T)` to mean
+        different place sets in parameter versus return positions makes the
+        same literal token sequence denote different `Core.ExtType` values by
+        context. Allowing `^A val T -> exttype(val T)` in `ConvertsInto` while
+        dropping the borrow in `ConvertsFrom` causes zero-`unsafe` heap UAF in
+        `fn Id(generic E: Core.NoVarExtType, fwd x: E) -> fwd E`.
+3.  **Separate non-safety `RequireForall` prerequisite proposal for general
+    `type` parameters** (rejected `2026-12-27`, `josh11b`)
+    -   **Pluses:** Generalizes `require forall` to arbitrary `type` parameters
+        in core Carbon generics upfront.
+    -   **Minuses:** Blocks the safety series on higher-ranked witness-table
+        representation for `type` parameters, which memory safety does not
+        need.
+
+### Decision and rationale
+
+Adopted option 1 (`2026-12-27`, `josh11b`): keep `exttype(`...`)` strictly
+non-defaulting and context-independent, define `exttype(val T)` uniformly as
+`exttype(^none val T)` (collapsing only for copying value representations), and
+introduce `require forall [`...`]` safety-locally in `P6b` strictly for erased
+place-set parameters so `Core.ExtType` integration lands cleanly with zero
+runtime witness overhead.
 
 ## Related decisions in other topic files
 
