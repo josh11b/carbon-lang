@@ -17,6 +17,8 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 -   [Workflow 3: Design the proposal dependency DAG](#workflow-3-design-the-proposal-dependency-dag)
 -   [Workflow 4: Draft and verify an incremental proposal](#workflow-4-draft-and-verify-an-incremental-proposal)
 -   [Workflow 5: Update the trajectory log](#workflow-5-update-the-trajectory-log)
+    -   [End-of-conversation routine](#end-of-conversation-routine)
+    -   [Trajectory log update steps](#trajectory-log-update-steps)
 -   [Workflow 6: Draft a Carbon leads question](#workflow-6-draft-a-carbon-leads-question)
 
 <!-- tocstop -->
@@ -188,17 +190,38 @@ a design rule, library signature, or gap fix:
     [Design-doc authoring standard](README.md#design-doc-authoring-standard).
     Follow the
     [Change-propagation contract](README.md#change-propagation-contract) --
-    including a post-edit search across all non-frozen safety docs for any
-    renamed or removed construct -- and verify no cases in
-    [test_cases.md](../test_cases.md) regress. For large cross-cutting gap fixes
-    spanning spec docs, library sketches, `decisions/`,
+    including a post-edit search across all non-frozen safety docs and scripts
+    (`docs/design/safety/`, including `process/*.py` such as
+    [validate_roadmap.py](validate_roadmap.py), excluding only frozen `units/`
+    and `trajectories/`) for any renamed or removed construct -- and verify no
+    cases in [test_cases.md](../test_cases.md) regress. For large cross-cutting
+    gap fixes spanning spec docs, library sketches, `decisions/`,
     [test_cases.md](../test_cases.md), and `process/`, split the result upfront
     into a layered stack of reviewable commits (`spec -> library -> decisions ->
     tests -> process`, ordered so every intermediate commit keeps valid internal
     links) rather than one monolithic `@` commit. When a reorganization both
     moves or reorders substantial blocks of content and edits their prose, code,
     or identifiers, put the pure move or reorder in its own commit separate
-    from the content edits so diffs stay reviewable.
+    from the content edits so diffs stay reviewable. Before committing or
+    invoking a reviewer:
+    -   **Soundness-check option sketches and rewritten examples:** Apply a
+        lightweight check against the
+        [Soundness attack checklist](#soundness-attack-checklist) even when
+        sketching deferred options in `gaps/` or `## Future work` (especially
+        shallow-`const` versus deep-`shared`, pointer/view/`Core.Rc`
+        exclusions, and `shared` place versus `shared` place set), and verify
+        every Carbon snippet rewritten during a mechanical syntax sweep against
+        settled syntax rules and adjacent open questions rather than treating
+        the rewrite as purely mechanical.
+    -   **Verify split-doc links and owning-proposal `decisions/` packets:**
+        Whenever adding an intra-doc `#anchor` link or removing syntax/keywords
+        in a split doc (`places.md`, `mutability.md`, `safety_effects.md`,
+        `initialization.md`), check [proposal_roadmap.md](proposal_roadmap.md)
+        for both the source section's and target anchor's owning proposals
+        (deferring forward links cleanly) and search `decisions/` across every
+        affected proposal's packets -- not only the packet currently open --
+        reconciling any directly contradicted decision without rewriting
+        historical audit notes.
 6.  **Run hygiene checks, fresh-context review, and `prek`:** Run a mechanical
     hygiene scan (shell `grep` or a fast lightweight reviewer) on modified
     `docs/design/safety/*.md` (excluding [test_cases.md](../test_cases.md))
@@ -431,9 +454,37 @@ fresh reviewer context** and record each gate's required output:
 
 ## Workflow 5: Update the trajectory log
 
-Update [trajectories.md](trajectories.md) at natural checkpoints (after a major
-design batch, gap-resolution cluster, proposal draft, or session handoff — not
-on every commit):
+Pivots within a session are common and expected; prefer finishing work in
+progress (so built-up context around a newly identified problem, approach, or
+partial solution is not dropped) over splitting mid-problem. Run this workflow
+at natural checkpoints or session handoffs once in-progress problems,
+approaches, and partial solutions are landed or persisted in docs, `gaps/`, or
+`decisions/` (not on every commit or after trivial one-off lookups).
+
+### End-of-conversation routine
+
+When concluding a substantive session before starting a new conversation, run
+these four steps in order:
+
+1.  **Reflect on the session:** Briefly review concrete failures, adversarial
+    review findings, and workflow friction from the session (grounded in actual
+    tool and review outcomes rather than generic advice).
+2.  **Apply warranted process or rule updates separately:** Propose or stage
+    targeted edits to [workflows.md](workflows.md), [README.md](README.md), or
+    user rules only when a concrete failure mode or recurring friction warrants
+    a change (skip if nothing needs changing; test any new rule against a
+    counterexample first). Keep rule edits in their own commit rather than
+    bundling them into the `"checkpoint"` commit so the single-file auto-commit
+    boundary below stays intact.
+3.  **Checkpoint [trajectories.md](trajectories.md):** Follow
+    [Trajectory log update steps](#trajectory-log-update-steps) below and
+    commit `"checkpoint"`.
+4.  **Draft the next-session kickoff prompt:** Provide a concise,
+    self-contained copy-paste prompt grounded in the exact current `jj` state,
+    files to read, and next open scope (including any unresolved approaches or
+    explicit deferrals).
+
+### Trajectory log update steps
 
 1.  **Read only the incremental delta:** Check the `last_step_index` cursor in
     [trajectories.md](trajectories.md#overview-and-update-cursors) for the
@@ -454,7 +505,7 @@ on every commit):
     [Cross-session lessons learned](trajectories.md#cross-session-lessons-learned)
     (and consider updating [workflows.md](workflows.md) or user rules when a
     failure repeats), update the cursor table (`Turns`, `last_step_index`,
-    `Commit range`), and run `prek` per
+    `Commit range`), run `prek` per
     [the prek skill](/.agents/skills/prek/SKILL.md), and commit the checkpoint
     directly (`jj --no-pager commit -m "checkpoint"`) without waiting for human
     review when the change only updates [trajectories.md](trajectories.md). If

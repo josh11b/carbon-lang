@@ -84,11 +84,16 @@ Work proceeds in three stages:
 
 ## Reading order for new agent sessions
 
-Scope each conversation to a single gap cluster, proposal, or external PR
-review; checkpoint [trajectories.md](trajectories.md) and start a fresh session
-when switching workstreams so context stays small (explicitly flag when a
-completed workstream is a natural checkpoint boundary rather than silently
-rolling into an unrelated audit). Delegate broad initial multi-file read-only
+Pivots within a session are common and expected: prefer finishing work in
+progress -- especially once a newly identified problem, approach, or partial
+solution has been built up in conversation -- over prematurely splitting
+mid-problem. At a natural handoff boundary once in-progress work is landed or
+persisted in docs, `gaps/`, or `decisions/` (so no newly identified problem,
+approach, or partial solution exists only in chat), run the
+[end-of-conversation routine](workflows.md#end-of-conversation-routine)
+(reflect, apply warranted process updates in a separate commit, checkpoint
+[trajectories.md](trajectories.md), and draft a next-session kickoff prompt)
+before starting a fresh session. Delegate broad initial multi-file read-only
 audits or cross-document searches to a read-only subagent so raw file reads do
 not exhaust the main conversation's context, and spell out session-local
 shorthand and planned proposal IDs on first mention in a fresh session. Load
@@ -207,9 +212,9 @@ links):
 | :--- | :--- |
 | Doc-drift fix matching an existing human decision | 1. Affected specification docs, [core_interfaces.md](core_interfaces.md), and [library_examples.md](../library_examples.md).<br>2. Minimal valid and invalid cases in [test_cases.md](../test_cases.md).<br>3. Matching entry in `gaps/` and [soundness_gaps.md](soundness_gaps.md) (moving newly resolved entries to [gaps/resolved.md](gaps/resolved.md) and trimming settled items from [vision_and_invariants.md](vision_and_invariants.md#settled-semantics-versus-provisional-spellings-and-open-areas)).<br>4. Note in `decisions/` `### Agent analysis` if the drift exposed new analysis. |
 | Semantic rule change in a specification doc _(requires human approval first)_ | All items above, plus promoting the human-weighed options and rationale into `decisions/` with date and source and dropping redundant text from `### Agent analysis`. |
-| Syntax or keyword change _(requires human approval first)_ | All items above, plus updating [library_examples.md](../library_examples.md#provisional-spellings-and-conventions) and active `process/` docs ([vision_and_invariants.md](vision_and_invariants.md), [workflows.md](workflows.md), [proposal_roadmap.md](proposal_roadmap.md)), verifying against `toolchain/lex/token_kind.def` and relevant `toolchain/parse/` handlers (`precedence.cpp`, `handle_expr.cpp`, `handle_binding_pattern.cpp`, `handle_function.cpp`), and running a post-edit search across all non-frozen safety docs (`docs/design/safety/*.md`, `decisions/*.md`, `process/*.md`, and `process/gaps/*.md`, excluding `trajectories.md` and `trajectories/*.md`) to account for every remaining match. |
+| Syntax or keyword change _(requires human approval first)_ | All items above, plus updating [library_examples.md](../library_examples.md#provisional-spellings-and-conventions) and active `process/` docs ([vision_and_invariants.md](vision_and_invariants.md), [workflows.md](workflows.md), [proposal_roadmap.md](proposal_roadmap.md)), verifying against `toolchain/lex/token_kind.def` and relevant `toolchain/parse/` handlers (`precedence.cpp`, `handle_expr.cpp`, `handle_binding_pattern.cpp`, `handle_function.cpp`), and running a post-edit search across all non-frozen safety docs and scripts (`docs/design/safety/*.md`, `decisions/*.md`, `process/*.md`, `process/*.py`, and `process/gaps/*.md`, excluding `trajectories.md` and `trajectories/*.md`) to account for every remaining match. |
 | Unreviewed soundness gap or conflict found | Add to the matching topic file under `gaps/` and index it in [soundness_gaps.md](soundness_gaps.md) with a concrete counterexample and candidate options. Do **not** alter specification-doc semantics; update `decisions/` only when design docs change or when opening a standalone `open (agent analysis)` packet. |
 | Leads question filed (`#NNNN`) | Inspect the filed issue with read-only `gh`, then link it across all active files tracking that open question: affected specification docs (inline open-question callout and `## References`), matching `decisions/` packets (`**Related:**` and open-question text), and [vision_and_invariants.md](vision_and_invariants.md#settled-semantics-versus-provisional-spellings-and-open-areas) when listed there; run a post-edit search across all non-frozen safety docs for the open question's wording so no active file is missed. |
 | Proposal drafted or accepted | Update owned `decisions/` packet `**Status:**` to `proposed (#NNNN)` or `accepted (#NNNN)`, and populate the landed design docs' `## Alternatives considered` and `## References` sections. |
-| Milestone completed, session ending, or explicit request | Checkpoint-update [trajectories.md](trajectories.md) from its `last_step_index` cursor per [Workflow 5](workflows.md#workflow-5-update-the-trajectory-log) (do not update on every routine design commit). |
+| Milestone completed, session ending, or explicit request | Once in-progress problems, approaches, and partial solutions are persisted in files, run the [end-of-conversation routine](workflows.md#end-of-conversation-routine) and checkpoint-update [trajectories.md](trajectories.md) from its `last_step_index` cursor per [Workflow 5](workflows.md#workflow-5-update-the-trajectory-log) (do not update on every routine design commit). |
 | Any Markdown edit | Run `prek` per [the prek skill](/.agents/skills/prek/SKILL.md) until clean (`./scripts/jj_prek.sh --files` ... while iterating in `.jj/` workspaces, `prek run --files` ... in Git checkouts; re-run after auto-wraps). |
