@@ -39,7 +39,10 @@ types): Carbon represents callable constraints and type-erased callables using
 `#5389`'s `call(`...`)` facet types rather than a separate `fn(`...`)` type
 constructor. Similarly, `Core.ExtReturn` is part of the safety series (`P11b`,
 where concrete safety effects justify separating call outcomes from
-`Core.ExtType`) rather than a pre-safety core proposal.
+`Core.ExtType`) rather than a pre-safety core proposal. Likewise,
+`require forall` over erased place-set parameters in named constraints is
+safety-local in `P6b` (zero runtime witness overhead) rather than a separate
+non-safety generics prerequisite.
 
 ## Prerequisites to the safety DAG
 
@@ -48,8 +51,8 @@ where concrete safety effects justify separating call outcomes from
 | ID | Status | Depends on | Safety users | What it supplies |
 | :--- | :--- | :--- | :--- | :--- |
 | `#8133` | Open PR | None | `P1` | Tripled bitwise operators (`&&&`, `\|\|\|`, `^^^`, `~~~`, `<<<`, `>>>`), freeing prefix `^` for place sets |
-| `#5389` | Open PR (splitting into draft `#8183`–`#8189`, `#8210`) | None | `P3` (by way of `Deref`), `P6`, `P11b`, `P12a`, `P16`, `P17`, `P21a` | First-class `Core.ExtType`, `fwd`, `implicit_into`/`implicit_from`, extended-type operator/conversion/indexing/member-bind/`call` primitives |
-| `Deref` | Unauthored | `#5389` | `P3`, `P11b`, `P17` | `Core.DerefPrimitive` (on `ResultExtType: Core.ExtType`), `Core.Deref`, and `Core.IndirectDeref`, replacing `interface Pointer` and `Core.CppUnsafeDeref` |
+| `#5389` | Open PR (splitting into draft `#8183`–`#8189`, `#8210`) | None | `P6b`, `P10` (by way of `P6b` and `RefImplicitAs`), `P11b`, `P11c` (by way of `Deref`), `P12a`, `P16`, `P17`, `P21a` | First-class `Core.ExtType`, `fwd`, `implicit_into`/`implicit_from`, extended-type operator/conversion/indexing/member-bind/`call` primitives |
+| `Deref` | Unauthored | `#5389` | `P11c`, `P17` | `Core.DerefPrimitive` (on `ResultExtType: Core.ExtType`) and `Core.Deref` (`val Self`), replacing `interface Pointer` and `Core.CppUnsafeDeref` |
 | `#7640` | Open PR | None | `P7` (by way of `#8363`), `P12a`, `P12b`, `P19` | `Core.MaybeUnformed(T)`, `Core.UnformedInit`, `Core.IsUnformed`, `Core.DefaultOrUnformed`, `Core.AssignToUnformedWith`, `unsafe as`, `unsafe adapt`, `unsafe interface`, `unsafe impl` |
 | `#8363` | Open PR (leads question `#8365`) | `#7640` | `P7`, `P11b`, `P12a`, `P12b`, `P16` | `unsafe fn`, prefix `unsafe` calls, `.unsafe`/`->unsafe` member calls, `Core.UnsafeCall`, `unsafe fn` on `Core.UnsafeAs.Op` |
 | `RefImplicitAs` | Unauthored | `#5389` | `P10` | Migrates custom value representation (`Core.ReferenceImplicitAs`) onto `Core.ExtType` so value acquisition can return views tied to `^self` |
@@ -68,30 +71,32 @@ where concrete safety effects justify separating call outcomes from
     (`Open PR`, also being split into draft stack
     [#8183](https://github.com/carbon-language/carbon-lang/pull/8183)–[#8189](https://github.com/carbon-language/carbon-lang/pull/8189)
     and [#8210](https://github.com/carbon-language/carbon-lang/pull/8210);
-    blocks `Deref`, `RefImplicitAs`, `P3`, `P6`, `P11b`, `P12a`, `P16`, `P17`,
-    `P21a`): Supplies first-class `Core.ExtType`, `exttype(`...`)`, `fwd`,
-    `implicit_into`/`implicit_from` interface variance,
+    blocks `Deref`, `RefImplicitAs`, `P6b`, `P10`, `P11b`, `P11c`, `P12a`,
+    `P16`, `P17`, `P21a`): Supplies first-class `Core.ExtType`,
+    `exttype(`...`)`, `fwd`, `implicit_into`/`implicit_from` interface variance,
     `Core.IndexWithPrimitive` / `Core.IndexValWith` / `Core.IndexRefWith` /
     `Core.IndirectIndexWith`, `Core.MemberBind` / `Core.BindToVal` /
     `Core.BindToRef`, `Core.AsPrimitive` / `Core.ImplicitAsPrimitive`,
     `Core.AssignWithPrimitive`, `Core.CallPrimitive` / `call(`...`)`, and the
     `*Primitive` arithmetic, bitwise, comparison, and compound-assignment
-    interfaces. Stays scoped to `Core.ExtType` (`ResultExtType`); `P11b` later
-    introduces `Core.ExtReturn` alongside `Core.Effect`. Fallback: if `#5389` +
-    `Deref` take too long, `P3` can defer Gap `#14`'s generic operator rewiring
-    to `P6`.
--   **`Deref` (`Core.DerefPrimitive`, `Core.Deref`, `Core.IndirectDeref`)**
-    (`Unauthored`, after `#5389` / `#8188`, blocks `P3`): Replaces the early
+    interfaces. Stays scoped to `Core.ExtType` (`ResultExtType`); `P6b`
+    integrates place sets, `const`, and safety-local erased place-set
+    `require forall`, leaving `P1`–`P6a` and `P7`–`P9` unblocked from `#5389`,
+    and `P11b` later introduces `Core.ExtReturn` alongside `Core.Effect`.
+-   **`Deref` (`Core.DerefPrimitive` and `Core.Deref`)**
+    (`Unauthored`, after `#5389` / `#8188`, blocks `P11c`): Replaces the early
     `interface Pointer` sketch in
     [/docs/design/values.md](/docs/design/values.md#dereferencing-customization),
     the `**TODO:** Dereference: *p` in
     [/docs/design/README.md](/docs/design/README.md), and the temporary
     `Core.CppUnsafeDeref` stub in `core/prelude/operators/deref.carbon` with
     `Core.DerefPrimitive(implicit_into anchor Self: Core.ExtType)` outputting
-    `ResultExtType: Core.ExtType`, paired with `Core.Deref` (`ref Self`) and
-    `Core.IndirectDeref` (`val Self`). `P3` then adds place sets and
-    const-preservation, `P11b` upgrades `ResultExtType` to `ResultExtReturn:
-    Core.ExtReturn`, and `P17` adds `shared` (see
+    `ResultExtType: Core.ExtType`, paired with `Core.Deref` (`val Self`
+    pointer-like dereferencing; single owners such as `Core.Box` implement
+    `Core.DerefPrimitive` directly). `P11c` then lands place sets,
+    const-preservation, and `Core.ConstDeref` once directly on `P11b`'s
+    `ResultExtReturn: Core.ExtReturn` (leaving `P1`–`P12b` unblocked from
+    `Deref`), and `P17` adds `shared` (see
     [core_interfaces.md](core_interfaces.md#corederefprimitive-and-corederef)).
 -   **[#7640: Reworking unformed state](https://github.com/carbon-language/carbon-lang/pull/7640)**
     (`Open PR`, blocks `#8363`, `Move`, `P7`, `P12a`, `P12b`): Supplies
@@ -192,8 +197,9 @@ where concrete safety effects justify separating call outcomes from
 -   **[#7536: `Core.Slice(T)` type for indirect storage buffers](https://github.com/carbon-language/carbon-lang/pull/7536)**
     (`Open PR`): Introduces the non-owning contiguous buffer view
     `Core.Slice(T)`. Safety proposals add its const-preserving place-set
-    parameter `Core.Slice(^Elt of T)` and `Core.IndirectIndexWith` qualifiers
-    (`P2`, `P3`, `P6`, `P21b`), without blocking on `#7536`'s exact initial API.
+    parameter `Core.Slice(^Elt of T)` and `Core.IndexWithPrimitive` qualifiers
+    (`P2`, `P3`, `P6a`, `P11c`, `P21b`), without blocking on `#7536`'s exact
+    initial API.
 -   **[#8364: Add runtime contracts, assertions, and assumptions](https://github.com/carbon-language/carbon-lang/pull/8364)**
     (`Open PR`): Supplies runtime assertion and contract facilities supporting
     release-build spatial safety checks (`Core.Assert` in container indexing and

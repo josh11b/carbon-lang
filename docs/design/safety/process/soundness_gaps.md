@@ -76,8 +76,8 @@ Seven cross-cutting changes resolve clusters of gaps together:
     `Core.DeepShared` and `Core.TrivialCopy`), making interior mutability
     type-visible, propagating `unsafe owned` across erasure, and adding
     intersection-checked `maybe_const_or_shared` container accessors resolve
-    Gaps #8, #15, #16, #65, #66, and #78 (`shared` target narrowing) (and
-    unblock Gaps #7, #9, #40, #46, #49, and #59).
+    Gaps #8, #14 (`shared` half), #15, #16, #65, #66, and #78 (`shared` target
+    narrowing) (and unblock Gaps #7, #9, #40, #46, #49, and #59).
 5.  **Commuting erased external place sets, qualifier-only `^default`/`.any`
     narrowing, `^X.deps`, `repeat(E)`, `E(^ret)`, and scoped `[[ignores]]`:**
     Preserving explicit external place sets at generic call sites, giving

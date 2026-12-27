@@ -97,18 +97,18 @@ place-set parameter `^A` breaks down in four ways:
         specified translation.
     -   `mutable` C++ fields mutated inside `const` methods break Carbon
         immutable borrows and `shared` immutability.
-    -   `Core.Optional(T*)` remains invariant through `P1`-`P6` (reaffirmed
+    -   `Core.Optional(T*)` remains invariant through `P1`-`P6a` (reaffirmed
         `2026-12-22`/`2026-12-26`; see
         [alias_tracking.md](../../alias_tracking.md#variance-and-implicit-conversions)
         and
         [decisions/alias_tracking.md](../../decisions/alias_tracking.md#restricting-inner-pointer-covariance-to-always-const-outer-indirections)),
         blocking covariant widening of nullable C++ pointers until opt-in
-        by-value class variance lands post-`P6`.
+        by-value class variance lands post-`P6a`.
 
 **What to resolve:** Decide whether synthesized classes need separate
 always-const and mutable place-set parameters (or per-mutability rules), specify
 how `unknown` reaches explicit class place-set parameters, define rules for
-recursive/nested C++ types and base classes, coordinate optional post-`P6`
+recursive/nested C++ types and base classes, coordinate optional post-`P6a`
 by-value variance on `Core.Optional(T*)`, and specify how `_Nonnull` fields and
 `mutable` members are checked or marked `unsafe`.
 
@@ -130,7 +130,7 @@ by-value variance on `Core.Optional(T*)`, and specify how `_Nonnull` fields and
     synthesis into C++ base classes, and require `unsafe` on derived-to-base
     upcasts from parameterized synthesized C++ classes to unparameterized C++
     bases (matching `extend unsafe base`). For nullable C++ pointers, adopt
-    optional post-`P6` opt-in by-value covariance (such as `implicit_from`) on
+    optional post-`P6a` opt-in by-value covariance (such as `implicit_from`) on
     `Core.Optional(^A T*)` shallowly in `^A`, keeping inner place sets
     invariant (such as `^B` in `Core.Optional(^A (^B T*)*)`).
 -   **`_Nonnull`, `mutable`, and complex fields:** Map unchecked C++ `_Nonnull`

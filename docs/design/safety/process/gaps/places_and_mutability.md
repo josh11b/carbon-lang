@@ -39,97 +39,79 @@ cross-cutting cluster map.
 [places.md](../../places.md#associated-place-set-constants),
 [data_race_safety.md](../../data_race_safety.md#shared-place-sets-and-the-shared-effect).
 
-On `2026-12-24`,
-[core_interfaces.md](../core_interfaces.md#corederefprimitive-and-corederef)
-moved `*` / `->` and `a[i]` onto `Core.DerefPrimitive` and
-`Core.IndexWithPrimitive` outputting `ResultExtReturn: Core.ExtReturn`, split
-value-`self` `Core.IndirectDeref` (now used by `Core.Rc` and `Core.Arc`) from
-`ref`-`self` `Core.Deref`, and gave built-in `^A T*` a `Core.DerefPrimitive`
-`impl` (`shared` pointer generalization remains tracked here and in Gap `#66`);
-`const` erased-external mutability is also now specified
-(`2026-12-21`/`2026-12-26`). However, the named constraints `Core.Deref`,
-`Core.IndirectDeref`, `Core.IndexRefWith`, `Core.IndirectIndexWith`, and
-`Core.MemberBind` / `Core.BindToRef` still hardcode mutable non-`shared` `ref`
-qualifiers (and unannotated return extended types without place sets), and no
-rule yet enforces return `const`/`shared` compatibility between an interface
-and its `impl`s or defines `shared` propagation on erased external place sets:
+**Status (`2026-12-27`, `josh11b`): `const` and place-set half resolved;
+`danakj`-owned `shared` half remains open for `P17`.** On `2026-12-27`, human
+review settled the `const` and place-set half across
+[places.md](../../places.md#place-set-argument-syntax),
+[core_interfaces.md](../core_interfaces.md#corederefprimitive-and-corederef),
+[library_examples.md](../../library_examples.md),
+[decisions/places_and_place_sets.md](../../decisions/places_and_place_sets.md#extended-type-literals-value-place-sets-and-require-forall-in-constraints),
+[decisions/capabilities.md](../../decisions/capabilities.md#const-preserving-corederef-coreindexwith-and-corememberbind),
+and
+[test_cases.md](../../test_cases.md#30-extended-type-literals-corederef--coreindex--corememberbind-and-safety_35-q2-substitution):
+
+-   Dropped provisional `Core.IndirectDeref`: `Core.Deref` is the `val Self`
+    mutable pointer constraint (`let ^Target mutable of Result;`),
+    `Core.ConstDeref` is its always-const companion (`let ^Target const of
+    Result;`), and single owners (`Core.Box`) implement `Core.DerefPrimitive`
+    directly (`ref` + `val` `impl`s, keeping a single `ref` `impl` per type for
+    `P17` `shared`).
+-   Generalized `Core.IndexValWith`, `Core.IndexRefWith`, conjunctive
+    `Core.IndexWith`, `Core.IndirectIndexWith`, `Core.BindToVal`, and
+    `Core.BindToRef` using safety-local `require forall` over erased place sets
+    (`P6b`), non-defaulting `exttype(`...`)` with uniform `exttype(val T) ==
+    exttype(^none val T)`, type-level `^Target`/`^Elts` on `val Self`
+    constraints, and direct `*Primitive` `impl`s on standard-library owners and
+    views (landing straight on `P11b`'s `ResultExtReturn` in `P11c`).
+-   Closed `ClobberPtr` / `ClobberIdx` `const`-stripping and rejected `Core.Arc`
+    (`shared ^Q ref T`) from non-`shared` `Core.Deref`, `Core.ConstDeref`,
+    `Core.IndexRefWith`, `Core.IndirectIndexWith`, and `Core.IndexValWith`
+    (`ConvertsInto`/`ConvertsFrom` do not convert `shared ^A ref T` to
+    non-`shared` `^B val T`).
+
+**Remaining `shared` half (`P17`, `danakj`-owned):** No rule yet allows
+`shared` return qualifiers on generic dereference/indexing/member-binding
+constraints, defines how `shared` propagates through erased external place sets,
+or generalizes built-in `^A T*` `Core.DerefPrimitive` to `shared ^A T*` and
+single-`ref`-`impl` owning containers (`Core.Box`, `Core.Buf`) to
+flow-sensitively `shared` receivers:
 
 ```carbon
-fn ClobberIndirect[P: Core.IndirectDeref where .Result = i32](p: P) {
-  *p = 999;
+// `Core.Arc` is now rejected by non-`shared` `Core.Deref`, but generic code
+// still lacks a `shared`-compatible deref / index / member-bind mechanism:
+fn BypassLock[P: /* shared-compatible deref? */ where .Result = SyncState](p: P) {
+  // Must preserve `shared` so `guarded(mu) var i` cannot be read/mutated unlocked.
+  (*p).i = 999;
 }
-// `Core.Str`'s `Core.IndirectIndexWith` satisfies `Core.IndexRefWith` through
-// `#5389` interface variance (`Core.IndexWith` allows a `val`-returning
-// fallback and would not typecheck `c[0] = 'X'`).
-fn ClobberIdx[C: Core.IndexRefWith(i64) where .ElementType = char](ref c: C) {
-  c[0] = 'X';
-}
-fn BypassLock[P: Core.IndirectDeref where .Result = SyncState](p: P) {
-  (*p).i = 999;  // Mutates `guarded(mu) var i` without holding `mu`.
-}
-
-var p: const ^x i32* = &x;        ClobberIndirect(p);  // Strips `const`.
-var s: Core.Str() = "hi";         ClobberIdx(ref s);   // Mutates string literal.
-var a: Core.Arc(i32) = .Make(0);  ClobberIndirect(a);  // Strips `shared` -> race.
-var m: Core.Arc(SyncState) = ...; BypassLock(m);       // Bypasses mutex.
 ```
 
-Separately, `Core.Deref` and `Core.IndexRefWith` still hardcode
-`exttype(ref Self)` (rather than preserving `const` or `shared` receivers on
-owning containers such as `Core.Box` and `Core.Buf`), while `Core.IndexValWith`
-and `Core.MemberBind` / `Core.BindToRef` omit place sets and qualifiers.
-
-**What to resolve:** Specify interface/`impl` matching rules for return
-mutability and `shared` on `Core.ExtReturn`, define how `self`'s erased
-external place sets carry `shared` in generic bodies, and generalize receiver
-and return qualifiers/place sets on `Core.Deref`, `Core.IndirectDeref`,
-`Core.IndexWith`, `Core.IndirectIndexWith`, and `Core.MemberBind`.
+**What to resolve (`P17`):** Specify `shared` return-qualifier matching and
+erased-external `shared` propagation on `Core.ExtReturn` / `Core.ExtType`,
+generalize built-in pointer `Core.DerefPrimitive` to `shared ^A T*`, and ensure
+the single `ref` `*Primitive` `impl` on owning containers (`Core.Box`,
+`Core.Buf`) handles flow-sensitively `shared` receivers without typecheck-pass
+`impl` selection choosing between two `impl`s (see Gap `#66(2)`).
 
 **Possible solution(s) [Clear direction with open choices]:**
 
--   **Associated target place sets with `maybe_const_or_shared` and
-    instance-level constraints:** Add `let ^Target of Result;` on `Core.Deref`
-    (plus `Core.IndirectDeref`) and `let ^Element of ElementType;` on
-    `Core.IndexWith` (plus `Core.IndirectIndexWith`), returning
-    `^self.Target ref Result` and `^self.Element ref ElementType`. Unify on
-    Gap #66's **`maybe_const_or_shared`** qualifier for `Core.Deref.^Target`
-    and `Core.IndexWith.^Element` (checked under the intersection of `const` and
-    `shared` permissions) rather than adding a separate `Core.SharedDeref`:
-    Gap #66(2) shows a separate `Core.SharedDeref` breaks typecheck-pass lookup
-    on flow-sensitively `shared` `Core.Box`, and a `const ref p: P` generic
-    (`fn ReadSync[P: Core.Deref where .Result = SyncState](const ref p: P)`)
-    would otherwise treat `Core.Arc`'s `^Target` as non-`shared` `const` and
-    read `guarded` fields unlocked. Couple value-`self` `Core.IndirectDeref` and
-    `Core.IndirectIndexWith` with Gap #15.
--   **Strict qualifier matching:** Require `impl` return qualifiers (`const`,
-    `shared`) to match the interface signature rather than silently dropping
-    them, and check generic mutability using **instance-level** constraints
-    (`where ^p.Target mutable`, where `Core.Box`'s `^p.Elt` inherits `^p`'s
-    mutability while `Core.Slice(const ^x)` remains `const ^x` even on mutable
-    `ref p`). Avoid type-level `where .^Target mutable` on `Core.Deref` (which
-    would allow mutating an active borrow through `const ref p: Core.Box(i32)`);
-    type-level constraints remain sound on indirect interfaces
-    (`Core.IndirectDeref`, `Core.IndirectIndexWith`).
--   **Consistent `self` bindings and `shared ^A T*`:** Align `Core.Deref` and
-    `Core.IndexRefWith` to `maybe_const_or_shared ref self` (matching Gap #66,
-    so flow-sensitively `shared` `Core.Box` and `Core.Buf` work), while keeping
-    value `self` on `Core.IndirectDeref` and `Core.IndirectIndexWith` (and
-    `shared ^A T*` covered by `Core.DerefPrimitive`'s built-in `^A T*` `impl`).
--   **Open choices:** Surface syntax for example-level qualifier constraints
-    (`where ^p.Target mutable`) and `maybe_const_or_shared` on associated place
-    sets. On `2026-12-17`
+-   **Returned extended-type / qualifier parameterization (`danakj` Unit 56
+    direction) paired with `maybe_const_or_shared`:** On `2026-12-17`
     ([Unit 56](https://docs.google.com/document/d/1j1DvXHBo32YJlV1o2Y8HTVkkwPfxDFB9wH7ouOGQ6wM/edit?disco=doco.AYjjDXjpvgKD-t1aF1eNhQ)
     and the
     [2026-12-17 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.6un82re27krq#heading=h.axqy1r59v5cs)),
     `danakj` superseded her `2026-12-16` `SharedDeref` question with a broader
-    direction: parameterize `Core.Deref` on its returned extended type
-    (extending generic extended types to carry safety qualifiers/constraints
-    beyond the current generic extended-types proposal) so `Core.Arc` can return
-    `shared ref` from `Core.Deref`. Follow-up open question: ensuring that
-    returned extended-type parameterization can also preserve `self`'s qualifier
-    on flow-sensitively `shared` owning containers (such as `Core.Box`) without
-    requiring typecheck-pass `impl` selection to choose between separate `impl`s
-    (see Gap #66(2)). Related to Gaps #15 and #66.
+    direction: parameterize dereference/indexing constraints on the returned
+    extended type's safety qualifiers/constraints so `Core.Arc` can return
+    `shared ref` without a parallel `SharedDeref` interface. Keeping a single
+    `ref` `*Primitive` `impl` per owning container (`Core.Box`, `Core.Buf`,
+    settled `2026-12-27`) keeps `P17` compatible with Gap `#66`'s
+    **`maybe_const_or_shared`** qualifier (checked under the intersection of
+    `const` and `shared` permissions) so flow-sensitively `shared` containers
+    never require two `impl`s during typechecking.
+-   **Open choices (awaiting `danakj`):** Concrete syntax for `shared`-bearing
+    returned extended-type constraints, `shared` target narrowing on `.any`
+    (Gap `#78`), and coupling value-`self` deref/indexing with Gap `#15`
+    (`Core.DeepShared`). Related to Gaps `#15`, `#66`, and `#78`.
 
 ## 17. Concrete `^x.any` excludes explicit external place sets during destruction and generic returns
 

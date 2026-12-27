@@ -231,7 +231,7 @@ def main() -> int:
     for cm in card_matches:
         hdr = cm.group(1).strip()
         body = cm.group(2)
-        m_id = re.match(r"^(P\d+[ab]?|TC):", hdr)
+        m_id = re.match(r"^(P\d+[a-c]?|TC):", hdr)
         if not m_id:
             continue
         pid = m_id.group(1)
@@ -267,7 +267,7 @@ def main() -> int:
                 card_primary[pid].add(gnum)
                 tm = re.search(r"also\s+touches\s+([^;)]+)", gbody)
                 touches = (
-                    set(re.findall(r"`(P\d+[ab]?|TC)`", tm.group(1)))
+                    set(re.findall(r"`(P\d+[a-c]?|TC)`", tm.group(1)))
                     if tm
                     else set()
                 )
@@ -427,8 +427,8 @@ def main() -> int:
         if match:
             gnums = [int(x) for x in re.findall(r"#(\d+)", match.group(1))]
             tier_gaps.update(gnums)
-            prim = set(re.findall(r"P\d+[ab]?", match.group(2)))
-            aff = set(re.findall(r"P\d+[ab]?", match.group(3)))
+            prim = set(re.findall(r"P\d+[a-c]?", match.group(2)))
+            aff = set(re.findall(r"P\d+[a-c]?", match.group(3)))
             exp_prim = {triage[g].primary for g in gnums if g in triage}
             exp_aff: set[str] = set()
             for g in gnums:

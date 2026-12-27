@@ -131,7 +131,7 @@ Rust `&T`:
 
 -   **`Core.Rc`:** Deep scoped sharing either marks `^DefaultRcPlaceSet`
     `shared` (temporarily invalidating every unrelated `Core.Rc` in the caller)
-    or fails to block `Core.Rc`'s `Core.IndirectDeref` (which takes value
+    or fails to block `Core.Rc`'s `Core.DerefPrimitive` (which takes value
     `self` -- to which `shared` converts -- and returns mutable non-`shared`
     `^Q ref T`).
 -   **`Core.ThreadLocal(T)`:** `Core.ThreadLocal(T).Get()` returns a
