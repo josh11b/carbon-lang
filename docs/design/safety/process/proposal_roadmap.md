@@ -66,7 +66,7 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
 This roadmap decomposes Carbon's landing-target memory safety specification
 (`docs/design/safety/*.md`, 22 files, 16,731 lines) and decision ledger
-(`docs/design/safety/decisions/*.md`, 10 files, 130 real decision packets plus 7
+(`docs/design/safety/decisions/*.md`, 10 files, 131 real decision packets plus 7
 non-packet cross-reference stubs) into an acyclic dependency graph (DAG) of
 focused, incremental upstream proposals (plus one post-proposal plain PR for
 [test_cases.md](../test_cases.md)) per
@@ -188,24 +188,33 @@ focused, incremental upstream proposals (plus one post-proposal plain PR for
     descendant of that file's seeding proposal (zero edits to files seeded on
     a parallel branch; parallel branches make only disjoint additive updates
     to shared ancestor docs).
--   **Optional post-`P6a` proposal (class place-set variance):** Non-pointer
-    parameterized classes remain invariant through `P1`-`P6a` (and nothing
-    normative in `P1`-`P18` depends on class variance). Opt-in,
-    compiler-checked by-value covariance on external class place-set parameters
-    (candidate syntax: `#5389`'s `implicit_from`, mirroring `implicit_into` for
-    future contravariance) is tracked as a separate, strictly additive optional
-    proposal after `P6a` (benefiting `P19` C++ `std::string_view`/`std::span`
-    migration and `P21b` view ergonomics without blocking Layer 1).
--   **100% coverage and provenance flags:** All 368 `##`/`###` content
-    sections (390 `##`/`###` headings including 22 `Table of contents` blocks;
+-   **Optional post-`P13` proposal (class and container place-set variance):**
+    Non-pointer parameterized classes and containers remain invariant through
+    Layer 1 (`P1`-`P6b`, and nothing normative in `P1`-`P18` depends on class
+    or container variance). Opt-in, compiler-checked place-set covariance on
+    both external class place-set parameters (`^A` on `Core.Str`, `Core.Slice`,
+    `Core.View`, user classes; candidate syntax `#5389`'s `implicit_from`,
+    mirroring `implicit_into` for future contravariance) and erased-only type
+    parameters of uniquely owning containers (`Core.Optional`, `Core.Box`,
+    `Core.Buf`), verified against `.carbon` API fields and non-`unsafe` `owned`
+    declarations with `disjoint owned` widening-move invalidation
+    (`BoxMoveHeapUaf`) and `base`/`abstract`/`dyn` soundness guards
+    (`BaseClassVarianceUaf`), is tracked as a separate, strictly additive
+    proposal after `P13` (once `owned`, `implicit_from`, `invalidate`, `~`,
+    `move`, and `Core.Buf` have landed -- unlocking omitted inner place sets in
+    `Core.Optional(i32*)`, `Core.Box(i32*)`, `Core.Buf(i32*)`, `Core.Str()`,
+    `Core.Slice(i32)`, and user classes alongside by-value widening ahead of
+    `P19`/`P21b` without blocking Layer 1).
+-   **100% coverage and provenance flags:** All 370 `##`/`###` content
+    sections (392 `##`/`###` headings including 22 `Table of contents` blocks;
     44 nested `####` subsections are included in their parent `###` line
-    counts) across all 22 landing-target files, all 130 real decision packets
-    in `decisions/` (**42 packets** containing `### Agent analysis` subsections
+    counts) across all 22 landing-target files, all 131 real decision packets
+    in `decisions/` (**43 packets** containing `### Agent analysis` subsections
     are flagged in both the proposal cards and coverage map to support
     [Workflow 4's Provenance and grounding gate](workflows.md#workflow-4-draft-and-verify-an-incremental-proposal))
     plus 7 non-packet cross-reference stubs, and all 79 entries (`#1`-`#79`,
-    with `#19`, `#28`, `#29`, `#67`, and `#68` resolved in design docs) in
-    [soundness_gaps.md](soundness_gaps.md) map
+    with `#19`, `#28`, `#29`, `#52`, `#67`, and `#68` resolved in design docs)
+    in [soundness_gaps.md](soundness_gaps.md) map
     explicitly below.
 -   **Parallel workstreams:** Non-safety prerequisites (`#5389`,
     `RefImplicitAs`, `Deref`, `#7640` -> `#8363`, `Move`, `Storage`) advance
@@ -402,7 +411,7 @@ phase's retroactive-risk tier before drafting the proposals it unlocks:
     `require forall`, `Core.ImplicitAsPrimitive` / `Core.AsPrimitive` /
     `Core.AssignWithPrimitive`) in parallel with `P7`-`P9`. Resolve remaining
     [Tier 1 retroactive-risk gaps](#tier-1-settle-before-drafting-layer-1-p1-p6b)
-    (`#52`/`#75`, `#64` erased external place-set recursion; `#19`, `#29`,
+    (`#75`, `#64` erased external place-set recursion; `#19`, `#29`, `#52`,
     `#67`, and `#14`'s `const` half are resolved) and remaining Layer 1
     blockers (`#13`, `#30`, `#61`, `#69`, `#70`; `#28` resolved in design docs),
     tightening any newly hardened prose against
@@ -472,7 +481,7 @@ phase's retroactive-risk tier before drafting the proposals it unlocks:
 | `P3` | L1 | `P2` | Return place sets, const-preserving APIs, and checked generics | 652 (492+25) | 6+0/0 | 1102 / 1240 | None (8 secondary) |
 | `P4` | L1 | `P3` | Alias tracking, overlap constraints, and parameter shortcuts | 439 (279+25) | 4+1/1 | 661 / 715 | #13 |
 | `P5` | L1 | `P4` | Two-pass flow sensitivity, auto deduction, and erasure | 499 (329+35) | 2+3/1 | 799 / 882 | #74 (open) |
-| `P6a` | L1 | `P5` | Variance, two-pass place-set deduction, and pointer assignment | 558 (403+20) | 5+1/0+1s | 781 / 850 | #30, #52, #69, #70, #75 (#29 resolved) |
+| `P6a` | L1 | `P5` | Variance, two-pass place-set deduction, and pointer assignment | 614 (459+20) | 6+1/0+1s | 934 / 1033 | #30, #69, #70, #75 (#29, #52 resolved) |
 | `P6b` | L1 | `P6a`, `#5389` | `Core.ExtType` place-set integration, `require forall`, conversions, and assignment | ~280 (0+~145) | 2+0/0 | ~370 / ~398 | None (2 secondary) |
 | `P7` | L2 | `P6a`, `#8363` (transitively `#7640`) | Ownership foundations | 380 (210+35) | 6+1/1+1s | 664 / 757 | #27, #43, #76 |
 | `P8` | L2 | `P7` | Forward-declared place sets and acyclicity | 314 (154+25) | 2+0/0 | 442 / 481 | #53 |
@@ -700,32 +709,32 @@ DAG-tracked non-safety prerequisites supply the core-Carbon foundations below:
     mutable `VoidBase*` widening), so `P2` adding const-preserving, `P6a`
     generalizing to covariant `^A <= ^B`, `P12a`/`P12b` adding
     `Core.MaybeUnformed` and `Core.Storage` `unsafe adapt` rules, `P17` adding
-    `shared` preservation, and
-    `P19` adding `Core.CppCompat.Const(T)` plus structural
-    `Core.CppCompat.NonConst` are purely additive. `places.md` EBNF grammar
-    (L439-462), `Place-set expressions` (L301-338), `Prefix const and ^ syntax`
-    (L245-300), and `Type equality` (L203-239) scope to `P1` tokens here and
-    grow incrementally as `P2` (const-preserving, `^default`, parameter decls),
-    `P3` (`val` returns [L261-263], `.any`, erased external place sets,
-    `#future-work` links [L97, 229]), `P4` (bare `^`,
+    `shared` preservation, and `P19` adding `Core.CppCompat.Const(T)` plus
+    structural `Core.CppCompat.NonConst` are purely additive. `places.md` EBNF
+    grammar (L439-462), `Place-set expressions` (L301-338),
+    `Prefix const and ^ syntax` (L245-300), and `Type equality` (L203-239) scope
+    to `P1` tokens here and grow incrementally as `P2` (const-preserving,
+    `^default`, parameter decls), `P3` (`val` returns [L261-263], `.any`, erased
+    external place sets, `#future-work` links [L97, 229]), `P4` (bare `^`,
     `[[disjoint]]`/`[[may_overlap]]`/`<=`, class-member shorthand), `P5`
     (`flow_sensitivity.md` and `erasure.md` links at L66-67, L278), `P6a`
     (covariant pointer union deduction, L203-210; `^A <= ^B` `VoidBase*`
     widening), `P6b` (`Core.ExtType` / `exttype(`...`)` rules and safety-local
     `require forall`), `P7` (`owned`, `^unsafe`), `P11a` (`safety_effects.md`
-    links at L279-282), `P11b` (`Core.ExtReturn` and `Core.Effect` note),
-    `P11c` (type-level associated place sets outside `require forall`),
-    `P12a`/`P12b` (`~a` at L194, `Core.MaybeUnformed` and `Core.Storage`
-    adapters), `P13` (`^return`), `P14` (`abstract`), `P15` (dynamic downcast),
-    and `P17` (`shared`) land. `P1` itself remains
-    independent of `#5389` and `Deref` (citing only trunk `values.md` extended
-    types if needed). `mutability.md` defers const-preserving, parameter-decl
-    link, and `^default` bullets (L258-282) to `P2`, `Const-preserving` and
-    `Wrapper` `^A.any` (L283-317) to `P3`, immutable borrows/`Two-type
-    checking`/`Templates` to `P10`, `mechanisms.md` link (L247) to `P11a`,
-    `Callbacks` to `P16`, and C++ `const&` to `P19`. In
-    `const capabilities instead of write effects`, Option 3 (`Core.Effect +
-    const ^A`) is noted as a `P16` callback extension.
+    links at L279-282), `P11b` (`Core.ExtReturn` and `Core.Effect` note), `P11c`
+    (type-level associated place sets outside `require forall`), `P12a`/`P12b`
+    (`~a` at L194, `Core.MaybeUnformed` and `Core.Storage` adapters), `P13`
+    (`^return`), `P14` (`abstract`), `P15` (dynamic downcast), and `P17`
+    (`shared`) land. `P1` itself remains independent of `#5389` and `Deref`
+    (citing only trunk `values.md` extended types if needed), and defers
+    `places.md#terminology`'s `Core.Optional` illustration of `^none` to `P7`
+    and its flow-sensitive local `array` illustration to `P5`/`P6a`.
+    `mutability.md` defers const-preserving, parameter-decl link, and `^default`
+    bullets (L258-282) to `P2`, `Const-preserving` and `Wrapper` `^A.any`
+    (L283-317) to `P3`, immutable borrows/`Two-type checking`/`Templates` to
+    `P10`, `mechanisms.md` link (L247) to `P11a`, `Callbacks` to `P16`, and C++
+    `const&` to `P19`. In `const capabilities instead of write effects`, Option
+    3 (`Core.Effect + const ^A`) is noted as a `P16` callback extension.
 -   **Owned `decisions/` packets (8 new decided, 4 `#8118`; 3 with
     `Agent analysis`):**
     -   [capabilities.md](../decisions/capabilities.md): Supporting shared
@@ -764,8 +773,8 @@ DAG-tracked non-safety prerequisites supply the core-Carbon foundations below:
         `Core.CppCompat.Const(T)`, and `Core.CppCompat.NonConst`-gated
         `VoidBase*` widening (also touches `P2`, `P5`, `P6a`, `P10`, `P12a`,
         `P14`, `P16`, `P17`, `P19`, `P21b`).
--   **Secondary gap touches (owned elsewhere):** #1, #21, #27, #31, #62, #76,
-    #78
+-   **Secondary gap touches (owned elsewhere):** #1, #21, #27, #31, #52, #62,
+    #76, #78
 
 #### P2: Place-set parameter declarations and ^default
 
@@ -802,16 +811,18 @@ DAG-tracked non-safety prerequisites supply the core-Carbon foundations below:
     `const ^default.any` parentheticals and the `#future-work` link (`L632`) to
     `P3`, `[[^A <= ^B]]` surface constraint syntax to `P4` (stating semantic
     subset inclusion `^x <= ^A`/`^x <= ^default` here), the invariant-position
-    deduction note to `P6a`, `Core.Box` to `P7`, `Core.Buf` to
-    `P13`, `unsafe owned` / `Core.Rc` to `P14`, `call(`...`)` to `P16`, and
-    `Core.Arc` / `shared ref` to `P17` (paralleling the same deferrals in
-    `mutability.md#Mutability on place sets`). `Parameter binding categories`
-    (L586-650) defers erased external place sets (L644) and return exclusions to
-    `P3`, bare `^` and overlap rules to `P4`, `owned` to `P7`, value-parameter
-    immutable-borrow detail (L622-637) to `P10`, and `init(^x)` (L592, 648) to
-    `P12a`. Rationale for `Single ^default` and Design 2c pointer mutability
-    briefly previews const-preserving returns (`-> ref i32` / `-> ^A i32*`),
-    specified in full in `P3`.
+    deduction note and Gap `#52` local-omission / invariant-class restriction
+    (in `places.md#explicit-place-set-parameters-and-arguments` and
+    `mutability.md#mutability-on-place-sets`) to `P6a`, `Core.Box` to `P7`,
+    `Core.Buf` to `P13`, `unsafe owned` / `Core.Rc` to `P14`, `call(`...`)` to
+    `P16`, and `Core.Arc` / `shared ref` to `P17` (paralleling the same
+    deferrals in `mutability.md#Mutability on place sets`).
+    `Parameter binding categories` (L586-650) defers erased external place sets
+    (L644) and return exclusions to `P3`, bare `^` and overlap rules to `P4`,
+    `owned` to `P7`, value-parameter immutable-borrow detail (L622-637) to
+    `P10`, and `init(^x)` (L592, 648) to `P12a`. Rationale for `Single ^default`
+    and Design 2c pointer mutability briefly previews const-preserving returns
+    (`-> ref i32` / `-> ^A i32*`), specified in full in `P3`.
 -   **Owned `decisions/` packets (4 new decided; 2 with `Agent analysis`):**
     -   [places_and_place_sets.md](../decisions/places_and_place_sets.md):
         Single `^default` eliminating `^mutable_default` (84L; _decided_)
@@ -836,7 +847,7 @@ DAG-tracked non-safety prerequisites supply the core-Carbon foundations below:
         C++17 reverse-interop overload projection (also touches `P3`, `P4`,
         `P5`, `P6a`, `P10`, `P19`).
 -   **Secondary gap touches (owned elsewhere):** #1, #3, #19, #27, #29, #37,
-    #54, #71, #78
+    #52, #54, #71, #78
 
 #### P3: Return place sets, const-preserving APIs, and checked generics
 
@@ -1026,7 +1037,7 @@ DAG-tracked non-safety prerequisites supply the core-Carbon foundations below:
     pre-safety `=> expr` == `-> auto { return expr; }` rule from `#5434`).
 -   **Closed-world deferrals and Workflow 4 notes:** Every place-set code block
     in `flow_sensitivity.md` Part 1 (`PickTarget` with `^a`/`^b`/`^(a, b)`,
-    `auto` `^i i32*`, `var p: C()* = &x;`), `erasure.md` (`class D(^A of C)`),
+    `auto` `^i i32*`, `var p: i32* = &x;`), `erasure.md` (`class D(^A of C)`),
     and `places.md#Terse => returns` lands once in real Carbon syntax from
     `P1`-`P4` with zero placeholder rewrites (`P5` states the public-only
     visibility rule for `private` fields in public `=>` signatures while
@@ -1037,7 +1048,9 @@ DAG-tracked non-safety prerequisites supply the core-Carbon foundations below:
     mention to `P17`; stays independent of `#5389` because trunk `values.md`
     already has conceptual extended types, `val`/`ref`/`var`, and tuple/struct
     return forms). `flow_sensitivity.md` defers the
-    `alias_tracking.md#two-pass-place-set-deduction` link (L87) to `P6a`,
+    `alias_tracking.md#two-pass-place-set-deduction` link and Gap `#52`'s
+    widenable-position, invariant-class, and by-`ref`-capture `auto` rules in
+    `auto deduction` to `P6a`, `shared` in `auto deduction` to `P17`,
     `Conversion between two types` and `impl lookup rules` to `P10`,
     `safety_effects.md` and `mechanisms.md` links (L48, 73) to `P11a`, and
     `Core.MaybeUnformed(T)` (L57-58), `initialization hardening sites` (L60-61),
@@ -1083,53 +1096,70 @@ DAG-tracked non-safety prerequisites supply the core-Carbon foundations below:
 -   **Prerequisites:** `P5` (independent of `#5389` and `Deref`; `#5389`
     `Core.ExtType`, `Core.ImplicitAsPrimitive`, `Core.AsPrimitive`, and
     `Core.AssignWithPrimitive` integration splits into `P6b`)
--   **Decision load and estimated size:** **5 new decided** + 1 `#8118` + 0
-    open + 1 superseded packets; **558 spec+prose lines** (135 proposal + 403
-    owned doc sections + 20 incremental diffs); **~781 total lines** est. /
-    **~850 lines** high (+223-292 alternatives from 343L raw decided/`#8118` +
+-   **Decision load and estimated size:** **6 new decided** + 1 `#8118` + 0
+    open + 1 superseded packets; **614 spec+prose lines** (135 proposal + 459
+    owned doc sections + 20 incremental diffs); **~934 total lines** est. /
+    **~1033 lines** high (+320-419 alternatives from 493L raw decided/`#8118` +
     0L raw open).
 -   **Living design-doc sections owned:**
-    -   [alias_tracking.md](../alias_tracking.md) (403L): Variance and implicit
-        conversions (84L); Two-pass place-set deduction (12L); Typecheck pass
-        (57L); Flow-check pass (70L); Forbidden unions in parameters (17L);
-        `impl` selection and `Core.ImplicitAs` (44L); Assignment rules (2L);
-        Static pointer assignment (48L); Flow-sensitive local assignment and
-        overwrite contracts (39L); Non-singleton place-set updates (9L); Future
-        work (21L)
+    -   [alias_tracking.md](../alias_tracking.md) (459L): Variance and implicit
+        conversions (84L); Two-pass place-set deduction (12L); Permitted
+        flow-sensitive place-set positions (56L); Typecheck pass (57L);
+        Flow-check pass (70L); Forbidden unions in parameters (17L); `impl`
+        selection and `Core.ImplicitAs` (44L); Assignment rules (2L); Static
+        pointer assignment (48L); Flow-sensitive local assignment and overwrite
+        contracts (39L); Non-singleton place-set updates (9L); Future work
+        (21L)
 -   **Incremental updates to earlier docs:** Complete `alias_tracking.md` (Part
     2: `Variance and implicit conversions`, `Two-pass place-set deduction`,
-    `impl selection and Core.ImplicitAs` core, `Assignment rules`, `Future
-    work`), and update `flow_sensitivity.md`
-    (`alias_tracking.md#two-pass-place-set-deduction` link at L87) and
-    `places.md` (covariant union deduction at L203-210, `^A <= ^B` `VoidBase*`
-    widening in `Type compatibility and ^A.(as T)`, invariant-position
-    deduction note at L661-664, and `PickRef` pointer-union illustration in
-    `Terse => returns`), plus `/docs/design/expressions/if.md` (built-in
-    pointer-union `Core.CommonTypeWith` `impl`s for `^A T*` / `^B T*`),
+    `impl selection and Core.ImplicitAs` core, `Assignment rules`,
+    `Future work`), and update `flow_sensitivity.md`
+    (`alias_tracking.md#two-pass-place-set-deduction` link and Gap `#52`'s
+    widenable-position / invariant-class / by-`ref`-capture rules in
+    `auto deduction`), `places.md` (covariant union deduction at L203-210,
+    `^A <= ^B` `VoidBase*` widening in `Type compatibility and ^A.(as T)`,
+    invariant-position deduction and local-omission restriction notes in
+    `Explicit place-set parameters and arguments`, and `PickRef` pointer-union
+    illustration in `Terse => returns`), and `mutability.md` (local-omission
+    restriction sentence in `Mutability on place sets`), plus
+    `/docs/design/expressions/if.md` (built-in pointer-union
+    `Core.CommonTypeWith` `impl`s for `^A T*` / `^B T*`),
     `/docs/design/assignment.md` (pointer assignment),
     `/docs/design/expressions/as_expressions.md` (covariant `VoidBase*`), and
-    `/docs/design/expressions/implicit_conversions.md` (`VoidBase*` widening
-    and pointer variance).
+    `/docs/design/expressions/implicit_conversions.md` (`VoidBase*` widening and
+    pointer variance).
 -   **Closed-world deferrals and Workflow 4 notes:** `alias_tracking.md` Part 2
     states finite-union `Non-singleton place-set updates` and conceptual
-    pointer/value conversions here, deferring the 14-line
-    `Core.ImplicitAsPrimitive` / `Core.AsPrimitive` paragraph (L529-542) and
-    `Core.AssignWithPrimitive` to `P6b` (unblocking `P1`-`P6a` and `P7`-`P9`
-    from `#5389`), the `Acyclicity` bullet (`Flow-check pass`) to `P8`,
+    pointer/value conversions here, deferring the `Core.ImplicitAsPrimitive` /
+    `Core.AsPrimitive` paragraph (under `impl selection and Core.ImplicitAs`),
+    `Core.AssignWithPrimitive`, and `exttype(`...`)` / `exttypeof(p)` in
+    `Permitted flow-sensitive place-set positions` to `P6b` (keeping `P1`-`P6a`
+    and `P7`-`P9` independent of `#5389`), `^unsafe`, `Core.Optional`, and
+    `Core.Box` mentions in `Permitted flow-sensitive place-set positions` to
+    `P7`, the `Acyclicity` bullet (`Flow-check pass`) to `P8`,
     `Infinite regular place sets` link to `P9`, `Two-type checking` link
     (`Variance`) to `P10`, `[[overwrites(^self, ^A)]]` syntax and
-    `temporal_safety.md` link (L496-508) to `P11a`, `Core.Rc` (`Core.Rc(^A T*)`
-    invariance and acyclicity) to `P14`, and `shared` invariance to `P17`.
-    Non-pointer parameterized classes remain invariant in `P6a`; opt-in,
-    compiler-checked by-value covariance on external class place-set parameters
-    (candidate syntax: `#5389`'s `implicit_from`, mirroring `implicit_into` for
-    future contravariance) is deferred to a separate optional post-`P6a`
-    proposal (strictly additive; nothing normative in `P1`-`P18` depends on it,
-    while `P19` C++ `std::string_view`/`std::span` migration and `P21b` view
-    ergonomics benefit once it lands). Superseded packet
+    `temporal_safety.md` link (under
+    `Flow-sensitive local assignment and overwrite contracts`) to `P11a`,
+    `Core.Rc` (`Core.Rc(^A T*)` invariance, `Core.Rc(C())` /
+    `^DefaultRcPlaceSet` static-default note, and acyclicity) to `P14`, and
+    `shared` invariance, `shared` omitted slots, and typecheck-pass `shared`
+    mixing to `P17` (and trimming unlanded syntax mentions from `Future work`
+    when drafting `P6a`). Non-pointer parameterized classes and containers
+    remain invariant in `P6a` (no omitted flow-sensitive place sets behind
+    `*`/`ref` or on invariant classes/containers); opt-in, compiler-checked
+    place-set covariance on external class place-set parameters (`^A`; candidate
+    syntax: `#5389`'s `implicit_from`, mirroring `implicit_into` for future
+    contravariance) and erased-only type parameters of uniquely owning
+    containers (`Core.Optional`, `Core.Box`, `Core.Buf`) is deferred to a
+    separate post-`P13` proposal (strictly additive; nothing normative in
+    `P1`-`P18` depends on it, while `P13` supplies `owned`, `implicit_from`,
+    `invalidate`, `~`, `move`, and `Core.Buf` needed for container `T`
+    verification and `disjoint owned` widening-move invalidation ahead of
+    `P19`/`P21b`). Superseded packet
     `Preferring specialized impl by way of widening versus blanket impl` is
     tracked here as historical context.
--   **Owned `decisions/` packets (5 new decided, 1 `#8118`, 1 superseded; 2
+-   **Owned `decisions/` packets (6 new decided, 1 `#8118`, 1 superseded; 3
     with `Agent analysis`):**
     -   [alias_tracking.md](../decisions/alias_tracking.md): Minimal two-pass
         place-set deduction with iterative re-deduction (44L; _decided_)
@@ -1138,6 +1168,9 @@ DAG-tracked non-safety prerequisites supply the core-Carbon foundations below:
         _superseded_)
     -   [alias_tracking.md](../decisions/alias_tracking.md): Restricting
         inner-pointer covariance to always-const outer indirections (90L;
+        _decided_; has `Agent analysis`)
+    -   [alias_tracking.md](../decisions/alias_tracking.md): Restricting local
+        flow-sensitive omitted place sets to widenable positions (150L;
         _decided_; has `Agent analysis`)
     -   [places_and_place_sets.md](../decisions/places_and_place_sets.md):
         Non-singleton place-set assignment appends rather than overwrites (44L;
@@ -1150,15 +1183,17 @@ DAG-tracked non-safety prerequisites supply the core-Carbon foundations below:
         (98L; _decided_; has `Agent analysis`)
     -   [safety_effects.md](../decisions/safety_effects.md): Dropping `<-` and
         `smoosh` pointer-assignment effects (36L; _decided_)
--   **Primary soundness gaps (5 blocking, 1 resolved):**
+-   **Primary soundness gaps (4 blocking, 2 resolved):**
     -   **#29 [Resolved]** (`2026-12-26`, Option 4A): Restricted inner-pointer
         covariance strictly to always-const outer indirections at every nesting
         depth (also touches `P2`, `P3`).
     -   **#30 [Blocking]** (Clear direction with open choices): Persistent
         aliases to flow-sensitive locals break strong updates.
-    -   **#52 [Blocking]** (Clear direction with open choices): Flow-sensitive
-        omitted inner place sets behind pointers, views, and `Core.Rc` violate
-        invariance (also touches `P5`). **Retroactive risk.**
+    -   **#52 [Resolved]** (`2026-12-27`, Option A + `3A`): Restricted local
+        omitted flow-sensitive place sets to outermost pointers, local `ref`
+        outer place sets, built-in value aggregates, and by-value closure
+        captures, postponing all class and container variance to a post-`P13`
+        proposal (also touches `P1`, `P2`, `P5`).
     -   **#69 [Blocking]** (Clear solution): Two-pass deduction omits subset
         constraints (`<=`).
     -   **#70 [Blocking]** (Clear solution): Pre-call re-deduction can fail to
@@ -1184,15 +1219,17 @@ DAG-tracked non-safety prerequisites supply the core-Carbon foundations below:
 -   **Incremental updates to earlier docs:** Update `places.md` (`Core.ExtType`
     / `<exttype>.type`, non-defaulting `exttype(`...`)` rules, uniform
     `exttype(val T) == exttype(^none val T)`, `fwd` value-binding `^self = ^S`,
-    `Core.ConvertsInto`/`Core.ConvertsFrom` place-set containment and
-    mutability monotonicity, and safety-local erased place-set `require
-    forall`), `erasure.md` (`Core.ExtType` / `ResultExtType` and `require
-    forall` typecheck-pass versus flow-check-pass erasure), and
-    `alias_tracking.md` (the 14-line `Core.ImplicitAsPrimitive` /
-    `Core.AsPrimitive` paragraph on `ResultExtType` `.type = Dest` at
-    L529-542), plus non-safety `/docs/design/` docs (`values.md`,
-    `extended_types.md`, `generics/variance.md`, `generics/details.md` for
-    safety-local erased place-set `require forall` and unified `Core.ValSelf`/
+    `Core.ConvertsInto`/`Core.ConvertsFrom` place-set containment and mutability
+    monotonicity, and safety-local erased place-set `require forall`),
+    `erasure.md` (`Core.ExtType` / `ResultExtType` and `require forall`
+    typecheck-pass versus flow-check-pass erasure), and `alias_tracking.md` (the
+    `Core.ImplicitAsPrimitive` / `Core.AsPrimitive` paragraph on `ResultExtType`
+    `.type = Dest` under `impl selection and Core.ImplicitAs`, plus
+    `exttype(`...`)` / `exttypeof(p)` in
+    `Permitted flow-sensitive place-set positions`), plus non-safety
+    `/docs/design/` docs (`values.md`, `extended_types.md`,
+    `generics/variance.md`, `generics/details.md` for safety-local erased
+    place-set `require forall` and unified `Core.ValSelf`/
     `Core.RefSelf`/`Core.VarSelf`, `expressions/implicit_conversions.md` for
     `Core.ImplicitAsPrimitive`, `expressions/as_expressions.md` for
     `Core.AsPrimitive`, and `assignment.md` for `Core.AssignWithPrimitive` /
@@ -2625,8 +2662,8 @@ DAG-tracked non-safety prerequisites supply the core-Carbon foundations below:
 ## Complete `decisions/` packet coverage map
 
 Every decision packet across all 10 files in `docs/design/safety/decisions/`
-(130 real decision packets plus 7 non-packet cross-reference stubs) is accounted
-for below. `Agent analysis? = Yes` flags the 42 packets containing an
+(131 real decision packets plus 7 non-packet cross-reference stubs) is accounted
+for below. `Agent analysis? = Yes` flags the 43 packets containing an
 `### Agent analysis` subsection; per
 [Workflow 4's Provenance and grounding gate](workflows.md#workflow-4-draft-and-verify-an-incremental-proposal),
 never present unreviewed agent analysis as human rationale:
@@ -2643,6 +2680,7 @@ never present unreviewed agent analysis as human rationale:
 | [alias_tracking.md](../decisions/alias_tracking.md) | Preferring specialized impl by way of widening versus blanket impl | 46 | superseded by | No | `P6a` | superseded |
 | [alias_tracking.md](../decisions/alias_tracking.md) | `ImplicitAs` target type input and extended return type output for place-set inference | 56 | decided | No | `P6b` | decided |
 | [alias_tracking.md](../decisions/alias_tracking.md) | Restricting inner-pointer covariance to always-const outer indirections | 90 | decided | Yes | `P6a` | decided |
+| [alias_tracking.md](../decisions/alias_tracking.md) | Restricting local flow-sensitive omitted place sets to widenable positions | 150 | decided | Yes | `P6a` | decided |
 | [alias_tracking.md](../decisions/alias_tracking.md) | Cross-topic references | 6 | (stub) | -- | N/A (stub) | non-packet cross-reference stub |
 | [capabilities.md](../decisions/capabilities.md) | Immutability depth for shared owners (copy-depth versus deep-const) | 51 | proposed (#8118) | No | `P10` | direction #8118; detail here |
 | [capabilities.md](../decisions/capabilities.md) | Flow-sensitive tracking of immutable borrows | 23 | proposed (#8118) | No | `P10` | direction #8118; detail here |
@@ -2773,24 +2811,25 @@ never present unreviewed agent analysis as human rationale:
 
 ## Complete `soundness_gaps.md` triage and retroactive-risk register
 
-All 42 active retroactive-risk gaps (plus resolved `#19`, `#29`, and `#67`) are
-tiered below by the execution gate they block so authors can settle early-layer
-hazards first without conflating them with late-layer watch items:
+All 41 active retroactive-risk gaps (plus resolved `#19`, `#29`, `#52`, and
+`#67`) are tiered below by the execution gate they block so authors can settle
+early-layer hazards first without conflating them with late-layer watch items:
 
 ### Tier 1: Settle before drafting Layer 1 (`P1`-`P6b`)
 
-These 6 gaps (3 remaining; `#19`, `#29`, and `#67` resolved, and `#14`'s `const`
-half resolved with its `danakj`-owned `shared` half tracked in Tier 3) directly
-affect `P1`-`P6b` syntax, `const` mutability, erased external place sets, or
-flow-sensitivity rules. Resolve the remaining gaps before finalizing Layer 1
-proposals:
+These 6 gaps (2 remaining; `#19`, `#29`, `#52`, and `#67` resolved, and `#14`'s
+`const` half resolved with its `danakj`-owned `shared` half tracked in Tier 3)
+directly affect `P1`-`P6b` syntax, `const` mutability, erased external place
+sets, or flow-sensitivity rules. Resolve the remaining gaps before finalizing
+Layer 1 proposals:
 
 | Gap(s) | Primary proposal(s) | Affected earlier / peer proposals | Why it poses retroactive risk |
 | :--- | :--- | :--- | :--- |
 | #19 (Resolved) | P1 | P2, P5, P6a, P10, P12a, P14, P16, P17, P19, P21b | Resolved (`2026-12-18`): separated place-set compatibility from `unsafe adapt` conversions, unified `VoidBase*` widening with `Core.CppCompat.NonConst`, and kept flow-checked implicit `Core.MaybeUnformed(T) -> T` (noting `#7640` delta). |
 | #67 (Resolved) | P2 | P3, P4, P5, P6a, P10, P19 | Resolved (`2026-12-23` to `2026-12-26`): Unified B2 promotion, qualifier-only `.any`, Design 2c (`#28` resolved), always-const omitted `const` in writable parameter positions, parameter `^any` desugaring (`P4`), and monotone C++17 reverse-interop overload projection (`P5`/`P19`). |
 | #29 (Resolved) | P6a | P2, P3 | Resolved (`2026-12-26`): restricted inner-pointer covariance strictly to always-const outer indirections at every nesting depth (`const ref` and omitted `const (`...`*)*` are invariant). |
-| #52, #75 | P6a | P5, P10 | `#52` (flow-sensitive omitted inner place sets in `C()*`) and `#75` (`SwapWith` covariant widening back-propagation touching `P10` `impl` lookup) retroactively constrain `P5`'s two-pass flow-sensitivity rules. |
+| #52 (Resolved) | P6a | P1, P2, P5 | Resolved (`2026-12-27`, Option A + `3A`): restricted local omitted flow-sensitive place sets to outermost pointers, local `ref` outer place sets, built-in value aggregates, and by-value closure captures (replacing `P5`'s `var p: C()* = &x;`, `P1`'s behind-`*` comment, and `P2`'s local-omission prose), postponing all class and container variance to a post-`P13` proposal. |
+| #75 | P6a | P5, P10 | `SwapWith` covariant widening back-propagation into generic type parameters touches `P5`'s two-pass flow-sensitivity rules and `P10`'s `impl` lookup. |
 | #64 | P11a | P3, P6a, P7, P11b, P21b | `[[ignores(^A)]]` permits laundering invalidated pointers, and its candidate solution extends erased external place sets recursively across fields and `owned` descendants (`P3`) while adding an associated `let ^Ignored <= ^self.any` (or erased-external bound) to `Core.DestroyPrimitive` / `Core.SubobjectDestroy` (`P11b`). |
 
 ### Tier 2: Settle before drafting Layer 2 (`P7`-`P14`)
@@ -2897,7 +2936,7 @@ proposal because none of that proposal's own decisions depend on it):
 | #49 | Clear direction with open choices | `P20` | Blocking | `P17`, `P18` | Yes | Rust `&'static T` inputs bypass scoped sharing and `&'static` interior-mutable returns contradict `^eternal` (`^eternal` postponed out of Layer 1 into `Future work`) |
 | #50 | Needs deeper design | `P20` | Blocking | `P11a` | Yes | LLVM `poison` semantics for freed pointers contradicts safe Rust raw-pointer equality and Gap #13 |
 | #51 | Needs deeper design | `P18` | Blocking | `P7`, `P14`, `P21b` | Yes | Movable destructor-joining scoped threads contradict safe memory leaks |
-| #52 | Clear direction with open choices | `P6a` | Blocking | `P5` | Yes | Flow-sensitive omitted inner place sets behind pointers, views, and `Core.Rc` violate invariance |
+| #52 | Resolved | `P6a` | Resolved | `P1`, `P2`, `P5` | Yes | Flow-sensitive omitted inner place sets behind pointers, views, and `Core.Rc` violate invariance (resolved `2026-12-27`, Option A + `3A`, deferring class/container variance past `P13`) |
 | #53 | Needs deeper design | `P8` | Blocking | `P4`, `P13`, `P15`, `P17` | Yes | Non-singleton projection on `^self`-dependent fields causes cross-instance pointer contamination |
 | #54 | Clear direction with open choices | `P10` | Blocking | `P2`, `P12a`, `P12b` | Yes | Two-type `impl` lookup matches restrictive queries against uncertain `impl`s in covariant and invariant `Self` positions (`init`/`AssignWith` exclusions landed) |
 | #55 | Clear direction with open choices | `P16` | Blocking | `P11a`, `P11b`, `P13` | No | `Core.Effect` lacks `^return` parameterization and `E(^none)` transfer degradation |

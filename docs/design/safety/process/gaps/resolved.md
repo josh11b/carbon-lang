@@ -13,6 +13,7 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 -   [19. Mutable adapter place-set compatibility strips `Core.MaybeUnformed` and C++ `const`](#19-mutable-adapter-place-set-compatibility-strips-coremaybeunformed-and-c-const)
 -   [28. Pointer parameters naming an enclosing const-preserving class parameter](#28-pointer-parameters-naming-an-enclosing-const-preserving-class-parameter)
 -   [29. Const-preserving parameters break covariant `const ref` and `const (`...`*)*` parameters](#29-const-preserving-parameters-break-covariant-const-ref-and-const--parameters)
+-   [52. Flow-sensitive omitted inner place sets behind pointers, views, and `Core.Rc` violate invariance](#52-flow-sensitive-omitted-inner-place-sets-behind-pointers-views-and-corerc-violate-invariance)
 -   [67. Place-set mutability, const-preserving C++ reverse interop, and parameter `^any` contradictions](#67-place-set-mutability-const-preserving-c-reverse-interop-and-parameter-any-contradictions)
 -   [68. Uninitialized non-local `var` declarations fall back to `Core.UnformedInit`](#68-uninitialized-non-local-var-declarations-fall-back-to-coreunformedinit)
 
@@ -233,6 +234,61 @@ non-pointer parameterized classes keep inner pointer place sets invariant (so
 flow-sensitive locals in Pass 2 and rejecting always-const expansion, while
 always-const `F2c`/`F3c`/`F3d`, one-step `p2 as const ^p1 (^(a, b) i32*)*`,
 and non-null imported C++ `const T* _Nonnull const* _Nonnull` stay covariant).
+
+## 52. Flow-sensitive omitted inner place sets behind pointers, views, and `Core.Rc` violate invariance
+
+**Status:** Resolved (`2026-12-27` -- Option A + `3A` + postponing all class
+and container variance out of Layer 1) -- recorded in
+[alias_tracking.md](../../alias_tracking.md#permitted-flow-sensitive-place-set-positions),
+[flow_sensitivity.md](../../flow_sensitivity.md#auto-deduction),
+[places.md](../../places.md#place-sets-in-types),
+[mutability.md](../../mutability.md#mutability-on-place-sets),
+[multiple_ownership.md](../../multiple_ownership.md#smart-pointer-destruction-cycles),
+[cpp_interop.md](../../cpp_interop.md#calling-c-functions-and-tracking-captures),
+[decisions/alias_tracking.md](../../decisions/alias_tracking.md#restricting-local-flow-sensitive-omitted-place-sets-to-widenable-positions),
+and
+[test_cases.md](../../test_cases.md#31-permitted-local-flow-sensitive-omitted-place-sets-and-invariance-rejection).
+
+**Affected docs:**
+[alias_tracking.md](../../alias_tracking.md#two-pass-place-set-deduction),
+[flow_sensitivity.md](../../flow_sensitivity.md#auto-deduction),
+[places.md](../../places.md#place-sets-in-types),
+[mutability.md](../../mutability.md#mutability-on-place-sets),
+[multiple_ownership.md](../../multiple_ownership.md#smart-pointer-destruction-cycles),
+[cpp_interop.md](../../cpp_interop.md#calling-c-functions-and-tracking-captures).
+
+**Resolution (`2026-12-27`):** Formalized the `2026-12-13` multi-level pointer
+direction (`T2.261`) and extended it uniformly across Layer 1 (`P1`-`P6b`):
+
+-   Omitted flow-sensitive place sets are permitted only inside function bodies
+    on local declarations (`var`, `let`, `let ref`), `auto`-deduced local
+    bindings, and compiler-synthesized by-value closure captures (`[p]`,
+    `[var q: auto = p]`, default `[let]`/`[var]`), and only in widenable
+    positions: outermost pointer place sets, local `ref` bindings' own outer
+    place sets, and built-in value aggregates (tuples `(T, U)`, structural
+    structs `{.f: T}`, and `array(T, N)` / `Core.Array(T, N)`).
+-   Rejected in the typecheck pass: omitted inner place sets behind any `*`
+    (including always-const `const (i32*)*` under `3A`, strictly additive to
+    relax later as `3B`), `ref` bindings, by-`ref` closure captures
+    (`[ref p]`, `[const ref p]`, default `[ref]`), `auto` fallbacks placing an
+    unknown slot in a non-widenable position (`var pp: auto = &p;`),
+    expression-position casts/type arguments/constructors/`typeof(p)`, global or
+    `static` declarations, `^unsafe` into omitted slots, and all invariant
+    non-pointer parameterized classes and containers (distinguished from static
+    class defaults such as `Core.Rc(i32)`).
+-   Typecheck-pass deduction propagates static qualifiers (mutable,
+    always-const, `shared`, and `auto`-deduced const-preserving, with
+    conservative always-const handling for uncovered _const-bound_ arguments on
+    unconstrained _unknown_ `^A`) so `var q: auto = F(p);` preserves static
+    `impl` lookup.
+-   Postponed all class and container place-set variance out of Layer 1 into a
+    dedicated post-`P13` opt-in variance proposal covering both external `^A`
+    and erased-only container `T` parameters (`Core.Optional(i32*)`,
+    `Core.Box(i32*)`, `Core.Buf(i32*)`, `Core.Str()`, `Core.Slice(i32)`, and
+    user classes), verified against `.carbon` API fields and non-`unsafe`
+    `owned` declarations with `disjoint owned` widening-move invalidation
+    (`BoxMoveHeapUaf`) and `base`/`abstract`/`dyn` soundness guards
+    (`BaseClassVarianceUaf`).
 
 ## 67. Place-set mutability, const-preserving C++ reverse interop, and parameter `^any` contradictions
 

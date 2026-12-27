@@ -14,7 +14,6 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 -   [17. Concrete `^x.any` excludes explicit external place sets during destruction and generic returns](#17-concrete-xany-excludes-explicit-external-place-sets-during-destruction-and-generic-returns)
 -   [23. Immutable borrows on `disjoint owned` storage do not block owner mutation](#23-immutable-borrows-on-disjoint-owned-storage-do-not-block-owner-mutation)
 -   [30. Persistent aliases to flow-sensitive locals break strong updates](#30-persistent-aliases-to-flow-sensitive-locals-break-strong-updates)
--   [52. Flow-sensitive omitted inner place sets behind pointers, views, and `Core.Rc` violate invariance](#52-flow-sensitive-omitted-inner-place-sets-behind-pointers-views-and-corerc-violate-invariance)
 -   [53. Non-singleton projection on `^self`-dependent fields causes cross-instance pointer contamination](#53-non-singleton-projection-on-self-dependent-fields-causes-cross-instance-pointer-contamination)
 -   [54. Two-type `impl` lookup matches restrictive queries against uncertain `impl`s in covariant and invariant `Self` positions](#54-two-type-impl-lookup-matches-restrictive-queries-against-uncertain-impls-in-covariant-and-invariant-self-positions)
 -   [69. Two-pass deduction omits subset constraints (`<=`)](#69-two-pass-deduction-omits-subset-constraints-)
@@ -341,16 +340,19 @@ strong updates).
 
 -   **Freeze `p`'s flow-sensitive place set to `^S` while any overlapping alias
     is live (favored direction):** Allow taking `&p` on a flow-sensitive local
-    (and generalize to any flow-sensitive local or subobject such as
-    `var c: C()`, `&opt.Ref()` on `Core.Optional(i32*)`, or `[ref p]` lambda
-    captures) under five invariants:
+    (and generalize to any flow-sensitive local or subobject such as a local
+    tuple/struct/`array` field, or -- once post-`P13` opt-in class and
+    container variance lands -- a covariant class or container such as
+    `Core.Optional(i32*)`, `Core.Box(i32*)`, or `Core.Buf(i32*)`) under five
+    invariants:
     1.  _Entry inclusion:_ At `&p`, `p`'s current flow-sensitive place set
         `^P_in` satisfies `^P_in <= ^S` with **exact Pass-1 mutability match**
         (preventing Option 2 from widening a mutable local `p` to `const` in
         Pass 2 and breaking Pass-1 `impl` selection).
     2.  _Immediate freeze across all overlapping aliases of `^root.any`:_ At
-        taking an alias into a flow-sensitive local `root` (including into
-        `disjoint owned` storage such as `Core.Buf(i32*)` or `Core.Box(i32*)`),
+        taking an alias into a flow-sensitive local `root` (including, once
+        post-`P13` container variance lands, into `disjoint owned` storage such
+        as `Core.Buf(i32*)` or `Core.Box(i32*)`),
         every omitted flow-sensitive place set of `root` immediately widens to
         `^S` and stays frozen -- forbidding strong updates, Pass-2 widening past
         `^S`, and direct assignments outside `^S` -- for as long as **any** live
@@ -393,7 +395,8 @@ strong updates).
     1.  It breaks Pass-1 `impl` selection if a later write (`*pp = &const_b`)
         would flip `^S` from mutable to always-const.
     2.  It leaves `var pp: auto = &p;` with an unresolved inner place set during
-        Pass 1, conflicting with Gap #52's outer-only omission rule.
+        Pass 1, contradicting resolved Gap #52's prohibition on omitted inner
+        place sets behind `*` (`resolved.md`).
     3.  It causes non-local diagnostics: a later `*pp = &b` retroactively widens
         `^S` at `&p` and breaks an earlier `[[disjoint]]` call or acyclicity
         check.
@@ -408,100 +411,9 @@ strong updates).
     set such as `var p: ^(a, b) i32* = &a;`.
 -   **Open choices:** Choosing between freezing `&p` (forward flow plus escape
     hatch, immediate-consumer target typing, or their combination) and
-    forbidding persistent aliases. Reject `var pp: auto = &p;` on flow-sensitive
-    `p` (dropping Pass-2 inner-set resolution, which contradicts Rejected
-    option 2 above and Gap #52 Option A). Paired with Gap #52.
-
-## 52. Flow-sensitive omitted inner place sets behind pointers, views, and `Core.Rc` violate invariance
-
-**Affected docs:**
-[flow_sensitivity.md](../../flow_sensitivity.md#auto-deduction),
-[alias_tracking.md](../../alias_tracking.md#variance-and-implicit-conversions),
-[alias_tracking.md](../../alias_tracking.md#two-pass-place-set-deduction).
-
-[flow_sensitivity.md](../../flow_sensitivity.md#auto-deduction) allows a local
-pointer to omit an inner invariant place set (`var p: C()* = &x;`), and
-[alias_tracking.md](../../alias_tracking.md#typecheck-pass) gives the
-flow-sensitive omitted-argument case precedence over the invariant case in
-Pass 1. Because Pass 2 widens omitted place sets at control-flow joins and
-calls, mutating through `p` writes a wider place set into a statically typed
-pointee (the dual of Gap #30, bypassing Gap #30's fix):
-
-```carbon
-class C(^A of i32) { var ptr: ^A i32*; }
-
-fn JoinWideningUaf() {
-  var a: i32 = 1;
-  var x: C(^a) = {.ptr = &a};  // Static `^a`.
-  if (true) {
-    var b: i32 = 2;
-    var y: C(^b) = {.ptr = &b};
-    var p: C()* = &x;          // Omitted inner place set behind `*`.
-    if (Cond()) { p = &y; }    // Joins `p`'s inner place set to `^(a, b)`.
-    p->ptr = &b;               // Writes `&b` into static `x: C(^a)`!
-  }  // `b` is destroyed; `x` still has static type `C(^a)`.
-  Core.Print(*x.ptr);          // Zero-`unsafe` stack use-after-free.
-}
-```
-
-The same UAF arises without branches through Pass-2 call deduction
-(`SetC(p, &b)` on `fn SetC[^A](p: C(^A)*, q: ^A i32*)`), pointer-to-pointer
-locals (`var pp: (i32*)* = &p1;`), non-owning views
-(`var s: Core.Slice(C()) = items.AsSlice();`), multi-owners
-(`var r2: Core.Rc(C()) = r1;`), and `ref` bindings (`let ref r: C() = x;`).
-
-**What to resolve:** Forbid flow-sensitive widening of omitted place sets in
-invariant positions behind pointers, `ref` bindings, non-owning views, and
-multiple-ownership wrappers while preserving
-[flow_sensitivity.md](../../flow_sensitivity.md#auto-deduction)'s `var q: auto =
-F(p);` example.
-
-**Possible solution(s) [Clear direction with open choices]:**
-
--   **Option A -- Forbid omitted inner place sets behind indirections (favored
-    pairing with Gap #30's freeze rule):** Allow omitted (flow-sensitive) place
-    sets only in uniquely owned positions of a local variable -- the outermost
-    pointer itself, or fields and elements of uniquely owned locals (`var c:
-    C()`, `Core.Optional(i32*)`, `Core.Box(i32*)`, `Core.Buf(i32*)`) -- and
-    reject omitted place sets behind any pointer (`*`), `ref` binding,
-    non-owning view (`Core.Slice`, `Core.View`), or multi-owner (`Core.Rc`,
-    `Core.Arc`). (Strictly always-const outer pointer layers per Gap #29 could
-    optionally be exempted.) This is simpler to specify and keeps every
-    indirection boundary statically explicit, at the cost of replacing
-    [flow_sensitivity.md](../../flow_sensitivity.md#auto-deduction)'s
-    `var p: C()* = &x;` example with `var p: C(^A)* = &x;` or
-    `var p: auto = &x;`.
--   **Option B -- Exact-match non-widening behind indirections:** Permit an
-    omitted place set `^_i` to widen at control-flow joins and in Pass-2 call
-    deduction **if and only if** either (1) every enclosing type constructor
-    around `^_i` is uniquely owning (`var`, struct, tuple, array,
-    `Core.Optional`, `Core.Box`, `Core.Buf`) with no active conflicting aliases
-    (Gap #30), or (2) `^_i` sits in a strictly covariant position (top-level
-    pointer place set, or inner pointer place set strictly behind always-const
-    pointer layers per Gap #29). In all other positions (`*`, `ref`, views,
-    `Core.Rc`, `Core.Arc`), keep `^_i` **non-widening** (exact-match in Pass 2;
-    replaced only on strong overwrite of the outer handle), preserving
-    `var p: C()* = &x; var q: auto = F(p);`. At a mismatched non-widening
-    control-flow join, record a **`Conflict` state** rather than hard-erroring
-    immediately (avoiding false positives when `p` is dead afterward, as in
-    `var p: C()* = &x; if (cond) { p = &y; Use(p); }`): `Conflict` retains the
-    union of incoming place sets for invalidation and destructor checking and
-    rejects every operation except `[[ignores]]` destruction and
-    `[[overwrites]]` or valid overwrite-after-destroy.
--   **Declaration-visible unique ownership (required by both options):** Under
-    separate compilation
-    ([erasure.md](../../erasure.md#separate-compilation-and-invalidation)),
-    callers cannot inspect private fields or `Core.Copy` bodies to distinguish
-    user-defined uniquely owning containers (`MyBox(T)`) from multi-owners
-    (`MyRc(T)`, custom refcounted wrappers). Supporting flow-sensitive omitted
-    inner place sets inside user-defined uniquely owning containers therefore
-    requires a declaration-visible unique-ownership marker or class property on
-    the public API boundary (coordinating with Gaps #5(3) and #16).
--   **Open choice:** Forbidding omitted inner place sets behind indirections
-    (Option A) versus allowing non-widening omitted inner place sets with
-    `Conflict` join tracking (Option B), coordinated with Gap #30's freeze rule
-    and declaration-visible unique ownership. Related to Gaps #5(3), #16, #29,
-    and #30.
+    forbidding persistent aliases. (`var pp: auto = &p;` and by-`ref` lambda
+    captures `[ref p]` on flow-sensitive `p` are already rejected by resolved
+    Gap #52.) Related to resolved Gap #52.
 
 ## 53. Non-singleton projection on `^self`-dependent fields causes cross-instance pointer contamination
 
