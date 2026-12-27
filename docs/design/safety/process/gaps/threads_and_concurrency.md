@@ -629,10 +629,11 @@ extending to linear types).
         stored in containers from escaping `Scope` through outer `ref`
         captures), and `Scope` must propagate callback effects `E` while
         excluding `shared(^s)`.
--   **Option B -- Opt-in `noleak` / `!Forget` capability (revisits the 2025-07
-    non-goal and universal leak-safety rule):** Allow types to opt into being
-    `noleak` (guaranteed destructor execution before scope exit or storage
-    reclamation) and restrict where `noleak` types may be used:
+-   **Option B -- Opt-in `noleak` / `!Forget` capability (`2026-12-13`,
+    `josh11b`; revisits the 2025-07 non-goal and universal leak-safety rule):**
+    Allow types to opt into being `noleak` (guaranteed destructor execution
+    before scope exit or storage reclamation) and restrict where `noleak` types
+    may be used:
     1.  **Restriction boundary:** Allow `noleak` types in stack locals and
         acyclic single-owning containers (`Core.Box`, `Core.Buf`,
         `Core.Optional`), while rejecting them in leak-capable APIs and

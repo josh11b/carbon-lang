@@ -2496,6 +2496,7 @@ Agent adversarial review (`2026-12-23`) additionally noted:
     [2026-02-04 memory safety syntax discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.rqzlfn8r9nep#heading=h.gly3hpj8zb4o),
     [2026-02-23 open discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.rqzlfn8r9nep#heading=h.oj25mux4jt2e),
     [2026-11-19 generic effect syntax discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.uvyw2c4zrz9e#heading=h.lidlepusgssk),
+    [#8344: Place set declaration and definition syntax in scopes](https://github.com/carbon-language/carbon-lang/issues/8344),
     [presentation/21_aliasing_again.md](../presentation/21_aliasing_again.md)
 
 ### Problem
@@ -2643,8 +2644,15 @@ non-overlap preconditions). **Open sub-questions:** restricting
 implicitly introduced names to start with uppercase or `_` (to catch typos);
 interface place-set parameters (`Factory(^F of T: type)`) versus generic
 associated types (`Result(^F)`, scoping `^F` to only methods that need it at the
-cost of adding GATs); omitting `^F` in `impl` to use `^default`; and omitting
-`forall [T: type]` in `final impl Ptr(^A) as Factory(^F i32)`.
+cost of adding GATs); omitting `^F` in `impl` to use `^default`; omitting
+`forall [T: type]` in `final impl Ptr(^A) as Factory(^F i32)`; and whether to
+use a `place` introducer in function signatures
+([#8344](https://github.com/carbon-language/carbon-lang/issues/8344) -- on
+`2026-12-24`, `josh11b` noted two reasons to consider `place`: clarifying when a
+place parameter is introduced, such as distinguishing whether a place parameter
+in a higher-order function belongs to a parameter's function type or to the
+outer signature, and improving error recovery because `^A` is normally followed
+by `ref` except when introducing an explicit place parameter).
 
 ### Agent analysis
 

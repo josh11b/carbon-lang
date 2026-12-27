@@ -150,6 +150,13 @@ also be permitted.) Separately, cycles through forward-declared place sets
 remain forbidden to preserve unowned-back-pointer soundness; see
 [places_and_place_sets.md#acyclicity-of-forward-declared-place-sets](places_and_place_sets.md#acyclicity-of-forward-declared-place-sets).
 
+**Open follow-up option (`2026-12-13`, `josh11b`):** Consider allowing types to
+opt into being `noleak` (restricting where they can be used to cases where the
+compiler can guarantee they will not be leaked), motivated by supporting linear
+types for compiler-enforced program invariants and reconciling
+destructor-joining scoped threads (see
+[threads.md#scoped-sharing-and-unstructured-sharing-effects](threads.md#scoped-sharing-and-unstructured-sharing-effects)).
+
 ## Library ownership-transfer helpers versus assignment
 
 -   **Status:** open

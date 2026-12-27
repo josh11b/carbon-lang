@@ -102,7 +102,9 @@ proposed model (further rationale not separately recorded in
 `safety_summit_2025_07`).
 
 `safety_summit_2025_07` also records explicit non-goals: spatial safety, types
-that cannot leak, pinning, and linear types.
+that cannot leak, pinning, and linear types (reopened as an option to consider
+for opt-in `noleak` / linear types on `2026-12-13`; see
+[ownership.md#forbidding-ownership-cycles-versus-unique-ownership-allowing-cycles](ownership.md#forbidding-ownership-cycles-versus-unique-ownership-allowing-cycles)).
 
 ## Single optional place-set parameter on pointers versus two parameters
 

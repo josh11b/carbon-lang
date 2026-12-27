@@ -13,7 +13,9 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
     [safety_37](../units/safety_37_unstructured_threads.md),
     [safety_43](../units/safety_43_unstructured_threads_pt_2.md)
 -   **Related:**
-    [README: Data-race safety](../README.md#data-race-safety)
+    [README: Data-race safety](../README.md#data-race-safety),
+    [Safety Unit No. 56](https://docs.google.com/document/d/1j1DvXHBo32YJlV1o2Y8HTVkkwPfxDFB9wH7ouOGQ6wM/edit),
+    [2026-12-17 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.6un82re27krq#heading=h.axqy1r59v5cs)
 
 ### Problem
 
@@ -68,6 +70,27 @@ attribute on places rather than marking thread safety on types: unguarded
 `shared` data is deeply read-only, safe interior-mutability types (atomics,
 mutexes) opt into `shared` operations, and mutexes use Clang
 `-Wthread-safety`-style `guarded` place sets.
+
+**Open follow-up leans (`2026-12-16`–`2026-12-17`, `danakj` on Safety Unit
+No. 56 and the
+[2026-12-17 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.6un82re27krq#heading=h.axqy1r59v5cs)):**
+
+-   **Place-based sharing over a type-based `Core.DeepShared` marker:** `danakj`
+    pushed back on adding `Core.DeepShared`, proposing instead that global
+    places be `shared` (immediately invalidating `Core.Rc` in a global or global
+    `OnceCell`) and that sending `Core.Arc(T)` across threads emit `shared` on
+    `T`.
+-   **`Core.Atomic(T)` and `shared var`:** `danakj` favored dedicated primitive
+    atomic types (`AtomicI32`, `AtomicI16`) plus a general `Core.Atomic(T)`
+    backed by an internal lock when needed (like `std::atomic<T>`) and
+    specialized for lock-free trivially copyable sized types, holding a
+    `shared var` field (introducing a `shared` modifier on `var`, so passing
+    `Core.Rc(U)` or a non-`shared` unowned pointer into `Core.Atomic(T)` emits a
+    `shared` effect invalidating sibling `Core.Rc` handles or non-`shared`
+    pointers). The `2026-12-17` discussion also noted that specializing
+    `Core.Atomic(T)` on trivially copyable, appropriately sized types may use
+    template-side `impl`s with template requirements propagated up the call
+    stack into checked generic constraints.
 
 ## Preventing data races through unowned pointers
 
@@ -130,6 +153,7 @@ attribute.)
 -   **Related:**
     [2026-03-09 open discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.iv7rcemcvjm0),
     [Safety Unit No. 43 comment thread (2026-03-29..31)](https://docs.google.com/document/d/1WVWcmJdVBlapza_kPj2l3mOO-yw_hNXpb2u-Ren-I5M/edit?tab=t.0&disco=AAAB2kq2ahQ),
+    [Safety Unit No. 56](https://docs.google.com/document/d/1j1DvXHBo32YJlV1o2Y8HTVkkwPfxDFB9wH7ouOGQ6wM/edit),
     [2026-12-17 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.6un82re27krq#heading=h.axqy1r59v5cs),
     [#reading-guarded-fields-through-a-value-binding](#reading-guarded-fields-through-a-value-binding)
 
@@ -203,7 +227,10 @@ significant address-tied object identity, so objects with a mutex member will
 generally be used through `shared` references rather than by value (leaving
 design freedom for value interactions alongside exploring unification of
 copy-depth immutability with `shared`'s deep immutability up to interior
-mutability). Reconciling option 4 versus option 5 remains open for `danakj`.
+mutability). On `2026-12-16` (Safety Unit No. 56), `danakj` also questioned
+whether `shared ref self` should convert to value `self` at all (`ValueSpan`).
+Reconciling option 4 versus option 5 and `shared ref` value conversion remains
+open for `danakj`.
 
 ### Agent analysis
 
@@ -498,7 +525,8 @@ Adopted option 2 (`safety_43`): no solid safe use case remains for a
     [2026-03-10 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.uohs4zpoythf)
     (`2026-03-17` comment linking
     [`#safety` Discord](https://discord.com/channels/655572317891461132/708431848715452476/1483517989167824988)),
-    [2026-05-19 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.3ifnhz83n73d#heading=h.d2pxlpg7idue)
+    [2026-05-19 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.3ifnhz83n73d#heading=h.d2pxlpg7idue),
+    [Safety Unit No. 56](https://docs.google.com/document/d/1j1DvXHBo32YJlV1o2Y8HTVkkwPfxDFB9wH7ouOGQ6wM/edit)
 
 ### Problem
 
@@ -536,7 +564,10 @@ binding a local reference to a guarded field/global before acquiring the lock).
 ### Decision and rationale
 
 Adopted option 1 (`safety_43`, confirmed by `danakj` on `2026-12-10`):
-`guarded(`...`)` applies only to `var` bindings, not `ref` bindings.
+`guarded(`...`)` applies only to `var` bindings, not `ref` bindings. On
+`2026-12-16` (Safety Unit No. 56), `danakj` further proposed rejecting making a
+`guarded var` `shared` unless its guard becomes `shared` in the same effect
+(reinforcing dropping local `guarded var`).
 
 ## Reentrant mutex locks
 
@@ -615,6 +646,7 @@ immutable borrows.
 -   **Related:**
     [2025-11-10 memory safety discussion](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.1ji9ixn9bbnn#heading=h.xk6qju981al6),
     [ownership.md#cross-thread-sharing-of-rc-versus-arc](ownership.md#cross-thread-sharing-of-rc-versus-arc),
+    [Safety Unit No. 56](https://docs.google.com/document/d/1j1DvXHBo32YJlV1o2Y8HTVkkwPfxDFB9wH7ouOGQ6wM/edit),
     [#scoped-sharing-and-unstructured-sharing-effects](#scoped-sharing-and-unstructured-sharing-effects)
 
 ### Problem
@@ -681,6 +713,12 @@ error, capturing any unowned pointer/reference or unowned `shared` place-set
 parameter into `CreateThread` emits the unstructured `shared` effect even when
 already `shared`, and `shared owned` class parameters (as on `Arc`) are not
 marked `shared`/uninvalidatable when moving the owning object across threads.
+
+**Open follow-up lean (`2026-12-16`, `danakj` on Safety Unit No. 56):** `danakj`
+stated that converting a non-`shared` `ref` to `shared ref` should emit the
+`shared` effect at the conversion point (revisiting the non-effecting `shared
+ref` view rule, leaving an open question for calling
+`Core.Mutex.Lock(shared ref self)` on a non-`shared` local).
 
 ## Moving an allocated owned object (`Box`) across threads
 
@@ -959,6 +997,7 @@ remains open.
 -   **Units:** [safety_43](../units/safety_43_unstructured_threads_pt_2.md)
 -   **Related:**
     [2026-05-19 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.3ifnhz83n73d#heading=h.d2pxlpg7idue),
+    [Safety Unit No. 44](https://docs.google.com/document/d/1sXzXLttz93aQv5Dql_lPAIhk0B9njJKB3SsvRvV3UWk/edit?tab=t.0),
     [#value-acquisition-of-internally-mutable-types-mutex-atomic](#value-acquisition-of-internally-mutable-types-mutex-atomic)
 
 ### Problem
@@ -996,12 +1035,23 @@ guarding lock is held.
     -   **Minuses:** Precludes converting a `shared ref` to a value (`F1(x_sr)`)
         and precludes sharing (`Send(x_r)`) while such a value binding is live
         unless invalidated (`2026-05-19`).
+4.  **Reject forming a value binding or value argument of a `guarded`-containing
+    struct from `shared ref` without holding its guard** (`danakj`,
+    `2026-12-15`, Safety Unit No. 44 comments)
+    -   Rejects `F1(x_sr)` / `let v_c: C = c;` at value-binding formation time
+        rather than allowing the enclosing value binding and blocking only field
+        accesses.
+    -   **Pluses / Minuses:** Not separately recorded in the Unit 44 comment
+        summary beyond preventing unlocked value bindings of
+        `guarded`-containing structs from `shared ref`.
 
 ### Decision and rationale
 
 `safety_43` adopts option 1 (requiring a non-`shared` or locked `shared`
 reference/pointer). Whether to allow read-only locked value access as in option
-2 (`F3`) remains open for `danakj`.
+2 (`F3`), or instead reject forming unlocked value bindings of
+`guarded`-containing structs from `shared ref` at formation time as `danakj`
+noted on `2026-12-15` (option 4), remains open for `danakj`.
 
 ### Agent analysis
 
@@ -1233,7 +1283,10 @@ propagates out through structured sharing (option 4;
 
 Remaining open questions:
 
--   Exact type-system design for scoped thread objects (`2026-12-04`).
+-   Exact type-system design for scoped thread objects (`2026-12-04`), including
+    reconciling destructor-joining scoped threads with safe memory leaks versus
+    `josh11b`'s `2026-12-13` opt-in `noleak` / linear-types option (see
+    [ownership.md#forbidding-ownership-cycles-versus-unique-ownership-allowing-cycles](ownership.md#forbidding-ownership-cycles-versus-unique-ownership-allowing-cycles)).
 -   `ThreadLocal(T)` (`2026-07-21`; see
     [#threadlocalt-and-non-shared-access-from-a-shared-global](#threadlocalt-and-non-shared-access-from-a-shared-global)).
 
