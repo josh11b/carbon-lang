@@ -30,8 +30,8 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
     -   [9. Acyclicity across forward-declared and flow-sensitive place sets](#9-acyclicity-across-forward-declared-and-flow-sensitive-place-sets)
         -   [Shared acyclicity fixtures](#shared-acyclicity-fixtures)
         -   [Case 9a: Direct flow-sensitive self-cycle through shared outer and inner `^A`](#case-9a-direct-flow-sensitive-self-cycle-through-shared-outer-and-inner-a)
-        -   [Case 9b: Flow-sensitive self-cycle through an owned smart pointer](#case-9b-flow-sensitive-self-cycle-through-an-owned-smart-pointer)
-        -   [Case 9c: Container and descendant self-cycles (`^b` and `^b.Elts`)](#case-9c-container-and-descendant-self-cycles-b-and-belts)
+        -   [Case 9b: Flow-sensitive pointer self-cycle (and `Core.Rc` rejection)](#case-9b-flow-sensitive-pointer-self-cycle-and-corerc-rejection)
+        -   [Case 9c: Aggregate container and descendant self-cycles (`^arr` and `^arr.Elts`)](#case-9c-aggregate-container-and-descendant-self-cycles-arr-and-arrelts)
         -   [Case 9d: Mutual flow-sensitive cycle across two variables](#case-9d-mutual-flow-sensitive-cycle-across-two-variables)
         -   [Case 9e: Forward-declared membership cycles (static and flow-sensitive)](#case-9e-forward-declared-membership-cycles-static-and-flow-sensitive)
         -   [Case 9f: Descendant external arguments (reverse-field and sibling-element destruction)](#case-9f-descendant-external-arguments-reverse-field-and-sibling-element-destruction)
@@ -75,6 +75,7 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
         -   [Case 30b: `Core.Deref`, `Core.ConstDeref`, and `Core.Box` direct `Core.DerefPrimitive`](#case-30b-corederef-coreconstderef-and-corebox-direct-corederefprimitive)
         -   [Case 30c: `Core.IndirectIndexWith`, `Core.IndexRefWith`, `Core.IndexWith`, `Core.IndexValWith`, and `Core.MemberBind`](#case-30c-coreindirectindexwith-coreindexrefwith-coreindexwith-coreindexvalwith-and-corememberbind)
         -   [Case 30d: `safety_35` Open Q2 Rule A (direct substitution and both-directions generic body)](#case-30d-safety_35-open-q2-rule-a-direct-substitution-and-both-directions-generic-body)
+    -   [31. Permitted local flow-sensitive omitted place sets and invariance rejection](#31-permitted-local-flow-sensitive-omitted-place-sets-and-invariance-rejection)
 
 <!-- tocstop -->
 
@@ -558,14 +559,15 @@ fn GoodWork(ref context: Context) -> Work(^context, const ^context.Scopes) {
   // ✅ Valid: `const ^(context.Scopes, context.Scopes)` collapses to
   // `const ^context.Scopes`, and `[[may_overlap(^C, ^S)]]` permits aliasing
   // `^context`.
-  let work: Work() = MakeWork(ref context, ref parent, ref global);
+  let work: Work(^context, const ^context.Scopes) =
+      MakeWork(ref context, ref parent, ref global);
   return work;
 }
 
 fn BadWork(ref context: Context) -> Work(^context, ^context.Scopes) {
   var parent: Scope = context.MakeNewParentScope();
   var global: Scope = context.MakeNewGlobalScope();
-  let work: Work() = MakeWork(ref context, ref parent, ref global);
+  let work: auto = MakeWork(ref context, ref parent, ref global);
   // ❌ Error: `work` has type `Work(^context, ^(parent, global))`, which
   // refers to destroyed locals `parent` and `global`.
   return work;
@@ -574,7 +576,7 @@ fn BadWork(ref context: Context) -> Work(^context, ^context.Scopes) {
 fn CarefulWork(ref context: Context) -> PendingWork(^context) {
   var parent: Scope = context.MakeNewParentScope();
   var global: Scope = context.MakeNewGlobalScope();
-  let work: Work() = MakeWork(ref context, ref parent, ref global);
+  let work: auto = MakeWork(ref context, ref parent, ref global);
   // ✅ Valid: `FromWork` accepts `^(parent, global)` in `^any` and returns
   // `PendingWork(^context)`, shedding the short-lived local place set.
   return FromWork(work);
@@ -738,10 +740,6 @@ acyclic pattern.
 Shared helper types used across Cases 9a–9k:
 
 ```carbon
-class PtrBox(^P) {
-  var t: ^P i32*;
-}
-
 class SelfDestroyer(^R mutable) {
   value_rep = const ref;
   var p: ^R Core.Optional(Core.Rc(SelfDestroyer(^R)))*;
@@ -750,10 +748,6 @@ class SelfDestroyer(^R mutable) {
     *self.p = .None;  // Would free `self` if reachable.
     Core.Print(self.i);
   }
-}
-
-class AnyPtr(^P) {
-  var ptr: ^P Core.CppCompat.VoidBase*;
 }
 
 class Reader(^P of i32) {
@@ -772,73 +766,72 @@ class Outer(^P of i32) {
 #### Case 9a: Direct flow-sensitive self-cycle through shared outer and inner `^A`
 
 ```carbon
-fn SameParam[^A](a: ^A PtrBox(^A)*, b: ^A i32*) {}
+fn SameParam[^A](^A ref c: {.t: ^A i32*}, b: ^A i32*) {}
 
 fn SelfCycleSameParam() {
   var i: i32 = 0;
   var t: i32 = 1;
-  var c: PtrBox() = {.t = &t};
-  // ❌ Error: expanding `c`'s `PtrBox()` to `^(c, t, i)` creates self-cycle
-  // `c -> c`.
-  SameParam(&c, &i);
+  var c: {.t: i32*} = {.t = &t};
+  // ❌ Error: expanding `c.t` to `^(c, t, i)` creates self-cycle `c -> c`.
+  SameParam(ref c, &i);
 }
 ```
 
-#### Case 9b: Flow-sensitive self-cycle through an owned smart pointer
+#### Case 9b: Flow-sensitive pointer self-cycle (and `Core.Rc` rejection)
 
 ```carbon
-fn TieSelf[^R mutable](^R ref opt: Core.Optional(Core.Rc(SelfDestroyer(^R))))
-    invalidate(^R.owned.any) {
-  opt = .Some(Core.Rc(SelfDestroyer(^R)).Make({.p = &opt, .i = 42}));
+fn TiePtr[^R mutable](^R ref p: ^R Core.CppCompat.VoidBase*) {
+  p = &p;
 }
 
-fn FlowSensitiveRcSelfCycle() {
-  var opt: Core.Optional(Core.Rc(SelfDestroyer())) = .None;
-  // ❌ Error: expanding `opt`'s `SelfDestroyer()` to `^opt` creates cycle
-  // `opt -> opt.Elt -> opt`.
-  TieSelf(ref opt);
+fn FlowSensitivePtrSelfCycle() {
+  var dummy: i32 = 0;
+  var p: Core.CppCompat.VoidBase* = &dummy;
+  // ❌ Error: expanding `p` to `^(dummy, p)` creates self-cycle `p -> p`.
+  TiePtr(ref p);
 }
+
+// Note: `var opt: Core.Optional(Core.Rc(SelfDestroyer())) = .None;` is
+// already rejected in the typecheck pass (omitted place set inside invariant
+// `Core.Optional`/`Core.Rc`; see Case 31); static forward-declared cycles on
+// `SelfDestroyer` are tested in Case 9e.
 ```
 
-#### Case 9c: Container and descendant self-cycles (`^b` and `^b.Elts`)
+#### Case 9c: Aggregate container and descendant self-cycles (`^arr` and `^arr.Elts`)
 
 ```carbon
-class BufHolder(^P) {
-  var back: ^P buf(BufHolder(^P))*;
+fn TieArr[^B](^B ref arr: array(^B Core.CppCompat.VoidBase*, 2)) {
+  arr[0] = &arr;
 }
 
-fn PushSelfBuf[^B](^B ref b: buf(BufHolder(^B))) invalidate(^b.Elts) {
-  b.PushBack({.back = &b});
+fn ArrayContainerSelfCycle() {
+  var dummy: i32 = 0;
+  var arr: array(Core.CppCompat.VoidBase*, 2) = (&dummy, &dummy);
+  // ❌ Error: expanding `arr`'s element place set to `^arr` creates cycle
+  // `arr -> arr.Elts -> arr`.
+  TieArr(ref arr);
 }
 
-fn BufContainerSelfCycle() {
-  var b: buf(BufHolder()) = .Make();
-  // ❌ Error: expanding `b`'s element type to `^b` creates `b -> b.Elts -> b`.
-  PushSelfBuf(ref b);
+fn TieElem[^B](ref arr: array(^B Core.CppCompat.VoidBase*, 2),
+               p: ^B Core.CppCompat.VoidBase*)
+    [[may_overlap(^arr, ^B)]] {
+  arr[0] = p;
 }
 
-class ElemRef(^P) {
-  var peer: Core.Optional(^P ElemRef(^P)*);
-}
-
-fn PushPeer[^B](ref b: buf(ElemRef(^B)), p: ^B ElemRef(^B)*)
-    [[may_overlap(^b.Elts, ^B)]] invalidate(^b.Elts) {
-  b.PushBack({.peer = .Some(p)});
-}
-
-fn BufDescendantSelfCycle() {
-  var b: buf(ElemRef()) = .Make();
-  b.PushBack({.peer = .None});
-  // ❌ Error: `&b.Ref(0)` has place set `^b.Elts`; expanding `b`'s element
-  // type to `^b.Elts` creates self-cycle `b.Elts -> b.Elts`.
-  PushPeer(ref b, &b.Ref(0));
+fn ArrayDescendantSelfCycle() {
+  var dummy: i32 = 0;
+  var arr: array(Core.CppCompat.VoidBase*, 2) = (&dummy, &dummy);
+  // ❌ Error: `&arr[0]` has place set `^arr.Elts`; expanding `arr`'s element
+  // place set to `^arr.Elts` creates self-cycle `arr.Elts -> arr.Elts`.
+  TieElem(ref arr, &arr[0]);
 }
 ```
 
 #### Case 9d: Mutual flow-sensitive cycle across two variables
 
 ```carbon
-fn LinkMutual[^A, ^B](^A ref a: AnyPtr(^B), ^B ref b: AnyPtr(^A)) {
+fn LinkMutual[^A, ^B](^A ref a: {.ptr: ^B Core.CppCompat.VoidBase*},
+                      ^B ref b: {.ptr: ^A Core.CppCompat.VoidBase*}) {
   a.ptr = &b;
   b.ptr = &a;
 }
@@ -846,8 +839,8 @@ fn LinkMutual[^A, ^B](^A ref a: AnyPtr(^B), ^B ref b: AnyPtr(^A)) {
 fn FlowSensitiveMutualCycle() {
   var dummy1: i32 = 0;
   var dummy2: i32 = 0;
-  var a: AnyPtr() = {.ptr = &dummy1};
-  var b: AnyPtr() = {.ptr = &dummy2};
+  var a: {.ptr: Core.CppCompat.VoidBase*} = {.ptr = &dummy1};
+  var b: {.ptr: Core.CppCompat.VoidBase*} = {.ptr = &dummy2};
   // ❌ Error: neither variable mentions its own place directly (`a -> b` and
   // `b -> a`), yet together they form mutual cycle `a -> b -> a`.
   LinkMutual(ref a, ref b);
@@ -863,7 +856,8 @@ fn ForwardDeclaredSelfCycle() {
   ^P var p: Core.Optional(Core.Rc(SelfDestroyer(^P))) = .None;
 }
 
-fn SetAnyPtr[^Q](ref a: AnyPtr(^Q), p: ^Q Core.CppCompat.VoidBase*)
+fn SetAnyPtr[^Q](ref a: {.ptr: ^Q Core.CppCompat.VoidBase*},
+                 p: ^Q Core.CppCompat.VoidBase*)
     [[may_overlap(^a, ^Q)]] {
   a.ptr = p;
 }
@@ -871,10 +865,11 @@ fn SetAnyPtr[^Q](ref a: AnyPtr(^Q), p: ^Q Core.CppCompat.VoidBase*)
 fn ForwardDeclPlusFlowCycle() {
   var dummy: i32 = 0;
   let ^P;
-  ^P var a: AnyPtr() = {.ptr = &dummy};  // Edge `^P -> a`.
+  ^P var a: {.ptr: Core.CppCompat.VoidBase*} = {.ptr = &dummy};  // Edge `^P -> a`.
   ^P var b: i32 = 0;
   var p: ^P Core.CppCompat.VoidBase* = &b;
-  // ❌ Error: expanding `a` to `^P` adds `a -> ^P`, closing cycle `^P -> a -> ^P`.
+  // ❌ Error: expanding `a.ptr` to `^P` adds `a -> ^P`, closing cycle
+  // `^P -> a -> ^P`.
   SetAnyPtr(ref a, p);
 }
 ```
@@ -882,42 +877,36 @@ fn ForwardDeclPlusFlowCycle() {
 #### Case 9f: Descendant external arguments (reverse-field and sibling-element destruction)
 
 ```carbon
-fn SetReader[^P](ref o: Outer(^P), ptr: const ^P i32*)
-    [[may_overlap(^o.x.Elts, ^P)]] invalidate(^o.reader.Elt.any) {
-  o.reader = .Some({.ptr = ptr});
+fn SetFieldPtr[^P](ref o: {.ptr: const ^P i32*, .x: buf(i32)},
+                   ptr: const ^P i32*)
+    [[may_overlap(^o.x.Elts, ^P)]] {
+  o.ptr = ptr;
 }
 
 fn ReverseFieldDestructionUaf() {
-  var o: Outer() = {.reader = .None, .x = (42,)};
+  var dummy: i32 = 0;
+  var o: {.ptr: const i32*, .x: buf(i32)} = {.ptr = &dummy, .x = (42,)};
   // ❌ Error: `^o.x.Elts` is a descendant of `o`; carrying it in `o`'s own
-  // external parameter would destroy `o.x` before `o.reader` reads it.
-  SetReader(ref o, &o.x.Ref(0));
+  // field would let `o.x` be destroyed while `o.ptr` points into it.
+  SetFieldPtr(ref o, &o.x.Ref(0));
 }
 
-class SiblingNode(^P of i32) {
-  var x: buf(i32);
-  var p: Core.Optional(const ^P i32*);
-  impl as Core.DestroyPrimitive {
-    private fn Op(ref self: partial Self) {
-      if let .Some(ptr: auto) = self.p { Core.Print(*ptr); }
-    }
-  }
-}
-
-fn LinkPair[^P](ref b: buf(SiblingNode(^P)),
+fn LinkPair[^P](ref arr: array({.x: buf(i32), .ptr: const ^P i32*}, 2),
                 p0: const ^P i32*, p1: const ^P i32*)
-    [[may_overlap(^b.Elts.x.Elts, ^P)]] invalidate(^b.Elts.p.Elt.any) {
-  b.Ref(0).p = .Some(p1);
-  b.Ref(1).p = .Some(p0);
+    [[may_overlap(^arr.Elts.x.Elts, ^P)]] {
+  arr[0].ptr = p1;
+  arr[1].ptr = p0;
 }
 
 fn SiblingElementDestructionUaf() {
-  var b: buf(SiblingNode()) = .Make();
-  b.PushBack({.x = (10,), .p = .None});
-  b.PushBack({.x = (20,), .p = .None});
-  // ❌ Error: `^b.Elts.x.Elts` is a descendant of `^b.Elts`; allowing it
+  var dummy: i32 = 0;
+  var arr: array({.x: buf(i32), .ptr: const i32*}, 2) = (
+      {.x = (10,), .ptr = &dummy},
+      {.x = (20,), .ptr = &dummy},
+  );
+  // ❌ Error: `^arr.Elts.x.Elts` is a descendant of `^arr.Elts`; allowing it
   // creates a mutual runtime cycle across elements destroyed sequentially.
-  LinkPair(ref b, &b.Ref(0).x.Ref(0), &b.Ref(1).x.Ref(0));
+  LinkPair(ref arr, &arr[0].x.Ref(0), &arr[1].x.Ref(0));
 }
 ```
 
@@ -925,11 +914,15 @@ fn SiblingElementDestructionUaf() {
 
 ```carbon
 fn SwapCreatesDescendantSelfRefUaf() {
-  var o1: Outer() = {.reader = .None, .x = (10,)};
-  var o2: Outer() = {.reader = .Some({.ptr = &o1.x.Ref(0)}), .x = (20,)};
+  var dummy: i32 = 0;
+  var o1: Outer(^dummy) = {.reader = .None, .x = (10,)};
+  var o2: Outer(^o1.x.Elts) = {
+      .reader = .Some({.ptr = &o1.x.Ref(0)}),
+      .x = (20,),
+  };
   // ❌ Error: `Core.Buf.Swap` emits `move(^o1.x, ^o2.x) move(^o2.x, ^o1.x)`,
-  // which would rewrite flow-sensitive `o2` from `Outer(^o1.x.Elts)` into
-  // `Outer(^o2.x.Elts)` (a descendant of `o2` itself).
+  // which would rewrite `o2` from `Outer(^o1.x.Elts)` into `Outer(^o2.x.Elts)`
+  // (a descendant of `o2` itself).
   o1.x.Swap(ref o2.x);
 }
 ```
@@ -1016,31 +1009,31 @@ fn CrossAbstractMidDestroyUaf() {
 #### Case 9j: Separate outer and inner deduced parameters (valid)
 
 ```carbon
-fn SeparateParams[^A, ^B](a: ^B PtrBox(^A)*, b: ^A i32*) {}
+fn SeparateParams[^A, ^B](^B ref c: {.t: ^A i32*}, b: ^A i32*) {}
 
 fn SeparateOuterInnerParamOk() {
   var i: i32 = 0;
   var t: i32 = 1;
-  var c: PtrBox() = {.t = &t};
-  // ✅ Valid: `^B = ^c` and `c` widens to `^A = ^(t, i)` (`c -> t`, `c -> i`).
-  SeparateParams(&c, &i);
+  var c: {.t: i32*} = {.t = &t};
+  // ✅ Valid: `^B = ^c` and `c.t` widens to `^A = ^(t, i)` (`c -> t`, `c -> i`).
+  SeparateParams(ref c, &i);
 }
 ```
 
 #### Case 9k: Earlier flow-sensitive local pointing to a later local (valid)
 
 ```carbon
-fn SetPtrBox[^A](ref c: PtrBox(^A), p: ^A i32*) {
+fn SetField[^A](ref c: {.t: ^A i32*}, p: ^A i32*) {
   c.t = p;
 }
 
 fn EarlierToLaterLocalOk() {
   var first: i32 = 1;
-  var c: PtrBox() = {.t = &first};
+  var c: {.t: i32*} = {.t = &first};
   var later: i32 = 2;
   // ✅ Valid: `c -> later` has no back-edge, guarding against over-strict
   // declaration-order rules (`c` has trivial destruction on `^A`).
-  SetPtrBox(ref c, &later);
+  SetField(ref c, &later);
 }
 ```
 
@@ -1657,11 +1650,11 @@ invalidates only `pb` and preserves `pa`.
 [temporal_safety.md](temporal_safety.md#operations-on-objects-with-invalidated-pointers),
 [units/safety_49_cpp_callback_examples.md](units/safety_49_cpp_callback_examples.md).
 
-Registering an observer in a flow-sensitive `ObserverList()` monotonically
-widens its external place-set argument `^Obs`. Two boundaries follow:
-reverse-order scope destruction succeeds only when `Core.DestroyPrimitive` opts
-into `[[ignores(^Obs)]]`, and dynamically removing an inner-scope observer
-cannot shrink `^Obs` back down:
+Registering an observer in an `ObserverList(^Obs)` backed by a forward-declared
+place set `^Obs` tracks observer lifetimes monotonically. Two boundaries
+follow: reverse-order scope destruction succeeds only when
+`Core.DestroyPrimitive` opts into `[[ignores(^Obs)]]`, and dynamically removing
+an inner-scope observer cannot remove `^obs` from `^Obs`:
 
 ```carbon
 class Observer {
@@ -1709,15 +1702,16 @@ class StrictObserverList(^Obs mutable of Observer) {
 
 fn AcceptedForwardOrderWithoutIgnores() {
   var obs: Observer = {.count = 0};
-  var strict_list: StrictObserverList() = .Make();
+  var strict_list: StrictObserverList(^obs) = .Make();
   strict_list.AddObserver(&obs);
-  // ✅ Positive control: `strict_list` is destroyed before `obs`, so `^Obs` is
+  // ✅ Positive control: `strict_list` is destroyed before `obs`, so `^obs` is
   // still valid when `StrictObserverList`'s destructor runs.
 }
 
 fn AcceptedReverseOrderDestruction() {
-  var impl_list: ObserverList() = .Make();
-  var obs: Observer = {.count = 0};
+  let ^Obs of Observer;
+  var impl_list: ObserverList(^Obs) = .Make();
+  ^Obs var obs: Observer = {.count = 0};
   impl_list.AddObserver(&obs);
   impl_list.Notify();  // ✅ `obs` is alive.
   // ✅ Scope exit destroys `obs` first (invalidating `^Obs`), then runs
@@ -1725,23 +1719,26 @@ fn AcceptedReverseOrderDestruction() {
 }
 
 fn RejectedReverseOrderWithoutIgnores() {
-  var strict_list: StrictObserverList() = .Make();
-  var obs: Observer = {.count = 0};
+  let ^Obs of Observer;
+  var strict_list: StrictObserverList(^Obs) = .Make();
+  ^Obs var obs: Observer = {.count = 0};
   strict_list.AddObserver(&obs);
   // ❌ Error at scope exit: destroying `obs` invalidates `strict_list`'s `^Obs`
   // before `StrictObserverList`'s non-ignoring destructor runs.
 }
 
 fn RejectedDynamicUnregistration() {
-  var impl_list: ObserverList() = .Make();
+  let ^Obs of Observer;
+  var impl_list: ObserverList(^Obs) = .Make();
   if (true) {
-    var obs: Observer = {.count = 0};
-    impl_list.AddObserver(&obs);  // Widens `impl_list`'s `^Obs` to include `^obs`.
+    ^Obs var obs: Observer = {.count = 0};
+    impl_list.AddObserver(&obs);
     impl_list.Notify();           // ✅
     impl_list.RemoveObserver(&obs);
   }  // Destroying `obs` invalidates `^obs <= ^Obs`, invalidating `impl_list`.
-  // ❌ Error: static place sets widen monotonically; dynamic `RemoveObserver`
-  // does not shrink `^Obs`, so `Notify()` is rejected even though dynamically safe.
+  // ❌ Error: static place sets do not shrink; dynamic `RemoveObserver`
+  // does not remove `^obs` from `^Obs`, so `Notify()` is rejected even though
+  // dynamically safe.
   impl_list.Notify();
 }
 ```
@@ -2264,13 +2261,16 @@ class C2(^A) {
   var mut_p: ^A i32*;
   var const_p: const ^A i32*;
 }
-class C2Mut(^A mutable) {
-  var mut_p: ^A i32*;
-  var const_p: const ^A i32*;
-}
 fn G2Forward[^A](ref c: C2(^A), a: const ^A i32*) { c.const_p = a; }
 fn G2Reverse[^A](a: const ^A i32*, ref c: C2(^A)) { c.const_p = a; }
-fn G2Mut[^A](ref c: C2Mut(^A), a: const ^A i32*) { c.const_p = a; }
+fn G2FlowForward[^A](ref c: {.mut_p: ^A i32*, .const_p: const ^A i32*},
+                     a: const ^A i32*) { c.const_p = a; }
+fn G2FlowReverse[^A](a: const ^A i32*,
+                     ref c: {.mut_p: ^A i32*, .const_p: const ^A i32*}) {
+  c.const_p = a;
+}
+fn G2FlowMut[^A mutable](ref c: {.mut_p: ^A i32*, .const_p: const ^A i32*},
+                         a: const ^A i32*) { c.const_p = a; }
 fn Pick2[^A](p: ^A i32*, a: const ^A i32*) -> ^A i32* { return p; }
 fn TwoConst[^A](p: ^A i32*, a: const ^A i32*, b: const ^A i32*) -> ^A i32* {
   return p;
@@ -2283,16 +2283,18 @@ fn TestOrderIndependentConstDeductionOk[^E const](ce: const ^E i32*) {
   G2Forward(ref c_static, r1);  // ✅ Fixed `^F = ^v1`; `const ^v1 <= const ^v1`.
   G2Reverse(r1, ref c_static);  // ✅ Order-independent.
 
-  var c_flow: C2() = {.mut_p = &v1, .const_p = &v1};
+  var c_flow: {.mut_p: i32*, .const_p: const i32*} = {
+      .mut_p = &v1, .const_p = &v1};
   var v2: i32 = 2;
-  G2Forward(ref c_flow, r1);    // ✅ `const ^v1 <= const ^v1` does not downgrade `c_flow`.
-  G2Reverse(r1, ref c_flow);    // ✅ Order-independent with flow-sensitive local.
-  *c_flow.mut_p = 3;            // ✅ `c_flow` stays mutable.
-  G2Forward(ref c_flow, &v2);   // ✅ Mutable `&v2` widens flow-sensitive `c_flow`.
-  *c_flow.mut_p = 4;            // ✅ Still mutable.
+  G2FlowForward(ref c_flow, r1);   // ✅ `const ^v1 <= const ^v1` keeps `c_flow` mutable.
+  G2FlowReverse(r1, ref c_flow);   // ✅ Order-independent with flow-sensitive local.
+  *c_flow.mut_p = 3;               // ✅ `c_flow.mut_p` stays mutable.
+  G2FlowForward(ref c_flow, &v2);  // ✅ Mutable `&v2` widens flow-sensitive `c_flow`.
+  *c_flow.mut_p = 4;               // ✅ Still mutable.
 
-  var c_const: C2(const) = {.mut_p = &v1, .const_p = &v1};
-  G2Forward(ref c_const, ce);   // ✅ Expands always-const `c_const` to `const ^(v1, E)`.
+  var c_const: {.mut_p: const i32*, .const_p: const i32*} = {
+      .mut_p = &v1, .const_p = &v1};
+  G2FlowForward(ref c_const, ce);  // ✅ Expands always-const `c_const` to `const ^(v1, E)`.
 
   // Deduced const-preserving `^A` stays mutable when `const ^A` is covered by `^B`:
   let p_mut: auto = Pick2(&v1, r1);
@@ -2301,16 +2303,18 @@ fn TestOrderIndependentConstDeductionOk[^E const](ce: const ^E i32*) {
 
 fn BadExpandFlowMutWithAlwaysConst[^E const](ce: const ^E i32*) {
   var v1: i32 = 1;
-  var c_flow: C2() = {.mut_p = &v1, .const_p = &v1};
-  // ❌ Error: omitted local `c_flow` is statically mutable; cannot expand with `ce`.
-  G2Forward(ref c_flow, ce);
+  var c_flow: {.mut_p: i32*, .const_p: const i32*} = {
+      .mut_p = &v1, .const_p = &v1};
+  // ❌ Error: omitted local `c_flow.mut_p` is statically mutable; cannot expand with `ce`.
+  G2FlowForward(ref c_flow, ce);
 }
 
 fn BadMutateAlwaysConstFlowLocal[^E const](ce: const ^E i32*) {
   var v1: i32 = 1;
-  var c_const: C2(const) = {.mut_p = &v1, .const_p = &v1};
-  G2Forward(ref c_const, ce);
-  // ❌ Error: `c_const` is always-const.
+  var c_const: {.mut_p: const i32*, .const_p: const i32*} = {
+      .mut_p = &v1, .const_p = &v1};
+  G2FlowForward(ref c_const, ce);
+  // ❌ Error: `c_const.mut_p` is always-const.
   *c_const.mut_p = 5;
 }
 
@@ -2339,11 +2343,12 @@ fn BadMutateTwoConstReverseOrder() {
   *p_ord2 = 7;
 }
 
-fn BadWidenMutClassWithAlwaysConst[^E const](ce: const ^E i32*) {
+fn BadWidenMutFlowWithAlwaysConst[^E const](ce: const ^E i32*) {
   var v1: i32 = 1;
-  var c_mut: C2Mut() = {.mut_p = &v1, .const_p = &v1};
-  // ❌ Error: always-const `const ^E` cannot widen mutable `C2Mut`.
-  G2Mut(ref c_mut, ce);
+  var c_mut: {.mut_p: i32*, .const_p: const i32*} = {
+      .mut_p = &v1, .const_p = &v1};
+  // ❌ Error: always-const `const ^E` cannot widen mutable `G2FlowMut`.
+  G2FlowMut(ref c_mut, ce);
 }
 
 // Require >=1 deducible parameter use and explicit declarations inside `[...]`:
@@ -3752,15 +3757,18 @@ fn BadGenericAssignDoesNotInit() {
   TakesInt(m);
 }
 
-fn BadGenericAssignInvalidatedPtr(ref valid: i32) {
-  var m_flow: Core.MaybeUnformed(i32*);
+fn BadGenericAssignInvalidatedPtr() {
+  let ^A of i32;
+  ^A var valid: i32 = 0;
+  var mp: Core.MaybeUnformed(^A i32*);
   if (true) {
-    var local: i32 = 1;
-    m_flow = &local;
-  }  // Invalidates `^*m_flow`.
+    ^A var local: i32 = 1;
+    mp = &local;
+  }  // Invalidates `^A` (so `mp` holds an invalidated pointer).
   // ❌ Error: `GenericAssign` has no `[[overwrites]]` contract on `ref x`, so
-  // passing invalidated `^*m_flow` is rejected at the call site.
-  GenericAssign(ref m_flow, &valid);
+  // passing invalidated `mp` is rejected at the call site.
+  let pv: ^valid i32* = &valid;
+  GenericAssign(ref mp, pv);
 }
 
 // Single-layer definitely-initialized proofs (nested `Core.MaybeUnformed`,
@@ -4563,3 +4571,134 @@ returns), and const-preserving `Core.MemberBind` deferring mutability checks to
 substitution preserves copy-depth mutability on concrete views and owners while
 keeping `^c.(Container.Elts)` const-preserving in both directions inside checked
 generic bodies.
+
+### 31. Permitted local flow-sensitive omitted place sets and invariance rejection
+
+**Decisions and affected docs:**
+[decisions/alias_tracking.md](decisions/alias_tracking.md#restricting-local-flow-sensitive-omitted-place-sets-to-widenable-positions),
+[alias_tracking.md](alias_tracking.md#permitted-flow-sensitive-place-set-positions),
+[flow_sensitivity.md](flow_sensitivity.md#auto-deduction),
+[places.md](places.md#place-sets-in-types).
+
+Omitted flow-sensitive place sets are permitted only in widenable positions of
+local declarations, `auto` bindings, and by-value closure captures (outermost
+pointers, local `ref` bindings' own outer place sets, and built-in value
+aggregates), with typecheck-pass static qualifier propagation through
+_unknown_ parameters. Indirections (`*`, `ref`, by-`ref` captures), invariant
+classes and containers, expression-position casts/type arguments, and `^unsafe`
+are rejected in the typecheck pass:
+
+```carbon
+class BoxHolder(^A of i32) { var ptr: ^A i32*; }
+class IndirectPtr(^A, ^B) { var pp: ^A (^B i32*)*; }
+
+fn IdPtr[^A](p: ^A i32*) -> ^A i32* { return p; }
+fn PairPtr[^A](p: ^A i32*, q: ^A i32*) -> ^A i32* { return p; }
+fn Pick2Mut[^A mutable](p: ^A i32*, a: const ^A i32*) -> ^A i32* { return p; }
+fn Pick2Any[^A](p: ^A i32*, a: const ^A i32*) -> ^A i32* { return p; }
+fn SetHolder[^A](p: BoxHolder(^A)*, q: ^A i32*) { p->ptr = q; }
+fn IdType[T: type](x: T) -> T { return x; }
+
+fn PermittedLocalOmissionsOk[^E, ^C const](
+    ref a: i32, ref b: i32, e: ^E i32*, ce: const ^C i32*) -> ^(E, a) i32* {
+  // ✅ Outermost pointers (`var`, `let`, `const`) and `ref` own outer place set:
+  var p: i32* = &a;
+  var pc: const i32* = &a;
+  let lp: i32* = p;
+  let ref r: i32 = *p;
+  var pa: ^a i32* = &a;
+  var ppa: (^a i32*)* = &pa;
+  let ref r_inner_static: auto = *ppa;  // ✅ Static inner `^a`, omitted outer `^r`.
+
+  // ✅ Built-in value aggregates (`(T, U)`, `{.f: T}`, `array(T, N)` / `Core.Array`):
+  var pair: (i32*, i32*) = (&a, &b);
+  var s: {.p: const i32*} = {.p = &a};
+  var arr: array(i32*, 2) = (&a, &b);
+  var empty_arr: Core.Array(i32*, 0) = ();
+  var mixed: (BoxHolder(^a), i32*) = ({.ptr = &a}, &b);  // ✅ Static `BoxHolder(^a)`.
+  arr[0] = &b;       // ✅ Non-singleton widening on shared element slot.
+  arr = (&a, &a);    // ✅ Whole-array replacement replaces shared slot.
+
+  // ✅ Static class-parameter default (`Core.Rc(i32)` uses `^DefaultRcPlaceSet`):
+  var rc_int: Core.Rc(i32) = .Make(1);
+
+  // ✅ `auto` fallback + Pass-1 static qualifier propagation:
+  var q_mut: auto = IdPtr(p);        // Mutable omitted `i32*`.
+  *q_mut = 1;
+  var q_const: auto = IdPtr(pc);     // Always-const omitted `const i32*`.
+  var r1: const ^a i32* = &a;
+  var q_mut2: auto = Pick2Mut(p, r1);  // ✅ `[^A mutable]` verifies `r1 <= const ^p` in flow pass.
+  *q_mut2 = 2;
+  var q_any_c: auto = Pick2Any(p, ce); // ✅ Uncovered `const ^C` -> always-const in Pass 1.
+  var q_cp: auto = PairPtr(p, e);      // ✅ Mutable U const-preserving -> const-preserving.
+
+  // ✅ By-value closure capture allocates independent slot:
+  let f: auto = fn [p] => *p;
+  p = &b;  // Does not alter `f`'s captured `^a`.
+  Core.Print(f());
+
+  return q_cp;  // ✅ Const-preserving `^(E, a) i32*`.
+}
+
+fn RejectedIndirectionAndClassOmissions[^A mutable, ^M, ^C const](
+    ^A ref a: i32, ref b: i32,
+    mx: ^M (^A i32*)*, ce: const ^C i32*, u: ^unsafe i32*,
+    ref vals: Core.Buf(i32), ref ptrs: Core.Buf(^A i32*)) {
+  var x: BoxHolder(^A) = {.ptr = &a};
+  var pa: ^A i32* = &a;
+  var p_flow: i32* = &a;
+  var s_flow: {.p: i32*} = {.p = &a};
+
+  // ❌ Behind `*` (including always-const `const (i32*)*` and const-preserving `^M`):
+  var p1: BoxHolder()* = &x;
+  var p2: (i32*)* = &pa;
+  var p3: const (i32*)* = &pa;
+  var p4: ^M (i32*)* = mx;
+
+  // ❌ Behind `ref`:
+  let ref r1: BoxHolder() = x;
+  let ref r2: i32* = pa;
+
+  // ❌ By way of `auto` when unknown slot lands behind `*` or `ref`:
+  var pp_auto: auto = &p_flow;
+  let ref r_auto1: auto = p_flow;
+  let ref r_auto2: auto = s_flow.p;
+
+  // ❌ By-`ref` closure capture of a local with an omitted place set:
+  let bad_cap: auto = fn [ref p_flow] => *p_flow;
+
+  // ❌ Expression-position omitted place sets (casts, generic args, constructors, `typeof`):
+  SetHolder(&x as BoxHolder()*, &b);
+  IdType[BoxHolder()](x);
+  var opt_ctor: auto = Core.Optional(i32*).Some(&a);
+  var pp_typeof: typeof(p_flow)* = &p_flow;
+
+  // ❌ Invariant non-pointer parameterized classes and containers:
+  var c1: BoxHolder() = {.ptr = &a};
+  var c2: IndirectPtr() = {.pp = &pa};
+  var c3: Core.Str() = "hi";
+  var c4: Core.Slice(i32) = vals.AsSlice();
+  var c5: Core.Slice(i32*) = ptrs.AsSlice();
+  var c6: Core.View(i32*) = ptrs.ValueSpan();
+  var c7: Core.Optional(i32*) = .None;
+  var c8: Core.Box(i32*) = .Make(&a);
+  var c9: Core.Rc(BoxHolder()) = .Make({.ptr = &a});
+
+  // ❌ `^unsafe` into omitted flow-sensitive slot:
+  var p_unsafe: i32* = u;
+
+  // ❌ Mutating conservatively always-const `Pick2Any(p_flow, ce)`:
+  var q_any_c: auto = Pick2Any(p_flow, ce);
+  *q_any_c = 1;
+}
+```
+
+**Explanation:** Positive tests confirm omitted flow-sensitive place sets work
+on outermost pointers, local `ref` outer place sets, built-in aggregates
+(including `array(T, N)` / `Core.Array(T, N)`), by-value closure captures, and
+typecheck-pass static qualifier propagation (mutable, always-const, and
+const-preserving). Negative tests verify typecheck-pass rejection of omitted
+inner place sets behind `*` (including `const (i32*)*` and `^M (i32*)*`),
+`ref`, by-`ref` captures, `auto` indirections, expression-position casts/type
+arguments/`typeof`, invariant classes and containers (`IndirectPtr`, `Core.Rc`,
+`Core.Slice`, `Core.Optional`, etc.), and `^unsafe`.
