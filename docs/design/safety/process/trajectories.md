@@ -43,6 +43,7 @@ explicit request) using
 | 6. `P3` triage, non-safety proposals, `^eternal` postponement, and process trimming | `9c772f67-d866-410f-8e2b-a4a4d2a0a386` | `2026-12-26`–`2026-12-27` | 15 | `593` | `yvpvtsrr..nttlxqkm` |
 | 7. Gap `#14` (`const` half), `safety_35` Q2, `exttype` / `require forall`, and `P6a`/`P6b`/`P11c` split | `e95a381d-0c16-4a04-9cd0-f1dbfb1b53af` | `2026-12-27` | 30 | `696` | `rltkplnz..xmoyqwqm` |
 | 8. Gap `#52` local flow-sensitivity, lost-decisions audit, and post-`P13` variance deferral | `4b8645fb-49fc-4bc0-90ca-82633c5f76d0` | `2026-12-27` | 12 | `342` | `zmnvskru..umrnqksp` |
+| 9. Gap `#75` Option 2 decision and Gap `#64` `^Used` analysis | `a0125b00-9cdb-4a06-9797-47ce73edef91` | `2026-12-27` | 4 | `80` | `xrvyrulp` (checkpoint; `#75` decision staged above) |
 
 ## Cross-session lessons learned
 
@@ -482,3 +483,4 @@ index compact:
 -   [Trajectory 6: `P3` triage, non-safety proposals, `^eternal` postponement, and process trimming (`2026-12-26` to `2026-12-27`)](trajectories/trajectory_6.md)
 -   [Trajectory 7: Gap `#14` (`const` half), `safety_35` Q2, `exttype` / `require forall`, and `P6a`/`P6b`/`P11c` split (`2026-12-27`)](trajectories/trajectory_7.md)
 -   [Trajectory 8: Gap `#52` local flow-sensitivity, lost-decisions audit, and post-`P13` variance deferral (`2026-12-27`)](trajectories/trajectory_8.md)
+-   [Trajectory 9: Gap `#75` Option 2 decision and Gap `#64` `^Used` analysis (`2026-12-27`)](trajectories/trajectory_9.md)
