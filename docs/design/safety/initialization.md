@@ -351,8 +351,10 @@ Safe automatic unformed-state synthesis (requiring no `unsafe impl`) applies to:
     synthesize member-wise `Core.AssignUnformedWithPrimitive` whenever every
     member satisfies `Core.AssignToUnformedWithPrimitive` and either `Core.Move`
     or `Core.Copy` (using consuming `exttype(var Self)` if any member is not
-    `Core.Copy`, or value `exttype(val Self)` if every member is `Core.Copy`,
-    and treating `self` as alive across its own member assignments).
+    `Core.Copy`, or quantified `forall [^U const of Self] exttype(^U val Self)`
+    if every member is `Core.Copy` -- collapsing to `exttype(val Self)` when
+    `Self` has a copying value representation -- and treating `self` as alive
+    across its own member assignments).
 -   **Safe adapters:** `final`, non-vtable, custom-destructor-free `adapt T;`
     and `extend adapt T;` types inherit `T`'s exact unformed and hardened state
     and cannot define a conflicting one. Safe adapters with a custom `destroy`

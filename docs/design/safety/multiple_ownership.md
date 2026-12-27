@@ -123,10 +123,12 @@ class Core.Rc(
     private fn Op(ref self: partial Self) invalidate(^Q.any);
   }
 
-  impl as Core.IndirectDeref where .Result = T {
+  impl forall [^S const of Self]
+      exttype(^S val Self) as Core.DerefPrimitive
+      where .ResultExtReturn = exttype(^Q ref T) {
     // Copy-depth immutability borrows `Core.Rc` shallowly, so `^Q` does not
-    // inherit `const` from `self`.
-    fn Op(self) -> ^Q ref T { return self.data->t; }
+    // inherit `const` from `self`. Satisfies `Core.Deref` and `Core.ConstDeref`.
+    fn Op(fwd self: Self) -> ^Q ref T { return self.data->t; }
   }
 
   impl as Core.Copy {

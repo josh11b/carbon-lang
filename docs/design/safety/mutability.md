@@ -224,7 +224,7 @@ fn CopyDepth() {
   // Multiple owner: copying `Core.Rc` is shallow, so borrowing it is shallow.
   var r: Core.Rc(D) = .Make({.n = 20});
   let vr: Core.Rc(D) = r;
-  vr->n += 1;  // ✅ `Core.Rc`'s `Core.IndirectDeref` does not inherit `const`.
+  vr->n += 1;  // ✅ `Core.Rc`'s `Core.DerefPrimitive` does not inherit `const`.
 }
 ```
 
@@ -446,7 +446,7 @@ would copy (summarized in the table in
 Unowned pointers and views built on them copy shallowly and borrow shallowly,
 single owners (`Core.Box`, `Core.Buf`) borrow their owned data deeply, and
 multiple owners (`Core.Rc`, `Core.Arc`) borrow shallowly so `Core.Rc`'s
-`Core.IndirectDeref` does not inherit `const` onto its owning place set. Alias
+`Core.DerefPrimitive` does not inherit `const` onto its owning place set. Alias
 tracking still rejects passing both a value acquired from one `Core.Rc` and a
 second
 `Core.Rc` sharing the same owning place set to a function that may mutate
@@ -474,7 +474,7 @@ never extends a value parameter's immutable borrow, even when place sets
 overlap. Carbon values cannot appear as fields of an aggregate type, and a `ref`
 return cannot derive from a value parameter's own place (though it may still
 return a reference into a class place-set parameter of that parameter, as
-`Core.Slice.Ref` and `Core.Rc`'s `Core.IndirectDeref` do).
+`Core.Slice.Ref` and `Core.Rc`'s `Core.DerefPrimitive` do).
 
 **Comparison with Rust:** A Rust function `fn make<'a>(_x: &'a D, y: &'a D) ->
 PtrView<'a>` ties `_x`'s shared borrow to the returned `PtrView<'a>`, blocking

@@ -70,7 +70,10 @@ selection, coherence, or specialization: the typecheck pass and lowering see
 only the non-safety core (object type, `val`/`ref`/`var` category, and any
 return-alternative structure), and the flow-check pass then validates or deduces
 place sets and safety effects from the selected `impl`'s parameters and
-associated `ResultExtType` / `ResultExtReturn`.
+associated `ResultExtType` / `ResultExtReturn`. Likewise, `require forall` over
+erased place-set parameters in a named constraint lowers to a single
+unquantified witness in the typecheck pass and checks the quantified place-set
+and qualifier bounds in the flow-check pass.
 
 > **Open question:** Should a function be able to opt into specialization on
 > whether a const-preserving place-set parameter is instantiated as mutable or

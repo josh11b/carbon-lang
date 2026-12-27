@@ -265,7 +265,9 @@ where `const` precedes the type it qualifies rather than following it):
     `-> [<place-expr>] val <type>` (implicitly always-const; see
     [Value returns](#value-returns))
 -   Value parameter: `[^] <id>: <type>` (bare disjoint `^` only, separated by
-    whitespace from `<id>`; named place sets are disallowed on value bindings)
+    whitespace from `<id>`; ordinary value bindings cannot carry a named place
+    set, while `fwd` parameters of extended type `exttype(^A val T)` bind
+    `^<id> = ^A`)
 -   Non-pointer place-set argument (such as `Core.Rc(T, abstract ^MyGroup)` or
     `Core.Arc(T, abstract shared ^MyGroup)`):
     `[abstract] [const | shared] <place-expr>` (validating semantically that
@@ -284,6 +286,40 @@ inside `.type` as an ordinary type; see
 tuple/struct products; function safety effects (and future alternative return
 paths) live in the separate call-outcome `Core.ExtReturn` layer (see
 [safety effects](safety_effects.md#overview)).
+
+Extended-type literals `exttype(`...`)` follow strict, context-independent
+rules so identical tokens always denote the same `Core.ExtType` value:
+
+-   **Non-defaulting context:** Like class field declarations, `exttype(`...`)`
+    never supplies default place sets. Every `ref` requires an explicit place
+    set (rejecting bare `exttype(ref T)` and `exttype(const ref T)`), and nested
+    pointer or view types must spell their place-set arguments explicitly
+    (rejecting `exttype(val i32*)`, `exttype(val Core.Str())`, and
+    `exttype(^A ref Core.Slice(i32))`).
+-   **`ref` qualifiers:** `exttype(^A ref T)` inherits `^A`'s declared
+    mutability (mutable, const-preserving, or always-const),
+    `exttype(const ^A ref T)` is always-const, and `exttype(shared ^A ref T)`
+    is `shared`.
+-   **`val` place sets:** `exttype(^A val T)` is implicitly always-const
+    (rejecting `const ^A val T` and `shared ^A val T`). Bare `exttype(val T)`
+    uniformly means `exttype(^none val T)` (borrowing nothing) in both parameter
+    and return positions. When `T` is statically known to have a copying value
+    representation (such as `i32`, `char`, `^A T*`, `Core.Slice`, `Core.Str`, or
+    `Core.View`), `exttype(^A val T)` collapses to `exttype(val T)`. For
+    non-copying or symbolic types, `exttype(^A val T)` does not convert to
+    `exttype(val T)`, preventing symmetric forwarding functions such as
+    `fn Id(generic E: Core.NoVarExtType, fwd x: E) -> fwd E` from dropping
+    immutable borrows.
+-   **Conversions (`Core.ConvertsInto` / `Core.ConvertsFrom`):** Enforce
+    place-set containment (`<=`) and mutability monotonicity (never stripping
+    `const` or `shared`), reject `^unsafe` unless the target is `maybe_unsafe`,
+    and do not convert `shared ^A ref T` into non-`shared` `^B val T`.
+-   **Quantifying erased place sets in constraints:** Named constraints may
+    write `require forall [^S` ...`]` over erased place-set parameters (such as
+    `require forall [^S of Self] exttype(^S ref Self) impls` ... or
+    `require forall [^S const of Self] exttype(^S val Self) impls` ...) with
+    zero runtime witness overhead, because place sets and `const` are erased
+    before lowering so the typecheck pass sees a single unquantified witness.
 
 Because `shared` and `const` are mutually exclusive
 ([data-race safety](data_race_safety.md#shared-place-sets-and-the-shared-effect)),
@@ -511,7 +547,7 @@ projection-path      ::= word-segment (('.' | '->') path-segment)*
     numeric tuple projections (`^return.0`, `^return.0.Elts`), positional
     parameters (`^$0`, `^$0.Elts`), prefix dereference (`^*p`, `^*a.b`), type
     subsets (`^A.(as T)`, `^alloc.Elts.(as T)`), interface projections
-    (`^x.(I.Elts)`, `^x.(Core.IndexWith(i32).Elts)`), multi-member projection
+    (`^x.(I.Elts)`, `^x.(Container(i32).Elts)`), multi-member projection
     lists (`^pair.(a, b)`, `^packet.(header.Elts, body.Elts)`), and projections
     on parenthesized unions (`^(A, B).f`, `^(b1, b2).Elt`). Unions (`^(A, B)`)
     and forms with top-level whitespace (`^(each x)`) require outer parentheses.
@@ -524,7 +560,7 @@ projection-path      ::= word-segment (('.' | '->') path-segment)*
     keyword and `integer-literal` for tuple element projections (kept as integer
     literals immediately after `.` or `->`). `projection-list` requires at least
     two comma-separated paths so a single interface projection `^x.(I.Elts)` or
-    `^x.(Core.IndexWith(i32).Elts)` parses unambiguously as
+    `^x.(Container(i32).Elts)` parses unambiguously as
     `('.' | '->') '(' interface-expr '.' identifier ')'`. To avoid ambiguity
     with real literals (suppressed only immediately after `.` or `->`), a
     `projection-path` starting with an `integer-literal` cannot chain `.` inside
@@ -1533,28 +1569,60 @@ interface Container {
 }
 ```
 
-An associated place set is tied to the receiver _instance_, not only to the
-implementing type: `^self.Elts` (or shorthand `^Elts`) inside the interface, and
-`^x.(I.Elts)` on an instance `x` of a generic type `T: I`. Instance
-association is required whenever an `impl` binds the constant to `^self`,
-`self`'s fields, or `^self.owned` and two instances `x: T` and `y: T` are in
-scope, so `y`'s return place set cannot convert to `^x.any`.
+An associated place set on an interface is tied to the receiver _instance_, not
+only to the implementing type: `^self.Elts` (or shorthand `^Elts`) inside the
+interface, and `^x.(I.Elts)` on an instance `x` of a generic type `T: I`.
+Instance association is required whenever an `impl` binds the constant to
+`^self`, `self`'s fields, or `^self.owned` and two instances `x: T` and `y: T`
+are in scope, so `y`'s return place set cannot convert to `^x.any`.
+
+By contrast, a named constraint that declares `let ^Target [const | mutable]
+[of <type expr>];` outside a `require forall [^S` ...`]` clause introduces a
+**type-level** (non-`^self`-dependent) associated place set (`^P.(C.Target)`).
+Because `^Target` is quantified outside `^S`, it cannot depend on `^self` or
+single-owned `^self.owned`, stays disjoint from a value parameter's own
+copy-depth borrow (`^p` / `^p.owned`), and is bounded by `Self`'s external place
+sets and `Core.Rc`-style `unsafe owned` place sets. When deduced through a
+covariant (`implicit_from`) associated extended type such as `ResultExtReturn`,
+`^Target` binds to the exact minimal place set of the selected `impl`'s output
+rather than an arbitrary superset.
 
 For checked generics to remain sound, every `impl` must bind an associated place
 set within `^self.any` or within the arguments to the interface itself,
-preserving qualifier containment: an `impl` may bind a const-preserving
-associated place set `let ^B` only to a place set whose mutability is at least
-as permissive as `^self.any`'s public mutability, and must not bind a non-`shared`
-associated place set (mutable, const-preserving, or always-const) to a `shared`
-place set (such as `Core.Arc`'s `shared ^Q`). Binding a const-preserving `let
-^B` to an always-const place set not visible as `const` in `Self`'s public
-signature (such as `const ^self.Sum` or a `Core.CppCompat.Const(T)` field) is
-rejected and requires `let ^B const`; binding to a const-preserving external
-parameter of `Self` (such as `Core.Slice(^A i32)`'s `^A`) remains valid because
-`^A` is visible in `Self`'s public signature and included in `^self.any` at
-instantiation. A class can expose private fields or owned place sets to satisfy
-an associated place set using a public `alias` or a forward-declared member
-place set.
+preserving qualifier containment:
+
+-   An `impl` may bind a const-preserving associated place set `let ^B` only to
+    a place set whose mutability is at least as permissive as `^self.any`'s
+    public mutability, and must not bind a non-`shared` associated place set
+    (mutable, const-preserving, or always-const) to a `shared` place set (such
+    as `Core.Arc`'s `shared ^Q`).
+-   Binding a const-preserving `let ^B` to an always-const place set not visible
+    as `const` in `Self`'s public signature (such as `const ^self.Sum` or a
+    `Core.CppCompat.Const(T)` field) is rejected and requires `let ^B const`.
+    Binding to a const-preserving or `const`-parameterized external parameter of
+    `Self` (such as `Core.Slice(^A i32)`'s `^A` or `Core.Str(^E)`'s `^E`) stays
+    valid because that parameter is visible in `Self`'s public signature and
+    retained in `^self.any` at instantiation.
+-   **Direct substitution for const-preserving associated place sets:** At a
+    concrete call site, instantiating `^c.(I.Elts)` substitutes `^self = ^c`
+    directly into the `impl`'s binding, matching
+    [copy-depth immutability](mutability.md#copy-depth-immutability). Owners
+    (binding `^Elts = ^self.Elts`) inherit `^c`'s mutability (an always-const
+    `^B ref cb: Core.Buf(i32)` with `[^B const]` yields always-const
+    `const ^cb.Elts`), whereas views (binding `^Elts = ^A`) keep `^A`'s own
+    mutability (an always-const `^B ref cms: Core.Slice(^x i32)` still yields
+    mutable `^x`, while `Core.Slice(const ^e i32)` and `Core.Str()` yield
+    always-const `const ^e`).
+-   **Inside checked generic bodies:** A const-preserving `^c.(I.Elts)` remains
+    const-preserving in both directions -- neither promoted to mutable when `^c`
+    is mutable (because `C` may be an always-const view such as `Core.Str`) nor
+    degraded to always-const when `^c` is statically always-const (`[^A const]`,
+    because `C` may be a mutable view such as `Core.Slice(^m Big)`). Thus
+    calling `f(&c.Front())` while an immutable borrow `let v: C.T = c.Front();`
+    is active is rejected even when `c` has `[^A const]`.
+
+A class can expose private fields or owned place sets to satisfy an associated
+place set using a public `alias` or a forward-declared member place set.
 
 > **Open questions:**
 >
@@ -1565,12 +1633,7 @@ place set.
 >     Should interfaces be able to declare an associated place set `disjoint` or
 >     `owned`, or should callers write explicit constraints such as
 >     `[[disjoint(^x, ^x.(I.Elts))]]`?
-> 2.  How should an omitted (const-preserving) associated place set interact
->     with `const ref self` versus `ref self` for views (such as
->     `Core.Slice(^A)`, where `^A` may stay mutable when `self` is `const`)
->     compared to owners
->     (such as `buf(T)`, where `^self.Elts` follows `self`'s mutability)?
-> 3.  What concrete syntax should we use for receiver projection
+> 2.  What concrete syntax should we use for receiver projection
 >     (`^x.(I.Elts)` versus `^x.Elts`), `impl` binding (`^self.Elts` versus
 >     `^Self.Elts`), generic `where` constraints
 >     (`T: Container where .^Elts <= ^A`), and `dyn` compatibility?

@@ -168,7 +168,7 @@ fn ShareLocal() {
 ### Sharing multiple ownership with `Core.Arc`
 
 To share heap data with a dynamic lifetime across unstructured threads, code
-copies a `Core.Arc` handle into each thread. `Core.Arc`'s `Core.IndirectDeref`
+copies a `Core.Arc` handle into each thread. `Core.Arc`'s `Core.DerefPrimitive`
 returns a `shared ref`, allowing concurrent reads of plain data and locked
 mutation of guarded data:
 
@@ -179,7 +179,7 @@ fn WorkOnArcCounter(var r: Core.Arc(Counter));
 fn ShareArc(var r: Core.Arc(i32), var sc: Core.Arc(Counter)) {
   CreateThread(fn [var rcopy: auto = r] => ReadArc(~rcopy));
   let i: i32 = *r;  // ✅ Value acquisition reads `i32` through `shared ref`.
-  // ❌ Error: `Core.Arc`'s `Core.IndirectDeref` returns `shared ref i32` (read-only).
+  // ❌ Error: `Core.Arc`'s `Core.DerefPrimitive` returns `shared ref i32` (read-only).
   *r = 1;
 
   CreateThread(fn [var sccopy: auto = sc] => WorkOnArcCounter(~sccopy));
@@ -256,7 +256,7 @@ fn SendSharedRef[^A](ref c: Node(^A)) shared(^c) {
 
 A `shared` _place set_ is a view, whereas a _`shared` place_ is a place marked
 by a `shared(^A)` effect. Holding a `shared ^Q ref T` (such as the reference
-returned by `Core.Arc`'s `Core.IndirectDeref`) does not make the underlying
+returned by `Core.Arc`'s `Core.DerefPrimitive`) does not make the underlying
 place a `shared` place:
 
 -   Passing `shared ^Q ref T` to an ordinary function that does not spawn an
@@ -266,7 +266,7 @@ place a `shared` place:
     `shared` place-set parameter, such as `^A` inside `Core.Arc(C(shared ^A))`
     -- into `CreateThread` emits `shared(^`...`)` on that place _even when its
     place set is already `shared`_. Capturing an unowned reference from
-    `Core.Arc`'s `Core.IndirectDeref` into `CreateThread` therefore marks `^Q`
+    `Core.Arc`'s `Core.DerefPrimitive` into `CreateThread` therefore marks `^Q`
     as a `shared` place and makes destroying the owning `Core.Arc` an error.
 -   Moving an owning object across threads does _not_ emit `shared(^Q)` on a
     `shared owned` class parameter such as `Core.Arc`'s `^Q`, so surviving
@@ -570,7 +570,7 @@ fn MoveSoleRc() {
     never invalidates `self.data`.
 3.  It stores `refs` in `Core.AtomicInt(32)`, safe to update through a `shared`
     pointer.
-4.  Its `Core.IndirectDeref` implementation returns `shared ^Q ref T`.
+4.  Its `Core.DerefPrimitive` implementation returns `shared ^Q ref T`.
 
 ```carbon
 private abstract ^DefaultArcPlaceSet;
@@ -583,7 +583,7 @@ class Core.Arc(
     var refs: Core.AtomicInt(32);
   }
   private var data: shared ^Q Data*;
-  // `Make`, `Core.DestroyPrimitive` (`invalidate(^Q.any)`), `Core.IndirectDeref`
+  // `Make`, `Core.DestroyPrimitive` (`invalidate(^Q.any)`), `Core.DerefPrimitive`
   // (`-> shared ^Q ref T`), and `Core.Copy` (atomic increment) mirror
   // `Core.Rc`.
 }
@@ -593,10 +593,10 @@ Moving a `Core.Arc` across threads applies `Core.Arc`'s `Core.DestroyPrimitive`
 effect (`invalidate(^Q.any)`) on the origin thread, invalidating unowned
 pointers and non-copying values overlapping `^Q.any` while leaving surviving
 `Core.Arc` handles valid and destroyable. Capturing an unowned reference from
-`Core.Arc`'s `Core.IndirectDeref` or an unowned `shared` parameter inside the
+`Core.Arc`'s `Core.DerefPrimitive` or an unowned `shared` parameter inside the
 payload still emits `shared` as described in
 [`shared` place sets versus the `shared` effect](#shared-place-sets-versus-the-shared-effect).
-Because `Core.Arc`'s `Core.IndirectDeref` returns `shared ref T`,
+Because `Core.Arc`'s `Core.DerefPrimitive` returns `shared ref T`,
 `Core.Arc(i32)` allows concurrent reads while mutation requires interior
 mutability such as a `Core.Mutex` or atomic (shown in
 [the walkthrough](#sharing-multiple-ownership-with-corearc)).
