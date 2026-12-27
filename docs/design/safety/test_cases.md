@@ -69,6 +69,12 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
     -   [28. Flow-sensitive initialization hardening sites](#28-flow-sensitive-initialization-hardening-sites)
 -   [C++ interoperability](#c-interoperability)
     -   [29. Const-preserving C++17 monotone overload projection](#29-const-preserving-c17-monotone-overload-projection)
+-   [Extended-type interfaces and associated place-set substitution](#extended-type-interfaces-and-associated-place-set-substitution)
+    -   [30. Extended-type literals, `Core.Deref` / `Core.Index*` / `Core.MemberBind`, and `safety_35` Q2 substitution](#30-extended-type-literals-corederef--coreindex--corememberbind-and-safety_35-q2-substitution)
+        -   [Case 30a: Non-defaulting `exttype(`...`)` and symmetric `Core.ExtType` forwarding](#case-30a-non-defaulting-exttype-and-symmetric-coreexttype-forwarding)
+        -   [Case 30b: `Core.Deref`, `Core.ConstDeref`, and `Core.Box` direct `Core.DerefPrimitive`](#case-30b-corederef-coreconstderef-and-corebox-direct-corederefprimitive)
+        -   [Case 30c: `Core.IndirectIndexWith`, `Core.IndexRefWith`, `Core.IndexWith`, `Core.IndexValWith`, and `Core.MemberBind`](#case-30c-coreindirectindexwith-coreindexrefwith-coreindexwith-coreindexvalwith-and-corememberbind)
+        -   [Case 30d: `safety_35` Open Q2 Rule A (direct substitution and both-directions generic body)](#case-30d-safety_35-open-q2-rule-a-direct-substitution-and-both-directions-generic-body)
 
 <!-- tocstop -->
 
@@ -3032,7 +3038,7 @@ fn ArcSendInvalidatesSharedRef() {
 checks invalidation on a non-`shared` reference, which would not detect an
 implementation that skipped invalidating `shared` views on thread transfer. In
 `ArcSendInvalidatesSharedRef`, `r` already holds a `shared` view from
-`Core.Arc`'s `Core.IndirectDeref`, so only `Core.DestroyPrimitive`-on-send's
+`Core.Arc`'s `Core.DerefPrimitive`, so only `Core.DestroyPrimitive`-on-send's
 `invalidate(^Q.any)` stops the origin thread from reading freed memory after
 the worker drops the
 last `Core.Arc`. (The analogous case for a `Core.Box` moved inside a `Callable`
@@ -3635,10 +3641,10 @@ impl forall [^S mutable, ^T mutable] box(i32)
 
 // ❌ Error (non-escaping `self`): `^self` is function-scoped non-escaping while
 // typed `Core.MaybeUnformed(Self)` and cannot widen into `Op`'s `^default` (or
-// `^default.any`, populated here by `ref other`).
+// `^default.any`, populated here by `var other`).
 class DummyRhs {}
-impl box(i32) as Core.AssignUnformedWithPrimitive(exttype(ref DummyRhs)) {
-  fn Op(ref self: Core.MaybeUnformed(Self), unused ref other: DummyRhs)
+impl box(i32) as Core.AssignUnformedWithPrimitive(exttype(var DummyRhs)) {
+  fn Op(ref self: Core.MaybeUnformed(Self), unused var other: DummyRhs)
       init(^self) invalidate(^self.Elt.owned.any) {
     let _: ^default.any Core.MaybeUnformed(box(i32))* = &self;
     self = box(i32).Make(0);
@@ -4281,3 +4287,279 @@ safety on `SwapPtr` while keeping single-symbol ABI erasure, capping overload
 fan-out at 8 (`TooManyOverloads`), and preventing unsound C++ overrides on
 multi-overload virtual methods (`TableBase.Cell`) while keeping single-overload
 virtual methods (`TableBase.ReadCell`) directly overridable.
+
+## Extended-type interfaces and associated place-set substitution
+
+### 30. Extended-type literals, `Core.Deref` / `Core.Index*` / `Core.MemberBind`, and `safety_35` Q2 substitution
+
+**Decisions and affected docs:**
+[decisions/places_and_place_sets.md](decisions/places_and_place_sets.md#extended-type-literals-value-place-sets-and-require-forall-in-constraints),
+[decisions/places_and_place_sets.md](decisions/places_and_place_sets.md#interface-associated-place-set-constants-and-containment),
+[decisions/capabilities.md](decisions/capabilities.md#const-preserving-corederef-coreindexwith-and-corememberbind),
+[places.md](places.md#place-set-argument-syntax),
+[places.md](places.md#associated-place-set-constants),
+[process/core_interfaces.md](process/core_interfaces.md#corederefprimitive-and-corederef),
+[library_examples.md](library_examples.md).
+
+#### Case 30a: Non-defaulting `exttype(`...`)` and symmetric `Core.ExtType` forwarding
+
+`exttype(`...`)` never supplies default place sets, and `exttype(val T)`
+uniformly means `exttype(^none val T)` (collapsing `^A val T` only when `T` is
+known to have a copying value representation):
+
+```carbon
+class Big {
+  value_rep = const ref;
+  var x: i32;
+}
+
+fn UseBig(b: Big);
+
+// ❌ Error: bare `ref` and nested omitted place sets are rejected in `exttype(...)`.
+fn BadExtTypes(ref a: Big) {
+  let bad_ref: Core.ExtType = exttype(ref i32);
+  let bad_const_ref: Core.ExtType = exttype(const ref i32);
+  let bad_nested_ptr: Core.ExtType = exttype(val i32*);
+  let bad_nested_str: Core.ExtType = exttype(val Core.Str());
+  let bad_nested_slice: Core.ExtType = exttype(^a ref Core.Slice(i32));
+  // ❌ Error: `val` is implicitly always-const; `const`/`shared` modifiers rejected.
+  let bad_const_val: Core.ExtType = exttype(const ^a val Big);
+}
+
+fn Id(generic E: Core.NoVarExtType, fwd x: E) -> fwd E { return x; }
+
+fn TestSymmetricExtType() {
+  var n: i32 = 1;
+  // ✅ `i32` copies shallowly, so `exttype(^n val i32)` collapses to `exttype(val i32)`.
+  let n2: i32 = Id(exttype(val i32), n);
+  n = 2;  // ✅ No borrow of `n`.
+
+  var b: Core.Box(Big) = .Make({.x = 1});
+  // ❌ Error: `^b val Core.Box(Big)` does not convert into `exttype(val Core.Box(Big))`
+  // (`^none val Core.Box(Big)`), closing zero-`unsafe` heap UAF.
+  let bad_v: Core.Box(Big) = Id(exttype(val Core.Box(Big)), b);
+
+  // ✅ Preserving `^b` keeps the immutable borrow of `^b` and `^b.Elt` alive:
+  let v: Core.Box(Big) = Id(exttype(^b val Core.Box(Big)), b);
+  // ❌ Error: `^b` is immutably borrowed by `v`.
+  b = .Make({.x = 2});
+  Core.Print(v->x);
+}
+```
+
+#### Case 30b: `Core.Deref`, `Core.ConstDeref`, and `Core.Box` direct `Core.DerefPrimitive`
+
+Type-level `let ^Target` (declared outside `require forall [^S const of Self]`)
+is disjoint from `^p` and `^p.owned`, allowing mutation and `ref` returns on
+pointer-like types while rejecting always-const, `shared`, `^unsafe`, borrowed,
+and single-owning `Core.Box` arguments:
+
+```carbon
+fn ClobberPtr[P: Core.Deref where .Result = Big](p: P) {
+  // ✅ `^P.(Core.Deref.Target)` is type-level (mutable, disjoint from `^p`).
+  p->x = 999;
+}
+
+fn DerefRef[P: Core.Deref where .Result = i32](p: P)
+    -> ^P.(Core.Deref.Target) ref i32 {
+  // ✅ Valid even for temporary `&x`, because `^Target` does not depend on `^p`.
+  return *p;
+}
+
+fn EqualDerefs[P: Core.ConstDeref where .Result = i32](a: P, b: P) -> bool {
+  return *a == *b;
+}
+
+fn TestDerefConstraints[^B const of Core.Box(Big)](
+    var big: Big, var x: i32, up: ^unsafe i32*,
+    rc_big: Core.Rc(Big), rc_i: Core.Rc(i32), arc_i: Core.Arc(i32),
+    var b: Core.Box(Big), ^B ref cb: Core.Box(Big)) {
+  let cp: const ^x i32* = &x;
+  ClobberPtr(&big);     // ✅ Mutable `^big Big*`.
+  ClobberPtr(rc_big);   // ✅ `Core.Rc` returns mutable `^Q ref Big`.
+  let ref rx: i32 = DerefRef(&x);  // ✅ Returns `^x ref i32`.
+
+  let borrowed: Big = big;
+  // ❌ Error: `^big` is flow-sensitively downgraded to always-const by `borrowed`.
+  ClobberPtr(&big);
+  UseBig(borrowed);
+
+  // ❌ Error: `const ^x i32*` fails `^Target mutable`.
+  let _: i32 = DerefRef(cp);
+  // ❌ Error: `Core.Arc` returns `shared ^Q ref i32` (fails non-`shared` `^Target`).
+  let _: i32 = DerefRef(arc_i);
+  // ❌ Error: `^unsafe i32*` fails built-in `Core.DerefPrimitive` (non-`maybe_unsafe`).
+  let _: i32 = DerefRef(up);
+  // ❌ Error: `Core.Box` implements `Core.DerefPrimitive` directly, not `val Self` `Core.Deref`.
+  ClobberPtr(b);
+
+  let _ = EqualDerefs(cp, cp);      // ✅ Always-const pointer.
+  let _ = EqualDerefs(&x, &x);      // ✅ Mutable pointer converts to `const ^Target`.
+  let _ = EqualDerefs(rc_i, rc_i);  // ✅ `Core.Rc` satisfies `Core.ConstDeref`.
+  // ❌ Error: `Core.Arc` (`shared`) and `^unsafe i32*` fail `Core.ConstDeref`.
+  let _ = EqualDerefs(arc_i, arc_i);
+  let _ = EqualDerefs(up, up);
+
+  // Direct `Core.Box(Big)` `ref` and `val` `Core.DerefPrimitive` impls:
+  b->x = 1;                 // ✅ Mutable `ref` impl (`^b.Elt ref Big`).
+  let r1: i32 = cb->x;      // ✅ Always-const `ref` impl (`const ^cb.Elt ref Big`).
+  cb->x = 2;                // ❌ Error: `const ^cb.Elt ref Big` is read-only.
+  let vb: Core.Box(Big) = b;
+  let r2: i32 = vb->x;      // ✅ `val` impl (`^b.Elt val Big`).
+  vb->x = 3;                // ❌ Error: `val Big` is not writable.
+  Core.Print(rx + r1 + r2);
+}
+```
+
+#### Case 30c: `Core.IndirectIndexWith`, `Core.IndexRefWith`, `Core.IndexWith`, `Core.IndexValWith`, and `Core.MemberBind`
+
+```carbon
+// Empty class has a copying `value_rep`, so `exttype(val Self)` matches
+// `forall [^S const of Self] exttype(^S val Self)` and `ReadFirstVal(r)` fails
+// strictly because `var Big` cannot convert to borrowed `^S.any val Big`.
+class ComputedBigRange {
+  impl exttype(val Self) as Core.IndexWithPrimitive(exttype(val i32))
+      where .ResultExtReturn = exttype(var Big) {
+    fn Op(self, subscript: i32) -> Big { return {.x = subscript}; }
+  }
+}
+
+class Blob {
+  var n: i32;
+  fn Mutate(ref self) { self.n += 1; }
+}
+
+fn ZeroFirst[S: Core.IndirectIndexWith(i32) where .ElementType = i32](s: S) {
+  // ✅ Type-level `^Elts mutable` is disjoint from `^s`.
+  s[0] = 0;
+}
+
+fn ClobberIdx[C: Core.IndexRefWith(i32) where .ElementType = i32](ref c: C) {
+  c[0] = 99;
+}
+
+fn ReadTwoWith[C: Core.IndexWith(i32) where .ElementType = Big](const ref c: C) -> i32 {
+  return c[0].x + c[1].x;
+}
+
+fn ReadFirstVal[C: Core.IndexValWith(i32) where .ElementType = Big](c: C) -> i32 {
+  // ✅ Zero copy for non-copying `Big`; works on owners and read-only views alike.
+  return c[0].x;
+}
+
+fn BindRefGeneric[T: type, F: Core.BindToRef(T)](const ref x: T, f: F) {
+  let _ = x.(f);
+}
+
+fn TestIndexingAndMemberBind(
+    var mbuf: Core.Buf(i32), var bbuf: Core.Buf(Big),
+    r: ComputedBigRange, const ref cblob: Blob) {
+  var ms: Core.Slice(^mbuf.Elts i32) = mbuf.AsSlice();
+  var cs: Core.Slice(const ^mbuf.Elts i32) = ms.AsConst();
+  var mbs: Core.Slice(^bbuf.Elts Big) = bbuf.AsSlice();
+  var cbs: Core.Slice(const ^bbuf.Elts Big) = mbs.AsConst();
+  var vbig: Core.View(^bbuf.Elts Big) = bbuf.ValueSpan();
+  ZeroFirst(ms);          // ✅ Mutable slice satisfies `Core.IndirectIndexWith`.
+  ZeroFirst(cs);          // ❌ Error: `const` slice fails `^Elts mutable`.
+  ZeroFirst(mbuf);        // ❌ Error: `Core.Buf` does not satisfy `IndirectIndexWith`.
+
+  ClobberIdx(ref mbuf);   // ✅ `Core.Buf` satisfies `Core.IndexRefWith`.
+  ClobberIdx(ref ms);     // ✅ Mutable `Core.Slice` satisfies `Core.IndexRefWith`.
+  ClobberIdx(ref cs);     // ❌ Error: `const` slice fails `forall [^S of Self]`.
+
+  let _ = ReadTwoWith(ref bbuf);  // ✅ Satisfies both `IndexRefWith` and `IndexValWith`.
+  let _ = ReadTwoWith(ref mbs);   // ✅ Mutable slice satisfies `Core.IndexWith`.
+  // ❌ Error: `Core.IndexWith` is conjunctive (`IndexRefWith` rejects always-const views).
+  let _ = ReadTwoWith(ref cbs);
+  let _ = ReadTwoWith(ref vbig);
+
+  let hold: Big = bbuf.Val(0);
+  // ❌ Error: flow-sensitive borrow downgrades `^bbuf.Elts` to always-const,
+  // failing `Core.IndexRefWith` inside `Core.IndexWith`.
+  let _ = ReadTwoWith(ref mbs);
+  UseBig(hold);
+
+  // `Core.IndexValWith` accepts owners, mutable views, and always-const views:
+  let _ = ReadFirstVal(bbuf);  // ✅
+  let _ = ReadFirstVal(mbs);   // ✅
+  let _ = ReadFirstVal(cbs);   // ✅
+  let _ = ReadFirstVal(vbig);  // ✅
+  // ❌ Error: `var Big` cannot convert to borrowed `^S.any val Big` (would dangle).
+  let _ = ReadFirstVal(r);
+
+  // `Blob.Mutate` has const-preserving `Core.MemberBind` (satisfies `Core.BindToRef`):
+  BindRefGeneric(ref cblob, Blob.Mutate);  // ✅ Binding without calling is valid.
+  cblob.Mutate();                          // ❌ Error: `Core.CallPrimitive` requires mutable `^cblob`.
+}
+```
+
+#### Case 30d: `safety_35` Open Q2 Rule A (direct substitution and both-directions generic body)
+
+```carbon
+interface Container {
+  let T: type;
+  let ^Elts of T;
+  fn Front(const ref self) -> ^self.Elts ref T;
+}
+
+impl forall [^A, T: type] Core.Slice(^A T) as Container {
+  where T = T;
+  where ^Elts = ^A;
+  fn Front(const ref self) -> ^A ref T { return self.Ref(0); }
+}
+
+impl forall [T: Core.Move & Core.DestroyPrimitive] Core.Buf(T) as Container {
+  where T = T;
+  where ^Elts = ^self.Elts;
+  fn Front(const ref self) -> ^self.Elts ref T { return self.Ref(0); }
+}
+
+fn GenericFront[C: Container](const ref c: C) -> ^c.(Container.Elts) ref C.T {
+  return c.Front();
+}
+
+fn BadMutGeneric[C: Container where .T = i32](ref c: C) {
+  // ❌ Error: `^c.(Container.Elts)` stays const-preserving (never promoted to
+  // mutable), because `C` may be an always-const view such as `Core.Slice(const i32)`.
+  c.Front() = 1;
+}
+
+fn AlwaysConstCaller[C: Container where .T = Big, ^A const of C,
+                     FT: call(_: ^A.(Container.Elts) Big*)](
+    ^A ref c: C, ^ f: FT) {
+  let v: Big = c.Front();
+  // ❌ Error: `^c.(Container.Elts)` (`<= ^A.(Container.Elts)`) stays
+  // const-preserving (never degraded to always-const even though `^A` is
+  // `const`), blocking `f` from mutating `v` when instantiated with
+  // `C = Core.Slice(^m Big)`.
+  f(&c.Front());
+  UseBig(v);
+}
+
+fn TestQ2Substitution[^X mutable of Big, ^C1 const, ^C2 const, ^C3 const](
+    ^C1 ref cms: Core.Slice(^X Big),
+    ^C2 ref cb: Core.Buf(Big),
+    ^C3 ref cs: Core.Slice(const ^X Big)) {
+  // ✅ Always-const receiver `^C1`: direct substitution (`^self = ^cms` into
+  // `where ^Elts = ^X`) keeps mutable `^X`:
+  GenericFront(ref cms).x = 1;
+  // ❌ Error: always-const receiver `^C2`: direct substitution
+  // (`^self = const ^cb` into `where ^Elts = ^self.Elts`) yields `const ^cb.Elts`.
+  GenericFront(ref cb).x = 2;
+  // ❌ Error: direct substitution keeps always-const `const ^X`.
+  GenericFront(ref cs).x = 3;
+}
+```
+
+**Explanation:** Case 30a verifies that `exttype(`...`)` is context-independent
+and `exttype(val T) == exttype(^none val T)` blocks borrow-dropping through
+symmetric `Core.ExtType` forwarding (`Id`). Case 30b exercises type-level
+`^Target` on `Core.Deref`/`Core.ConstDeref`, `^unsafe`/`shared` exclusions, and
+`Core.Box`'s direct `ref`+`val` `Core.DerefPrimitive` implementations. Case 30c
+verifies `Core.IndirectIndexWith`, `Core.IndexRefWith`, conjunctive
+`Core.IndexWith`, `Core.IndexValWith` (including rejecting dangling `var Big`
+returns), and const-preserving `Core.MemberBind` deferring mutability checks to
+`Core.CallPrimitive`. Case 30d verifies `safety_35` Open Q2 Rule A: direct
+substitution preserves copy-depth mutability on concrete views and owners while
+keeping `^c.(Container.Elts)` const-preserving in both directions inside checked
+generic bodies.
