@@ -42,6 +42,7 @@ explicit request) using
 | 5. Gap `#17` provenance, 74-gap provenance audit, and workflow refinements | `065a4d0f-2948-42e8-8ae0-e63a97818b27` | `2026-12-26` | 15 | `488` | `nzmqtspv..szylsvpu` |
 | 6. `P3` triage, non-safety proposals, `^eternal` postponement, and process trimming | `9c772f67-d866-410f-8e2b-a4a4d2a0a386` | `2026-12-26`–`2026-12-27` | 15 | `593` | `yvpvtsrr..nttlxqkm` |
 | 7. Gap `#14` (`const` half), `safety_35` Q2, `exttype` / `require forall`, and `P6a`/`P6b`/`P11c` split | `e95a381d-0c16-4a04-9cd0-f1dbfb1b53af` | `2026-12-27` | 30 | `696` | `rltkplnz..xmoyqwqm` |
+| 8. Gap `#52` local flow-sensitivity, lost-decisions audit, and post-`P13` variance deferral | `4b8645fb-49fc-4bc0-90ca-82633c5f76d0` | `2026-12-27` | 12 | `342` | `zmnvskru..umrnqksp` |
 
 ## Cross-session lessons learned
 
@@ -182,6 +183,17 @@ explicit request) using
     Carbon syntax, propagation, and closed-world defects (including
     `impl exttype(`...`)` double-wrapping `Self`), all folded directly into
     their introducing commits (`jj squash --into`) with zero rebase conflicts.
+-   **Challenging whether Layer 1 needed container/class variance (`T8.005`,
+    `T8.008`–`T8.009`):** Testing whether variance could be deferred out of
+    Layer 1 surfaced `DirectLocalUaf`, `BoxMoveHeapUaf`, and
+    `BaseClassVarianceUaf`, converging on a clean Layer 1 rule (widenable local
+    positions only, `3A`) while deferring opt-in place-set variance until after
+    `P13` without introducing a separate unique-ownership feature.
+-   **Full provenance audit across `trajectories/` and `gaps/` (`T8.002`,
+    `T8.004`, `T8.006`):** Auditing all 9 trajectory files, all 10 `decisions/`
+    files, and all `gaps/` files recovered `T2.261`, backfilled 3 dropped
+    Trajectory 4/6 provenance items (`zmnvskru`), and promoted 5 stranded
+    `josh11b`/`danakj` leans into `decisions/` (`svopvnpq`).
 
 ### Recurring agent failure modes
 
@@ -359,6 +371,16 @@ explicit request) using
     assignment); meanwhile, leaving the Step 4 `research-google` subagent
     without a focused target scope let it run 119 steps (>13 min) before
     requiring a nudge.
+-   **Stranding human gap leans outside `decisions/` (`T8.002`, `T8.004`):**
+    Logging human direction or domain-owner pushback only in
+    [soundness_gaps.md](soundness_gaps.md) or `trajectories/` (such as `T2.261`
+    on Gap `#52`) hid prior decisions from Workflow 1 Step 1 until
+    [README.md](README.md), [decisions/README.md](../decisions/README.md), and
+    [workflows.md](workflows.md) required immediate `decisions/` recording and
+    targeted trajectory lookup (`umrnqksp`).
+-   **Skipping `jj status` before `jj new` (`T8.010`):** Calling `jj new`
+    without re-checking `@` after a user turn created an empty `rzzswylk`
+    commit under `svopvnpq` despite `jj_review.md`.
 
 ### Room for improvement
 
@@ -440,6 +462,10 @@ explicit request) using
     new Carbon generics/`#5389` snippets against primary docs before authoring,
     and scope fresh-context subagent review prompts to the exact files/diffs
     under attack.
+-   **Validate every narrative summary count by script:** Duplicate prose packet
+    counts in [proposal_roadmap.md](proposal_roadmap.md) (`130` / `42`) drifted
+    silently past [validate_roadmap.py](validate_roadmap.py) until Step 6 diff
+    review caught them and `umrnqksp` added prose-count checks to the validator.
 
 ## Historical trajectory archives
 
@@ -455,3 +481,4 @@ index compact:
 -   [Trajectory 5: Gap `#17` provenance, 74-gap provenance audit, and workflow refinements (`2026-12-26`)](trajectories/trajectory_5.md)
 -   [Trajectory 6: `P3` triage, non-safety proposals, `^eternal` postponement, and process trimming (`2026-12-26` to `2026-12-27`)](trajectories/trajectory_6.md)
 -   [Trajectory 7: Gap `#14` (`const` half), `safety_35` Q2, `exttype` / `require forall`, and `P6a`/`P6b`/`P11c` split (`2026-12-27`)](trajectories/trajectory_7.md)
+-   [Trajectory 8: Gap `#52` local flow-sensitivity, lost-decisions audit, and post-`P13` variance deferral (`2026-12-27`)](trajectories/trajectory_8.md)
