@@ -302,7 +302,7 @@ and
         `opt: Core.Optional(const ^A T*)`) or `const ^A ref x: T` makes `^A`
         const-preserving and gives those parameter uses `^A`'s const-preserving
         mutability, while `const ^A` in writable parameter positions,
-        `fn(`...`)` types, returns, and locals stays always-const.
+        `call(`...`)` facet types, returns, and locals stays always-const.
     -   Otherwise, any mutable `^A ref x: T` use makes `^A` mutable.
     -   Otherwise (every parameter use is always-const), `^A` is always-const.
 -   For **omitted** place sets, non-return bare uses (`p: T*`,

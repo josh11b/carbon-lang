@@ -70,7 +70,7 @@ annotations and several library types remain provisional:
 | Category | Accepted or existing Carbon | Provisional safety or library spellings |
 | :-- | :-- | :-- |
 | Types and aliases | `Core.Str` (`str`), `Core.Optional`, `Core.MaybeUnformed`, `Core.Array` (`array(T, N)`), `Core.Int`, `Core.IntLiteral`, `Core.CppCompat.VoidBase`, `Core.CppCompat.NullptrT` | `Core.StrBuf` (`strbuf`), `Core.Buf` (`buf`), `Core.Box` (`box`), `Core.Map` (`map`), `Core.Set` (`set`), `Core.Slice`, `Core.View`, `Core.RelBuf`, `Core.BufWriter`, `DefaultBoxDeallocate`, `DefaultHasher`, `Core.UnsafeHeapArray`, `Core.HeapArray`, `Matrix`, `RingBuffer`, `RingQueue`, `BumpArenaAllocatorTrivialDestroy`, `BumpArenaAllocator`, `Core.Rc`, `Core.Arc`, `Core.Storage`, `Core.Mutex`, `Core.Atomic`, `Core.AtomicInt`, `OnceCell`, `Core.ThreadLocal`, `Core.CppCompat.Const` |
-| Interfaces and helpers | `Core.IndexWith`, `Core.IndirectIndexWith`, `Core.Copy`, `Core.Default`, `Core.UnformedInit`, `Core.Iterate`, `Core.ImplicitAs`, `Core.AssignWith`, `Core.Call`, `Core.Destroy`, `Core.SubobjectDestroy`, `Core.StaticDestroy`, `Core.TrivialDestroy`, `Core.DynamicDestroy` | `Core.Deref`, `Core.IndirectDeref`, `Core.DerefPrimitive`, `Core.ExtType`, `Core.AsPrimitive`, `Core.ImplicitAsPrimitive`, `Core.UnsafeAsPrimitive`, `Core.AssignWithPrimitive`, `Core.IndexWithPrimitive`, `Core.IndexValWith`, `Core.IndexRefWith`, `Core.CallPrimitive`, `Core.DestroyPrimitive`, `Core.DynamicDestroyPrimitive`, `Core.IncPrimitive`, `Core.DecPrimitive`, `Core.IteratePrimitive`, `Core.DefaultOrUnformed`, `Core.UnformedInvalid`, `Core.UnformedNoop`, `Core.IsUnformed`, `Core.UnformedHardenInit`, `Core.UnformedHarden`, `Core.AssignUnformedWith`, `Core.AssignUnformedWithPrimitive`, `Core.AssignUnformed`, `Core.AssignToUnformedWith`, `Core.AssignToUnformedWithPrimitive`, `Core.AssignDefaultOrUnformedWith`, `Core.AssignDefaultOrUnformedWithPrimitive`, `Core.MakeUnformed`, `Core.MakeUnformedHeapArray`, `Core.MakeUnformedUnsafeHeapArray`, `Core.DestroyPrimitive` / `Core.DynamicDestroyPrimitive` associated safety effects, `unsafe Core.StaticDestroy`, `Core.Move`, `Core.ExtReturn`, `Core.Effect`, `Core.ThreadGuard`, `BoxDeallocate`, `Allocator.Delete`, `CreateThread`, `Callback(`...`)`, `Core.CppCompat.NonConst` |
+| Interfaces and helpers | `Core.IndexWith`, `Core.IndirectIndexWith`, `Core.Copy`, `Core.Default`, `Core.UnformedInit`, `Core.Iterate`, `Core.ImplicitAs`, `Core.AssignWith`, `Core.Call`, `Core.Destroy`, `Core.SubobjectDestroy`, `Core.StaticDestroy`, `Core.TrivialDestroy`, `Core.DynamicDestroy` | `Core.Deref`, `Core.IndirectDeref`, `Core.DerefPrimitive`, `Core.ExtType`, `Core.AsPrimitive`, `Core.ImplicitAsPrimitive`, `Core.UnsafeAsPrimitive`, `Core.AssignWithPrimitive`, `Core.IndexWithPrimitive`, `Core.IndexValWith`, `Core.IndexRefWith`, `Core.CallPrimitive`, `Core.DestroyPrimitive`, `Core.DynamicDestroyPrimitive`, `Core.IncPrimitive`, `Core.DecPrimitive`, `Core.IteratePrimitive`, `Core.DefaultOrUnformed`, `Core.UnformedInvalid`, `Core.UnformedNoop`, `Core.IsUnformed`, `Core.UnformedHardenInit`, `Core.UnformedHarden`, `Core.AssignUnformedWith`, `Core.AssignUnformedWithPrimitive`, `Core.AssignUnformed`, `Core.AssignToUnformedWith`, `Core.AssignToUnformedWithPrimitive`, `Core.AssignDefaultOrUnformedWith`, `Core.AssignDefaultOrUnformedWithPrimitive`, `Core.MakeUnformed`, `Core.MakeUnformedHeapArray`, `Core.MakeUnformedUnsafeHeapArray`, `Core.DestroyPrimitive` / `Core.DynamicDestroyPrimitive` associated safety effects, `unsafe Core.StaticDestroy`, `Core.Move`, `Core.ExtReturn`, `Core.Effect`, `Core.ThreadGuard`, `BoxDeallocate`, `Allocator.Delete`, `CreateThread`, `Core.CppCompat.NonConst` |
 | Syntax and annotations | `ref`, `val`, `var`, `choice`, `adapt`, conditional methods | `fwd`, `exttype(`...`)`, `exttypeof(`...`)`, `implicit_into`, `implicit_from`, `call(`...`)` / `call[val/ref/var](`...`)`, `unsafe as`, `unsafe adapt`, `unsafe interface`, `unsafe impl`, `private` interface members, place-set `const` / `mutable` / `of`, `^A`, `^unsafe`, `^return`, `alias ^X =` ..., `^A.(as T)`, `disjoint owned`, `may_overlap owned`, `unsafe disjoint owned`, `abstract`, `shared`, `guarded ^Guarded;`, `guarded(`...`)`, `~`, `unsafe fn`, prefix `unsafe`, `unsafe=`, `init(ref storage) =` ..., trailing `invalidate(`...`)` / `move(`...`)` / `mix(`...`)` / `shared(`...`)`, `E(^y)`, `effect(E)`, `- invalidate(`...`)`, `^F f: FT`, `[[overwrites]]`, `[[ignores]]`, `[[disjoint]]`, `where locked(`...`)` / `where readlocked(`...`)`, `if let`, leading-dot `.Make(`...`)` / `.Unset`, class-parameter defaults |
 
 The declarations follow three simplifying conventions:
@@ -1369,12 +1369,13 @@ class Core.AtomicInt(N: Core.IntLiteral) {
 `Core.Atomic`, `Core.Storage` (supporting arbitrary `T` without requiring
 `T: Core.UnformedInit`), and Carbon's provisional `unsafe=` initialization
 primitive on `shared` places (see [globals](data_race_safety.md#globals)). Its
-`init_fn` callback is placeholder syntax for a capture-free (or `shared`-safe)
-initializer with no `invalidate` effects.
+`InitFn` parameter stands in for a capture-free (or `shared`-safe) initializer
+with no `invalidate` effects.
 
 ```carbon
-class OnceCell(T: Core.Copy & Core.Destroy) {
-  fn Make(var init_fn: Callback(fn() -> T)) -> Self {
+class OnceCell(T: Core.Copy & Core.Destroy,
+               InitFn: call() -> T & Core.Move & Core.Destroy) {
+  fn Make(var init_fn: InitFn) -> Self {
     return {
         .state = Core.Atomic(State).Make(.Unset),
         .init_fn = ~init_fn,
@@ -1401,7 +1402,7 @@ class OnceCell(T: Core.Copy & Core.Destroy) {
 
   private choice State { Unset, Writing, Set }
   private var state: Core.Atomic(State);
-  private var init_fn: Callback(fn() -> T);
+  private var init_fn: InitFn;
   private var value: Core.Storage(T);
 }
 ```

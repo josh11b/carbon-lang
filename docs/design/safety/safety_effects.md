@@ -73,10 +73,11 @@ fn PopBack(ref self)
 ```
 
 Every declaration of a function repeats its effect list, not only the first.
-Because `fn` binds as tightly as possible, effects after a nested `fn` attach to
-the inner function rather than the enclosing one (for example, in placeholder
-function-type syntax `fn MakeCallback() -> fn() invalidate(^A)`,
-`invalidate(^A)` belongs to the returned function type).
+Because `fn` and `call` bind as tightly as possible, effects after a nested
+`call(`...`)` facet type or lambda attach to that callable rather than an
+enclosing declaration (for example, in
+`fn Run[^A, FT: call(p: ^A i32*) invalidate(^A)](p: ^A i32*, f: FT)`,
+`invalidate(^A)` belongs to `FT`'s `call` signature rather than `Run`).
 
 Effects follow the return type because they refer to names the declaration
 introduces (such as parameters), ownership-transfer effects mentioning

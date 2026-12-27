@@ -642,7 +642,7 @@ declared as `Core.MaybeUnformed(T)` (for `T: Core.UnformedInit`) or
 [flow-sensitive tracking and uninitialized declarations](initialization.md#flow-sensitive-tracking-and-uninitialized-declarations)).
 Because an unguarded global becomes `shared` once initialized, safe
 post-declaration initialization applies only to `guarded` globals or
-synchronized wrappers such as [`OnceCell(T)`](library_examples.md#oncecell).
+synchronized wrappers such as [`OnceCell`](library_examples.md#oncecell).
 
 Once initialized, global variables automatically have `shared` place sets. Safe
 code therefore cannot write to an unguarded global `var` once initialized:
@@ -662,11 +662,13 @@ Storing a pointer in a global uses an
 pointing a global pointer at an object emits a `shared` effect and requires
 leaking the object and converting it with `unsafe as`. Separately, an `unsafe`
 write operation on `shared` places (placeholder `unsafe=` syntax) lets lock-free
-abstractions such as [`OnceCell(T)`](library_examples.md#oncecell) write to a
+abstractions such as [`OnceCell`](library_examples.md#oncecell) write to a
 `shared` field guarded by an atomic rather than a mutex:
 
 ```carbon
-class OnceCell(T: Core.Copy & Core.Destroy) {
+// `InitFn` stands in for a capture-free (or `shared`-safe) initializer.
+class OnceCell(T: Core.Copy & Core.Destroy,
+               InitFn: call() -> T & Core.Move & Core.Destroy) {
   fn Get(shared ref self) -> T {
     // Only the thread that wins the exchange initializes raw `Core.Storage(T)`
     // field `self.value`.
@@ -681,7 +683,13 @@ class OnceCell(T: Core.Copy & Core.Destroy) {
   // ...
 }
 
-var cell: OnceCell(i32) = .Make(ComputeOnce);
+class ComputeOnce {
+  impl as call() -> i32 {
+    fn Op(self) -> i32 { return 42; }
+  }
+}
+
+var cell: OnceCell(i32, ComputeOnce) = .Make({});
 ```
 
 > **Open questions:**

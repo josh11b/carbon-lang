@@ -471,8 +471,8 @@ incorporated into
     calling `F3c(&p1)`.
 -   `var p: ^A i32*` copies the pointer by value and remains covariant at the
     top level (while `var` starts writable for omitted `const` mutability).
--   `fn(`...`)` types are explicitly listed as invariant so contravariant
-    callback pointer parameters are never treated as covariant.
+-   `call(`...`)` facet types are explicitly listed as invariant so
+    contravariant callback pointer parameters are never treated as covariant.
 -   Making `const ref p: ^A i32*` and `const (`...`*)*` invariant causes the
     flow-check pass to expand mutable flow-sensitive locals `var p: i32* = &a;`
     on widening calls (and reject always-const expansion), closing Gap `#29`

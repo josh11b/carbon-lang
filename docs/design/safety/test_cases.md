@@ -2204,8 +2204,8 @@ fn TestMixedConstPtrAndMutRefError[^E const](ce: const ^E i32*) {
   *pc = 3;
 }
 
-// Writable-position exclusion: `const ref`, `shared ref`, `fn(...)` types,
-// `const (...)*`, and non-always-const external class arguments
+// Writable-position exclusion: `const ref`, `shared ref`, `call(...)` facet
+// types, `const (...)*`, and non-always-const external class arguments
 // (`Core.Slice(^B ...)`) start writable contexts (so inner `const ^A` stays
 // always-const rather than stripping `const`):
 fn IdSliceRef(const ref s: Core.Slice(const ^A i32))
@@ -2223,9 +2223,9 @@ fn IdSlicePtr[^B](s: Core.Slice(^B (const ^A i32*)))
     -> Core.Slice(^B (const ^A i32*)) {
   return s;  // ✅ `^B` is const-preserving, so inner `const ^A` stays always-const.
 }
-fn IdFn(cb: fn() -> Core.Slice(const ^A i32))
-    -> fn() -> Core.Slice(const ^A i32) {
-  return cb;  // ✅ `fn(...)` types start writable for both params and returns.
+fn IdFn[^F const](cb: ^F (dyn call() -> Core.Slice(const ^A i32))*)
+    -> ^F (dyn call() -> Core.Slice(const ^A i32))* {
+  return cb;  // ✅ `call(...)` facet types start writable for params and returns.
 }
 
 // Always-const `ref` (`[^B const]`) starts non-writable (matching always-const
@@ -2374,8 +2374,9 @@ const-preserving `^A` to always-const during immutable borrows blocks
 mirrors omitted defaults cleanly for `Median*`, `SetConstOptPtr`,
 `SwapConstPtr`, and `SameStr`; keeping always-const `ref` non-writable enables
 `ReadFromAlwaysConstRef`, while excluding `const ref`, `shared ref`,
-`fn(`...`)` types, and non-always-const indirections from non-writable positions
-keeps `IdSliceRef`/`IdSharedSlice`/`IdPtrRef`/`IdSlicePtr`/`IdFn` sound,
+`call(`...`)` facet types, and non-always-const indirections from non-writable
+positions keeps `IdSliceRef`/`IdSharedSlice`/`IdPtrRef`/`IdSlicePtr`/`IdFn`
+sound,
 order-independent covariant `const ^A` deduction preserves
 `G2Forward`/`G2Reverse`/`Pick2`/`TwoConst` without stripping `const`, and `impl`
 headers stay on explicit `[^A]` rules (covered by `TestGetIntConst` in

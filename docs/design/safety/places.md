@@ -704,10 +704,10 @@ produces an always-const place set:
             `Core.Slice(const T)`, `Core.Slice(^B T)`, implicit
             `Core.Slice(const ^B T)`, `Core.Slice(const ^any T)`, or
             `RingQueue`).
-        -   Function types (`fn(`...`)`) and `call(`...`)` constraints start a
-            writable context for any outer implicit `^A`, while omitted place
-            sets and parameter `^any` inside them scope freshly to the inner
-            callable's own parameter list and return.
+        -   `call(`...`)` facet types start a writable context for any outer
+            implicit `^A`, while omitted place sets and parameter `^any` inside
+            them scope freshly to the inner callable's own parameter list and
+            return.
     -   Inside a writable context, every nested position stays writable.
 -   In a non-writable parameter position, an omitted place set written with
     `const` (`p: const i32*`, `s: Core.Slice(const i32)`,
@@ -1231,9 +1231,9 @@ ignoring return/effect positions except direct mutable-constrained positions):
 
 -   **Mutable type-expression or mutable-constrained use:** bare `^A` (or a
     projection/subset such as `^A.y` or `^A.(as T)`) in a non-always-const
-    parameter type expression (including inside `fn(`...`)` types), or `^A`
-    directly in a mutable-constrained position anywhere in the signature (such
-    as `RingQueue(^A u8)`, `Core.BufWriter(^A)`, or inside compound
+    parameter type expression (including inside `call(`...`)` facet types), or
+    `^A` directly in a mutable-constrained position anywhere in the signature
+    (such as `RingQueue(^A u8)`, `Core.BufWriter(^A)`, or inside compound
     wrappers/tuples such as `-> Core.Optional(RingQueue(^A u8))` -- excluding
     unions `^(A, B)` and projections `^A.f`). Passing `const ^A`
     directly to a `mutable`-declared class parameter (`RingQueue(const ^A u8)`)
@@ -1244,15 +1244,15 @@ ignoring return/effect positions except direct mutable-constrained positions):
     `const ^A.(as T)`) in a
     [non-writable parameter position](#explicit-place-set-parameters-and-arguments)
     (excluding `const`-declared class parameters such as `Core.Str(const ^A)`
-    and `fn(`...`)` types), or `const ^A ref x: T` (or a projection such as
-    `const ^A.y ref x: T`).
+    and `call(`...`)` facet types), or `const ^A ref x: T` (or a projection
+    such as `const ^A.y ref x: T`).
 -   **Always-const parameter use:** `const ^A` in a writable parameter position
     (such as `ref o: Core.Optional(const ^A i32*)`, `ref a: const ^A i32*`,
     `const ref p: const ^A i32*`, `shared ref s: Core.Slice(const ^A i32)`,
     `pp: (const ^A i32*)*`, `s: Core.Slice(const ^A i32*)`,
-    `r: Core.Rc(const ^A i32*)`, `fn(const ^A i32*)`, or
-    `fn() -> const ^A i32*`), or `^A` / `const ^A` passed to a `const`-declared
-    class parameter (`Core.Str(^A)`).
+    `r: Core.Rc(const ^A i32*)`, `call(const ^A i32*)`, or
+    `call() -> const ^A i32*`), or `^A` / `const ^A` passed to a
+    `const`-declared class parameter (`Core.Str(^A)`).
 
 From those uses, the compiler resolves implicit `^A` once (without running a
 second promotion pass afterward):
@@ -1266,8 +1266,8 @@ second promotion pass afterward):
     `^A`'s const-preserving mutability (for example, `x: const ^A i32*` has type
     `^A i32*`, `s: Core.Slice(const ^A i32)` has type `Core.Slice(^A i32)`, and
     `const ^A ref x` has const-preserving `^x <= ^A`), while `const ^A` in
-    writable parameter positions, `fn(`...`)` types, returns (`-> const ^A`),
-    and locals/fields stays always-const `const ^A`.
+    writable parameter positions, `call(`...`)` facet types, returns
+    (`-> const ^A`), and locals/fields stays always-const `const ^A`.
 3.  Else if `^A` has at least one **mutable `ref` binding use**, `^A` resolves
     to mutable (`[^A mutable]`).
 4.  Else (every parameter use is **always-const**), `^A` resolves to
@@ -1361,10 +1361,10 @@ Two anonymous forms adjust parameter aliasing without introducing a name:
 
     Parameter `^any` is valid only as a standalone `[const | shared] ^any`
     place-set argument or `ref`-binding place set in a function parameter list
-    (including inside `fn(`...`)` types and `call(`...`)` constraints, where it
-    scopes to that inner callable's parameters). It is forbidden in class field
-    declarations, local variable declarations, `impl` headers, `[`...`]` deduced
-    parameter lists (outside `call(`...`)` constraints), `abstract ^any`
+    (including inside `call(`...`)` facet types, where it scopes to that inner
+    callable's parameters). It is forbidden in class field declarations, local
+    variable declarations, `impl` headers, `[`...`]` deduced parameter lists
+    (outside `call(`...`)` constraints), `abstract ^any`
     (`abstract` requires an explicit `[abstract ^Q]`), unions (`^(any, A)`),
     projections (`^any.f`), subsets (`^any.(as T)`), and `[[`...`]]`
     constraints.

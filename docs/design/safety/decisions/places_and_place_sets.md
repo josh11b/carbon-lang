@@ -1221,9 +1221,9 @@ place-set parameters together.
         `s: Core.Slice(const ^A T)`, `opt: Core.Optional(const ^A T*)`) or
         `const ^A ref x: T` resolves `^A` to const-preserving (`[^A]`) and
         gives those parameter uses `^A`'s const-preserving mutability (while
-        `const ^A` in writable parameter positions, `fn(`...`)` types, returns,
-        and locals stays always-const); otherwise, any mutable `^A ref` use
-        resolves to mutable; and only always-const uses resolve to
+        `const ^A` in writable parameter positions, `call(`...`)` facet types,
+        returns, and locals stays always-const); otherwise, any mutable `^A ref`
+        use resolves to mutable; and only always-const uses resolve to
         always-const.
     -   **Pluses:** Preserves the adding-`^A` principle 1-for-1 across `ref`,
         pointers, and `Core.Slice` (`Median`, `MedianConst`, `MedianMut`,
@@ -1305,7 +1305,7 @@ of refinements in the design docs:
     1.  Downgrading const-preserving `^A` to always-const during an active
         immutable borrow in a body (blocking mutation through const-generic
         `FT: call(_: ^A T*)` or `Mutator(^A)` while `*p` is borrowed).
-    2.  Excluding `const ref`, `shared ref`, `fn(`...`)` types, and
+    2.  Excluding `const ref`, `shared ref`, `call(`...`)` facet types, and
         non-always-const pointer/class indirections (`const (`...`*)*`,
         `Core.Slice(const `...`)`, implicit `Core.Slice(const ^B `...`)`) from
         non-writable parameter positions by way of a signature-only recursive
@@ -2232,10 +2232,10 @@ Adversarial review (`2026-12-23`, updated `2026-12-26`) verified that:
     ([library_examples.md](../library_examples.md#coreslice)), and
     `Core.Rc(const i32*)` is a writable indirection (due to shallow copy-depth
     borrowing) rather than a non-writable parameter position.
--   For `fn(`...`)` types and `call(`...`)` constraints, Design 2c's writable
-    context applies to _outer_ implicit `^A`, while omitted place sets and
-    parameter `^any` written inside them scope freshly to the inner callable's
-    own parameter list and return.
+-   For `call(`...`)` facet types, Design 2c's writable context applies to
+    _outer_ implicit `^A`, while omitted place sets and parameter `^any` written
+    inside them scope freshly to the inner callable's own parameter list and
+    return.
 -   `var p: const i32*` starts writable for omitted `const` (introducing static
     always-const `^*p == ^_1 const <= ^default`), while remaining covariant at
     call sites for top-level pointers because `var p` copies the pointer by

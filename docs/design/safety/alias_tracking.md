@@ -202,7 +202,7 @@ target type or parameter binding at every nesting depth:
 -   Whenever any enclosing layer is mutable, **const-preserving** (`const ref`,
     `const ^M ref` for non-`const` `^M`, omitted `const (`...`*)*`, implicit
     `const ^M (`...`*)*`, `const ^any (`...`*)*`, or explicit const-preserving
-    `^M (`...`*)*`), `shared`, a function type (`fn(`...`)`), or a non-pointer
+    `^M (`...`*)*`), `shared`, a `call(`...`)` facet type, or a non-pointer
     parameterized class (`C(^A)`, `Core.Optional(^A T*)`, `Core.Slice(^A T*)`,
     `Core.Rc(^A T*)`), inner pointer place sets are **invariant**.
 

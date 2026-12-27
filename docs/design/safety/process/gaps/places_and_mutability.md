@@ -671,7 +671,7 @@ opt-in), and separate always-const from const-preserving in `impl` lookup.
     only when `Self` appears strictly contravariantly across the interface
     (excluding covariant returns `-> Self`, invariant wrappers such as
     `Core.Box(Self)`, associated types mentioning `Self`, higher-order callback
-    parameters `fn(Self)`, and invariant `ref self` unless `move_from`
+    parameters (`call(Self)`), and invariant `ref self` unless `move_from`
     preserves initialization) -- or replace automatic fallback with explicit
     interface-opt-in fallback per open issue #6068.
 -   **Separate always-const from const-preserving (with Gap #28 already
