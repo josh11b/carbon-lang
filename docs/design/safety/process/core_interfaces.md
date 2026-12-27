@@ -231,30 +231,43 @@ Under the settled two-tier safety design
 `Core.DestroyPrimitive` exposes a defaulted, place-parameterized associated
 `Effect(^self): Core.Effect <= unknown = ()` (supporting external-owner
 destructors such as `ClearOnDrop(^items)`, permissive `destroy`, and imported
-C++ `unknown` destructors such as `~ClearGuard()`). `Core.SubobjectDestroy`
-synthesizes `SubobjectEffect(^self)` (the union of field and base
-`TotalEffect`s) and `SubobjectIgnored` (the intersection of ignored place sets
-for Gap `#64`). `Core.DestroyPrimitive` derives `TotalEffect(^self)` as the
-composition of `Effect(^self)` and `SubobjectEffect(^self)` so types with
-default `"no_op"` destructors holding external-owner fields still propagate
-their fields' effects through `unsafe fn Core.StaticDestroy` and
-`Core.DynamicDestroyPrimitive`.
+C++ `unknown` destructors such as `~ClearGuard()`) and a monotonic,
+qualifier-agnostic validity set `default let ^Used validity = ^self.any;`
+(defaulting custom `Op` destructors to full validity while compiler-generated
+`"no_op"` `impl`s, built-in `^A T*`, and `Core.TrivialDestroy` bind
+`^Used = ^none`). `Core.SubobjectDestroy` synthesizes `SubobjectEffect(^self)`
+(the union of field and base `TotalEffect`s) and `^SubobjectUsed` (the union of
+field and base `TotalUsed` validity sets, checking reverse-order teardown so
+destroying a later field or base does not invalidate an earlier one's
+`TotalUsed`). `Core.DestroyPrimitive` derives `TotalEffect(^self)` as the
+composition of `Effect(^self)` and `SubobjectEffect(^self)` and
+`final let ^TotalUsed validity = ^(Used,
+self.(Core.SubobjectDestroy.SubobjectUsed));` so types with default `"no_op"`
+destructors holding external-owner or custom-destructor fields still propagate
+their fields' effects and required-valid places through
+`unsafe fn Core.StaticDestroy` and `Core.DynamicDestroyPrimitive` (which
+declares an upper-bounded `let ^TotalUsed validity;` with
+`Derived.TotalUsed <= Base.TotalUsed`, copying
+`Core.DestroyPrimitive.TotalUsed` for `final` types and defaulting to full
+validity of `self` on `base` and `abstract` classes).
 
 The user-facing named constraints `Core.Destroy` and `Core.DynamicDestroy` bound
-`.TotalEffect(^self) <= invalidate(^self.owned.any)`: everyday checked generics
-creating or destroying local or temporary `T` values (such as `fn SumThree[T:
-Core.Add & Core.Destroy](a: T, b: T, c: T) -> T` and `Core.Iterate`) stay
-boilerplate-free and accept all standard Carbon value types and parameterless
-C++ classes (`Cpp.std.string`, `Cpp.std.vector(i32)`, whose `unknown` reduces to
-`invalidate(^self.owned.any)` when no external mutable place sets are in scope;
-see [the `unknown` effect](../safety_effects.md#the-unknown-effect) and Gap
-`#56`), while generic containers (`Core.Box`, `Core.Buf`, `Core.Optional`,
-`Core.HeapArray`, `Core.DefaultOrUnformed`) constrain `Core.DestroyPrimitive` /
-`Core.DynamicDestroyPrimitive` and propagate `T.TotalEffect` (note: Gap `#79`
-tracks an open soundness hole where `unsafe owned` `abstract ^Q` in
-`Core.Rc`/`Core.Arc` satisfies `<= invalidate(^self.owned.any)` yet can still
-invalidate caller-visible places when a checked generic destroys a local
-temporary `T`). For `final` types,
+`.TotalEffect(^self) <= invalidate(^self.owned.any)` and leave `.^TotalUsed`
+unconstrained: everyday checked generics creating or destroying local or
+temporary `T` values (such as `fn SumThree[T: Core.Add & Core.Destroy](a: T,
+b: T, c: T) -> T` and `Core.Iterate`) stay boilerplate-free and accept all
+standard Carbon value types and parameterless C++ classes (`Cpp.std.string`,
+`Cpp.std.vector(i32)`, whose `unknown` reduces to `invalidate(^self.owned.any)`
+when no external mutable place sets are in scope; see
+[the `unknown` effect](../safety_effects.md#the-unknown-effect) and Gap `#56`),
+while `Core.TrivialDestroy` pins `.^TotalUsed = ^none`, and generic containers
+(`Core.Box`, `Core.Buf`, `Core.Optional`, `Core.HeapArray`,
+`Core.DefaultOrUnformed`) constrain `Core.DestroyPrimitive` /
+`Core.DynamicDestroyPrimitive` and propagate `T.TotalEffect` and `T.TotalUsed`
+(note: Gap `#79` tracks an open soundness hole where `unsafe owned`
+`abstract ^Q` in `Core.Rc`/`Core.Arc` satisfies `<= invalidate(^self.owned.any)`
+yet can still invalidate caller-visible places when a checked generic destroys a
+local temporary `T`). For `final` types,
 `Core.DynamicDestroyPrimitive.TotalEffect(^self)` copies
 `Core.DestroyPrimitive.TotalEffect(^self)`; for `base` and `abstract` classes,
 it acts as a virtual-effect bound covering every derived class's `TotalEffect`
@@ -271,15 +284,18 @@ alongside `Core.Box` dynamic layout metadata.
 ```carbon
 interface Core.DestroyPrimitive;
 
-// Two-tier `#7362`-aligned destruction with associated `Core.Effect`
-// (`+` effect composition is provisional; following `#7362`,
+// Two-tier `#7362`-aligned destruction with associated `Core.Effect` and
+// qualifier-agnostic `^Used` / `^TotalUsed` validity sets (`+` effect
+// composition and `let ^... validity;` are provisional; following `#7362`,
 // `friend Core.DestroyPrimitive;` grants `require impls Core.SubobjectDestroy`,
 // and `Core.StaticDestroy` has toolchain/friend access to both `private` `Op`
 // methods):
 private interface Core.SubobjectDestroy {
   let implicit_from SubobjectEffect(^self of Self): Core.Effect <= unknown;
+  let ^SubobjectUsed validity;
   private final fn Op(ref self: partial Self)
-      effect(SubobjectEffect(^self)) = "destroy.subobjects";
+      effect(SubobjectEffect(^self))
+      [[uses(self, ^SubobjectUsed)]] = "destroy.subobjects";
   friend Core.DestroyPrimitive;
 }
 
@@ -290,35 +306,54 @@ interface Core.DestroyPrimitive {
   // `Self.(Core.SubobjectDestroy.SubobjectEffect)(^self)` (`+` provisional):
   final let implicit_from TotalEffect(^self of Self): Core.Effect <= unknown =
       Effect(^self) + Self.(Core.SubobjectDestroy.SubobjectEffect)(^self);
-  private default fn Op(ref self: partial Self) effect(Effect(^self)) = "no_op";
+  // Defaults to full validity (`^self.any`) on custom `Op`s; compiler-generated
+  // `"no_op"` `impl`s bind `^Used = ^none`:
+  default let ^Used validity = ^self.any;
+  final let ^TotalUsed validity =
+      ^(Used, self.(Core.SubobjectDestroy.SubobjectUsed));
+  private default fn Op(ref self: partial Self)
+      effect(Effect(^self))
+      [[uses(self, ^Used)]] = "no_op";
 }
 
-// Type-level named constraint for everyday checked generics:
+// Type-level named constraint for everyday checked generics (leaves
+// `.^TotalUsed` unconstrained):
 constraint Core.Destroy {
   extend require impls Core.DestroyPrimitive
       where .TotalEffect(^self) <= invalidate(^self.owned.any);
 }
 
+// Compiler-verified sequencing: `Core.DestroyPrimitive.Op` is checked against
+// `^Used`, for every field or base `f` no invalidation newly added to
+// `Invalidated(f)` during `Op` may overlap `f`'s `TotalUsed`, and then
+// `Core.SubobjectDestroy.Op` runs:
 unsafe fn Core.StaticDestroy[T: Core.DestroyPrimitive](ref x: T)
-    effect(T.TotalEffect(^x)) {
+    effect(T.TotalEffect(^x))
+    [[uses(x, ^x.(Core.DestroyPrimitive.TotalUsed))]] {
   x.(Core.DestroyPrimitive.Op)();
   x.(Core.SubobjectDestroy.Op)();
 }
 
 // Compiler-implemented marker interface for trivially destructible types
-// (requiring `Core.Destroy`, matching `core/prelude/destroy.carbon`):
+// (requiring `Core.Destroy` with `.^TotalUsed = ^none`, matching
+// `core/prelude/destroy.carbon`):
 interface Core.TrivialDestroy {
-  require impls Core.Destroy;
+  require impls Core.Destroy where .^TotalUsed = ^none;
 }
 
 // Note: `trunk` `values.md` currently declares `Op` safe (see Gap #57).
-// For `final` types, `TotalEffect` copies `Core.DestroyPrimitive.TotalEffect`;
-// for `base`/`abstract` classes, `TotalEffect` is a virtual-effect bound
-// covering all derived overrides (default `invalidate(^self.owned.any)`; syntax
-// for declaring wider bounds such as `unknown` is open):
+// For `final` types, `TotalEffect` and `^TotalUsed` copy
+// `Core.DestroyPrimitive`; for `base`/`abstract` classes, both act as virtual
+// upper bounds covering all derived overrides (`TotalEffect` defaults to
+// `invalidate(^self.owned.any)`, `^TotalUsed` defaults to full validity of
+// `self`; syntax for declaring wider effect or narrower validity bounds is
+// open):
 interface Core.DynamicDestroyPrimitive {
   let implicit_from TotalEffect(^self of Self): Core.Effect <= unknown;
-  final fn Op(ref self) effect(TotalEffect(^self)) = "destroy.dynamic";
+  let ^TotalUsed validity;
+  final fn Op(ref self)
+      effect(TotalEffect(^self))
+      [[uses(self, ^TotalUsed)]] = "destroy.dynamic";
 }
 
 constraint Core.DynamicDestroy {
@@ -340,7 +375,14 @@ and
 All six unformed-state interfaces below are `unsafe interface`s (with `private`
 interface members), anchored by the root of `Self` in its declaring file (never
 only by a type argument; single `Core` file for built-in root types). Built-in
-non-null pointer `^A T*` implements `Core.IsUnformed` with a null sentinel.
+non-null pointer `^A T*` implements `Core.IsUnformed` with a null sentinel and
+binds `^Used = ^A` (because comparing a freed `poison` pointer against null and
+branching is undefined behavior); synthesized `Core.IsUnformed` for
+`Core.UnformedInvalid` unions `Core.IsUnformed.Used` across both
+`Core.UnformedInvalid.StructT` and `Core.UnformedHarden.StructT`, and
+`Core.IsUnformed`-guarded destruction (including recursively across member-wise
+composites) folds every invoked `Core.IsUnformed.Used` into destruction
+validity.
 
 ```carbon
 interface Core.Default {
@@ -354,7 +396,8 @@ unsafe interface Core.UnformedInit {
 
 unsafe interface Core.IsUnformed {
   require impls Core.UnformedInit;
-  fn Op(self: Core.MaybeUnformed(Self)) -> bool;
+  default let ^Used validity = ^self.any;
+  fn Op(self: Core.MaybeUnformed(Self)) -> bool [[uses(self, ^Used)]];
 }
 
 unsafe interface Core.UnformedInvalid {
@@ -496,10 +539,12 @@ generalization (keeping fixed `init(^self)`) on `Core.AssignUnformedWith`,
 `Core.AssignToUnformedWith`, and `Core.AssignDefaultOrUnformedWith` (see
 [assignment to unformed and maybe-unformed targets](../initialization.md#assignment-to-unformed-and-maybe-unformed-targets)).
 Built-in pointer assignment and destruction opt into running on invalidated
-targets through provisional `[[overwrites(^self, ^A)]]` and `[[ignores(^A)]]`
-contracts (with `^A maybe_unsafe` per Gap `#27`), while valid owning types use a
-weaker overwrite-after-destroy contract so assignment replaces flow-sensitive
-place sets (see
+targets through orthogonal provisional `[[uses(self, ^none)]]` and
+`[[overwrites(self)]]` contracts (with `^A maybe_unsafe` per Gap `#27`), while
+owning types pair `[[uses(self, ^self.(Core.DestroyPrimitive.TotalUsed))]]` (or
+full validity) with `[[overwrites(self)]]` so assignment destroys the old value
+before overwriting `self` and replaces flow-sensitive place sets on singleton
+disjoint locals (see
 [flow-sensitive local assignment and overwrite contracts](../alias_tracking.md#flow-sensitive-local-assignment-and-overwrite-contracts)).
 
 ```carbon
@@ -595,16 +640,16 @@ constraint Core.AssignDefaultOrUnformedWith(U: type) {
 
 // `final match_first` forwarding `Core.MaybeUnformed(T)` assignment on
 // `Core.AssignWithPrimitive(U)` (covering both `val U` and move-only `var U`,
-// with invalidated-pointer `[[overwrites]]` prioritized first; `^A`/`^B` also
-// accept `maybe_unsafe` per Gap #27, and `shared` pointer support is tracked
-// for `P17` alongside Cluster 4 Gaps #14 and #66) without adding `init(^self)`
-// to `Core.AssignWithPrimitive.Op`:
+// with invalidated-pointer `[[uses]]` + `[[overwrites]]` prioritized first;
+// `^A`/`^B` also accept `maybe_unsafe` per Gap #27, and `shared` pointer
+// support is tracked for `P17` alongside Cluster 4 Gaps #14 and #66) without
+// adding `init(^self)` to `Core.AssignWithPrimitive.Op`:
 final match_first {
   impl forall [^A, ^B <= ^A, T: type]
       Core.MaybeUnformed(^A T*) as Core.AssignWithPrimitive(exttype(val ^B T*)) {
     where Effect(^self, ^other) = ();
     fn Op(ref self: Core.MaybeUnformed(^A T*), other: ^B T*)
-        [[overwrites(^self, ^A)]] {
+        [[uses(self, ^none)]] [[overwrites(self)]] {
       self.((^A T*).impl(
           Core.AssignToUnformedWithPrimitive(exttype(val ^B T*)).Op))(other);
     }
@@ -626,22 +671,23 @@ final match_first {
 // per Gap #27, and `shared` pointer support is tracked for `P17` alongside
 // Cluster 4 Gaps #14 and #66; taking `other: ^B T*` with `^B <= ^A` avoids
 // reading `other` in an invalidated `^A`, and dedicated
-// `[[overwrites(^self, ^A)]]` arms cover `AssignWithPrimitive`,
+// `[[uses(self, ^none)]] [[overwrites(self)]]` arms cover `AssignWithPrimitive`,
 // `AssignUnformedWithPrimitive`, and `AssignToUnformedWithPrimitive`):
 final impl forall [^A, ^B <= ^A, T: type]
     ^A T* as Core.AssignUnformedWithPrimitive(exttype(val ^B T*)) {
   where Effect(^self, ^other) = ();
   fn Op(ref self: Core.MaybeUnformed(Self), other: ^B T*)
-      init(^self) [[overwrites(^self, ^A)]];
+      init(^self) [[uses(self, ^none)]] [[overwrites(self)]];
 }
 final impl forall [^A, ^B <= ^A, T: type]
     ^A T* as Core.AssignWithPrimitive(exttype(val ^B T*)) {
   where Effect(^self, ^other) = ();
-  fn Op(ref self, other: ^B T*) [[overwrites(^self, ^A)]];
+  fn Op(ref self, other: ^B T*) [[uses(self, ^none)]] [[overwrites(self)]];
 }
 final impl forall [^A, T: type] ^A T* as Core.DestroyPrimitive {
   where Effect(^self) = ();
-  private fn Op(ref self: partial Self) [[ignores(^A)]] = "no_op";
+  where ^Used = ^none;
+  private fn Op(ref self: partial Self) [[uses(self, ^none)]] = "no_op";
 }
 ```
 
@@ -760,11 +806,11 @@ each group extends that two-tier split to safety effects:
 | `Core.EqWith`, `Core.OrderedWith` | `Core.ExtType` inputs + `default Effect <= unknown = ()` | Quantify erased `val` place sets with `require forall` and pin `.Effect = ()` |
 | `Core.AssignWith`, unformed assignment (3), compound assignment (10) | `Core.ExtType` `U` + `default Effect <= unknown = invalidate(^self.owned.any)` (or `invalidate(^self.Elt.owned.any)` on `AssignUnformedWithPrimitive` / `AssignToUnformedWithPrimitive`; fixed `init(^self)` on unformed) | Quantify `^U const of U` with `require forall` and bound `.Effect <= invalidate(^self.owned.any)` (or `invalidate(^self.Elt.owned.any)`) |
 | `Core.Inc`, `Core.Dec` | `default Effect <= unknown = ()` | Bound `.Effect <= invalidate(^self.owned.any)` |
-| `Core.Destroy`, `Core.SubobjectDestroy`, `Core.StaticDestroy`, `Core.DynamicDestroy` | `DestroyPrimitive`: `default Effect <= unknown = ()` + `SubobjectDestroy.SubobjectEffect` -> `TotalEffect`; `StaticDestroy` (`unsafe fn`) and `DynamicDestroyPrimitive` emit `TotalEffect` | Bound `.TotalEffect <= invalidate(^self.owned.any)` (Gap `#79` open for `unsafe owned` `abstract ^Q`) |
+| `Core.Destroy`, `Core.SubobjectDestroy`, `Core.StaticDestroy`, `Core.DynamicDestroy` | `DestroyPrimitive`: `default Effect <= unknown = ()` + `SubobjectEffect` -> `TotalEffect`, and `default ^Used = ^self.any` + `^SubobjectUsed` -> `^TotalUsed`; `StaticDestroy` (`unsafe fn`) and `DynamicDestroyPrimitive` emit `TotalEffect` and require `[[uses(..., ^TotalUsed)]]` | Bound `.TotalEffect <= invalidate(^self.owned.any)`, leave `.^TotalUsed` unconstrained (Gap `#79` open for `unsafe owned` `abstract ^Q`) |
 | `Core.Iterate` | `default NewCursorEffect = ()`, `default NextEffect = invalidate(^cursor.owned.any)` (`<= unknown`) | Pin `.NewCursorEffect = ()`, bound `.NextEffect <= invalidate(^cursor.owned.any)` |
 | `Core.Move` | Fixed `move_from(^self) move(^self, ^return)` | N/A (single tier) |
 | `Core.MemberBind`, `Core.ReferenceImplicitAs` | Effect-free `Core.ExtType` (`ResultExtType`) | Effect-free `BindToVal` / `BindToRef` |
-| `Core.Default`, `Core.DefaultOrUnformed`, 6 unformed `unsafe interface`s, `Core.Copy`, `Core.CommonType*`, `Core.TrivialDestroy`, pure markers | Effect-free plain `type` | N/A |
+| `Core.Default`, `Core.DefaultOrUnformed`, 6 unformed `unsafe interface`s (`Core.IsUnformed` has `default ^Used = ^self.any`), `Core.Copy`, `Core.CommonType*`, `Core.TrivialDestroy` (`.^TotalUsed = ^none`), pure markers | Effect-free plain `type` | N/A |
 
 ## Member binding, common types, custom value representations, and markers
 
@@ -861,11 +907,6 @@ Four additional standard `Core` interface groups live in `/docs/design/` and
     `Core.ExtReturn` from a single `(Core.ExtType, Core.Effect)` pair to sums of
     `(ExtType_i, Effect_i)` return alternatives (see
     [safety effects future work](../safety_effects.md#future-work)).
--   _`Core.MaybeInvalid(T)`._ See
-    [operations on objects with invalidated pointers](../temporal_safety.md#operations-on-objects-with-invalidated-pointers)
-    for a validity wrapper analogous to `Core.MaybeUnformed(T)` as an
-    alternative to `[[overwrites]]` and `[[ignores]]` on pointer
-    `Core.AssignWith` and `Core.Destroy`.
 
 ## Alternatives considered
 
