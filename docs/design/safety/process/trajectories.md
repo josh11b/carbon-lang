@@ -44,6 +44,7 @@ explicit request) using
 | 7. Gap `#14` (`const` half), `safety_35` Q2, `exttype` / `require forall`, and `P6a`/`P6b`/`P11c` split | `e95a381d-0c16-4a04-9cd0-f1dbfb1b53af` | `2026-12-27` | 30 | `696` | `rltkplnz..xmoyqwqm` |
 | 8. Gap `#52` local flow-sensitivity, lost-decisions audit, and post-`P13` variance deferral | `4b8645fb-49fc-4bc0-90ca-82633c5f76d0` | `2026-12-27` | 12 | `342` | `zmnvskru..umrnqksp` |
 | 9. Gap `#75` Option 2 decision and Gap `#64` `^Used` analysis | `a0125b00-9cdb-4a06-9797-47ce73edef91` | `2026-12-27` | 4 | `80` | `xrvyrulp` (checkpoint; `#75` decision staged above) |
+| 10. Gap `#64` unification (`[[uses]]` + `^Used` + `Core.Box` Option B) and Gap `#80` | `6c1d53d1-d384-437b-a8af-b86d7eb8e00f` | `2026-12-27` | 9 | `281` | `lmswmops..xuzooqrz` |
 
 ## Cross-session lessons learned
 
@@ -195,6 +196,19 @@ explicit request) using
     files, and all `gaps/` files recovered `T2.261`, backfilled 3 dropped
     Trajectory 4/6 provenance items (`zmnvskru`), and promoted 5 stranded
     `josh11b`/`danakj` leans into `decisions/` (`svopvnpq`).
+-   **Questioning asymmetric mechanisms during design walkthroughs plus paired
+    Step 4 / Step 6 adversarial gates (`T10.005`–`T10.009`):** Probing why
+    functions used negative `[[ignores]]` while destructors used positive
+    `^Used` surfaced overlap/erasure failures (`Work(^x, ^x)`,
+    `GenericPair(T, ^A)`) and unified both onto positive `[[uses(x, ^U)]]` +
+    `^Used`/`^TotalUsed`. Pairing a pre-propagation Step 4 rule-sketch attack
+    (catching `const ^self.any` dropping `shared ^Q` on `Core.Arc`, internal
+    sibling pointers, and splitting multi-element container teardown into Layer
+    2 Gap `#80`) with a post-propagation Step 6 diff review (catching an
+    Invariant 1 place-set-dependent `Core.Optional` niche rule, a pointer-target
+    sibling-pointer exit hole, member-wise `Core.IsUnformed` gaps, and 4
+    `test_cases.md` bugs) let every fix fold cleanly into its introducing commit
+    in a 5-commit stack (`lmswmops..xuzooqrz`) with zero trailing fixup commits.
 
 ### Recurring agent failure modes
 
@@ -382,6 +396,16 @@ explicit request) using
 -   **Skipping `jj status` before `jj new` (`T8.010`):** Calling `jj new`
     without re-checking `@` after a user turn created an empty `rzzswylk`
     commit under `svopvnpq` despite `jj_review.md`.
+-   **Unexplained mechanism details and Invariant 1 / test-case slips in
+    first-pass propagation (`T10.002`, `T10.009`):** Presenting `^Used` /
+    `^TotalUsed` without first spelling out surface exposure, defaults, and
+    alignment with `[[ignores]]` took 4 clarification turns; and a conditional
+    `"unless ^A <= TotalUsed"` niche exception violated Invariant 1
+    (place-set-dependent runtime layout), while `test_cases.md` initially
+    included a reserved `self` parameter in a free function, an invariant
+    `Core.Box` deduction mismatch, an early `Core.DerefPrimitive` failure on an
+    invalidated selector, and a non-discriminating overwrite test until Step 6
+    diff review caught them.
 
 ### Room for improvement
 
@@ -484,3 +508,4 @@ index compact:
 -   [Trajectory 7: Gap `#14` (`const` half), `safety_35` Q2, `exttype` / `require forall`, and `P6a`/`P6b`/`P11c` split (`2026-12-27`)](trajectories/trajectory_7.md)
 -   [Trajectory 8: Gap `#52` local flow-sensitivity, lost-decisions audit, and post-`P13` variance deferral (`2026-12-27`)](trajectories/trajectory_8.md)
 -   [Trajectory 9: Gap `#75` Option 2 decision and Gap `#64` `^Used` analysis (`2026-12-27`)](trajectories/trajectory_9.md)
+-   [Trajectory 10: Gap `#64` unification (`[[uses]]` + `^Used` + `Core.Box` Option B) and Layer 2 Gap `#80` (`2026-12-27`)](trajectories/trajectory_10.md)
