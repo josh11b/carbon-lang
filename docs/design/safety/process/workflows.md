@@ -459,7 +459,7 @@ approaches, and partial solutions are landed or persisted in docs, `gaps/`, or
 ### End-of-conversation routine
 
 When concluding a substantive session before starting a new conversation, run
-these four steps in order:
+these five steps in order:
 
 1.  **Reflect on the session:** Briefly review concrete failures, adversarial
     review findings, and workflow friction from the session (grounded in actual
@@ -477,7 +477,14 @@ these four steps in order:
 4.  **Draft the next-session kickoff prompt:** Provide a concise,
     self-contained copy-paste prompt grounded in the exact current `jj` state,
     files to read, and next open scope (including any unresolved approaches or
-    explicit deferrals).
+    explicit deferrals). Deliver it immediately alongside the Step 5 command so
+    the human can start the next session without waiting for the report.
+5.  **Print the progress report automatically:** Without waiting for another
+    user prompt, run read-only
+    `python3 docs/design/safety/process/progress_report.py` (with network access
+    for read-only `gh` queries; fall back to `--offline` if `gh` fails rather
+    than blocking or retrying in a loop) and print the report. Keep Step 5
+    strictly read-only so `@` stays empty after Step 3's `"checkpoint"` commit.
 
 ### Trajectory log update steps
 
