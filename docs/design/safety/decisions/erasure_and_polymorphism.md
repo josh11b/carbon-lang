@@ -801,11 +801,16 @@ interfaces:
 2.  **`Core.Destroy` family (`#7362`-aligned):**
     -   _Option 2A (adopted):_ Two-tier associated `Core.Effect`:
         `Core.DestroyPrimitive` (`default Effect(^self) <= unknown = ()`) +
-        `Core.SubobjectDestroy` (synthesizing subobject effect union and
-        ignored-set intersection) -> `TotalEffect(^self)` composed on
-        `unsafe fn Core.StaticDestroy`, paired with type-level named constraint
-        `Core.Destroy` (`TotalEffect(^self) <= invalidate(^self.owned.any)`) and
-        matching `Core.DynamicDestroyPrimitive` / `Core.DynamicDestroy`.
+        `Core.SubobjectDestroy` (synthesizing subobject effect union and, as
+        originally sketched, ignored-set intersection -- superseded on
+        `2026-12-27` under Gap `#64` by monotonic `^SubobjectUsed` / `^Used` /
+        `^TotalUsed` validity-set union with `Core.TrivialDestroy` pinning
+        `.^TotalUsed = ^none`; see
+        [decisions/safety_effects.md#assignment-overwrite-contracts-and-operations-on-invalidated-pointers](safety_effects.md#assignment-overwrite-contracts-and-operations-on-invalidated-pointers))
+        -> `TotalEffect(^self)` composed on `unsafe fn Core.StaticDestroy`,
+        paired with type-level named constraint `Core.Destroy`
+        (`TotalEffect(^self) <= invalidate(^self.owned.any)`) and matching
+        `Core.DynamicDestroyPrimitive` / `Core.DynamicDestroy`.
         -   **Pluses:** Everyday checked generics that create or destroy local
             or temporary `T` values (such as `SumThree`, `CopyAndDrop`, and
             `Core.Iterate`) stay boilerplate-free under `[T: Core.Destroy]`
@@ -906,7 +911,11 @@ Adopted **1B, 2A, 3A, 4, and 5** on `2026-12-24` (`josh11b`):
         bound covering all derived overrides (`Derived.TotalEffect <=
         Base.DynamicDestroyPrimitive.TotalEffect`), defaulting to
         `invalidate(^self.owned.any)` with concrete opt-in syntax for wider
-        bounds (such as `unknown`) left open alongside Gap `#57`.
+        bounds (such as `unknown`) left open alongside Gap `#57`. Under the
+        `2026-12-27` Gap `#64` decision, `Core.DynamicDestroyPrimitive` adds a
+        matching upper-bounded `let ^TotalUsed validity;`
+        (`Derived.TotalUsed <= Base.TotalUsed`, defaulting to full validity of
+        `self`).
 
 -   **Soundness hole in `Core.Destroy` local-temporary suppression with
     `unsafe owned` `abstract ^Q` (`2026-12-24`, tracked in Gap `#79`):**

@@ -515,13 +515,24 @@ the source units:
     `Core.Box(U, DefaultBoxDeallocate)` rather than custom arena-backed boxes,
     because leaking an arena-backed `Core.Box` lets `arena.Reset()` reclaim the
     backing storage while `^unsafe` claims the pointer is never invalidated.
--   **`BoxDeallocate.Op` safety and arena `^Elt` linkage:**
-    [single_ownership.md](../single_ownership.md#arenas) and
+-   **`BoxDeallocate.Op` safety, Option B `dealloc` field, and arena `^Elt`
+    linkage:** [single_ownership.md](../single_ownership.md#arenas) and
     [library_examples.md](../library_examples.md#corebox) mark
     `BoxDeallocate.Op` as `unsafe fn` with `invalidate(^p->any)` (whereas
     `safety_39` left `Op` safe with no `invalidate`), and add an open question
     on linking an arena-backed `Core.Box`'s `^Elt` to the arena's `^Elts` when
-    the box never runs its destructor.
+    the box never runs its destructor. Under the `2026-12-27` Gap `#64`
+    decision (`josh11b`, Option B; see
+    [decisions/safety_effects.md#assignment-overwrite-contracts-and-operations-on-invalidated-pointers](safety_effects.md#assignment-overwrite-contracts-and-operations-on-invalidated-pointers)),
+    `Core.Box(T, Dealloc)` stores `private var dealloc: Dealloc;` (with public
+    `alias ^Deallocator = ^dealloc;`), `BoxDeallocate` requires
+    `Core.Move & Core.TrivialDestroy` with instance-level
+    `default let ^Used validity = ^self.any;`, and
+    `BoxDeallocate.Op(self, p: T*)` takes
+    `[[uses(self, ^Used)]] [[uses(*p, ^p->(Core.DestroyPrimitive.TotalUsed))]]`
+    (keeping zero-size empty deallocators zero-overhead while supporting
+    stateful deallocators and ensuring `T`'s destruction cannot invalidate
+    `dealloc`'s subobject teardown).
 
 ## Non-intrusive versus intrusive reference counting
 

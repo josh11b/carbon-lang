@@ -397,10 +397,13 @@ separately decided in `safety_39`:
 
 ## Assignment overwrite contracts and operations on invalidated pointers
 
--   **Status:** open _(default is no method calls on a parameter with an
-    invalidated place parameter; reusing `unused` on `self` was rejected on
-    2026-10-22; individual methods will definitely have a way to opt in, while
-    what that mechanism looks like remains open)_
+-   **Status:** decided _(2026-12-27, `josh11b`: unified positive
+    `[[uses(x, ^U)]]` + orthogonal whole-object `[[overwrites(x)]]` +
+    monotonic qualifier-agnostic `^Used`/`^SubobjectUsed`/`^TotalUsed`
+    validity sets on destruction and `Core.IsUnformed`, plus `Core.Box`
+    `private var dealloc: Dealloc;` with instance-level `BoxDeallocate.Used`;
+    final surface syntax for `[[uses]]`, `[[overwrites]]`, and
+    `let ^Used validity;` remains provisional)_
 -   **Units:** [safety_30](../units/safety_30_points-to_and_aliasing.md),
     [safety_39](../units/safety_39_ownership.md),
     [safety_40](../units/safety_40_catalog.md),
@@ -506,37 +509,150 @@ the
         destruction (such as `class C { var p: i32*; var b: Box(i32); }`),
         calling `C`'s destructor to make `C` unformed is unsafe because the
         destructor could use the invalidated pointer field (`2025-12-08`).
+9.  **Unified positive `[[uses(x, ^U)]]` + orthogonal whole-object
+    `[[overwrites(x)]]` + monotonic qualifier-agnostic `^Used`/`^TotalUsed`
+    validity sets, with `Core.Box` `private var dealloc: Dealloc;`
+    (`2026-12-27`, adopted)**
+    -   Replaces negative `[[ignores]]` and two-argument
+        `[[overwrites(^self, ^A)]]` with one positive validity-set concept
+        (`[[uses(x, ^U)]]` checked by entry invalidation, plus orthogonal
+        whole-object `[[overwrites(x)]]` on mutable `ref x`). Destruction
+        (`Core.DestroyPrimitive`, `Core.SubobjectDestroy`,
+        `Core.DynamicDestroyPrimitive`) and `Core.IsUnformed` parameterize
+        `[[uses]]` with monotonic qualifier-agnostic `^Used` / `^SubobjectUsed`
+        / `^TotalUsed` validity sets (defaulting custom `Op`s to full validity
+        `^self.any` and compiler-generated `"no_op"` `impl`s, built-in `^A T*`,
+        and `Core.TrivialDestroy` to `^none`).
+    -   **Pluses:** One unified positive developer mechanism across ordinary
+        functions, generic containers, and destructors (rather than splitting
+        negative `[[ignores]]` for functions from positive `^Used` for
+        destructors); sound under overlapping parameters
+        (`Work(^C, ^S) [[may_overlap(^C, ^S)]]` instantiated with
+        `Work(^x, ^x)`), erased generic type parameters (`GenericPair(T, ^A)`),
+        and multi-field composition (`Split(^A, ^B)` without requiring a
+        place-set universe complement); handles partial invalidation cleanly
+        (unlike `Core.MaybeInvalid(T)`).
+    -   **Minuses:** Adds a qualifier-agnostic validity-set kind
+        (`let ^Used validity;`, provisional spelling) and requires containers
+        with custom `DestroyPrimitive.Op` to forward element `TotalUsed`.
+    -   **Sub-options weighed on `2026-12-27`:**
+        -   _Provide both `[[uses]]` and `[[ignores]]` (rejected):_ Keeping
+            negative `[[ignores]]` alongside `[[uses]]` re-introduces soundness
+            hazards on overlapping place sets (`Work(^x, ^x)`), erased type
+            parameters (`GenericPair(T, ^A)`), and multi-field destructor
+            composition without adding expressivity over positive `[[uses]]`.
+        -   _`Core.Box` / `BoxDeallocate` Option A (static type-level
+            `BoxDeallocate.Used` with stateless `Dealloc.Op(p: T*)`, rejected)
+            versus Option B (`private var dealloc: Dealloc;` with instance
+            method `BoxDeallocate.Op(self, p: T*)` and instance-level
+            `default let ^Used validity = ^self.any;`, adopted):_ Option B
+            reuses standard instance-relative `^Used` and supports stateful
+            deallocators without making zero-size empty fields
+            (`DefaultBoxDeallocate`, `Deallocator(^Elts)`) require unique
+            addresses or enlarge `Core.Box`.
 
 ### Decision and rationale
 
 On
 [2026-10-22](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.agbavytkv95s#heading=h.9eptfv44ad5),
 reusing `unused` on `self` (option 5) was rejected because `unused` is used to
-silence warnings, leaving **no method calls on invalidated `self`** as the
-default (noting that only unowned references get invalidated, so owners can
-always destroy). There will definitely be a way for individual methods (such as
-destructors or assignment) to opt into being called on a parameter that has a
-place parameter that has been invalidated, while what that looks like (such as
-`[[ignores(^A)]]` and `[[overwrites(^self, ^A)]]` from `safety_30` and
-`safety_40`, an `out` parameter, or `MaybeInvalid(T)`) remains open.
+silence warnings, leaving **no method calls on invalidated `self`** (full
+validity) as the default.
+
+On `2026-12-27` (`josh11b`, resolving Gap `#64`), adopted **option 9**:
+
+-   **Unified positive `[[uses(x, ^U)]]` + `^Used` / `^TotalUsed`:** Rejected
+    `Core.MaybeInvalid(T)` (option 4, which does not handle partial
+    invalidation on multi-pointer aggregates and still needs compositional
+    container teardown), rejected negative `[[ignores]]` (option 2) and keeping
+    both `[[ignores]]` and `[[uses]]`, and unified both ordinary functions and
+    destructors on positive `[[uses(x, ^U)]]` checked by entry invalidation
+    with orthogonal whole-object `[[overwrites(x)]]`, parameterized on
+    `Core.DestroyPrimitive` / `Core.SubobjectDestroy` /
+    `Core.DynamicDestroyPrimitive` and `Core.IsUnformed` by monotonic
+    qualifier-agnostic validity sets `^Used` / `^SubobjectUsed` / `^TotalUsed`
+    (with compiler-generated `"no_op"` `impl`s, built-in `^A T*`, and
+    `Core.TrivialDestroy` automatically binding `^none`, and custom `Op`s
+    defaulting to full validity `^self.any`).
+-   **`Core.Box` Option B (`private var dealloc: Dealloc;`):** Adopted
+    instance-level `BoxDeallocate.Op(self, p: T*)` with a
+    `private var dealloc: Dealloc;` field (and public `alias ^Deallocator =
+    ^dealloc;`) on `Core.Box(T, Dealloc)`, noting that zero-size empty fields
+    should not be required to have unique addresses or enlarge the containing
+    object while also supporting stateful deallocators cleanly.
+
+Final surface syntax for `[[uses(x, ^U)]]`, `[[overwrites(x)]]`, and
+`let ^Used validity;` remains provisional.
 
 ### Agent analysis
 
-Agent reviews (`2026-12-13`) tightened two provisional details in the design
-docs while keeping the underlying mechanism open:
-
--   Narrowed `[[overwrites(^self, ^A)]]` in
-    [temporal_safety.md](../temporal_safety.md#operations-on-objects-with-invalidated-pointers)
-    so a call is permitted only when `^A` is invalidated in `self` (not when
-    another argument such as `rhs` is invalidated) and restores only a singleton
-    `^self` to valid.
--   Added provisional `invalidate(^self.owned.any)` on
-    `Core.AssignWithPrimitive.Op` in
-    [core_interfaces.md](../process/core_interfaces.md#coreimplicitas-and-coreassignwith)
-    (extended-type move-only `var other` assignment and unformed-target dispatch
-    are now settled in [decisions/initialization.md](initialization.md);
-    unordered `invalidate` plus `move` on owning move-assignment stays open in
-    `process/soundness_gaps.md` gap 63).
+-   **Historical provisional tightenings (`2026-12-13`, superseded by
+    `2026-12-27` decision):** Earlier agent reviews narrowed provisional
+    `[[overwrites(^self, ^A)]]` to check `self` independently of `rhs` and
+    restore only singleton `^self`, and added `invalidate(^self.owned.any)` on
+    `Core.AssignWithPrimitive.Op` (extended-type move-only `var other`
+    assignment and unformed-target dispatch were subsequently settled in
+    [decisions/initialization.md](initialization.md); unordered `invalidate`
+    plus `move` on owning move-assignment remains open in Gap `#63`).
+-   **Soundness hardenings incorporated during Gap `#64` specification
+    propagation (`2026-12-27`):** Fresh-context adversarial verification of
+    option 9 surfaced and resolved seven soundness edges:
+    1.  _Entry-invalidation and laundering closure:_ Entry invalidation covers
+        internal sibling pointers (`^self.b.Elt`) alongside external parameters
+        and erased type parameters; normal functions (other than
+        `Core.DestroyPrimitive.Op`) cannot exit leaving any caller-reachable
+        place (a `ref` parameter, a dereferenceable pointer, view, or `Core.Rc`
+        target, an owned subobject thereof, or a global) with a newly
+        invalidated internal sibling pointer; invalidating a sibling
+        target propagates onto live pointers/refs/owners containing that class;
+        `&expr` and `let ref r = expr;` (plus non-narrowing closure captures)
+        are forbidden whenever `Invalidated(expr)` is non-empty; and call-site
+        argument materializations (`Core.Move.Op`, `Core.Copy.Op`,
+        `Core.ImplicitAsPrimitive.Convert`) are checked against their own
+        validity preconditions before passing into `[[uses]]`.
+    2.  _Qualifier-agnostic validity sets and full validity:_ Validity sets
+        carry no `const`/`mutable`/`shared` qualifier (preventing a
+        zero-`unsafe` heap UAF where `const ^self.any` dropped `shared ^Q` on
+        `SharedReader` into `Core.Arc`), and full validity explicitly
+        substitutes both explicit and nested unowned external place sets
+        alongside `^self.any` (clearing Gap `#64` off `P3` Tier 1 risk).
+    3.  _Runtime `poison`-niche boundary:_ Added a `T: Core.TrivialDestroy`
+        `"no_op"` (`^Used = ^none`) arm on `Core.Optional(T)`, forbade
+        `Core.Optional` / multi-alternative sum types unconditionally from
+        packing a discriminant into an unowned pointer niche of any
+        non-trivially-destructible type (preserving place-set-independent
+        layout), and added `default let ^Used validity = ^self.any;` on
+        `Core.IsUnformed` (`^A T*` binds `^A`, synthesized `Core.IsUnformed`
+        unions both `Core.UnformedInvalid.StructT` and
+        `Core.UnformedHarden.StructT`), folding every invoked
+        `Core.IsUnformed.Used` (including recursively across member-wise
+        composites) into unformed-safe destruction validity.
+    4.  _`Core.Box` `dealloc` teardown safety and `BoxDeallocate.Op` pointee
+        scoping:_ Constrained `BoxDeallocate` with
+        `require impls Core.Move & Core.TrivialDestroy;` (preventing
+        `T.TotalEffect` from invalidating `self.dealloc`'s subobject teardown),
+        and scoped `BoxDeallocate.Op`'s pointee precondition as
+        `[[uses(*p, ^p->(Core.DestroyPrimitive.TotalUsed))]]` (keeping `p`
+        valid to dereference while supporting self-referential `T` whose
+        internal pointer starts invalidated).
+    5.  _Whole-object `[[overwrites(x)]]` and flow-sensitive replacement:_
+        Requires every subobject of `x` valid on normal exit, clears all of
+        `Invalidated(arg)` on singleton `^arg` (handling pointer-to-pointer
+        restoration and overlapping fields), and replaces a flow-sensitive
+        local's place set only when `^arg` is a singleton disjoint from all
+        other writable parameters in the call.
+    6.  _`Core.DestroyPrimitive.Op` exit check:_ For every field or base `f`,
+        checks only invalidations _newly added to `Invalidated(f)` during `Op`_
+        against `f`'s `TotalUsed` (avoiding both contradiction when
+        `^Used < ^SubobjectUsed` and false rejection when `Op` clears an owned
+        field such as `self.items.Clear()`).
+    7.  _Pre-existing multi-element container/array teardown UAF logged as Gap
+        `#80`:_ Adversarial review also surfaced that `Core.Buf`,
+        `Core.HeapArray`, `RingBuffer`, `Core.Map`, `Core.Set`, and
+        `array(T, 2)` allow `T.TotalEffect` of one element to invalidate a
+        sibling element's `TotalUsed` mid-teardown; logged separately as Layer
+        2 Gap `#80` rather than adding an unratified container constraint under
+        Gap `#64`.
 
 ## Alternative return paths, error returns, and per-branch effects
 

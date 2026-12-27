@@ -259,7 +259,8 @@ coupled consequences:
     `Core.MaybeUnformed(T) as Core.AssignWithPrimitive(U)` to
     `T as Core.AssignToUnformedWithPrimitive(U)` inside a `final match_first`
     block in `Core` (prioritizing `Core.MaybeUnformed(^A T*)` with
-    `[[overwrites(^self, ^A)]]` ahead of the general blanket, without adding
+    `[[uses(self, ^none)]] [[overwrites(self)]]` ahead of the general blanket,
+    without adding
     `init(^self)`, and excluding `Core.AssignWithPrimitive` / `Core.AssignWith`
     from restrictive-to-uncertain two-type `impl` lookup to prevent `#5337`
     `final impl` lookup cycles), and marking
@@ -915,7 +916,9 @@ soundness and checked-generics refinements folded into
     [erasure_and_polymorphism.md#standard-core-interface-safety-design-coreextreturn-associated-coreeffect-and-two-tier-constraints](erasure_and_polymorphism.md#standard-core-interface-safety-design-coreextreturn-associated-coreeffect-and-two-tier-constraints));
     `Core.AssignDefaultOrUnformedWith` applies strictly to
     _uninitialized_ places (never moved-from places); and `^A T*` gets
-    dedicated `[[overwrites(^self, ^A)]]` arms with `^B <= ^A` across all three
+    dedicated `[[uses(self, ^none)]] [[overwrites(self)]]` arms (originally
+    spelled `[[overwrites(^self, ^A)]]` prior to the `2026-12-27` Gap `#64`
+    unification) with `^B <= ^A` across all three
     assignment interfaces plus the first arm of `Core`'s `final match_first`
     forwarding `Core.MaybeUnformed` block on `Core.AssignWithPrimitive`.
 -   **Member-wise composite `AssignUnformedWith` guards:** Eligible composites
