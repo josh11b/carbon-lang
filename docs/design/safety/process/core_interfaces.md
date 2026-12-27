@@ -51,26 +51,37 @@ for which interface names and annotations are provisional.
 
 `*` and `->` lower to `Core.DerefPrimitive`, an extended-type interface whose
 associated output `ResultExtReturn: Core.ExtReturn` unifies value `self` versus
-`const ref self` receivers, place sets, always-const/const-preserving and
-`shared` qualifiers, and safety effects (such as C++ `operator*` carrying
+const-preserving `ref self` receivers, place sets, always-const/const-preserving
+and `shared` qualifiers, and safety effects (such as C++ `operator*` carrying
 `unknown`). Existing
 [dereferencing customization](/docs/design/values.md#dereferencing-customization)
 still sketches a stale `interface Pointer` (while
 `core/prelude/operators/deref.carbon` defines `Core.CppUnsafeDeref`), and
 pending proposal `#5389` did not migrate `Core.Deref` onto `Core.ExtType`. A
 dedicated non-safety `Deref` proposal after `#5389` introduces
-`Core.DerefPrimitive` (on `ResultExtType: Core.ExtType`), `Core.Deref`, and
-`Core.IndirectDeref` in `/docs/design/values.md` and
-`/docs/design/expressions/pointer_operators.md`, after which safety proposals
-add place sets and qualifiers (`P3` / `P17`) and upgrade `ResultExtType` to
-`ResultExtReturn: Core.ExtReturn` (`P11b`; see
+`Core.DerefPrimitive` (on `ResultExtType: Core.ExtType`) and `Core.Deref`
+(`val Self`, pointer-like dereferencing) in `/docs/design/values.md` and
+`/docs/design/expressions/pointer_operators.md`, after which `P11c` lands place
+sets, const-preservation, and `Core.ConstDeref` directly on `P11b`'s
+`ResultExtReturn: Core.ExtReturn` (with `P17` adding `shared`; see
 [non_safety_proposals.md](non_safety_proposals.md#prerequisites-to-the-safety-dag)).
-The `Core.Deref` and `Core.IndirectDeref` named constraints pin
-`ResultExtReturn` to effect-free `Core.ExtType` (single owners such as
-[`Core.Box`](../library_examples.md#corebox) return `^Elt ref T` preserving
-`self`'s qualifier; multiple owners return `^Q ref T` on
-[`Core.Rc`](../library_examples.md#corerc) or `shared ^Q ref T` on
-[`Core.Arc`](../library_examples.md#corearc)). Built-in `^A T*` keeps `^A` safe
+
+`Core.Deref` (mutable target) and `Core.ConstDeref` (always-const target) are
+`val Self` named constraints for pointer-like types (built-in `^A T*`,
+[`Core.Rc`](../library_examples.md#corerc), and custom smart pointers) that pin
+`ResultExtReturn` to effect-free `Core.ExtType`. Because `let ^Target` is
+declared outside `require forall [^S const of Self]`, `^Target` is a type-level
+(non-`^self`-dependent) associated place set disjoint from `^self` and
+single-owned `^self.owned`, bounded by `Self`'s external place sets and
+`Core.Rc`-style `unsafe owned` place sets, and deduced to the exact minimal
+place set of `ResultExtReturn`. Single owners such as
+[`Core.Box`](../library_examples.md#corebox) implement `Core.DerefPrimitive`
+directly with one const-preserving `ref` `impl` (`-> ^S.Elt ref T`) and one
+`val` `impl` (`-> ^S.Elt val T`), keeping a single `ref` `impl` for `P17`
+`shared` while leaving an optional `ref Self` deref named constraint to future
+work; [`Core.Arc`](../library_examples.md#corearc) implements
+`Core.DerefPrimitive` directly returning `shared ^Q ref T` (failing non-`shared`
+`Core.Deref` and `Core.ConstDeref`). Built-in `^A T*` keeps `^A` safe
 (non-`maybe_unsafe`) on `Core.DerefPrimitive` so dereferencing `^unsafe T*`
 requires `unsafe`.
 
@@ -80,26 +91,32 @@ interface Core.DerefPrimitive(implicit_into anchor Self: Core.ExtType) {
   fn Op(fwd self: Self) -> fwd ResultExtReturn;
 }
 
-// Named constraints pin `ResultExtReturn` to effect-free `Core.ExtType`
-// (must still generalize receiver qualifiers on `Core.Deref` and return
-// place sets / qualifiers per Gaps #14 and #66):
+// Type-level `let ^Target` (declared outside `require forall [^S const of
+// Self]`) is non-`^self`-dependent and deduced to the exact minimal place set
+// of `ResultExtReturn`. `Core.Deref` requires a mutable non-`shared` target;
+// `Core.ConstDeref` accepts any non-`shared` target as always-const.
 constraint Core.Deref {
   let Result: type;
-  require exttype(ref Self) impls Core.DerefPrimitive
-      where .ResultExtReturn = exttype(ref Result);
-  alias Op = Core.RefSelf(Core.DerefPrimitive).Op;
-}
-
-constraint Core.IndirectDeref {
-  let Result: type;
-  require exttype(val Self) impls Core.DerefPrimitive
-      where .ResultExtReturn = exttype(ref Result);
+  let ^Target mutable of Result;
+  require forall [^S const of Self]
+      exttype(^S val Self) impls Core.DerefPrimitive
+      where .ResultExtReturn = exttype(^Target ref Result);
   alias Op = Core.ValSelf(Core.DerefPrimitive).Op;
 }
 
-// Built-in pointer dereference (`^A` stays non-`maybe_unsafe` so dereferencing
-// `^unsafe T*` requires `unsafe`; `shared` pointer generalization is tracked
-// in Gaps #14 and #66):
+constraint Core.ConstDeref {
+  let Result: type;
+  let ^Target const of Result;
+  require forall [^S const of Self]
+      exttype(^S val Self) impls Core.DerefPrimitive
+      where .ResultExtReturn = exttype(^Target ref Result);
+  alias Op = Core.ValSelf(Core.DerefPrimitive).Op;
+}
+
+// Built-in pointer dereference (`^A T*` has a copying `value_rep`, so
+// `exttype(^S val ^A T*)` collapses to `exttype(val ^A T*)`; `^A` stays
+// non-`maybe_unsafe` so dereferencing `^unsafe T*` requires `unsafe`; `shared`
+// pointer generalization is tracked in Gaps #14 and #66):
 final impl forall [^A, T: type]
     exttype(val ^A T*) as Core.DerefPrimitive
     where .ResultExtReturn = exttype(^A ref T) {
@@ -111,32 +128,46 @@ final impl forall [^A, T: type]
 
 Subscripting `a[i]` lowers to `Core.IndexWithPrimitive(implicit_into anchor
 Self: Core.ExtType, implicit_into Subscript: Core.ExtType)` outputting
-`let implicit_from ResultExtReturn: Core.ExtReturn;` (upgrading `#5389`'s
-`ResultExtType: Core.ExtType` to `Core.ExtReturn` so effectful indexing such as
-C++ `std::map::operator[]` carrying `unknown` is supported while pure
-`Core.ExtType` embeds effect-free). Owners such as `Core.Buf`,
-`Core.HeapArray`, and `Core.Array` implement `Core.IndexValWith` (`At(self, i)
--> ^Elts val T`) and `Core.IndexRefWith` (provisional const-preserving
-`Ref(const ref self, i) -> ^Elts ref T`), together satisfying the
-`Core.IndexWith` named constraint, while non-owning views such as `Core.Str`,
-`Core.Slice`, and `Core.View` implement `Core.IndirectIndexWith` (`Ref(self, i)
--> ^Elt ref T`, supplying `Core.IndexValWith`, `Core.IndexRefWith`, and
-`Core.IndexWith` through interface variance). Each named constraint pins
-`.ResultExtReturn` to effect-free `exttype(`...`)` with no separate
-`.Effect = ()` clause. Note that `#5389`'s `IndexRefWith` hardcodes mutable,
-non-`shared` `ref` on both input (`require exttype(ref Self)`) and output
-(`where .ResultExtType = exttype(ref ElementType)`), `IndirectIndexWith`
-hardcodes mutable, non-`shared` `where .ResultExtType = exttype(ref
-ElementType)`, and `IndexValWith` hardcodes unannotated `exttype(val
-ElementType)` without place sets; safety generalizes both receiver qualifiers
-and return place sets / qualifiers so `const`, `shared`, and element place sets
-are preserved rather than stripped (Gaps `#14` and `#66`).
+`let implicit_from ResultExtReturn: Core.ExtReturn;` (landed directly on
+`P11b`'s `ResultExtReturn` in `P11c` so effectful indexing such as C++
+`std::map::operator[]` carrying `unknown` is supported while pure `Core.ExtType`
+embeds effect-free). Standard library owners (`Core.Buf`, `Core.HeapArray`,
+`Core.Array`) implement `Core.IndexWithPrimitive` directly with one
+const-preserving `ref` `impl` (`-> ^S.Elts ref T`) and one `val` `impl`
+(`-> ^S.Elts val T`) -- preserving exact `^S.Elts` on concrete calls and a
+single `ref` `impl` for `P17` `shared` -- while non-owning views (`Core.Str`,
+`Core.Slice`, `Core.View`, all copying shallowly) implement
+`exttype(val Self) as Core.IndexWithPrimitive` returning `exttype(^Elt ref T)`.
+
+Each named constraint pins `.ResultExtReturn` to effect-free `exttype(`...`)`
+with no separate `.Effect = ()` clause and quantifies erased place sets with
+`require forall` (so non-copying receivers and subscripts work uniformly under
+`exttype(val T) == exttype(^none val T)`):
+
+-   **`Core.IndexValWith(SubscriptType)`:** Read-only generic indexing
+    (including non-copying elements with zero copy) returning `^S.any val
+    ElementType`. Satisfied by owners (`Core.Buf`, `Core.HeapArray`,
+    `Core.Array`), mutable views (`Core.Slice(^m T)`), read-only views
+    (`Core.Str`, `Core.View`, `Core.Slice(const ^e T)`), and computed copying
+    ranges (`Range` returning `val i32`), while rejecting computed non-copying
+    `var Big` returns that would dangle.
+-   **`Core.IndexRefWith(SubscriptType)`:** Const-preserving reference indexing
+    (`forall [^S of Self]`) returning `^S.any ref ElementType` (undergoing
+    erased-external substitution when matching concrete views such as
+    `Core.Slice(^m T)`). Because `^S` ranges over mutable receivers,
+    always-const views (`Core.Str`, `Core.View`, `Core.Slice(const ^e T)`) fail
+    `Core.IndexRefWith` (and therefore `Core.IndexWith`) and use
+    `Core.IndexValWith` for read-only generic indexing.
+-   **`Core.IndexWith(SubscriptType)`:** Conjunctive `match_first` requiring
+    **both** `Core.IndexRefWith` and `Core.IndexValWith` (prioritizing
+    `Core.IndexRefWith` inside generic bodies when `self` is a reference, with
+    zero typecheck-pass `impl` specialization on `const`).
+-   **`Core.IndirectIndexWith(SubscriptType)`:** Mutable view indexing with a
+    type-level (non-`^self`-dependent) `let ^Elts mutable of ElementType;`
+    declared outside `require forall` (disjoint from `^self` and single-owned
+    `^self.owned`).
 
 ```carbon
-// Extended-type indexing primitive outputting `Core.ExtReturn` (named
-// constraints pin effect-free `exttype(...)` and must still generalize receiver
-// qualifiers on `IndexRefWith` and return place sets / qualifiers per Gaps #14
-// and #66):
 interface Core.IndexWithPrimitive(
     implicit_into anchor Self: Core.ExtType,
     implicit_into Subscript: Core.ExtType) {
@@ -146,22 +177,23 @@ interface Core.IndexWithPrimitive(
 
 constraint Core.IndexValWith(SubscriptType: type) {
   let ElementType: type;
-  require exttype(val Self) impls
-      Core.IndexWithPrimitive(exttype(val SubscriptType))
-      where .ResultExtReturn = exttype(val ElementType);
-  alias At = Core.ValSelf(Core.IndexWithPrimitive(
-      exttype(val SubscriptType))).Op;
+  require forall [^S const of Self, ^I const of SubscriptType]
+      exttype(^S val Self) impls
+          Core.IndexWithPrimitive(exttype(^I val SubscriptType))
+      where .ResultExtReturn = exttype(^S.any val ElementType);
 }
 
 constraint Core.IndexRefWith(SubscriptType: type) {
   let ElementType: type;
-  require exttype(ref Self) impls
-      Core.IndexWithPrimitive(exttype(val SubscriptType))
-      where .ResultExtReturn = exttype(ref ElementType);
-  alias Ref = Core.RefSelf(Core.IndexWithPrimitive(
-      exttype(val SubscriptType))).Op;
+  require forall [^S of Self, ^I const of SubscriptType]
+      exttype(^S ref Self) impls
+          Core.IndexWithPrimitive(exttype(^I val SubscriptType))
+      where .ResultExtReturn = exttype(^S.any ref ElementType);
 }
 
+// Conjunctive `match_first` in named constraints (pending proposal `#5389`):
+// requires both `Core.IndexRefWith` and `Core.IndexValWith`, prioritizing
+// `Core.IndexRefWith` on reference expressions inside generic bodies.
 constraint Core.IndexWith(SubscriptType: type) {
   let ElementType: type;
   match_first {
@@ -174,11 +206,11 @@ constraint Core.IndexWith(SubscriptType: type) {
 
 constraint Core.IndirectIndexWith(SubscriptType: type) {
   let ElementType: type;
-  require exttype(val Self) impls
-      Core.IndexWithPrimitive(exttype(val SubscriptType))
-      where .ResultExtReturn = exttype(ref ElementType);
-  alias Ref = Core.ValSelf(Core.IndexWithPrimitive(
-      exttype(val SubscriptType))).Op;
+  let ^Elts mutable of ElementType;
+  require forall [^S const of Self, ^I const of SubscriptType]
+      exttype(^S val Self) impls
+          Core.IndexWithPrimitive(exttype(^I val SubscriptType))
+      where .ResultExtReturn = exttype(^Elts ref ElementType);
 }
 ```
 
@@ -474,7 +506,8 @@ place sets (see
 // Extended-type conversion interface (`ResultExtReturn` is constrained to a
 // single-branch return with `.type = Dest`, carrying category, place sets, and
 // safety effects -- with `^self`/`^return` binding coupled to Gap #55;
-// `Core.ImplicitAs(Dest)` pins `exttype(val Self) -> exttype(var Dest)`
+// `Core.ImplicitAs(Dest)` quantifies `require forall [^S const of Self]` over
+// `exttype(^S val Self)` and pins `.ResultExtReturn = exttype(var Dest)`
 // effect-free):
 interface Core.ImplicitAsPrimitive(implicit_into Self: Core.ExtType,
                                    Dest: type) {
@@ -482,16 +515,17 @@ interface Core.ImplicitAsPrimitive(implicit_into Self: Core.ExtType,
   fn Convert(fwd self: Self) -> fwd ResultExtReturn;
 }
 
-// Extended-type simple assignment (`Core.AssignWith(U)` constrains
-// `exttype(val U)` and bounds `.Effect <= invalidate(^self.owned.any)`;
-// move-only `var other` uses `exttype(var U)`):
+// Extended-type simple assignment (`Core.AssignWith(U)` quantifies `^U const
+// of U` for non-copying `val` inputs and bounds `.Effect <=
+// invalidate(^self.owned.any)`; move-only `var other` uses `exttype(var U)`):
 interface Core.AssignWithPrimitive(implicit_into U: Core.ExtType) {
   default let implicit_from Effect(^self of Self, ^other of U.type): Core.Effect
       <= unknown = invalidate(^self.owned.any);
   fn Op(ref self: Self, fwd other: U) effect(Effect(^self, ^other));
 }
 constraint Core.AssignWith(U: type) {
-  extend require impls Core.AssignWithPrimitive(exttype(val U))
+  extend require forall [^U const of U]
+      impls Core.AssignWithPrimitive(exttype(^U val U))
       where .Effect(^self, ^other) <= invalidate(^self.owned.any);
 }
 
@@ -510,7 +544,8 @@ interface Core.AssignUnformedWithPrimitive(implicit_into U: Core.ExtType) {
       init(^self) effect(Effect(^self, ^other));
 }
 constraint Core.AssignUnformedWith(U: type) {
-  extend require impls Core.AssignUnformedWithPrimitive(exttype(val U))
+  extend require forall [^U const of U]
+      impls Core.AssignUnformedWithPrimitive(exttype(^U val U))
       where .Effect(^self, ^other) <= invalidate(^self.Elt.owned.any);
 }
 constraint Core.AssignUnformed {
@@ -534,7 +569,8 @@ interface Core.AssignToUnformedWithPrimitive(implicit_into U: Core.ExtType) {
       init(^self) effect(Effect(^self, ^other));
 }
 constraint Core.AssignToUnformedWith(U: type) {
-  extend require impls Core.AssignToUnformedWithPrimitive(exttype(val U))
+  extend require forall [^U const of U]
+      impls Core.AssignToUnformedWithPrimitive(exttype(^U val U))
       where .Effect(^self, ^other) <= invalidate(^self.Elt.owned.any);
 }
 
@@ -552,8 +588,8 @@ interface Core.AssignDefaultOrUnformedWithPrimitive(
       init(^self) effect(Effect(^self, ^other));
 }
 constraint Core.AssignDefaultOrUnformedWith(U: type) {
-  extend require impls
-      Core.AssignDefaultOrUnformedWithPrimitive(exttype(val U))
+  extend require forall [^U const of U]
+      impls Core.AssignDefaultOrUnformedWithPrimitive(exttype(^U val U))
       where .Effect(^self, ^other) <= invalidate(^self.owned.any);
 }
 
@@ -676,8 +712,10 @@ each group extends that two-tier split to safety effects:
     constraints `Core.Negate`, `Core.AddWith` through `Core.ModWith`,
     `Core.BitComplement`, and `Core.BitAndWith` through `Core.RightShiftWith`
     (plus `Core.Add` through `Core.Mod` and `Core.BitAnd` through
-    `Core.RightShift`) pin `exttype(val Self)`, `exttype(val U)`, and
-    `.ResultExtReturn = exttype(var Result)` (effect-free).
+    `Core.RightShift`) quantify `require forall [^S const of Self, ^U const of
+    U]` over `exttype(^S val Self)` and `exttype(^U val U)` (collapsing to
+    `exttype(val` ...`)` for copying operands) and pin `.ResultExtReturn =
+    exttype(var Result)` (effect-free).
 -   **Comparison operators (associated `Core.Effect`)**
     ([comparison extensibility](/docs/design/expressions/comparison_operators.md#extensibility)):
     Multi-method `Core.EqWithPrimitive` (`Equal`, `NotEqual`) and
@@ -687,14 +725,18 @@ each group extends that two-tier split to safety effects:
     `default let implicit_from Effect(^self of Self.type, ^other of U.type):
     Core.Effect <= unknown = ();` per interface (supporting C++ `operator==`/`<`
     carrying `unknown`). Named constraints `Core.EqWith`, `Core.Eq`,
-    `Core.OrderedWith`, and `Core.Ordered` pin `.Effect(^self, ^other) = ()`.
+    `Core.OrderedWith`, and `Core.Ordered` quantify
+    `require forall [^S const of Self, ^U const of U]` over
+    `exttype(^S val Self)` and `exttype(^U val U)` and pin
+    `.Effect(^self, ^other) = ()`.
 -   **Compound-assignment, increment, and decrement operators (associated
     `Core.Effect`)**
     ([assignment extensibility](/docs/design/assignment.md#extensibility)):
     `Core.AddAssignWithPrimitive` through `Core.RightShiftAssignWithPrimitive`
     keep `(ref self, fwd other: U)` (`implicit_into U: Core.ExtType`) and add
     `default let implicit_from Effect(^self of Self, ^other of U.type):
-    Core.Effect <= unknown = invalidate(^self.owned.any);`, bounded
+    Core.Effect <= unknown = invalidate(^self.owned.any);`, quantified with
+    `require forall [^U const of U]` over `exttype(^U val U)` and bounded
     `<= invalidate(^self.owned.any)` on `Core.AddAssignWith` through
     `Core.RightShiftAssignWith` and their single-type constraints. The
     [default compound-assignment blanket](/docs/design/assignment.md#defaults)
@@ -714,9 +756,9 @@ each group extends that two-tier split to safety effects:
 
 | Interface group | `*Primitive` tier | Named constraint tier |
 | :--- | :--- | :--- |
-| `Core.Call`, `Core.Deref` / `Core.IndirectDeref`, `Core.IndexWith` / `Core.IndirectIndexWith`, conversions (`ImplicitAs`/`As`/`UnsafeAs`), arithmetic (6), bitwise/shift (6) | `Core.ExtType` inputs + `ResultExtReturn: Core.ExtReturn` | Pin `.ResultExtReturn = exttype(`...`)` (effect-free) |
-| `Core.EqWith`, `Core.OrderedWith` | `Core.ExtType` inputs + `default Effect <= unknown = ()` | Pin `.Effect = ()` |
-| `Core.AssignWith`, unformed assignment (3), compound assignment (10) | `Core.ExtType` `U` + `default Effect <= unknown = invalidate(^self.owned.any)` (or `invalidate(^self.Elt.owned.any)` on `AssignUnformedWithPrimitive` / `AssignToUnformedWithPrimitive`; fixed `init(^self)` on unformed) | Bound `.Effect <= invalidate(^self.owned.any)` (or `invalidate(^self.Elt.owned.any)`) |
+| `Core.Call`, `Core.Deref` / `Core.ConstDeref`, `Core.IndexWith` / `Core.IndirectIndexWith`, conversions (`ImplicitAs`/`As`/`UnsafeAs`), arithmetic (6), bitwise/shift (6) | `Core.ExtType` inputs + `ResultExtReturn: Core.ExtReturn` | Quantify erased place sets with `require forall` and pin `.ResultExtReturn = exttype(`...`)` (effect-free) |
+| `Core.EqWith`, `Core.OrderedWith` | `Core.ExtType` inputs + `default Effect <= unknown = ()` | Quantify erased `val` place sets with `require forall` and pin `.Effect = ()` |
+| `Core.AssignWith`, unformed assignment (3), compound assignment (10) | `Core.ExtType` `U` + `default Effect <= unknown = invalidate(^self.owned.any)` (or `invalidate(^self.Elt.owned.any)` on `AssignUnformedWithPrimitive` / `AssignToUnformedWithPrimitive`; fixed `init(^self)` on unformed) | Quantify `^U const of U` with `require forall` and bound `.Effect <= invalidate(^self.owned.any)` (or `invalidate(^self.Elt.owned.any)`) |
 | `Core.Inc`, `Core.Dec` | `default Effect <= unknown = ()` | Bound `.Effect <= invalidate(^self.owned.any)` |
 | `Core.Destroy`, `Core.SubobjectDestroy`, `Core.StaticDestroy`, `Core.DynamicDestroy` | `DestroyPrimitive`: `default Effect <= unknown = ()` + `SubobjectDestroy.SubobjectEffect` -> `TotalEffect`; `StaticDestroy` (`unsafe fn`) and `DynamicDestroyPrimitive` emit `TotalEffect` | Bound `.TotalEffect <= invalidate(^self.owned.any)` (Gap `#79` open for `unsafe owned` `abstract ^Q`) |
 | `Core.Iterate` | `default NewCursorEffect = ()`, `default NextEffect = invalidate(^cursor.owned.any)` (`<= unknown`) | Pin `.NewCursorEffect = ()`, bound `.NextEffect <= invalidate(^cursor.owned.any)` |
@@ -735,18 +777,15 @@ Four additional standard `Core` interface groups live in `/docs/design/` and
     with `Core.MemberBind(implicit_into LHS: Core.ExtType)` outputting
     `let implicit_from ResultExtType: Core.ExtType;` plus the `Core.BindToVal`
     and `Core.BindToRef` named constraints. Bound-method safety effects live on
-    `Core.CallPrimitive`, while `Core.MemberBind` itself must preserve `^lhs`
-    place sets and `const`/`shared` qualifiers on `ResultExtType` (`#5389`'s
-    `Core.BindToRef` currently hardcodes mutable non-`shared` `ref` on both
-    input `Core.MemberBind(exttype(ref T))` and output
-    `where .ResultExtType = exttype(ref Result)`, and `Core.BindToVal` hardcodes
-    unannotated `exttype(val Result)` without place sets, paralleling
-    `Core.IndexRefWith` and `Core.IndexValWith` in Gaps `#14` and `#66`).
+    `Core.CallPrimitive`, while `Core.MemberBind` stays effect-free on
+    `ResultExtType` and preserves `^lhs` place sets and `const` qualifiers
+    (`shared` deferred to `P17` / Gap `#66`). Compiler-synthesized
+    `Core.MemberBind` for `ref self` methods is const-preserving
+    (`forall [^L of C] exttype(^L ref C) -> exttype(^L ref __Binding_C_M)`),
+    deferring `[^L mutable]` enforcement to `(__Binding_C_M as
+    Core.CallPrimitive)` so mutating methods still satisfy `Core.BindToRef(C)`.
 
     ```carbon
-    // `#5389` member-binding baseline (safety must generalize `BindToRef`'s
-    // `ref` input/output qualifiers and `BindToVal`/`BindToRef` return place
-    // sets):
     interface Core.MemberBind(implicit_into LHS: Core.ExtType) {
       let implicit_from ResultExtType: Core.ExtType;
       fn Op(self, fwd lhs: LHS) -> fwd ResultExtType;
@@ -754,14 +793,16 @@ Four additional standard `Core` interface groups live in `/docs/design/` and
 
     constraint Core.BindToVal(T: type) {
       let Result: type;
-      extend require impls Core.MemberBind(exttype(val T))
-          where .ResultExtType = exttype(val Result);
+      extend require forall [^L const of T]
+          impls Core.MemberBind(exttype(^L val T))
+          where .ResultExtType = exttype(^L.any val Result);
     }
 
     constraint Core.BindToRef(T: type) {
       let Result: type;
-      extend require impls Core.MemberBind(exttype(ref T))
-          where .ResultExtType = exttype(ref Result);
+      extend require forall [^L of T]
+          impls Core.MemberBind(exttype(^L ref T))
+          where .ResultExtType = exttype(^L.any ref Result);
     }
     ```
 
@@ -795,7 +836,16 @@ Four additional standard `Core` interface groups live in `/docs/design/` and
     `Core.NoVarExtType`, `Core.NoCompileTimeExtType`, `Core.NoRunTimeExtType`,
     `Core.ValSelf`, `Core.RefSelf`, and `Core.VarSelf`) extend to account for
     erased place-set, `const`, and `shared` qualifiers carried by
-    `Core.ExtType`.
+    `Core.ExtType`: `Core.ConvertsInto` and `Core.ConvertsFrom` enforce
+    place-set containment (`<=`), mutability monotonicity, `^unsafe` exclusion
+    unless `maybe_unsafe`, and no `shared ^A ref T -> non-shared ^B val T`
+    conversion; `Core.ValSelf(I)` requires
+    `forall [^S const of Self] exttype(^S val Self) impls I`, `Core.RefSelf(I)`
+    requires `forall [^S of Self] exttype(^S ref Self) impls I`, and
+    `Core.VarSelf(I)` requires `exttype(var Self) impls I` (under uniform
+    `exttype(val T) == exttype(^none val T)` and non-defaulting
+    `exttype(`...`)`; see
+    [places.md](../places.md#place-set-argument-syntax)).
 
 ## Future work
 

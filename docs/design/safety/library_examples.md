@@ -70,8 +70,8 @@ annotations and several library types remain provisional:
 | Category | Accepted or existing Carbon | Provisional safety or library spellings |
 | :-- | :-- | :-- |
 | Types and aliases | `Core.Str` (`str`), `Core.Optional`, `Core.MaybeUnformed`, `Core.Array` (`array(T, N)`), `Core.Int`, `Core.IntLiteral`, `Core.CppCompat.VoidBase`, `Core.CppCompat.NullptrT` | `Core.StrBuf` (`strbuf`), `Core.Buf` (`buf`), `Core.Box` (`box`), `Core.Map` (`map`), `Core.Set` (`set`), `Core.Slice`, `Core.View`, `Core.RelBuf`, `Core.BufWriter`, `DefaultBoxDeallocate`, `DefaultHasher`, `Core.UnsafeHeapArray`, `Core.HeapArray`, `Matrix`, `RingBuffer`, `RingQueue`, `BumpArenaAllocatorTrivialDestroy`, `BumpArenaAllocator`, `Core.Rc`, `Core.Arc`, `Core.Storage`, `Core.Mutex`, `Core.Atomic`, `Core.AtomicInt`, `OnceCell`, `Core.ThreadLocal`, `Core.CppCompat.Const` |
-| Interfaces and helpers | `Core.IndexWith`, `Core.IndirectIndexWith`, `Core.Copy`, `Core.Default`, `Core.UnformedInit`, `Core.Iterate`, `Core.ImplicitAs`, `Core.AssignWith`, `Core.Call`, `Core.Destroy`, `Core.SubobjectDestroy`, `Core.StaticDestroy`, `Core.TrivialDestroy`, `Core.DynamicDestroy` | `Core.Deref`, `Core.IndirectDeref`, `Core.DerefPrimitive`, `Core.ExtType`, `Core.AsPrimitive`, `Core.ImplicitAsPrimitive`, `Core.UnsafeAsPrimitive`, `Core.AssignWithPrimitive`, `Core.IndexWithPrimitive`, `Core.IndexValWith`, `Core.IndexRefWith`, `Core.CallPrimitive`, `Core.DestroyPrimitive`, `Core.DynamicDestroyPrimitive`, `Core.IncPrimitive`, `Core.DecPrimitive`, `Core.IteratePrimitive`, `Core.DefaultOrUnformed`, `Core.UnformedInvalid`, `Core.UnformedNoop`, `Core.IsUnformed`, `Core.UnformedHardenInit`, `Core.UnformedHarden`, `Core.AssignUnformedWith`, `Core.AssignUnformedWithPrimitive`, `Core.AssignUnformed`, `Core.AssignToUnformedWith`, `Core.AssignToUnformedWithPrimitive`, `Core.AssignDefaultOrUnformedWith`, `Core.AssignDefaultOrUnformedWithPrimitive`, `Core.MakeUnformed`, `Core.MakeUnformedHeapArray`, `Core.MakeUnformedUnsafeHeapArray`, `Core.DestroyPrimitive` / `Core.DynamicDestroyPrimitive` associated safety effects, `unsafe Core.StaticDestroy`, `Core.Move`, `Core.ExtReturn`, `Core.Effect`, `Core.ThreadGuard`, `BoxDeallocate`, `Allocator.Delete`, `CreateThread`, `Core.CppCompat.NonConst` |
-| Syntax and annotations | `ref`, `val`, `var`, `choice`, `adapt`, conditional methods | `fwd`, `exttype(`...`)`, `exttypeof(`...`)`, `implicit_into`, `implicit_from`, `call(`...`)` / `call[val/ref/var](`...`)`, `unsafe as`, `unsafe adapt`, `unsafe interface`, `unsafe impl`, `private` interface members, place-set `const` / `mutable` / `of`, `^A`, `^unsafe`, `^return`, `alias ^X =` ..., `^A.(as T)`, `disjoint owned`, `may_overlap owned`, `unsafe disjoint owned`, `abstract`, `shared`, `guarded ^Guarded;`, `guarded(`...`)`, `~`, `unsafe fn`, prefix `unsafe`, `unsafe=`, `init(ref storage) =` ..., trailing `invalidate(`...`)` / `move(`...`)` / `mix(`...`)` / `shared(`...`)`, `E(^y)`, `effect(E)`, `- invalidate(`...`)`, `^F f: FT`, `[[overwrites]]`, `[[ignores]]`, `[[disjoint]]`, `where locked(`...`)` / `where readlocked(`...`)`, `if let`, leading-dot `.Make(`...`)` / `.Unset`, class-parameter defaults |
+| Interfaces and helpers | `Core.IndexWith`, `Core.IndirectIndexWith`, `Core.Copy`, `Core.Default`, `Core.UnformedInit`, `Core.Iterate`, `Core.ImplicitAs`, `Core.AssignWith`, `Core.Call`, `Core.Destroy`, `Core.SubobjectDestroy`, `Core.StaticDestroy`, `Core.TrivialDestroy`, `Core.DynamicDestroy` | `Core.Deref`, `Core.ConstDeref`, `Core.DerefPrimitive`, `Core.ExtType`, `Core.AsPrimitive`, `Core.ImplicitAsPrimitive`, `Core.UnsafeAsPrimitive`, `Core.AssignWithPrimitive`, `Core.IndexWithPrimitive`, `Core.IndexValWith`, `Core.IndexRefWith`, `Core.CallPrimitive`, `Core.DestroyPrimitive`, `Core.DynamicDestroyPrimitive`, `Core.IncPrimitive`, `Core.DecPrimitive`, `Core.IteratePrimitive`, `Core.DefaultOrUnformed`, `Core.UnformedInvalid`, `Core.UnformedNoop`, `Core.IsUnformed`, `Core.UnformedHardenInit`, `Core.UnformedHarden`, `Core.AssignUnformedWith`, `Core.AssignUnformedWithPrimitive`, `Core.AssignUnformed`, `Core.AssignToUnformedWith`, `Core.AssignToUnformedWithPrimitive`, `Core.AssignDefaultOrUnformedWith`, `Core.AssignDefaultOrUnformedWithPrimitive`, `Core.MakeUnformed`, `Core.MakeUnformedHeapArray`, `Core.MakeUnformedUnsafeHeapArray`, `Core.DestroyPrimitive` / `Core.DynamicDestroyPrimitive` associated safety effects, `unsafe Core.StaticDestroy`, `Core.Move`, `Core.ExtReturn`, `Core.Effect`, `Core.ThreadGuard`, `BoxDeallocate`, `Allocator.Delete`, `CreateThread`, `Core.CppCompat.NonConst` |
+| Syntax and annotations | `ref`, `val`, `var`, `choice`, `adapt`, conditional methods | `fwd`, `exttype(`...`)`, `exttypeof(`...`)`, `implicit_into`, `implicit_from`, `require forall [`...`]`, `match_first` in constraints, `call(`...`)` / `call[val/ref/var](`...`)`, `unsafe as`, `unsafe adapt`, `unsafe interface`, `unsafe impl`, `private` interface members, place-set `const` / `mutable` / `of`, `^A`, `^unsafe`, `^return`, `alias ^X =` ..., `^A.(as T)`, `disjoint owned`, `may_overlap owned`, `unsafe disjoint owned`, `abstract`, `shared`, `guarded ^Guarded;`, `guarded(`...`)`, `~`, `unsafe fn`, prefix `unsafe`, `unsafe=`, `init(ref storage) =` ..., trailing `invalidate(`...`)` / `move(`...`)` / `mix(`...`)` / `shared(`...`)`, `E(^y)`, `effect(E)`, `- invalidate(`...`)`, `^F f: FT`, `[[overwrites]]`, `[[ignores]]`, `[[disjoint]]`, `where locked(`...`)` / `where readlocked(`...`)`, `if let`, leading-dot `.Make(`...`)` / `.Unset`, class-parameter defaults |
 
 The declarations follow three simplifying conventions:
 
@@ -139,8 +139,12 @@ class Core.Str(^Elt const of char) {
     where Value = {};
   }
 
-  impl as Core.IndirectIndexWith(i64) where .ElementType = char {
-    fn Ref(self, subscript: i64) -> ^Elt ref char;
+  // Copying `value_rep` (`exttype(^S val Self)` collapses to `exttype(val
+  // Self)`). Satisfies `Core.IndexValWith(i64)` (always-const `^Elt` fails
+  // `Core.IndexRefWith` and `Core.IndirectIndexWith`).
+  impl exttype(val Self) as Core.IndexWithPrimitive(exttype(val i64))
+      where .ResultExtReturn = exttype(^Elt ref char) {
+    fn Op(self, subscript: i64) -> ^Elt ref char;
   }
 
   // Pointer-first-then-size layout matching `std::string_view`.
@@ -154,10 +158,13 @@ class Core.Str(^Elt const of char) {
 `Core.Slice` is a contiguous view parameterized by a const-preserving place set
 `^Elt`. Callers get a mutable view with `Core.Slice(T)` and a read-only view
 with `Core.Slice(const T)` or `Core.Slice(const ^A T)`. Because `Core.Slice` is
-a non-owning view, `Ref` and `Core.IndirectIndexWith` take value `self` and
-preserve `^Elt`'s mutability on the returned reference. `AsConst` widens a
-mutable slice to an always-const slice explicitly while non-pointer
-parameterized types remain invariant.
+a non-owning view with a copying value representation, `Ref` and
+`Core.IndexWithPrimitive` take value `self` and preserve `^Elt`'s mutability on
+the returned reference (satisfying `Core.IndirectIndexWith`,
+`Core.IndexRefWith`, and `Core.IndexWith` when `^Elt` is mutable, and
+`Core.IndexValWith` for any `^Elt`). `AsConst` widens a mutable slice to an
+always-const slice explicitly while non-pointer parameterized types remain
+invariant.
 
 ```carbon
 class Core.Slice(^Elt of T: type) {
@@ -192,8 +199,9 @@ class Core.Slice(^Elt of T: type) {
     fn Op(self) -> Self { return {.ptr = self.ptr, .size = self.size}; }
   }
 
-  impl as Core.IndirectIndexWith(i32) where .ElementType = T {
-    fn Ref(self, subscript: i32) -> ^Elt ref T { return self.Ref(subscript); }
+  impl exttype(val Self) as Core.IndexWithPrimitive(exttype(val i32))
+      where .ResultExtReturn = exttype(^Elt ref T) {
+    fn Op(self, subscript: i32) -> ^Elt ref T { return self.Ref(subscript); }
   }
 
   private var ptr: ^Elt T*;
@@ -230,8 +238,10 @@ class Core.View(^Elt const of T: type) {
     fn Op(self) -> Self { return {.ptr = self.ptr, .size = self.size}; }
   }
 
-  impl as Core.IndirectIndexWith(i32) where .ElementType = T {
-    fn Ref(self, subscript: i32) -> ^Elt ref T { return self.Ref(subscript); }
+  // Satisfies `Core.IndexValWith(i32)`.
+  impl exttype(val Self) as Core.IndexWithPrimitive(exttype(val i32))
+      where .ResultExtReturn = exttype(^Elt ref T) {
+    fn Op(self, subscript: i32) -> ^Elt ref T { return self.Ref(subscript); }
   }
 
   private var ptr: ^Elt T*;
@@ -370,8 +380,17 @@ class Core.Box(T: Core.DestroyPrimitive,
   fn Swap(ref self, ref other: Self)
       move(^self, ^other) move(^other, ^self);
 
-  impl as Core.Deref where .Result = T {
-    fn Op(const ref self) -> ^Elt ref T;
+  // Implements `Core.DerefPrimitive` directly (one const-preserving `ref` impl
+  // and one `val` impl); does not satisfy pointer-like `Core.Deref`.
+  impl forall [^S of Self]
+      exttype(^S ref Self) as Core.DerefPrimitive
+      where .ResultExtReturn = exttype(^S.Elt ref T) {
+    fn Op(fwd self: Self) -> ^S.Elt ref T { return self.Ref(); }
+  }
+  impl forall [^S const of Self]
+      exttype(^S val Self) as Core.DerefPrimitive
+      where .ResultExtReturn = exttype(^S.Elt val T) {
+    fn Op(fwd self: Self) -> ^S.Elt val T { return self.Val(); }
   }
 
   // Move-only `var other: Self` assignment:
@@ -533,12 +552,21 @@ class Core.HeapArray(T: Core.DestroyPrimitive) {
 
   fn AsSlice(const ref self) -> Core.Slice(^Elts T);
 
-  impl as Core.IndexValWith(i32) where .ElementType = T {
-    fn At(self, subscript: i32) -> ^Elts val T { return self.Val(subscript); }
-  }
-  impl as Core.IndexRefWith(i32) where .ElementType = T {
-    fn Ref(const ref self, subscript: i32) -> ^Elts ref T {
+  // Implements `Core.IndexWithPrimitive` directly (preserving exact `^S.Elts`
+  // on concrete calls and satisfying `Core.IndexRefWith`, `Core.IndexValWith`,
+  // and `Core.IndexWith`).
+  impl forall [^S of Self]
+      exttype(^S ref Self) as Core.IndexWithPrimitive(exttype(val i32))
+      where .ResultExtReturn = exttype(^S.Elts ref T) {
+    fn Op(fwd self: Self, subscript: i32) -> ^S.Elts ref T {
       return self.Ref(subscript);
+    }
+  }
+  impl forall [^S const of Self]
+      exttype(^S val Self) as Core.IndexWithPrimitive(exttype(val i32))
+      where .ResultExtReturn = exttype(^S.Elts val T) {
+    fn Op(fwd self: Self, subscript: i32) -> ^S.Elts val T {
+      return self.Val(subscript);
     }
   }
 }
@@ -653,12 +681,18 @@ class Core.Buf(T: Core.Move & Core.DestroyPrimitive) {
       (^S ref self: Core.Buf(U), ^COMPARE compare: FT)
       effect(E) invalidate(^S.Elts.any);
 
-  impl as Core.IndexValWith(i32) where .ElementType = T {
-    fn At(self, subscript: i32) -> ^Elts val T { return self.Val(subscript); }
-  }
-  impl as Core.IndexRefWith(i32) where .ElementType = T {
-    fn Ref(const ref self, subscript: i32) -> ^Elts ref T {
+  impl forall [^S of Self]
+      exttype(^S ref Self) as Core.IndexWithPrimitive(exttype(val i32))
+      where .ResultExtReturn = exttype(^S.Elts ref T) {
+    fn Op(fwd self: Self, subscript: i32) -> ^S.Elts ref T {
       return self.Ref(subscript);
+    }
+  }
+  impl forall [^S const of Self]
+      exttype(^S val Self) as Core.IndexWithPrimitive(exttype(val i32))
+      where .ResultExtReturn = exttype(^S.Elts val T) {
+    fn Op(fwd self: Self, subscript: i32) -> ^S.Elts val T {
+      return self.Val(subscript);
     }
   }
 
@@ -991,10 +1025,12 @@ class Core.Rc(
     }
   }
 
-  impl as Core.IndirectDeref where .Result = T {
-    // Copy-depth immutability borrows `Core.Rc` shallowly, so `^Q` does not
-    // inherit `const` from `self`.
-    fn Op(self) -> ^Q ref T { return self.data->t; }
+  // Copy-depth immutability borrows `Core.Rc` shallowly, so `^Q` does not
+  // inherit `const` from `self`. Satisfies `Core.Deref` and `Core.ConstDeref`.
+  impl forall [^S const of Self]
+      exttype(^S val Self) as Core.DerefPrimitive
+      where .ResultExtReturn = exttype(^Q ref T) {
+    fn Op(fwd self: Self) -> ^Q ref T { return self.data->t; }
   }
 
   impl as Core.Copy {
@@ -1010,7 +1046,7 @@ class Core.Rc(
 
 `Core.Arc` adapts `Core.Rc` for cross-thread sharing by marking `^Q` `shared`,
 storing `refs` in an atomic integer, typing `self.data` as `shared ^Q Data*`,
-and returning `shared ^Q ref T` from `Core.IndirectDeref` (see
+and returning `shared ^Q ref T` from `Core.DerefPrimitive` (see
 [`Core.Arc`](data_race_safety.md#corearc)).
 
 ```carbon
@@ -1043,8 +1079,14 @@ class Core.Arc(
     }
   }
 
-  impl as Core.IndirectDeref where .Result = T {
-    fn Op(self) -> shared ^Q ref T { return self.data->t; }
+  // Returns `shared ^Q ref T`, failing non-`shared` `Core.Deref` and
+  // `Core.ConstDeref`.
+  impl forall [^S const of Self]
+      exttype(^S val Self) as Core.DerefPrimitive
+      where .ResultExtReturn = exttype(shared ^Q ref T) {
+    fn Op(fwd self: Self) -> shared ^Q ref T {
+      return self.data->t;
+    }
   }
 
   impl as Core.Copy {
@@ -1264,11 +1306,15 @@ class Core.Array(T: type, N: Core.IntLiteral) {
   // Member place set covering inline element subobjects:
   let ^Elts of T;
 
-  impl as Core.IndexValWith(i64) where .ElementType = T {
-    fn At(self, subscript: i64) -> ^Elts val T;
+  impl forall [^S of Self]
+      exttype(^S ref Self) as Core.IndexWithPrimitive(exttype(val i64))
+      where .ResultExtReturn = exttype(^S.Elts ref T) {
+    fn Op(fwd self: Self, subscript: i64) -> ^S.Elts ref T;
   }
-  impl as Core.IndexRefWith(i64) where .ElementType = T {
-    fn Ref(const ref self, subscript: i64) -> ^Elts ref T;
+  impl forall [^S const of Self]
+      exttype(^S val Self) as Core.IndexWithPrimitive(exttype(val i64))
+      where .ResultExtReturn = exttype(^S.Elts val T) {
+    fn Op(fwd self: Self, subscript: i64) -> ^S.Elts val T;
   }
 
   // Conditionally implements `Core.UnformedInit`, `Core.Copy`, and
