@@ -66,7 +66,7 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
 This roadmap decomposes Carbon's landing-target memory safety specification
 (`docs/design/safety/*.md`, 22 files) and decision ledger
-(`docs/design/safety/decisions/*.md`, 10 files, 133 real decision packets plus 7
+(`docs/design/safety/decisions/*.md`, 10 files, 134 real decision packets plus 7
 non-packet cross-reference stubs) into an acyclic dependency graph (DAG) of
 focused, incremental upstream proposals (plus one post-proposal plain PR for
 [test_cases.md](../test_cases.md)) per
@@ -208,8 +208,8 @@ focused, incremental upstream proposals (plus one post-proposal plain PR for
 -   **100% coverage and provenance flags:** Every non-TOC `##`/`###` section
     across all 22 landing-target files (verified as an exact partition by
     [validate_roadmap.py](validate_roadmap.py), with nested `####` subsections
-    owned by their enclosing `##`/`###` heading), all 133 real decision packets
-    in `decisions/` (**47 packets** containing `### Agent analysis` subsections
+    owned by their enclosing `##`/`###` heading), all 134 real decision packets
+    in `decisions/` (**48 packets** containing `### Agent analysis` subsections
     are flagged in both the proposal cards and coverage map to support
     [Workflow 4's Provenance and grounding gate](workflows.md#workflow-4-draft-and-verify-an-incremental-proposal))
     plus 7 non-packet cross-reference stubs, and all 80 entries (`#1`-`#80`,
@@ -257,7 +257,7 @@ from disk:
     count. Three proposals currently exceed 6 new packets: `P1` (8 new packets:
     6 substantive plus 2 lightweight terminology packets, kept together because
     `Const-West` syntax and `const` on place sets are tightly coupled), `P6a`
-    (7 new packets, flagged for split review once `P6a` gaps clear), and coarse
+    (8 new packets, flagged for split review once `P6a` gaps clear), and coarse
     Layer 3 placeholder `P17` (8 new packets, flagged for splitting when Layer 3
     is re-evaluated).
 -   **No minimum line floor:** Focused single-decision proposals in the
@@ -487,7 +487,7 @@ phase's retroactive-risk tier before drafting the proposals it unlocks:
 | `P3` | L1 | `P2` | Return place sets, const-preserving APIs, and checked generics | 6+0/0 | None (8 secondary) |
 | `P4` | L1 | `P3` | Alias tracking, overlap constraints, and parameter shortcuts | 4+1/1 | None (#13 resolved) |
 | `P5` | L1 | `P4` | Two-pass flow sensitivity, auto deduction, and erasure | 2+3/1 | #74 (open) |
-| `P6a` | L1 | `P5` | Variance, two-pass place-set deduction, and pointer assignment | 7+1/0+1s | #30 (#29, #52, #69, #70, #75 resolved) |
+| `P6a` | L1 | `P5` | Variance, two-pass place-set deduction, and pointer assignment | 8+1/0+1s | #30 (#29, #52, #69, #70, #75 resolved) |
 | `P6b` | L1 | `P6a`, `#5389` | `Core.ExtType` place-set integration, `require forall`, conversions, and assignment | 2+0/0 | None (2 secondary) |
 | `P7` | L2 | `P6a`, `#8363` (transitively `#7640`) | Ownership foundations | 6+1/1+1s | #27, #43, #76 |
 | `P8` | L2 | `P7` | Forward-declared place sets and acyclicity | 2+0/0 | #53 |
@@ -1177,8 +1177,8 @@ DAG-tracked non-safety prerequisites supply the core-Carbon foundations below:
 -   **Prerequisites:** `P5` (independent of `#5389` and `Deref`; `#5389`
     `Core.ExtType`, `Core.ImplicitAsPrimitive`, `Core.AsPrimitive`, and
     `Core.AssignWithPrimitive` integration splits into `P6b`)
--   **Decision load:** **7 new decided** + 1 `#8118` + 0 open + 1 superseded
-    packets. _(Flagged at 7 new decided packets for split review once `P6a`
+-   **Decision load:** **8 new decided** + 1 `#8118` + 0 open + 1 superseded
+    packets. _(Flagged at 8 new decided packets for split review once `P6a`
     gaps clear.)_
 -   **Living design-doc sections owned:**
     -   [alias_tracking.md](../alias_tracking.md):
@@ -1253,7 +1253,7 @@ DAG-tracked non-safety prerequisites supply the core-Carbon foundations below:
     `P19`/`P21b`). Superseded packet
     `Preferring specialized impl by way of widening versus blanket impl` is
     tracked here as historical context.
--   **Owned `decisions/` packets (7 new decided, 1 `#8118`, 1 superseded; 4
+-   **Owned `decisions/` packets (8 new decided, 1 `#8118`, 1 superseded; 5
     with `Agent analysis`):**
     -   `alias_tracking.md`:
         [Minimal two-pass place-set deduction with iterative re-deduction](../decisions/alias_tracking.md#minimal-two-pass-place-set-deduction-with-iterative-re-deduction)
@@ -1269,6 +1269,9 @@ DAG-tracked non-safety prerequisites supply the core-Carbon foundations below:
         (_decided_; has `Agent analysis`)
     -   `alias_tracking.md`:
         [Parameter-only covariant slot deduction without `impl`-head back-propagation](../decisions/alias_tracking.md#parameter-only-covariant-slot-deduction-without-impl-head-back-propagation)
+        (_decided_; has `Agent analysis`)
+    -   `alias_tracking.md`:
+        [Freezing flow-sensitive locals while aliased (forward flow)](../decisions/alias_tracking.md#freezing-flow-sensitive-locals-while-aliased-forward-flow)
         (_decided_; has `Agent analysis`)
     -   `places_and_place_sets.md`:
         [Non-singleton place-set assignment appends rather than overwrites](../decisions/places_and_place_sets.md#non-singleton-place-set-assignment-appends-rather-than-overwrites)
@@ -1287,7 +1290,8 @@ DAG-tracked non-safety prerequisites supply the core-Carbon foundations below:
         covariance strictly to always-const outer indirections at every nesting
         depth (also touches `P2`, `P3`).
     -   **#30 [Blocking]** (Clear direction with open choices): Persistent
-        aliases to flow-sensitive locals break strong updates.
+        aliases to flow-sensitive locals break strong updates (Option A
+        ratified `2026-12-28`; spec and test propagation pending).
     -   **#52 [Resolved]** (`2026-12-27`, Option A + `3A`): Restricted local
         omitted flow-sensitive place sets to outermost pointers, local `ref`
         outer place sets, built-in value aggregates, and by-value closure
@@ -2849,8 +2853,8 @@ DAG-tracked non-safety prerequisites supply the core-Carbon foundations below:
 ## Complete `decisions/` packet coverage map
 
 Every decision packet across all 10 files in `docs/design/safety/decisions/`
-(133 real decision packets plus 7 non-packet cross-reference stubs) is accounted
-for below. `Agent analysis? = Yes` flags the 47 packets containing an
+(134 real decision packets plus 7 non-packet cross-reference stubs) is accounted
+for below. `Agent analysis? = Yes` flags the 48 packets containing an
 `### Agent analysis` subsection; per
 [Workflow 4's Provenance and grounding gate](workflows.md#workflow-4-draft-and-verify-an-incremental-proposal),
 never present unreviewed agent analysis as human rationale:
@@ -2869,6 +2873,7 @@ never present unreviewed agent analysis as human rationale:
 | `alias_tracking.md` | [Restricting inner-pointer covariance to always-const outer indirections](../decisions/alias_tracking.md#restricting-inner-pointer-covariance-to-always-const-outer-indirections) | decided | Yes | `P6a` | decided |
 | `alias_tracking.md` | [Restricting local flow-sensitive omitted place sets to widenable positions](../decisions/alias_tracking.md#restricting-local-flow-sensitive-omitted-place-sets-to-widenable-positions) | decided | Yes | `P6a` | decided |
 | `alias_tracking.md` | [Parameter-only covariant slot deduction without `impl`-head back-propagation](../decisions/alias_tracking.md#parameter-only-covariant-slot-deduction-without-impl-head-back-propagation) | decided | Yes | `P6a` | decided |
+| `alias_tracking.md` | [Freezing flow-sensitive locals while aliased (forward flow)](../decisions/alias_tracking.md#freezing-flow-sensitive-locals-while-aliased-forward-flow) | decided | Yes | `P6a` | decided |
 | `alias_tracking.md` | [Cross-topic references](../decisions/alias_tracking.md#cross-topic-references) | (stub) | -- | N/A (stub) | non-packet cross-reference stub |
 | `capabilities.md` | [Immutability depth for shared owners (copy-depth versus deep-const)](../decisions/capabilities.md#immutability-depth-for-shared-owners-copy-depth-versus-deep-const) | proposed (#8118) | No | `P10` | direction #8118; detail here |
 | `capabilities.md` | [Flow-sensitive tracking of immutable borrows](../decisions/capabilities.md#flow-sensitive-tracking-of-immutable-borrows) | proposed (#8118) | No | `P10` | direction #8118; detail here |

@@ -296,6 +296,12 @@ between `self` and `init_with` on container resizing methods.
 
 ## 30. Persistent aliases to flow-sensitive locals break strong updates
 
+**Status (`2026-12-28`, `josh11b`): Direction ratified (freeze while aliased
+per `2026-12-13` plus Option A forward flow `^S = ^P_in`, deferring Option B
+to future work); spec, test, and process propagation pending (Workflow 1
+Steps 4-6).** Recorded in
+[decisions/alias_tracking.md](../../decisions/alias_tracking.md#freezing-flow-sensitive-locals-while-aliased-forward-flow).
+
 **Affected docs:**
 [alias_tracking.md](../../alias_tracking.md#two-pass-place-set-deduction),
 [alias_tracking.md](../../alias_tracking.md#flow-sensitive-local-assignment-and-overwrite-contracts),

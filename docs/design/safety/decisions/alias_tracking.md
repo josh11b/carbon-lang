@@ -812,6 +812,119 @@ deduction and `<=` closure must enforce:
     inside its type arguments) to prevent `O(k!)` multi-branch blowup and
     guarantee termination in both passes.
 
+## Freezing flow-sensitive locals while aliased (forward flow)
+
+-   **Status:** decided _(`2026-12-13` freeze-while-aliased direction;
+    `2026-12-28` Option A forward flow; spec and test propagation pending)_
+-   **Units:** [safety_30](../units/safety_30_points-to_and_aliasing.md)
+-   **Related:**
+    [#restricting-local-flow-sensitive-omitted-place-sets-to-widenable-positions](#restricting-local-flow-sensitive-omitted-place-sets-to-widenable-positions),
+    [alias_tracking.md#flow-check-pass](../alias_tracking.md#flow-check-pass),
+    [alias_tracking.md#flow-sensitive-local-assignment-and-overwrite-contracts](../alias_tracking.md#flow-sensitive-local-assignment-and-overwrite-contracts)
+
+### Problem
+
+Even after forbidding omitted inner place sets behind `*` and `ref`
+(`var pp: (i32*)*`, `var pp: auto = &p;`, `let ref r: i32* = p;`, `[ref p]`),
+forming an alias with an explicit static inner place set (such as
+`var pp: ^p (^a i32*)* = &p;`, `let ref r: ^a i32* = p;`, `&s` on
+`var s: {.p: i32*}`, or an alias-returning call `IdRef(ref p)`) lets strong
+updates (`p = &b;`), writes through the alias (`*pp = &b;`), or flow-check
+widening (`Assign(&b, ref p)`) cause zero-`unsafe` stack use-after-free.
+Assuming the local's flow-sensitive place set is fixed (frozen) while any
+overlapping alias is live, how should the frozen place set `^S` be determined
+at alias creation?
+
+### Options considered
+
+**Handling aliases to flow-sensitive locals (`2026-12-13`, `josh11b`):**
+
+1.  **Fix (freeze) the local's flow-sensitive place set for as long as any
+    overlapping alias is live** (`2026-12-13`, `josh11b`, adopted):
+    -   Paired with restricting omitted flow-sensitive place sets to outermost
+        widenable positions: taking the address of (or an overlapping alias to)
+        a flow-sensitive local fixes its flow-sensitive place set for as long as
+        any alias holding that address is live.
+    -   **Pluses / Minuses:** Not separately recorded in `2026-12-13` notes
+        beyond pairing with the outermost-only multi-level pointer rule.
+2.  **Forbid forming persistent aliases to flow-sensitive locals** (not
+    adopted):
+    -   Require an explicit static place set (`var p: ^(a, b) i32* = &a;`)
+        whenever taking `&p`, `let ref r: ^S i32* = p;`, or calling an
+        alias-returning function on `p`.
+
+**Determining the frozen place set `^S` at alias creation (`2026-12-28`,
+`josh11b`):**
+
+1.  **Option A -- Forward flow only (`^S = ^P_in`) plus explicit pre-widening**
+    (`2026-12-28`, `josh11b`, adopted):
+    -   Freeze `p` at the flow-sensitive place set `^P_in` it already holds
+        entering `&p` (or `let ref r: ^S i32* = p;`). Callers needing a wider
+        frozen set pre-widen explicitly (`p = p as ^S i32*;`) or declare `p`
+        with a static place set.
+    -   **Pluses:** Pure forward dataflow with no call-deduction special case
+        for `&p`; avoids implementation complexity ahead of demonstrated need;
+        keeps Option B strictly additive to add later.
+    -   **Minuses:** Rejects `var pp: ^p (^(a, b) i32*)* = &p;` and C++-style
+        `OutPtr(&p, &b)` unless `p` is pre-widened or declared static.
+2.  **Option B -- Immediate-consumer target typing with forward-flow fallback**
+    (`2026-12-28`, postponed as strictly additive future work):
+    -   Take `^S` from an explicit target type (`var pp: ^p (^(a, b) i32*)* =
+        &p;`) or call-site deduction (`OutPtr(&p, &b)`) in invariant positions,
+        checking `^P_in <= ^S` and falling back to `^P_in` otherwise.
+    -   **Pluses:** Accepts `var pp: ^p (^(a, b) i32*)* = &p;` and
+        `OutPtr(&p, &b)` directly without pre-widening.
+    -   **Minuses:** Adds implementation complexity for `&p` call-site
+        deduction; better postponed until established as needed because it is
+        strictly additive over Option A.
+
+### Decision and rationale
+
+Adopted fixing/freezing the flow-sensitive place set while any overlapping
+alias is live (`2026-12-13`, `josh11b`) paired with **Option A** (`2026-12-28`,
+`josh11b`): determine the frozen place set `^S` purely from forward flow
+(`^S = ^P_in`), deferring Option B to future work. Because Option B is purely
+additive from a language-design perspective and adds compiler complexity for
+`&p` call-site deduction, Carbon postpones Option B until real code establishes
+that it is needed.
+
+### Agent analysis
+
+Agent analysis (`2026-12-13` and `2026-12-28`) recorded the supporting
+invariants and rejected alternatives for spec and test propagation:
+
+-   **Rejected -- backward inference from later statements**
+    (`var pp: auto = &p;` ... `*pp = &b;`): breaks Pass-1 `impl` selection if a
+    later write flips mutability, conflicts with forbidding omitted inner place
+    sets behind `*`, causes non-local diagnostics on earlier `[[disjoint]]` or
+    acyclicity checks, and turns single-direction Pass-2 dataflow into a
+    whole-function constraint solver on `if (Cond()) { pp = &p2; }`.
+-   **Five soundness invariants to verify during propagation:**
+    1.  _Entry check:_ Exact typecheck-pass static qualifier match
+        (mutable/const-preserving/always-const/`shared`) with `^S == ^P_in` on
+        invariant targets and `^P_in <= ^T` on covariant always-const outer
+        aliases (`var cp: const ^p (^(a, b) i32*)* = &p;`, keeping `p` frozen
+        at `^P_in` without widening).
+    2.  _Immediate freeze across all overlapping aliases of `^root.any`:_
+        Forbids strong updates, Pass-2 widening past `^S`, and assignments
+        outside `^S` while any overlapping live pointer, reference, value
+        borrow, or object (by last-use liveness, excluding `root` itself and a
+        call's single non-escaping `ref root` argument with no overlapping
+        sibling argument) exists.
+    3.  _Retain `^S` after unfreezing:_ Once every overlapping alias passes its
+        last use, `root` regains strong updates starting from `^S` (never
+        reverting to an earlier place set).
+    4.  _Exact match on a second mutable alias while frozen:_ Always-const
+        outer aliases remain covariant (`^S <= ^T`).
+    5.  _Subobjects and control-flow joins:_ Aliasing an enclosing local or
+        subobject freezes every reachable omitted slot; joining frozen `^S`
+        with unfrozen `^P` requires `^P <= ^S` and yields frozen `^S`, while
+        joining two frozen states requires `^S1 == ^S2`.
+-   **Additivity boundary for future Option B:** Option B stays strictly
+    additive over Option A only if it widens strictly in invariant positions
+    (never widening `p` on covariant always-const targets such as
+    `var cp: const ^p (^(a, b) i32*)* = &p;`).
+
 ## Cross-topic references
 
 -   [Copy-depth immutability and immutable borrows](capabilities.md#immutability-depth-for-shared-owners-copy-depth-versus-deep-const)
