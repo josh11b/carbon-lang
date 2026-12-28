@@ -84,6 +84,11 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
         -   [Case 32d: Internal sibling pointers, normal-exit invariant, and pointer-alias propagation](#case-32d-internal-sibling-pointers-normal-exit-invariant-and-pointer-alias-propagation)
         -   [Case 32e: Runtime `poison`-niche boundary (`Core.Optional` and `Core.IsUnformed.Used`)](#case-32e-runtime-poison-niche-boundary-coreoptional-and-coreisunformedused)
         -   [Case 32f: Whole-object `[[overwrites(x)]]` restoration and flow-sensitive replacement](#case-32f-whole-object-overwritesx-restoration-and-flow-sensitive-replacement)
+-   [Covariant slot deduction, `<=` closure, and cycle termination](#covariant-slot-deduction--closure-and-cycle-termination)
+    -   [33. Parameter-only covariant slot deduction, two-pass `<=` closure, and projected-cycle termination](#33-parameter-only-covariant-slot-deduction-two-pass--closure-and-projected-cycle-termination)
+        -   [Case 33a: Parameter-only slot deduction, multi-level pointers, non-expandable _unknown_ invariance, and `Q_local` monotonicity](#case-33a-parameter-only-slot-deduction-multi-level-pointers-non-expandable-unknown-invariance-and-q_local-monotonicity)
+        -   [Case 33b: Two-pass `<=` closure, widened `T` substitution into `^x.any`, and order-independent _const-bound_ / _const-eq_](#case-33b-two-pass--closure-widened-t-substitution-into-xany-and-order-independent-const-bound--const-eq)
+        -   [Case 33c: Projected-cycle termination across static `<=`, pre-call re-deduction, multi-branch and mutual cycles, and parameterized associated place sets](#case-33c-projected-cycle-termination-across-static--pre-call-re-deduction-multi-branch-and-mutual-cycles-and-parameterized-associated-place-sets)
 
 <!-- tocstop -->
 
@@ -2678,7 +2683,7 @@ fn BadFlowWidenedDanglesError() {
 fn BadFlowConstWideningError[^E const](ce: const ^E i32*) {
   var a: i32 = 1;
   var pf2: i32* = &a;
-  // ❌ Error (flow-check pass): cannot expand statically mutable `pf2` with always-const `ce`.
+  // ❌ Error (typecheck pass): cannot expand statically mutable `pf2` with always-const `ce`.
   let _: auto = WidenRef(ref pf2, ce);
 }
 ```
@@ -2687,7 +2692,8 @@ fn BadFlowConstWideningError[^E const](ce: const ^E i32*) {
 always-const enclosing layers at every depth prevents const-preserving
 parameters (`WidenRef`, `WidenPtr`) from returning a mutable widened reference
 to a static pointer (`p1`), while still expanding flow-sensitive `pf` in the
-flow-check pass (catching dangling `b` and rejecting always-const `ce`) and
+flow-check pass (catching dangling `b` in the flow-check pass and rejecting
+always-const `ce` in the typecheck pass) and
 preserving covariance for always-const reads (`ReadFromConstRef`,
 `ReadFromConstPtr`, `MultiLevelCovOk`).
 
@@ -5310,3 +5316,451 @@ propagation. Case 32e pins the `Core.Optional` / `Core.IsUnformed` runtime
 `poison`-niche boundary. Case 32f verifies whole-object `[[overwrites(x)]]`
 exit checking, singleton vs non-singleton validity restoration, and singleton
 disjoint flow-sensitive place-set replacement.
+
+## Covariant slot deduction, `<=` closure, and cycle termination
+
+### 33. Parameter-only covariant slot deduction, two-pass `<=` closure, and projected-cycle termination
+
+**Decisions and affected docs:**
+[decisions/alias_tracking.md](decisions/alias_tracking.md#parameter-only-covariant-slot-deduction-without-impl-head-back-propagation),
+[decisions/alias_tracking.md](decisions/alias_tracking.md#minimal-two-pass-place-set-deduction-with-iterative-re-deduction),
+[alias_tracking.md](alias_tracking.md#two-pass-place-set-deduction),
+[alias_tracking.md](alias_tracking.md#impl-selection-and-coreimplicitas),
+[places.md](places.md#type-equality),
+[places.md](places.md#infinite-regular-place-sets).
+
+#### Case 33a: Parameter-only slot deduction, multi-level pointers, non-expandable _unknown_ invariance, and `Q_local` monotonicity
+
+Deduced generic `type` parameters resolve covariant pointer slots
+outer-to-inner strictly from the called function's own parameters and finalize
+before checking interface constraints (no `impl`-head back-propagation). In the
+flow-check pass, non-expandable _unknown_ expressions in invariant positions
+become _fixed_ to their concrete flow-check place sets, invariant flow-sensitive
+locals check `qual(eval(param_ps)) <= Q_local`, and always-const slots holding
+`const ^none` (covariant or invariant, such as `array(const i32*, 0)`) preserve
+always-const under `^(A, const none) == const ^A`:
+
+```carbon
+interface SwapWith(Other: type) {
+  fn DoIt(self, other: Other) -> (Self, Other);
+}
+interface KeepWith(Other: type) {
+  fn DoIt(self, other: Other) -> (Self, Other);
+}
+
+impl forall [^A] ^A i32* as SwapWith(^A i32*) {
+  fn DoIt(self, other: Self) -> (Self, Self);
+}
+impl forall [^X, ^Y] ^X i32* as KeepWith(^Y i32*) [[may_overlap(^X, ^Y)]] {
+  fn DoIt(self, other: ^Y i32*) -> (Self, ^Y i32*);
+}
+
+fn DeduceSame[T: type](p: T, q: T) -> T;
+fn Sneaky2Level[T: type](p: T, q: T, arr: array(T, 0)) -> T;
+fn AssignGeneric[T: type](src: T, ref dst: T);
+fn FSwap[U: type, T: SwapWith(U)](p: T, q: U) -> (T, U) { return p.DoIt(q); }
+fn FSwapSame[T: SwapWith(T)](p: T, q: T) -> (T, T) { return p.DoIt(q); }
+fn FKeep[U: type, T: KeepWith(U)](p: T, q: U) -> (T, U) { return p.DoIt(q); }
+fn SetTo[U: type, T: Core.AssignWith(U)](ref dst: T, src: U)
+    invalidate(^dst.owned.any) {
+  dst = src;
+}
+fn SetToSame[T: Core.AssignWith(T)](ref dst: T, src: T)
+    invalidate(^dst.owned.any) {
+  dst = src;
+}
+fn DerefRef[^A](ref x: ^A i32*) -> ^x ref ^A i32* { return x; }
+fn StoreRef[^A](ref dst: ^A i32*, src: ^A i32*) { dst = src; }
+fn PickArr[^A](p: ^A i32*, ref arr: array(^A i32*, 0)) -> ^A i32* { return p; }
+fn PickArrVal[^A](p: ^A i32*, arr: array(^A i32*, 0)) -> ^A i32* { return p; }
+fn PairPtr[^A](p: ^A i32*, q: ^A i32*) -> ^A i32* { return p; }
+
+fn TestParameterOnlyAndMultiLevelOk[^M](ref a: i32, ref b: i32, pm: ^M i32*) {
+  var pa: ^a i32* = &a;
+  var pb: ^b i32* = &b;
+  let cpb: const ^b i32* = &b;
+  let cp2: const ^pb (^b i32*)* = &pb;
+  var pab: ^(a, b) i32* = &a;
+
+  // ✅ Parameter-only covariant slot unification (mutable and mixed const):
+  let r1: ^(a, b) i32* = DeduceSame(pa, pb);
+  *r1 = 1;
+  let r2: const ^(a, b) i32* = DeduceSame(pa, cpb);
+  Core.Print(*r2);
+
+  // ✅ Explicit casts, unified single-type `FSwapSame`, and two-param `FKeep`:
+  let _: auto = FSwap(pa as ^(a, b) i32*, pb as ^(a, b) i32*);
+  let _: auto = FSwapSame(pa, pb);
+  let _: auto = FKeep(pa, pb);
+
+  // ✅ Outer-to-inner multi-level pointer deduction: outer deduces always-const
+  // `const ^(pa, pb)`, making inner slot covariant (`^(a, b)`):
+  let r3: const ^(pa, pb) (^(a, b) i32*)* = DeduceSame(&pa, cp2);
+  Core.Print(**r3);
+
+  // ✅ Flow-sensitive invariant `ref dst` widens under single-parameter `T`:
+  var p_flow: i32* = &a;
+  AssignGeneric(pb, ref p_flow);
+  SetToSame(ref p_flow, pb);
+
+  // ✅ Flow-sensitive outer + static inner `^(a, b)` matches covariant `^a <= ^(a, b)`:
+  let cp_a: const ^pa (^a i32*)* = &pa;
+  var q_ab: const (^(a, b) i32*)* = &pab;
+  AssignGeneric(cp_a, ref q_ab);
+
+  // ✅ Non-expandable _unknown_ in invariant position succeeds when concrete
+  // flow-check place set matches (`^a <= ^a`):
+  var p_single: i32* = &a;
+  StoreRef(ref DerefRef(ref p_single), &a);
+
+  // ✅ `Q_local` monotonicity: const-preserving `auto` local strongly updated
+  // to mutable `^a` allows mutable expansion (`mutable <= const-preserving`):
+  var p_cp: auto = PairPtr(p_single, pm);
+  p_cp = &a;
+  AssignGeneric(&b, ref p_cp);
+
+  // ✅ Static `array(const ^none i32*, 0)` preserves always-const under
+  // `^(a, const none) == const ^a`:
+  let empty_static: array(const ^none i32*, 0) = ();
+  let r_static_const: const ^a i32* = PickArrVal(&a, empty_static);
+  Core.Print(*r_static_const);
+}
+
+fn TestParameterOnlyAndInvarianceErrors[^M, ^A](
+    ref a: i32, ref b: i32, pm: ^M i32*, cp_m: ^M (^A i32*)*,
+    s_a: Core.Slice(^a i32), s_b: Core.Slice(^b i32)) {
+  var pa: ^a i32* = &a;
+  var pb: ^b i32* = &b;
+  let cpb: const ^b i32* = &b;
+  let cp_a: const ^pa (^a i32*)* = &pa;
+
+  // ❌ Error (typecheck pass): `T = ^a i32*`, `U = ^b i32*` finalize before
+  // `T: SwapWith(U)` (no `impl`-head back-propagation).
+  let _: auto = FSwap(pa, pb);
+
+  // ❌ Error (typecheck pass): mixed mutable/always-const `DeduceSame` is always-const.
+  let r_const: auto = DeduceSame(pa, cpb);
+  *r_const = 1;
+
+  // ❌ Error (typecheck pass): `ref dst: T` is invariant on static `pa`.
+  AssignGeneric(pb, ref pa);
+
+  // ❌ Error (typecheck pass): static `SetTo(ref pa, pb)` fails `^b <= ^a`.
+  SetTo(ref pa, pb);
+
+  // ❌ Error (flow-check pass): two-parameter `SetTo` does not back-propagate
+  // `U = ^b i32*` into `T`; `p_flow` remains `^a` and fails `^b <= ^a`.
+  var p_flow1: i32* = &a;
+  SetTo(ref p_flow1, pb);
+
+  // ❌ Error (typecheck pass): always-const or const-preserving input cannot
+  // widen statically mutable flow-sensitive `ref p_flow2`.
+  var p_flow2: i32* = &a;
+  AssignGeneric(cpb, ref p_flow2);
+  AssignGeneric(pm, ref p_flow2);
+
+  // ❌ Error (typecheck pass): mutable outer pointers keep inner slot invariant
+  // (never inventing a spurious `const` downgrade on `&pa` and `&pb`).
+  let _: auto = DeduceSame(&pa, &pb);
+
+  // ❌ Error (typecheck pass): const-preserving `^M` outer keeps inner slot invariant.
+  let _: auto = DeduceSame(cp_m, &pb);
+
+  // ❌ Error (typecheck pass): non-pointer parameterized class `Core.Slice` is invariant.
+  let _: auto = DeduceSame(s_a, s_b);
+
+  // ❌ Error (typecheck pass): invariant `ref q_b` fixes static inner `^b`,
+  // rejecting `^a <= ^b`.
+  var q_b: const (^b i32*)* = &pb;
+  AssignGeneric(cp_a, ref q_b);
+
+  // ❌ Error (flow-check pass): non-expandable `DerefRef(ref p_uaf)` fixes
+  // `^A = ^a` in the flow-check pass, rejecting `&b` and blocking stack UAF.
+  var p_uaf: i32* = &a;
+  StoreRef(ref DerefRef(ref p_uaf), &b);
+
+  // ❌ Error (typecheck pass): always-const `cpb` cannot widen const-preserving `p_cp`.
+  var p_cp: auto = PairPtr(p_uaf, pm);
+  AssignGeneric(cpb, ref p_cp);
+
+  // ❌ Error (typecheck pass): `empty_const` carries static qualifier
+  // always-const in the typecheck pass (and preserves always-const in the
+  // flow-check pass by way of `^(a, const none) == const ^a`).
+  var empty_const: array(const i32*, 0) = ();
+  let pc: auto = PickArr(&a, ref empty_const);
+  *pc = 1;
+
+  // ❌ Error (typecheck pass): static `^(a, const none)` simplifies to `const ^a`.
+  let empty_static: array(const ^none i32*, 0) = ();
+  let pc_static: auto = PickArrVal(&a, empty_static);
+  *pc_static = 1;
+
+  // ❌ Error (typecheck pass): covariant `array(const (^a i32*)*, 0)` makes
+  // `Sneaky2Level`'s outer slot always-const in both passes (by way of
+  // `^(pa, pb, const none) == const ^(pa, pb)`), so `*r_sneaky = &b` is rejected.
+  var empty_cov: array(const (^a i32*)*, 0) = ();
+  let r_sneaky: auto = Sneaky2Level(&pa, &pb, empty_cov);
+  *r_sneaky = &b;
+}
+```
+
+#### Case 33b: Two-pass `<=` closure, widened `T` substitution into `^x.any`, and order-independent _const-bound_ / _const-eq_
+
+```carbon
+fn Widen[^A, ^B](p: ^A i32*) [[^A <= ^B]] -> ^B i32* { return p; }
+fn WidenMut[^A, ^B mutable](p: ^A i32*) [[^A <= ^B]] -> ^B i32* { return p; }
+fn AsConst[^A, ^B const](p: ^A i32*) [[^A <= ^B]] -> ^B i32* { return p; }
+fn WidenFixed[^A, ^B](p: ^A i32*, ref out: ^B i32*) [[^A <= ^B]] { out = p; }
+fn DerefBoth[T: Core.Deref where .Result = i32, ^B](x: T, y: T)
+    [[^x.any <= ^B]] -> ^B i32* {
+  return &*y;
+}
+fn H[^A, ^B](p: ^A i32*, c: const ^B i32*) [[^A <= ^B]] -> ^B i32* { return p; }
+fn H2[^A, ^B](c: const ^A i32*, p: ^B i32*) [[^A <= ^B]] -> ^B i32* { return p; }
+fn H2ConstRhs[^A, ^B](c: const ^A i32*, p: ^B i32*) [[^A <= const ^B]]
+    -> ^B i32* {
+  return p;
+}
+fn ChainEq[^A, ^B mutable](p: const ^A i32*, v: Core.View(^B i32))
+    [[^A <= ^B]] {}
+fn BadMut[^A mutable](x: const ^A i32*, p: ^A i32*) -> ^A i32* { return p; }
+fn PickConstBound[^A](x: const ^A i32*, p: ^A i32*) -> ^A i32* { return p; }
+
+fn TestSubsetClosureOk(ref a: i32, ref b: i32, v_a: Core.View(^a i32)) {
+  var p_flow: i32* = &a;
+  var p_cflow: const i32* = &a;
+  let const_pa: const ^a i32* = &a;
+  var pa: ^a i32* = &a;
+  var pb: ^b i32* = &b;
+
+  // ✅ Typecheck propagates _unknown_ from `^A` to `^B` along `^A <= ^B`:
+  let r_mut: auto = Widen(p_flow);
+  *r_mut = 1;
+  let r_const: auto = Widen(p_cflow);
+  Core.Print(*r_const);
+
+  // ✅ `^x.any` substitutes `T`'s widened slot `^(a, b)`:
+  let p_ab: ^(a, b) i32* = DerefBoth(pa, pb);
+  Core.Print(*p_ab);
+
+  // ✅ `^A <= ^B` supplies mutable `^a` to `^B` before checking `const ^B`:
+  let rh: auto = H(&a, const_pa);
+  *rh = 2;
+
+  // ✅ `<= const ^B` feeds `^B`'s _const-bound_, covered by mutable `^a`:
+  let rh2c: auto = H2ConstRhs(const_pa, &a);
+  *rh2c = 3;
+
+  // ✅ Lockstep _const-bound_ resolves `^A = ^a` and propagates along
+  // `^A <= ^B` before checking `^B`'s _const-eq_ (`Core.View(^B i32)`):
+  ChainEq(&a, v_a);
+}
+
+fn TestSubsetClosureErrors[^M](ref a: i32, ref b: i32, pm: ^M i32*) {
+  var pa: ^a i32* = &a;
+  var pb: ^b i32* = &b;
+  var p_flow: i32* = &a;
+  var p_cflow: const i32* = &a;
+  let const_pa: const ^a i32* = &a;
+
+  // ❌ Error (typecheck pass): always-const `p_cflow` fails `[^B mutable]`.
+  let _: auto = WidenMut(p_cflow);
+
+  // ❌ Error (typecheck pass): `Widen(p_cflow)` propagates always-const.
+  let rc1: auto = Widen(p_cflow);
+  *rc1 = 1;
+
+  // ❌ Error (typecheck pass): `[^B const]` clamps mutable `&a` and `p_flow`.
+  let rc2: auto = AsConst(&a);
+  *rc2 = 1;
+  let rc3: auto = AsConst(p_flow);
+  *rc3 = 1;
+
+  // ❌ Error (typecheck pass): statically known `^a <= ^b` fails immediately.
+  WidenFixed(&a, ref pb);
+
+  // ❌ Error (typecheck pass): fixed mutable `^B = ^b` eagerly rejects
+  // always-const `p_cflow` on `^A <= ^B`.
+  WidenFixed(p_cflow, ref pb);
+
+  // ❌ Error (flow-check pass): `p_flow` (`^a`) fails fixed `^B = ^b`.
+  WidenFixed(p_flow, ref pb);
+
+  // ❌ Error (typecheck pass): `DerefBoth(pa, pb)` deduces `^B = ^(a, b)`,
+  // blocking stack UAF into narrower `pa: ^a i32*`.
+  pa = DerefBoth(pa, pb);
+
+  // ❌ Error (typecheck pass): non-`const` RHS `[[^A <= ^B]]` propagates
+  // always-const `^A = const ^a` into `^B`.
+  let rh2: auto = H2(const_pa, &a);
+  *rh2 = 1;
+
+  // ❌ Error (typecheck pass): uncovered const-preserving `^M` cannot widen
+  // mutable `[^A mutable]`.
+  let _: auto = BadMut(pm, &a);
+
+  // ❌ Error (typecheck pass): uncovered const-preserving `^M` upgrades
+  // _unknown_ `^A` to const-preserving in the typecheck pass.
+  let r_cp: auto = PickConstBound(pm, p_flow);
+  *r_cp = 1;
+
+  // ❌ Error (typecheck pass): unknown always-const covariant `const ^A`
+  // argument `p_cflow` upgrades _unknown_ `^A` to always-const in the
+  // typecheck pass.
+  let r_cflow: auto = PickConstBound(p_cflow, p_flow);
+  *r_cflow = 1;
+
+  // ❌ Error (typecheck pass): unknown const-preserving `[[^A <= const ^B]]`
+  // source `p_cp` upgrades _unknown_ `^B` to const-preserving in the
+  // typecheck pass.
+  var p_cp: auto = PairPtr(p_flow, pm);
+  let r_h2cp: auto = H2ConstRhs(p_cp, p_flow);
+  *r_h2cp = 1;
+}
+```
+
+#### Case 33c: Projected-cycle termination across static `<=`, pre-call re-deduction, multi-branch and mutual cycles, and parameterized associated place sets
+
+```carbon
+class ListNode {
+  var x: i32;
+  var next: Core.Optional(Core.Box(ListNode));
+  alias ^Next = ^next.Elt.Elt;
+}
+
+class TreeNode {
+  var x: i32;
+  var left: Core.Optional(Core.Box(TreeNode));
+  var right: Core.Optional(Core.Box(TreeNode));
+  alias ^Left = ^left.Elt.Elt;
+  alias ^Right = ^right.Elt.Elt;
+}
+
+class MutA;
+class MutB {
+  var a: Core.Box(MutA);
+  alias ^Back = ^a.Elt;
+}
+class MutA {
+  var x: i32;
+  var b: Core.Box(MutB);
+  alias ^Fwd = ^b.Elt;
+}
+
+interface Linked(^E) {
+  let ^Next of Self;
+  fn NextPtr(const ref self) -> ^self.Next Self*;
+}
+
+interface LinkedWith(U: type) {
+  let ^Next of Self;
+  fn NextPtr(const ref self) -> ^self.Next Self*;
+}
+
+fn SelfCycle[^A of ListNode](p: ^A ListNode*) [[^A.Next <= ^A]]
+    -> ^A ListNode* {
+  return p;
+}
+fn SelfCycleRef[^A mutable of ListNode](ref p: ^A ListNode*) [[^A.Next <= ^A]];
+fn Loop2[^A mutable of ListNode, ^B mutable of ListNode](
+    ref p: ^A ListNode*, ref q: ^B ListNode*)
+    [[^A.Next <= ^B, may_overlap(^A, ^B)]];
+fn Loop[^A mutable of ListNode](
+    ref p: ^A ListNode*, ref q: ^(A, A.Next) ListNode*);
+fn BadParam[^A mutable of ListNode](
+    ref p: ^A ListNode*, ref q: ^A.Next ListNode*);
+fn TreeWalk[^A of TreeNode](p: ^A TreeNode*)
+    [[^A.Left <= ^A, ^A.Right <= ^A]] -> ^A TreeNode* {
+  return p;
+}
+fn Mutual[^X of MutA, ^Y of MutB](p: ^X MutA*)
+    [[^X.Fwd <= ^Y, ^Y.Back <= ^X]] -> ^X MutA* {
+  return p;
+}
+fn SelfCycleGeneric[^E, T: Linked(^E), ^A of T](p: ^A T*, anchor: ^E T*)
+    [[^A.(Linked(^E).Next) <= ^A, may_overlap(^A, ^E)]] -> ^A T* {
+  return p->NextPtr();
+}
+fn SelfCycleTypeArg[^E, T: LinkedWith(^E i32*), ^A of T](
+    p: ^A T*, anchor: ^E i32*)
+    [[^A.(LinkedWith(^E i32*).Next) <= ^A, may_overlap(^A, ^E)]] -> ^A T* {
+  return p->NextPtr();
+}
+fn RequireDisjoint[T: type, U: type, ^P, ^Q](p: ^P T*, ^Q ref q: U);
+
+fn TestCycleTerminationOk(ref n: ListNode, ref t: TreeNode, ref m: MutA) {
+  // ✅ Static cyclic `<=` widens to infinite regular place set in typecheck pass:
+  let r1: ^(n, n.any.(as ListNode).Next) ListNode* = SelfCycle(&n);
+  Core.Print(r1->x);
+
+  // ✅ Pre-call re-deduction without union parameters terminates at fixed point:
+  var p1: ListNode* = &n;
+  Loop2(ref p1, ref p1);
+  let r2: ^(n, n.any.(as ListNode).Next) ListNode* = p1;
+  Core.Print(r2->x);
+
+  // ✅ Pre-call re-deduction with compound parameter `^(A, A.Next)` terminates:
+  var p2: ListNode* = &n;
+  Loop(ref p2, ref p2);
+  let r3: ^(n, n.any.(as ListNode).Next) ListNode* = p2;
+  Core.Print(r3->x);
+
+  // ✅ Multi-branch cycle widens on repeated concrete type `TreeNode` (`O(k)`),
+  // retaining distinct `.Left` and `.Right` `alias` suffixes:
+  let rt: ^(t, t.any.(as TreeNode).Left, t.any.(as TreeNode).Right) TreeNode* =
+      TreeWalk(&t);
+  Core.Print(rt->x);
+
+  // ✅ Mutual cycle `MutA -> MutB -> MutA` pairs prefix `^m` (first `MutA`)
+  // with trailing receiver `MutB` (`^m.any.(as MutB).Back`):
+  let rm: ^(m, m.any.(as MutB).Back) MutA* = Mutual(&m);
+  Core.Print(rm->x);
+}
+
+fn TestCycleTerminationErrors[^E, T: Linked(^E) & LinkedWith(^E i32*)](
+    ref n: ListNode, ref other: ListNode, ref x: T, ^E ref e_obj: T,
+    ^E ref e_int: i32) {
+  var p_static: ^n ListNode* = &n;
+  // ❌ Error (typecheck pass): fixed `^n` fails `^n.Next <= ^n`.
+  SelfCycleRef(ref p_static);
+
+  var q_other: ListNode* = &other;
+  // ❌ Error (flow-check pass): `^other` is not `<= ^(n, n.Next)`.
+  Loop(ref p_static, ref q_other);
+
+  var p_flow: ListNode* = &n;
+  // ❌ Error (flow-check pass): `^n` is not `<= ^n.Next` for `ref q: ^A.Next`.
+  BadParam(ref p_flow, ref p_flow);
+
+  // ❌ Error (typecheck pass): unexpanded associated place-set cycle widens to
+  // `^(x.any, E.any)` (preserving direct interface argument `^E`), so `r1`
+  // overlaps `^e_obj <= ^E` and fails `RequireDisjoint`.
+  let r1: auto = SelfCycleGeneric(&x, &e_obj as ^E T*);
+  RequireDisjoint(r1, ref e_obj);
+
+  // ❌ Error (typecheck pass): unexpanded associated place-set cycle preserves
+  // external place set `^E` nested inside interface type argument `^E i32*`,
+  // so `r2` overlaps `^e_int <= ^E` and fails `RequireDisjoint`.
+  let r2: auto = SelfCycleTypeArg(&x, &e_int as ^E i32*);
+  RequireDisjoint(r2, ref e_int);
+}
+```
+
+**Explanation:** Case 33a exercises parameter-only covariant pointer-slot
+deduction (`FSwap` rejected without `impl`-head back-propagation, explicit
+casts / `FSwapSame` / `FKeep` accepted, `SetTo` versus `SetToSame`),
+outer-to-inner multi-level pointer deduction without spurious `const`
+downgrades, flow-check fixing of non-expandable _unknown_ expressions in
+invariant positions (`DerefRef`), `Q_local` monotonicity on strong-updated
+const-preserving `auto` locals, and `const ^none` preservation across invariant
+and covariant `array(const ..., 0)` calls (`PickArr`, `PickArrVal`,
+`Sneaky2Level`). Case 33b verifies two-pass `<=` closure (`Widen`, `AsConst`,
+`WidenFixed`), substituting widened `T` slots into `^x.any` (`DerefBoth`),
+order-independent lockstep _const-bound_ before _const-eq_ (`H`, `H2`,
+`H2ConstRhs`, `ChainEq`), and const-preserving / unknown _const-bound_
+rejections and upgrades (`BadMut`, `PickConstBound`). Case 33c verifies
+termination and soundness of repeated-type regular-set widening on static `<=`
+cycles, pre-call re-deduction (`Loop2`, `Loop`, `BadParam`), multi-branch
+`TreeWalk`, mutual `MutA`/`MutB` cycles, and unexpanded parameterized associated
+place-set cycles (both direct `Linked(^E)` and type-argument
+`LinkedWith(^E i32*)`).
