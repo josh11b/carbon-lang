@@ -152,7 +152,11 @@ aliasing defaults:
     the callee can mutate one without affecting the other.
 -   `[[^A <= ^B]]` requires `^A` to be a subset of `^B`, so `^A` may overlap
     `^B` and anything disjoint from `^B` is also disjoint from `^A`. This
-    constraint participates in deduction when `^B` is a deduced parameter.
+    constraint participates in deduction when the right-hand side is a bare
+    deduced place-set parameter (`[[^LHS <= ^B]]` or `[[^LHS <= const ^B]]`);
+    non-deduced or compound right-hand sides (`^E`, `^B.Elts`, `^B.any`,
+    `^(B, C)`) are checked against the deduced values rather than driving
+    deduction.
 
 > **Open questions:**
 >
@@ -271,8 +275,9 @@ mutable or const-preserving parameter:
 -   An invariant `const`-wrapped position (`Core.Str(^A)`, `Core.View(^A T)`,
     or `Core.Slice(const ^A T)`) only ever sees always-const arguments and
     cannot deduce a mutable `^A`; a signature where mutable `^A` appears only
-    in such positions (for example,
-    `fn Bad[^A](s: Core.Str(^A)) -> RingQueue(^A char)`) is ill-formed.
+    in such positions (with no mutable deduction-driving `<=` source -- for
+    example, `fn Bad[^A](s: Core.Str(^A)) -> RingQueue(^A char)`) is
+    ill-formed.
 -   In a covariant `const ^A T*` parameter position: when `^A` is _fixed_ to
     `^F` (or when `^A`'s deduced non-`const` place set `^B` already covers
     `arg_ps`), the compiler checks `arg_ps <= const ^F` regardless of parameter
@@ -296,9 +301,13 @@ explicit widening helpers such as `Core.Slice.AsConst` and `Core.Slice.Widen`.
 
 At each call or `impl` lookup, deduction finds the minimal place-set arguments
 so unnecessary expansion never triggers spurious `disjoint` errors. Deduction
-reconciles differing argument place sets in two ways: implicit widening
-conversions in variant positions, and expanding flow-sensitive local place sets
-in the caller during the flow-check pass.
+resolves both deduced place-set parameters and pointer place-set slots inside
+deduced generic `type` parameters strictly from the called function's own
+parameter list and `[[^LHS <= ^RHS]]` constraints, finalizing generic type
+parameters before checking interface constraints. It reconciles differing
+argument place sets in two ways: implicit widening conversions in variant
+positions, and expanding flow-sensitive local place sets in the caller during
+the flow-check pass.
 
 Consistent with [flow sensitivity](flow_sensitivity.md), deduction runs in two
 passes: the typecheck pass over static place sets, and the flow-check pass over
@@ -367,70 +376,168 @@ class variables):
 ### Typecheck pass
 
 During the typecheck pass, each argument place set is either static (known) or
-flow-sensitive (unknown). For each deduced place-set parameter, the compiler
-keeps the place set computed so far and one of three states:
+flow-sensitive (unknown). For each deduced place-set parameter -- and each
+anonymous pointer place-set slot inside a deduced generic `type` parameter --
+the compiler tracks a lower-bound place set and one of three states:
 
 -   _at least_: the result includes this place set and may still grow.
 -   _fixed_: the result is exactly this place set.
 -   _unknown_: the result includes this place set, plus whatever a
     flow-sensitive argument adds in the flow-check pass.
 
-Every parameter starts with an empty _at least_ set, an empty _const-bound_ set
-(recording static arguments from covariant `const ^A` positions), an empty
-_const-eq_ set (recording static arguments from invariant `const`-wrapped
+Every deduced place-set parameter starts in state _at least_ with an empty
+lower bound, an empty _const-bound_ set (recording static arguments from
+covariant `const ^A` parameters and `[[^LHS <= const ^A]]` constraints), an
+empty _const-eq_ set (recording static arguments from invariant `const`-wrapped
 positions such as `Core.Str(^A)`, `Core.View(^A T)`, or
-`Core.Slice(const ^A T)`), and state _at least_, so parameter order never
-affects checking against a _fixed_ `^A`. The compiler visits the explicit
-parameters in order and applies the first case that matches (so the flow case
-takes precedence over the invariant case):
+`Core.Slice(const ^A T)`), and a typecheck-pass static qualifier (clamped to
+always-const for `[^A const]`). Tracking these sets keeps deduction independent
+of parameter order.
 
--   _Flow case:_ If the argument's place set is flow-sensitive (a local
-    variable or direct member/element of a local built-in aggregate whose
-    omitted slot sits in a widenable position), the compiler marks the
-    parameter _unknown_ unless it is already _fixed_, and propagates the
-    argument's typecheck-pass static qualifier into the parameter:
+**Deduced generic `type` parameters:** For each deduced (not explicitly
+supplied) `type` parameter `T`, all arguments matching `T` must agree on `T`'s
+non-place-set structure (ordinary non-place-set conversions such as `i32` to
+`i64` or `Derived*` to `Base*` do not happen during `T` deduction) and on every
+invariant non-pointer class place-set argument. Each pointer place-set position
+inside `T` allocates an anonymous deduced slot resolved **outer-to-inner** by
+pointer nesting depth:
+
+-   At any invariant parameter occurrence of `T` (per
+    [variance and implicit conversions](#variance-and-implicit-conversions)),
+    every slot of `T` at every depth is invariant.
+-   At any covariant parameter occurrence of `T`, outermost pointer slots (and
+    pointer slots inside tuples, structs, and `array(U, N)`) are covariant;
+    slots behind non-pointer parameterized classes, `call(`...`)` facet types,
+    or `shared` pointers are invariant; and inner pointer slots behind
+    enclosing pointer slots of `T` are covariant if and only if every enclosing
+    pointer slot of `T` has finalized or static qualifier always-const.
+    Deduction never invents a `const` downgrade when outer pointers are mutable
+    or const-preserving.
+
+**Parameter scan:** The compiler visits the explicit parameters (resolving
+outer depths of each deduced `T` before inner depths). Compound parameter
+place-set expressions built from deduced parameters (such as
+`ref q: ^(A, A.Next) ListNode*` or `ref q: ^A.Next ListNode*`) do not drive
+static deduction; they are checked after bare parameters and `<=` closure
+finalize `^A`. For every bare parameter or generic `T` slot, the compiler
+applies the first matching case (so the flow case takes precedence over the
+invariant case):
+
+-   _Flow case:_ If the argument's place set is flow-sensitive (or carries an
+    _unknown_ place set from an earlier expression), mark the parameter or slot
+    _unknown_ unless it is already _fixed_. In a covariant `const ^A` position,
+    record the unknown argument's static qualifier as an unknown _const-bound_
+    source (checking `shared` compatibility immediately); otherwise propagate
+    its static qualifier directly:
     -   Mutable and const-preserving inputs combine to const-preserving; any
-        always-const non-`const` argument makes an unconstrained parameter
-        always-const (rejecting mutable-constrained `[^A mutable]`).
-    -   For an unconstrained parameter `^A` still _unknown_ after visiting all
-        parameters, any always-const _const-bound_ argument not already covered
-        by `^A`'s statically known non-`const` lower bound makes `^A`'s
-        typecheck-pass static qualifier always-const; for mutable-constrained
-        `[^A mutable]`, `^A` stays mutable and _const-bound_ coverage is
-        checked in the flow-check pass.
-    -   Mixing `shared` with non-`shared` is rejected in the typecheck pass.
--   _Invariant case:_ Otherwise, if the parameter position is invariant
-    `const`-wrapped (`Core.Str(^A)`, `Core.View(^A T)`, or
-    `Core.Slice(const ^A T)`), the compiler checks `arg_ps == const ^F` if `^A`
-    is already _fixed_ to `^F`, and otherwise adds `arg_ps` to `^A`'s
-    _const-eq_ set. For a non-`const` invariant position, the compiler sets the
-    parameter equal to the argument's static place set `^F` and marks it
-    _fixed_. Deduction fails if an existing _fixed_ value differs, if the
-    _at least_ set is not contained in `^F`, if any recorded _const-eq_ argument
-    `arg_ps` fails `arg_ps == const ^F`, or if any recorded _const-bound_
-    argument `arg_ps` fails `arg_ps <= const ^F`.
--   _Variant case:_ Otherwise, for a covariant `const ^A` position, the compiler
-    checks `arg_ps <= const ^F` if `^A` is already _fixed_ to `^F`, and
-    otherwise adds `arg_ps` to `^A`'s _const-bound_ set. For a non-`const`
-    variant position, the compiler unions `arg_ps` into `^A`'s _at least_ set,
-    failing if `^A` is _fixed_ and does not already contain it.
+        non-mutable (always-const or const-preserving) non-`const` input
+        rejects `[^A mutable]`, and any always-const non-`const` input makes an
+        unconstrained parameter always-const.
+    -   Mixing `shared` with non-`shared`, or passing `^unsafe` to a
+        non-`maybe_unsafe` parameter, fails immediately.
+    -   In a non-`const` invariant position, also record the argument's fixed
+        static qualifier `Q_local`. Reject immediately if any static input or
+        sibling contributor forces a qualifier incompatible with `Q_local`
+        (greater than `Q_local` under mutable `<=` const-preserving `<=`
+        always-const, or mismatched `shared`), because flow-check expansion
+        cannot change a local's static qualifier.
+-   _Invariant case:_ Otherwise, for an invariant `const`-wrapped position
+    (`Core.Str(^A)`, `Core.View(^A T)`, or `Core.Slice(const ^A T)`), check
+    `arg_ps == const ^F` if `^A` is _fixed_ to `^F`, and otherwise add `arg_ps`
+    to `^A`'s _const-eq_ set. For a non-`const` invariant position, set the
+    parameter or slot to `^F = arg_ps` and mark it _fixed_. Fail if an existing
+    _fixed_ value differs, the lower bound is not `<= ^F`, any _const-eq_ entry
+    fails `entry == const ^F`, any _const-bound_ entry fails
+    `entry <= const ^F`, or `^F`'s qualifier conflicts with any recorded
+    `Q_local`.
+-   _Variant case:_ Otherwise, for a covariant `const ^A` position, check
+    `arg_ps <= const ^F` if `^A` is _fixed_ to `^F`, and otherwise add `arg_ps`
+    to `^A`'s _const-bound_ set. For a non-`const` variant position, check
+    `arg_ps <= ^F` when _fixed_, and otherwise union `arg_ps` into the lower
+    bound.
 
-After the compiler visits all parameters, for any parameter `^A` still in state
-_at least_: if `^A`'s _const-eq_ set is non-empty, all _const-eq_ entries must
-equal a single always-const place set `^C` (failing if `^A` is mutable, if
-`^A`'s _at least_ set is not `<= ^C`, or if any _const-bound_ `arg_ps` fails
-`arg_ps <= ^C`), fixing `^A = ^C`. Otherwise, let `^B` be the fixed snapshot of
-`^A`'s non-`const` _at least_ set computed during the parameter scan; starting
-from `^B`, each recorded _const-bound_ `arg_ps` not already satisfying `arg_ps
-<= const ^B` is unioned into the resulting `^A` with `arg_ps`'s own mutability
-(never stripping `const`, and failing if `^A` is mutable and `arg_ps` is
-always-const), and `^A` becomes _fixed_. Holding `^B` fixed across the
-_const-bound_ scan keeps deduction independent of parameter order when multiple
-covariant `const ^A` arguments appear. The compiler then validates every
-statically checkable constraint (such as overlap on known portions of
-`[[disjoint(^X, ^Y)]]`). Multiple arguments can contribute to one deduced
-place-set parameter in a single pass without iterating to a fixed point,
-preserving the structure and compile-time efficiency of Carbon's type deduction.
+**Subset (`<=`) closure and finalization:** After the parameter scan, finalize
+all deduced generic `type` parameters' pointer slots outer-to-inner (anonymous
+slots of `T` never appear on the right-hand side of `<=`). Next, close
+iteratively over all deduction-driving subset constraints (`[[^LHS <= ^B]]` and
+`[[^LHS <= const ^B]]` where `^B` is a bare deduced place-set parameter).
+Explicitly declared `[^B]` may be deduced solely from `<=` constraints;
+desugared `<= ^default` constraints instead populate `^default`'s
+per-constituent set (see
+[erased external place sets and `^x.any`](places.md#erased-external-place-sets-and-xany)).
+
+-   **Evaluating `^LHS`:** Substitute each deduced `T`'s widened pointer slots
+    into `^x.any` and `^default.any`, apply member-qualifier rules
+    (`Core.CppCompat.Const` is always-const, `Core.Rc.owned` is mutable, and
+    `Core.Arc.owned` is `shared`), and narrow `.any` on `^LHS` using target
+    qualifier always-const for `[[^LHS <= const ^B]]` and `^B`'s resolved
+    (declared or promoted) mutability for `[[^LHS <= ^B]]`.
+-   **Propagating `[[^LHS <= ^B]]`:** If `^LHS` depends on an _unknown_
+    parameter: when `^B` is _fixed_ to `^F`, check `^LHS`'s static qualifier
+    against `^F`'s qualifier immediately (checking `shared` and `^unsafe` as
+    well); otherwise mark `^B` _unknown_ and propagate `^LHS`'s static
+    qualifier into `^B` (clamping `[^B const]` to always-const, and checking
+    `[^B mutable]`, `Q_local`, `shared`, and `^unsafe`). For `^LHS`'s
+    statically known part `^K`, immediately check `^K <= ^F` when `^B` is
+    _fixed_ to `^F`; otherwise union `^K` into `^B`'s lower bound (normalizing
+    to `const` for `[^B const]`, and checking `[^B mutable]`, `Q_local`,
+    `shared`, and `^unsafe`).
+-   **Propagating `[[^LHS <= const ^B]]`:** Check `^K <= const ^F` when `^B` is
+    _fixed_ to `^F`; otherwise add `^K` to `^B`'s _const-bound_ set, and if
+    `^LHS` depends on an _unknown_ parameter, mark unfixed `^B` _unknown_ and
+    record `^LHS`'s static qualifier as an unknown _const-bound_ source
+    (checking `shared` compatibility immediately).
+-   **Resolving _const-bound_ and _const-eq_:** Alternate `<=` closure with
+    lockstep _const-bound_ resolution across all _at least_ parameters until
+    neither changes: every _at least_ parameter `^X` snapshots its current
+    lower bound `^B_snap` simultaneously, then unions each _const-bound_ entry
+    `e` not satisfying `e <= const ^B_snap` with `e`'s own mutability
+    (rejecting any non-mutable `e` on `[^X mutable]`). Holding `^B_snap` fixed
+    across the sweep keeps deduction independent of parameter order when
+    multiple covariant `const ^X` arguments appear. Once that inner fixed point
+    stabilizes, resolve _const-eq_ on _at least_ parameters: let `^L` be `^X`'s
+    lower bound; all _const-eq_ entries must equal a single always-const `^C`
+    (keeping `^L` when `const ^L == ^C`, setting `^X` to `^C` when `^L <= ^C`
+    and `^X` is non-mutable, and failing otherwise); if any parameter grows,
+    repeat from `<=` closure.
+-   **Qualifiers on _unknown_ parameters:** Eagerly reject conflicting
+    _const-eq_ entries (`^C1 != ^C2`) or statically known lower bounds `^L` not
+    `<= ^C`. Unless `^X` is `[^X mutable]` or has an invariant mutable
+    flow-sensitive contributor (which keeps `^X` mutable and checks coverage in
+    the flow-check pass), any uncovered always-const _const-bound_ entry,
+    unknown always-const _const-bound_ source (from covariant `const ^X`
+    parameters or `[[^LHS <= const ^X]]`), or _const-eq_ entry `^C` not equal
+    to `const ^L` sets `^X`'s typecheck-pass static qualifier to always-const
+    (except when `Q_local` is const-preserving, which stays const-preserving
+    and verifies coverage in the flow-check pass), and any uncovered or unknown
+    const-preserving _const-bound_ source upgrades a mutable `^X` to
+    const-preserving; propagate those static qualifiers along `<=`.
+-   **Cyclic projection widening:** Expand concrete `alias` declarations to
+    detect repeated enclosing concrete types. Whenever `<=` closure expands a
+    path that repeats an enclosing concrete type `C_rep`, widen it to the
+    [infinite regular place set](places.md#infinite-regular-place-sets)
+    `^p.any.(as C_tail).M` -- preserving the entry prefix `^p` at the first
+    occurrence of `C_rep` paired with the trailing projection step's concrete
+    receiver type `C_tail` and member or `alias` suffix `M` (so mutual cycles
+    `A -> B -> A` yield well-typed `^x.any.(as B).Back` and multi-branch
+    aliases such as `TreeNode.Left` / `TreeNode.Right` keep distinct suffixes),
+    and collapsing `^p.any.`...`.(as C2).M2` to `^p.any.(as C2).M2`. For
+    unexpanded parameterized associated place-set cycles
+    `^p.`...`.(I(`...`).M)`..., widen to `^p.any` unioned with `.any` of every
+    place-set argument occurring in `I`'s arguments (both direct place-set
+    arguments such as `Linked(^E)` and external place sets nested inside `I`'s
+    type arguments such as `LinkedWith(^E T*)`, falling back to `^p.any` when
+    no member suffix or interface place-set argument applies, and preserving
+    the repeating path's qualifier). Because each call introduces finitely many
+    roots, concrete types, and projection suffixes, this yields a finite-height
+    lattice guaranteeing termination.
+
+Finally, lock all remaining _at least_ parameters to _fixed_, validate
+interface constraints on the finalized generic `type` parameters, and check
+every statically checkable constraint: compound parameter place-set
+expressions, overlap on known portions of `[[disjoint(^X, ^Y)]]`, and
+check-only `<=` constraints (checking `^K <= ^RHS` when the right-hand side is
+fixed, and static-qualifier compatibility whenever its qualifier is known).
 
 ```carbon
 var a: i32 = 1;
@@ -454,6 +561,11 @@ F3(p2, p3, p2);
 // Typecheck passes (`^X` includes `^b`, _unknown_); flow-check rejects
 // because `^X` widens to `^(a, b)` and overlaps `^Y = ^a`.
 F3(p2, p3, p1);
+
+fn Widen[^A, ^B](p: ^A i32*) [[^A <= ^B]] -> ^B i32* { return p; }
+// Typecheck propagates _unknown_ from `^A` to `^B` along `^A <= ^B`;
+// flow-check deduces `^B = ^a`.
+var p4: auto = Widen(p3);  // ✅
 ```
 
 ### Flow-check pass
@@ -462,25 +574,36 @@ Once typechecking completes, the flow-check pass computes flow-sensitive local
 place sets across the function body:
 
 -   At control-flow joins where a local place set is valid on every incoming
-    path, its value is the union of the incoming place sets.
+    path, its value is the union of the incoming place sets (applying cyclic
+    projection widening on loop back edges).
 -   `impl` selections made in the typecheck pass stay fixed; the flow-check pass
     validates those selected `impl`s against the computed flow-sensitive place
     sets.
--   Deduction reruns on each call treating flow-sensitive arguments like the
-    variant case (using their current flow-sensitive values): for each _unknown_
-    parameter `^A`, non-`const` arguments establish the fixed base place set
-    `^B`, and each covariant `const ^A` argument `arg_ps` (static or
-    flow-sensitive) either satisfies `arg_ps <= const ^B` without widening or
-    unions `arg_ps` with its own mutability into `^A` (failing if `^A` is
-    mutable and `arg_ps` is always-const, or if expanding an invariant
-    flow-sensitive local would violate that local's mutability), and any
-    invariant `const`-wrapped argument must satisfy `arg_ps == const ^A` (or,
-    when no non-`const` argument constrains `^A`, fix non-mutable `^A` to the
-    common always-const `arg_ps`). Parameters already _fixed_ in the typecheck
-    pass are still checked against flow-sensitive arguments (using
-    `arg_ps == const ^F` for invariant `const`-wrapped positions and
-    `arg_ps <= const ^F` for covariant `const ^A` positions) so mismatches are
-    diagnosed:
+-   Deduction reruns on each call using concrete flow-sensitive values (with no
+    _unknown_ state; parameters already _fixed_ in the typecheck pass stay
+    _fixed_ and are checked against flow-sensitive arguments):
+    -   In a covariant position, every flow-sensitive argument (including
+        flow-sensitive pointer slots inside deduced generic `type` parameters
+        `T`, resolved outer-to-inner before `<=` closure) is treated like the
+        variant case.
+    -   In an invariant position, **only** an expandable flow-sensitive local
+        slot (a local pointer or a direct field or element of a local built-in
+        aggregate, including `pair.0`, `s.p`, and `arr[i]` on local
+        `array(T, N)` -- not an arbitrary `ref`-returning call or temporary
+        wrapper) is treated like the variant case. Any other expression
+        carrying a typecheck-pass _unknown_ place set in an invariant position
+        becomes _fixed_ to its concrete flow-check place set so non-expandable
+        aliases cannot widen silently.
+    -   On a replacing `[[overwrites(self)]]` call (such as direct pointer
+        assignment), deduction does not seed the target parameter from the
+        local's stale pre-call value.
+    -   Close over `<=`, resolve lockstep _const-bound_ and _const-eq_ to a
+        fixed point, and apply the same cyclic projection widening as in the
+        typecheck pass. Any contributing always-const flow-sensitive slot
+        (covariant or invariant, such as `array(const i32*, 0)` holding
+        `const ^none`) retains its always-const qualifier, which normalizes the
+        deduced parameter or slot to always-const under
+        `^(A, const none) == const ^A` (matching the typecheck pass).
 
 ```carbon
 fn TwoRef[^X](ref y: ^X i32*, ref z: ^X i32*);
@@ -495,15 +618,23 @@ var p2: i32* = &b;  // flow-sensitive, initially `^b`
 TwoRef(ref p1, ref p2);
 ```
 
--   When a flow-sensitive place set (a local pointer or a direct field/element
-    of a local built-in aggregate, including `pair.0`, `s.p`, and `arr[i]` on
-    local `array(T, N)` -- not an arbitrary `ref`-returning call) appears in an
-    invariant position (including `ref p2`, const-preserving `const ref p2`,
-    and const-preserving `const (`...`*)*`), the local's flow-sensitive place
-    set expands to match the deduced parameter value (and rejects always-const
-    expansion when the local pointer is statically mutable), whereas
-    always-const covariant positions (`F2c`, `F3c`) widen the argument without
-    expanding the local:
+-   **Pre-call invariant expansion and re-deduction:** For every expandable
+    flow-sensitive local slot passed in an invariant position (whether bound to
+    a bare deduced parameter `^X`, an invariant occurrence of a generic `type`
+    parameter `T`, or a compound parameter expression built from deduced
+    parameters such as `^(A, A.Next)` -- including `ref p2`, const-preserving
+    `const ref p2`, and const-preserving `const (`...`*)*`), verify that the
+    evaluated qualifier satisfies `qual(eval(param_ps)) <= Q_local` (with
+    `shared` exact and `^unsafe` forbidden -- rejecting widening a statically
+    mutable local to const-preserving or always-const, or a const-preserving
+    local to always-const). On a replacing `[[overwrites(self)]]` call, skip
+    the inclusion check and replace `local_ps` with `eval(param_ps)`.
+    Otherwise, verify `local_ps <= eval(param_ps)` and expand `local_ps` to
+    `eval(param_ps)` (taking the union if the same local appears in multiple
+    invariant arguments of the same call, and applying cyclic projection
+    widening if a projected path grows across iterations). Always-const
+    covariant positions (`F2c`, `F3c`) widen the argument without expanding the
+    local:
 
 ```carbon
 fn Assign[^X](y: ^X i32*, ref z: ^X i32*) {
@@ -522,15 +653,21 @@ Assign(p1, ref p2);  // ✅
 ```
 
 If expanding an invariant flow-sensitive argument changes any local place set,
-that update takes effect _before_ the call and deduction for the call reruns
-(just as loop back edges rerun affected blocks). Updating only after the call
-would be unsound when the same variable appears in multiple arguments -- for
-example, given `p: ^i T*` and flow-sensitive `q: T* = &j`, calling `F(p, ref q,
-p, ref q)` where `F` has parameters `(a: const ^A T*, ref b: ^B T*, c: ^C T*,
-ref d: ^C T*)` with `[[may_overlap(^A, ^C)]]` and `[[may_overlap(^C, ^B)]]` (`^B`
-and `^A` default to disjoint). Without rerunning deduction after `ref d` expands
-`q` to `^(i, j)`, `^B` would stay `^j` and miss that `d = c` inside `F`
-overwrites `b` with an alias of `*a`.
+that update takes effect _before_ the call and call deduction (including `<=`
+closure) reruns until no local changes, then all constraints (`[[disjoint]]`,
+check-only `<=`, compound parameters) and selected `impl`s are validated. Cyclic
+projected expansions -- such as `Loop2(ref p, ref p)` with `[[^A.Next <= ^B,
+may_overlap(^A, ^B)]]` or `Loop(ref p, ref p)` with `ref q: ^(A, A.Next)
+ListNode*` -- widen by way of the same finite-height infinite regular place-set
+rule as loop back edges (`^(n, n.any.(as ListNode).Next)`), guaranteeing
+termination. Updating only after the call would be unsound when the same
+variable appears in multiple arguments -- for example, given `p: ^i T*` and
+flow-sensitive `q: T* = &j`, calling `F(p, ref q, p, ref q)` where `F` has
+parameters `(a: const ^A T*, ref b: ^B T*, c: ^C T*, ref d: ^C T*)` with
+`[[may_overlap(^A, ^C)]]` and `[[may_overlap(^C, ^B)]]` (`^B` and `^A` default
+to disjoint). Without rerunning deduction after `ref d` expands `q` to `^(i,
+j)`, `^B` would stay `^j` and miss that `d = c` inside `F` overwrites `b` with
+an alias of `*a`.
 
 -   Every flow-sensitive place-set update (direct assignment, control-flow join,
     invariant flow-check expansion, or `move`/`mix` ownership transfer) must
@@ -566,9 +703,13 @@ place sets until the flow-check pass validates the selected `impl`s (see
 [flow sensitivity](flow_sensitivity.md)). Carbon initially does not specialize
 `impl`s on place-set parameters (see [erasure](erasure.md)).
 
-When a generic call requires an interface implemented only when two pointer
-place sets match, deduction performs the minimal covariant widening on the
-pointer arguments to satisfy the selected `impl`:
+Generic `type` parameters are deduced strictly from the called function's own
+parameter list and `[[^LHS <= ^RHS]]` constraints and finalized before checking
+interface constraints. Deduction does **not** back-propagate covariant widening
+from a selected `impl` header into distinct generic type parameters `T` and
+`U` (direct calls and `implicit_into` interface parameters such as direct
+pointer assignment still widen arguments to satisfy their own `impl` head
+without rewriting caller generic parameters):
 
 ```carbon
 interface SwapWith(Other: type) {
@@ -586,6 +727,7 @@ impl forall [^X, ^Y] ^X i32* as KeepWith(^Y i32*) [[may_overlap(^X, ^Y)]] {
 }
 
 fn FSwap[U: type, T: SwapWith(U)](p: T, q: U) -> (T, U) { return p.DoIt(q); }
+fn FSwapSame[T: SwapWith(T)](p: T, q: T) -> (T, T) { return p.DoIt(q); }
 fn FKeep[U: type, T: KeepWith(U)](p: T, q: U) -> (T, U) { return p.DoIt(q); }
 
 fn G() {
@@ -594,10 +736,17 @@ fn G() {
   var pa: ^a i32* = &a;
   var pb: ^b i32* = &b;
 
-  // Widens `pa` and `pb` to `^(a, b) i32*` to satisfy `SwapWith`.
-  var r1: auto = FSwap(pa, pb);
-  // No widening needed: `r2` keeps `(^a i32*, ^b i32*)`.
-  var r2: auto = FKeep(pa, pb);
+  // ❌ Error: `T = ^a i32*` and `U = ^b i32*` finalize before checking
+  // `T: SwapWith(U)`, and `SwapWith` does not back-propagate widening.
+  var bad: auto = FSwap(pa, pb);
+
+  // ✅ Explicit widening casts satisfy `SwapWith`.
+  var r1: auto = FSwap(pa as ^(a, b) i32*, pb as ^(a, b) i32*);
+  // ✅ Single-parameter `FSwapSame` widens `T = ^(a, b) i32*` directly from
+  // its own parameter list before checking `T: SwapWith(T)`.
+  var r2: auto = FSwapSame(pa, pb);
+  // ✅ Two-parameter `KeepWith` needs no widening: `r3` keeps `(^a i32*, ^b i32*)`.
+  var r3: auto = FKeep(pa, pb);
 }
 ```
 
@@ -762,6 +911,10 @@ cannot remove any place from the set.
 -   Allowing omitted inner pointer place sets behind always-const built-in
     pointers (`var pp: const (i32*)* = &p1;`) and `Core.View(i32*)` remains a
     strictly additive future option matching settled inner-pointer covariance.
+-   Pushing covariant pointer-slot widening from selected `impl` headers back
+    into distinct generic type parameters (such as `FSwap(pa, pb)` above)
+    remains a strictly additive future option if real generic code later
+    warrants the extra deduction complexity.
 -   Once contravariant place-set parameters exist, deduction will extend to
     positions with opposite variance.
 

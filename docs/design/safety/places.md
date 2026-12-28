@@ -220,9 +220,10 @@ place-set expression under:
     `^pair.(a, b)` and `^(pair.a, pair.b)`),
 -   set-union and qualifier identities: order (`^(A, B)` and `^(B, A)`),
     grouping (`^((A, B), C)` and `^(A, B, C)`), duplicates (`^(A, A)` and `^A`),
-    empty elements in non-empty unions (`^(A, none)` and `^(A, const none)`
-    simplify to `^A`), and union qualifier normalization under the single
-    combined mutability rule (`const ^(A, B)` and `^(const A, B)`),
+    empty elements in non-empty unions (`^(A, none)` simplifies to `^A` and
+    `^(A, const none)` simplifies to `const ^A`), and union qualifier
+    normalization under the single combined mutability rule (`const ^(A, B)`
+    and `^(const A, B)`),
 -   projection distribution over unions (`^(A, B).f` and `^(A.f, B.f)`) and
     `.any` idempotence (`^A.any.any` and `^A.any`),
 -   `alias` and associated place-set expansion (for example,
@@ -1825,11 +1826,22 @@ entry-path prefix and the trailing typed member for precision while staying
 simple and predictable for developers to understand:
 
 -   The prefix (`^A.B`, possibly multi-component) comes from the path on loop
-    entry.
--   The suffix `.(as C).M` captures the trailing type and member shared across
-    all elements in the set.
+    entry (or the first occurrence of the repeated enclosing concrete type
+    `C_rep`, detected after expanding concrete `alias` declarations).
+-   The suffix `.(as C).M` captures the trailing projection step's concrete
+    receiver type and member or `alias` suffix shared across all elements in
+    the set (allowing mutual cycles `A -> B -> A` to retain the trailing
+    receiver type `B`, and collapsing intermediate segments on already-widened
+    paths by way of `^A.B.any.`...`.(as C2).M2 == ^A.B.any.(as C2).M2`).
 -   `.any.` matches any intermediate path segments between the prefix and the
     suffix.
+
+The compiler uses this same repeated-type widening (alongside unioning `^p.any`
+with `.any` of each place-set argument occurring in an unexpanded parameterized
+interface, including external place sets inside its type arguments) to
+guarantee termination during cyclic `[[^A <= ^B]]` closure and pre-call
+re-deduction (see
+[two-pass place-set deduction](alias_tracking.md#two-pass-place-set-deduction)).
 
 ```carbon
 class ListNode {
