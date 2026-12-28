@@ -209,13 +209,13 @@ focused, incremental upstream proposals (plus one post-proposal plain PR for
     sections (392 `##`/`###` headings including 22 `Table of contents` blocks;
     44 nested `####` subsections are included in their parent `###` line
     counts) across all 22 landing-target files, all 133 real decision packets
-    in `decisions/` (**45 packets** containing `### Agent analysis` subsections
+    in `decisions/` (**47 packets** containing `### Agent analysis` subsections
     are flagged in both the proposal cards and coverage map to support
     [Workflow 4's Provenance and grounding gate](workflows.md#workflow-4-draft-and-verify-an-incremental-proposal))
     plus 7 non-packet cross-reference stubs, and all 80 entries (`#1`-`#80`,
-    with `#19`, `#28`, `#29`, `#52`, `#61`, `#64`, `#67`, `#68`, `#69`, `#70`,
-    and `#75` resolved in design docs) in [soundness_gaps.md](soundness_gaps.md)
-    map explicitly below.
+    with `#13`, `#19`, `#28`, `#29`, `#52`, `#61`, `#64`, `#67`, `#68`, `#69`,
+    `#70`, and `#75` resolved in design docs) in
+    [soundness_gaps.md](soundness_gaps.md) map explicitly below.
 -   **Parallel workstreams:** Non-safety prerequisites (`#5389`,
     `RefImplicitAs`, `Deref`, `#7640` -> `#8363`, `Move`, `Storage`) advance
     alongside Layer 1 (`P1`-`P6a`); `P6b` runs in parallel with `P7` -> (`P8` ||
@@ -413,7 +413,7 @@ phase's retroactive-risk tier before drafting the proposals it unlocks:
     [Tier 1 retroactive-risk gaps](#tier-1-settle-before-drafting-layer-1-p1-p6b)
     (all 6 Tier 1 gaps cleared: `#19`, `#29`, `#52`, `#64`, `#67`, and `#75`
     are resolved, along with `#14`'s `const` half) and remaining Layer 1
-    non-retroactive blockers (`#13`, `#30`; `#28`, `#61`, `#69`, and `#70`
+    non-retroactive blocker (`#30`; `#13`, `#28`, `#61`, `#69`, and `#70`
     resolved in design docs),
     tightening any newly hardened prose against
     [Design-doc authoring standard](README.md#design-doc-authoring-standard),
@@ -429,8 +429,9 @@ phase's retroactive-risk tier before drafting the proposals it unlocks:
     `ClassDefaults` extending `#7521` before `P14` if desired; see
     [non_safety_proposals.md](non_safety_proposals.md)). Resolve
     [Tier 2 retroactive-risk gaps](#tier-2-settle-before-drafting-layer-2-p7-p14)
-    (`#17`, `#27`, `#43`/`#23`, `#53`, `#54`, `#40`/`#56`, `#50`, `#63`,
-    `#45`/`#47`/`#38`, `#21`/`#33`/`#60`, `#80`, `#65`, `#79`, `#57`, `#51`),
+    (`#17`, `#27`, `#43`/`#23`, `#53`, `#54`, `#40`/`#56`, `#63`,
+    `#45`/`#47`/`#38`, `#21`/`#33`/`#60`, `#80`, `#65`, `#79`, `#57`, `#51`,
+    keeping `#50`'s `poison` semantics scoped as revisitable in `P11a`),
     `#16`'s single-threaded `Core.Rc` wrapper rule (for `P14`), and remaining
     Layer 2 blockers (`#18`, `#22`, `#26`, `#32`, `#36`, `#37`, `#41`, `#58`,
     `#72`, `#73`, `#76`; `#68` resolved in design docs), then draft `P7`, run
@@ -480,7 +481,7 @@ phase's retroactive-risk tier before drafting the proposals it unlocks:
 | `P1` | L1 | `P0`, `#8133` | Core places, const on place sets, and place-set argument syntax | 870 (695+40) | 8+4/0 | 1516 / 1715 | None (#19 resolved) |
 | `P2` | L1 | `P1` | Place-set parameter declarations and ^default | 437 (277+25) | 5+0/0 | 795 / 905 | None (#28, #61, #67 resolved) |
 | `P3` | L1 | `P2` | Return place sets, const-preserving APIs, and checked generics | 652 (492+25) | 6+0/0 | 1102 / 1240 | None (8 secondary) |
-| `P4` | L1 | `P3` | Alias tracking, overlap constraints, and parameter shortcuts | 509 (349+25) | 4+1/1 | 738 / 795 | #13 |
+| `P4` | L1 | `P3` | Alias tracking, overlap constraints, and parameter shortcuts | 509 (349+25) | 4+1/1 | 738 / 820 | None (#13 resolved) |
 | `P5` | L1 | `P4` | Two-pass flow sensitivity, auto deduction, and erasure | 499 (329+35) | 2+3/1 | 799 / 882 | #74 (open) |
 | `P6a` | L1 | `P5` | Variance, two-pass place-set deduction, and pointer assignment | 614 (459+20) | 7+1/0+1s | 1017 / 1141 | #30 (#29, #52, #69, #70, #75 resolved) |
 | `P6b` | L1 | `P6a`, `#5389` | `Core.ExtType` place-set integration, `require forall`, conversions, and assignment | ~280 (0+~145) | 2+0/0 | ~370 / ~398 | None (2 secondary) |
@@ -488,7 +489,7 @@ phase's retroactive-risk tier before drafting the proposals it unlocks:
 | `P8` | L2 | `P7` | Forward-declared place sets and acyclicity | 314 (154+25) | 2+0/0 | 442 / 481 | #53 |
 | `P9` | L2 | `P7` | Infinite regular place sets | 205 (55+15) | 1+0/0 | 237 / 247 | #72 |
 | `P10` | L2 | `P7`, `P6b`, `RefImplicitAs` | Immutable borrows, value acquisition, and two-type impl lookup | 580 (420+25) | 3+2/2 | 744 / 800 | #23, #54 |
-| `P11a` | L2 | `P10` | Safety effects, temporal safety, and hybrid mechanisms | 971 (781+55) | 4+1/1+1s | 1381 / 1520 | #40, #56 (#64 resolved) |
+| `P11a` | L2 | `P10` | Safety effects, temporal safety, and hybrid mechanisms | 971 (781+55) | 4+1/1+1s | 1395 / 1538 | #40, #56 (#64 resolved) |
 | `P11b` | L2 | `P11a` (upgrades `#5389`) | `Core.Effect`, `Core.ExtReturn`, and associated interface effects | ~303 (13+~155) | 3+0/0 | ~583 / ~669 | None (12 secondary) |
 | `P11c` | L2 | `P11b`, `Deref` | Const- and place-set-preserving `Core.Deref`, `Core.IndexWith`, and `Core.MemberBind` | ~275 (0+~140) | 1+0/0 | ~347 / ~369 | None (1 secondary) |
 | `P12a` | L2 | `P11b`, `Move` (updates `#7640`) | Initialization safety I: 3-state tracking, `Core.MaybeUnformed`, effects, and hardening | 806 (636+35) | 4+1/1 | 1163 / 1271 | #18, #36, #37 (#68 resolved) |
@@ -961,8 +962,8 @@ DAG-tracked non-safety prerequisites supply the core-Carbon foundations below:
 -   **Prerequisites:** `P3`
 -   **Decision load and estimated size:** **4 new decided** + 1 `#8118` + 1 open
     packets; **509 spec+prose lines** (135 proposal + 349 owned doc sections +
-    25 incremental diffs); **~738 total lines** est. / **~795 lines** high
-    (+229-286 alternatives from 322L raw decided/`#8118` + 24L raw open).
+    25 incremental diffs); **~738 total lines** est. / **~820 lines** high
+    (+229-311 alternatives from 322L raw decided/`#8118` + 73L raw open).
 -   **Living design-doc sections owned:**
     -   [alias_tracking.md](../alias_tracking.md) (192L): Overview (12L); Goals
         (18L); Overlap and default aliasing (46L); Deep versus shallow
@@ -993,33 +994,34 @@ DAG-tracked non-safety prerequisites supply the core-Carbon foundations below:
     `Variance`, `Two-pass place-set deduction`, `impl selection`, and
     `Assignment rules` to `P6a`, `owned` overlap (L66-72) to `P7`,
     `safety_effects.md` and `temporal_safety.md` links (L56, 131) to `P11a`, C++
-    heuristic/permissive links (L91-93) to `P19`, and Rust Tree Borrows link
-    (L62) to `P20`. `Call-site initialization and ownership transfer for var
-    parameters` lands its fresh-temporary `^x_tmp` model, symbolic-`T` erased
-    external retention, and static-handle call-entry checks here while deferring
-    flow-sensitive slot/temporary updates and the
+    heuristic/permissive links (L91-93) to `P19`, and the Rust interoperability
+    link in `Goals` to `P20`.
+    `Call-site initialization and ownership transfer for var parameters` lands
+    its fresh-temporary `^x_tmp` model, symbolic-`T` erased external retention,
+    and static-handle call-entry checks here while deferring flow-sensitive
+    slot/temporary updates and the
     `#permitted-flow-sensitive-place-set-positions` intra-doc link to
     `P5`/`P6a`, `disjoint owned` / `may_overlap owned` / `Core.Box` /
     `Core.Optional` transfer rules to `P7`, immutable-borrow checks to `P10`,
     `invalidate` / `[[uses]]` to `P11a`, `Core.DestroyPrimitive` to `P11b`,
     `~src` / `Core.Move.Op` / `Core.MaybeUnformed` to `P12a`, `move` / `mix` /
     `Core.Buf` to `P13`, `unsafe owned` / `Core.Rc` to `P14`, and `Core.Arc` to
-    `P17`. `places.md#Class-scope member shorthand` uses a non-effect
-    example until `P11a`/`P13`. `places.md#Implicit introduction on first use`
-    and `Disjoint ^ and overlapping ^any in parameters` land the implicit-`^A`
-    half of Design 2c in `fn` parameter lists, `impl`-header promotion (under
+    `P17`. `places.md#Class-scope member shorthand` uses a non-effect example
+    until `P11a`/`P13`. `places.md#Implicit introduction on first use` and
+    `Disjoint ^ and overlapping ^any in parameters` land the implicit-`^A` half
+    of Design 2c in `fn` parameter lists, `impl`-header promotion (under
     `Promotion for explicitly declared [^A], impl headers, and ^default`,
     pairing with `P2`'s explicit `[^A]` and `^default` promotion), and core
     parameter `^any` desugaring while deferring `^unsafe`, `disjoint owned`,
     `may_overlap owned`, and `Core.Box` to `P7`, value-parameter
-    immutable-borrow copy-depth details to `P10`, `Core.Move` and
-    `Core.Buf` to `P12b`/`P13`, `abstract` (`abstract ^any`) and `Core.Rc`'s
-    `^Q` to `P14`, `call(`...`)` constraints to `P16`, and `shared`
-    (`shared ^any`, `Core.Arc`, locked `guarded` places) to `P17`/`P18`.
--   **Owned `decisions/` packets (4 new decided, 1 `#8118`, 1 open; 1 with
+    immutable-borrow copy-depth details to `P10`, `Core.Move` and `Core.Buf` to
+    `P12b`/`P13`, `abstract` (`abstract ^any`) and `Core.Rc`'s `^Q` to `P14`,
+    `call(`...`)` constraints to `P16`, and `shared` (`shared ^any`, `Core.Arc`,
+    locked `guarded` places) to `P17`/`P18`.
+-   **Owned `decisions/` packets (4 new decided, 1 `#8118`, 1 open; 2 with
     `Agent analysis`):**
     -   [alias_tracking.md](../decisions/alias_tracking.md): Aliasing model as a
-        superset of Tree Borrows (24L; _open_)
+        superset of Tree Borrows (73L; _open_; has `Agent analysis`)
     -   [alias_tracking.md](../decisions/alias_tracking.md): Default
         unconstrained parameter aliasing (39L; _decided_)
     -   [alias_tracking.md](../decisions/alias_tracking.md): Approaches to
@@ -1033,9 +1035,12 @@ DAG-tracked non-safety prerequisites supply the core-Carbon foundations below:
     -   [places_and_place_sets.md](../decisions/places_and_place_sets.md):
         Place-set shortcuts (implicit introduction, disjoint caret, any, member
         shorthand) (144L; _decided_; has `Agent analysis`)
--   **Primary soundness gaps (1):**
-    -   **#13 [Blocking]** (Clear solution): Tree Borrows inclusion direction
-        (also touches `P20`).
+-   **Primary soundness gaps (0 blocking, 1 resolved):**
+    -   **#13 [Resolved]** (`2026-12-28`, Option 2): Tree Borrows inclusion
+        direction -- replaced inverted "superset" wording in
+        `alias_tracking.md#goals` and `rust_interop.md#future-work` while
+        keeping Rust-interop operational commitments `open` until `P20` (also
+        touches `P20`).
 -   **Secondary gap touches (owned elsewhere):** #10, #23, #34, #41, #43, #53,
     #61, #67
 
@@ -1540,8 +1545,8 @@ DAG-tracked non-safety prerequisites supply the core-Carbon foundations below:
     `P11b`)
 -   **Decision load and estimated size:** **4 new decided** + 1 `#8118` + 1
     open + 1 superseded packets; **971 spec+prose lines** (135 proposal + 781
-    owned doc sections + 55 incremental diffs); **~1381 total lines** est. /
-    **~1520 lines** high (+410-549 alternatives from 600L raw decided/`#8118` +
+    owned doc sections + 55 incremental diffs); **~1395 total lines** est. /
+    **~1538 lines** high (+424-567 alternatives from 621L raw decided/`#8118` +
     78L raw open; 51L superseded tracked with 0 active alternative lines).
 -   **Living design-doc sections owned:**
     -   [mechanisms.md](../mechanisms.md) (whole file, 238L)
@@ -1605,7 +1610,7 @@ DAG-tracked non-safety prerequisites supply the core-Carbon foundations below:
     `cpp_interop.md` (`P19`), `rust_interop.md` (`P20`), and
     `library_examples.md` (`P21b`).
 -   **Owned `decisions/` packets (4 new decided, 1 `#8118`, 1 open, 1
-    superseded; 4 with `Agent analysis`):**
+    superseded; 5 with `Agent analysis`):**
     -   [flow_sensitivity.md](../decisions/flow_sensitivity.md): Effects versus
         types for lifetime-scoped safety properties (61L; _decided_)
     -   [places_and_place_sets.md](../decisions/places_and_place_sets.md):
@@ -1622,7 +1627,8 @@ DAG-tracked non-safety prerequisites supply the core-Carbon foundations below:
     -   [safety_effects.md](../decisions/safety_effects.md): Alternative return
         paths, error returns, and per-branch effects (78L; _open_)
     -   [safety_effects.md](../decisions/safety_effects.md): Runtime semantics
-        of invalidated pointers (poison and comparison) (54L; _decided_)
+        of invalidated pointers (poison and comparison) (75L; _decided_; has
+        `Agent analysis`)
 -   **Primary soundness gaps (2 blocking, 1 resolved):**
     -   **#40 [Blocking]** (Clear direction with open choices): Pure-Carbon
         `unknown` misses shallow-`const` pointers and `Core.Rc` behind
@@ -2681,8 +2687,10 @@ DAG-tracked non-safety prerequisites supply the core-Carbon foundations below:
         out of Layer 1 into `places.md#Future work`; also touches `P17`, `P18`).
         **Retroactive risk.**
     -   **#50 [Blocking]** (Needs deeper design): LLVM `poison` semantics for
-        freed pointers contradicts safe Rust raw-pointer equality and Gap #13
-        (also touches `P11a`). **Retroactive risk.**
+        freed pointers contradicts safe Rust raw-pointer equality (not
+        load-bearing on core safety; easy to reverse at `P20` or by way of a
+        non-blocking leads question; also touches `P11a`). **Retroactive
+        risk.**
 -   **Secondary gap touches (owned elsewhere):** #13, #27, #34, #48, #61
 
 #### P21b: Standard-library safety examples
@@ -2735,14 +2743,14 @@ DAG-tracked non-safety prerequisites supply the core-Carbon foundations below:
 
 Every decision packet across all 10 files in `docs/design/safety/decisions/`
 (133 real decision packets plus 7 non-packet cross-reference stubs) is accounted
-for below. `Agent analysis? = Yes` flags the 45 packets containing an
+for below. `Agent analysis? = Yes` flags the 47 packets containing an
 `### Agent analysis` subsection; per
 [Workflow 4's Provenance and grounding gate](workflows.md#workflow-4-draft-and-verify-an-incremental-proposal),
 never present unreviewed agent analysis as human rationale:
 
 | Decision file | Packet title | Raw lines | Ledger status | Agent analysis? | Owning proposal | Roadmap handling |
 | :--- | :--- | ---: | :--- | :--- | :--- | :--- |
-| [alias_tracking.md](../decisions/alias_tracking.md) | Aliasing model as a superset of Tree Borrows | 24 | open | No | `P4` | open |
+| [alias_tracking.md](../decisions/alias_tracking.md) | Aliasing model as a superset of Tree Borrows | 73 | open | Yes | `P4` | open |
 | [alias_tracking.md](../decisions/alias_tracking.md) | Default unconstrained parameter aliasing | 39 | decided | No | `P4` | decided |
 | [alias_tracking.md](../decisions/alias_tracking.md) | Approaches to shared mutation (aliased mutable references) | 35 | proposed (#8118) | No | `P4` | direction #8118; detail here |
 | [alias_tracking.md](../decisions/alias_tracking.md) | Single optional place-set parameter on pointers versus two parameters | 32 | decided | No | `P5` | decided |
@@ -2855,7 +2863,7 @@ never present unreviewed agent analysis as human rationale:
 | [safety_effects.md](../decisions/safety_effects.md) | Ownership transfer effects (`mix` versus `move`) | 57 | decided | Yes | `P13` | decided |
 | [safety_effects.md](../decisions/safety_effects.md) | Assignment overwrite contracts and operations on invalidated pointers | 250 | decided | Yes | `P11a` | decided |
 | [safety_effects.md](../decisions/safety_effects.md) | Alternative return paths, error returns, and per-branch effects | 78 | open | No | `P11a` | open |
-| [safety_effects.md](../decisions/safety_effects.md) | Runtime semantics of invalidated pointers (poison and comparison) | 54 | decided | No | `P11a` | decided |
+| [safety_effects.md](../decisions/safety_effects.md) | Runtime semantics of invalidated pointers (poison and comparison) | 75 | decided | Yes | `P11a` | decided |
 | [safety_effects.md](../decisions/safety_effects.md) | Ordering of user-supplied effects and implied return effects | 47 | decided | No | `P13` | decided |
 | [safety_effects.md](../decisions/safety_effects.md) | Related decisions in other topic files | 26 | (stub) | -- | N/A (stub) | non-packet cross-reference stub |
 | [threads.md](../decisions/threads.md) | Type-based thread-safety markers versus `shared` attribute on places | 63 | proposed (#8118) | No | `P17` | direction #8118; detail here |
@@ -2921,7 +2929,7 @@ finalizing Layer 2 proposals:
 | #53 | P8 | P4, P13, P15, P17 | Non-singleton projection on `^self`-dependent fields (`P4` class-member shorthand) causes cross-instance pointer contamination. Moving `P8` after `P7` keeps `#53` off the critical path of `P10`-`P12b`; resolve before `P8`, self-referential owners (`P13`), inheritance (`P15`), and `BoxAndPtr` (`P17`). |
 | #54 | P10 | P2, P12a, P12b | Two-type `impl` lookup matches restrictive queries against uncertain `impl`s in covariant and invariant `Self` positions and groups always-const with const-preserving (`P2`'s `#28` resolved by Design 2c). Resolve before `P10` (`const`/`mutable` `impl`s) and `P12a`/`P12b` (`Core.MaybeUnformed` `impl`s). |
 | #40, #56 | P11a | P11b, P12a, P14, P15, P16, P17, P18 | `unknown` effect soundness (`#40` for shallow-`const` pointers and `Core.Rc`; `#56` for `shared`, `move_from` on `T`, and lock state changes, also touching `P11b`'s `Effect <= unknown` bounds). Define `unknown`'s contract in `P11a`. |
-| #50 | P20 | P11a | LLVM `poison` semantics for freed pointers contradicts safe Rust raw-pointer equality and Gap `#13`. Late-stage Rust gap reaching back into `P11a` (`Runtime semantics of invalidated pointers`); keep poison/comparison scoped as revisitable in `P11a`. |
+| #50 | P20 | P11a | LLVM `poison` semantics for freed pointers contradicts safe Rust raw-pointer equality (see resolved Gap `#13`). Not load-bearing on the rest of Carbon's safety design (easy to reverse at `P20`, or by way of a potential non-blocking leads question); keep `poison`/comparison scoped as revisitable in `P11a`. |
 | #63 | P12b | P6b, P11a, P11b, P13, P21b | Unordered `invalidate` plus `move` and missing `move` on owning move-assignments retroactively affect `P11a`'s unordered effect-composition rule and `Core.AssignWithPrimitive` / `Core.AssignWith` (`P6b`/`P11b`/`P21b`; sub-item 1 and 2-state tracking resolved). |
 | #45, #47, #38 | P12b, P13, P20 | P5, P15, P17, P18, P19 | C++ non-destructive moves (`#45`), Rust bitwise relocation (`#47`), and self-referential owning types (`#38`) all couple `Core.Move` versus bitwise relocation (`Core.TrivialRelocate`). Coordinate in `P12b`/`P13` so `P19`/`P20` do not invalidate early move rules. |
 | #21, #33, #60 | P13 | P1, P7, P11a, P15, P21b | `#21` introduces `^A.disjoint_owned` (touching `P1` syntax and `P7` `^A.owned`); `#33` (`move(^A, ^B)` binary effect polarity) and `#60` (shallow `invalidate` subsuming `mix`) reach back into `P11a`'s effect-polarity and subsumption rules. |
@@ -2972,7 +2980,7 @@ proposal because none of that proposal's own decisions depend on it):
 | #10 | Clear direction with open choices | `P20` | Blocking | `P4`, `P7`, `P11a`, `P19` | Yes | `&mut T` invalidation conflicts with ownership rules and misses owned subobjects |
 | #11 | Clear direction with open choices | `P20` | Blocking | `P7`, `P18` | No | `&mut T` global non-overlap bypassed by `Core.ThreadLocal`, locked globals, and `Core.Box.Leak` |
 | #12 | Clear direction with open choices | `P20` | Documented Open | `P16` | No | Callback safety effects across the Rust boundary |
-| #13 | Clear solution | `P4` | Blocking | `P20` | No | Tree Borrows inclusion direction |
+| #13 | Resolved | `P4` | Resolved | `P20` | No | Tree Borrows inclusion direction (resolved `2026-12-28`, Option 2: inverted wording fixed; Rust-interop operational commitments kept open until `P20`) |
 | #14 | Clear direction with open choices | `P17` | Blocking | `P6b`, `P11c` | Yes | Generic `Core.DerefPrimitive`, `Core.IndexWithPrimitive`, and `Core.MemberBind` `shared` return qualifiers (`const` and place-set half resolved `2026-12-27`) |
 | #15 | Clear direction with open choices | `P17` | Blocking | `P14`, `P18`, `P21b` | Yes | `shared` to value conversion feeds value-`self` mutators and strips `shared` |
 | #16 | Clear direction with open choices | `P17` | Blocking | `P5`, `P14`, `P15` | Yes | `Core.Rc` hidden behind wrappers or base classes escapes `shared(^Q)` |
@@ -3009,7 +3017,7 @@ proposal because none of that proposal's own decisions depend on it):
 | #47 | Clear direction with open choices | `P20` | Blocking | `P12b`, `P13`, `P15`, `P17`, `P18` | Yes | Rust `&mut T` and by-value `T` allow safe bitwise relocation, breaking non-relocatable types |
 | #48 | Clear solution | `P19` | Blocking | `P12a`, `P20`, `P21b` | No | Rust unwinding and C++ exceptions violate Carbon's no-unwinding invariants |
 | #49 | Clear direction with open choices | `P20` | Blocking | `P17`, `P18` | Yes | Rust `&'static T` inputs bypass scoped sharing and `&'static` interior-mutable returns contradict `^eternal` (`^eternal` postponed out of Layer 1 into `Future work`) |
-| #50 | Needs deeper design | `P20` | Blocking | `P11a` | Yes | LLVM `poison` semantics for freed pointers contradicts safe Rust raw-pointer equality and Gap #13 |
+| #50 | Needs deeper design | `P20` | Blocking | `P11a` | Yes | LLVM `poison` semantics for freed pointers contradicts safe Rust raw-pointer equality (not load-bearing on core safety; easy to reverse at `P20` or by way of a non-blocking leads question) |
 | #51 | Needs deeper design | `P18` | Blocking | `P7`, `P14`, `P21b` | Yes | Movable destructor-joining scoped threads contradict safe memory leaks |
 | #52 | Resolved | `P6a` | Resolved | `P1`, `P2`, `P5` | Yes | Flow-sensitive omitted inner place sets behind pointers, views, and `Core.Rc` violate invariance (resolved `2026-12-27`, Option A + `3A`, deferring class/container variance past `P13`) |
 | #53 | Needs deeper design | `P8` | Blocking | `P4`, `P13`, `P15`, `P17` | Yes | Non-singleton projection on `^self`-dependent fields causes cross-instance pointer contamination |

@@ -16,7 +16,6 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 -   [10. `&mut T` invalidation conflicts with ownership rules and misses owned subobjects](#10-mut-t-invalidation-conflicts-with-ownership-rules-and-misses-owned-subobjects)
 -   [11. `&mut T` global non-overlap bypassed by `Core.ThreadLocal`, locked globals, and `Core.Box.Leak`](#11-mut-t-global-non-overlap-bypassed-by-corethreadlocal-locked-globals-and-coreboxleak)
 -   [12. Callback safety effects across the Rust boundary](#12-callback-safety-effects-across-the-rust-boundary)
--   [13. Tree Borrows inclusion direction](#13-tree-borrows-inclusion-direction)
 -   [47. Rust `&mut T` and by-value `T` allow safe bitwise relocation, breaking non-relocatable types](#47-rust-mut-t-and-by-value-t-allow-safe-bitwise-relocation-breaking-non-relocatable-types)
 -   [48. Rust unwinding and C++ exceptions violate Carbon's no-unwinding invariants](#48-rust-unwinding-and-c-exceptions-violate-carbons-no-unwinding-invariants)
 -   [49. Rust `&'static T` inputs bypass scoped sharing and `&'static` interior-mutable returns contradict `^eternal`](#49-rust-static-t-inputs-bypass-scoped-sharing-and-static-interior-mutable-returns-contradict-eternal)
@@ -234,7 +233,9 @@ interacts with concrete external place sets.
     `^x.owned.any` without touching unowned external place sets (avoiding
     `Core.Slice`/`unknown` breakage and Gap #17) and honoring downward-only
     invalidation (Gap #43).
--   **Open choice:** Confirm against Tree Borrows (Gap #13) whether Option A
+-   **Open choice:** Confirm against Rust's operational aliasing model (see
+    resolved Gap
+    [#13](resolved.md#13-tree-borrows-inclusion-direction)) whether Option A
     suffices for non-escaping `&mut T` calls, and integrate concrete external
     place-set handling (Gap #17).
 
@@ -342,50 +343,6 @@ constraints into the Rust callback boundary design.
 -   **Open choice:** Surface syntax for Crubit-generated `effect(E)` parameters
     on imported Rust generic functions taking closures.
 
-## 13. Tree Borrows inclusion direction
-
-**Affected docs and units:**
-[rust_interop.md](../../rust_interop.md#future-work),
-[alias_tracking.md](../../alias_tracking.md#goals),
-[units/safety_54_rust_interop.md](../../units/safety_54_rust_interop.md),
-[decisions/alias_tracking.md](../../decisions/alias_tracking.md#aliasing-model-as-a-superset-of-tree-borrows).
-
-[rust_interop.md](../../rust_interop.md#future-work) and
-[alias_tracking.md](../../alias_tracking.md#goals) state a goal of keeping
-Carbon's aliasing rules a _superset_ of Rust's Tree Borrows model ("accepting
-any aliasing Tree Borrows allows while still permitting safe Carbon patterns
-Tree Borrows rejects").
-
-For soundness when Rust observes Carbon pointers (Rust calling Carbon or Carbon
-passing references into Rust), any execution that _Tree Borrows itself_ rejects
-is undefined behavior under Rust's operational model. Interoperability needs
-two distinct inclusions:
-
--   _Ergonomics:_ safe Carbon aliasing is a **superset** of safe Rust's borrow
-    checker.
--   _Soundness at the boundary:_ cross-boundary executions observed by Rust stay
-    a **subset** of Tree Borrows's defined (non-UB) executions.
-
-**What to resolve:** Clarify whether the goal is Carbon's aliasing rules being a
-superset of safe Rust (with boundary checks keeping Rust-observed executions
-within Tree Borrows), or Carbon's own operational aliasing model being more
-permissive than Tree Borrows while Rust FFI enforces Tree Borrows preconditions
-at the boundary.
-
-**Possible solution(s) [Clear solution]:**
-
--   **State two operational inclusions instead of static superset phrasing:**
-    Static safe Carbon and safe Rust are incomparable (Carbon permits safe
-    aliased handles and `IdPool` that safe Rust rejects; Rust permits `!Sync`
-    `&T` patterns Carbon's `shared` rejects). Interoperability soundness
-    requires two operational inclusions:
-    1.  `Rust_observed_executions <= Defined_TreeBorrows`, enforced by Rust FFI
-        boundary checks (Gaps #7 through #12).
-    2.  `Defined_TreeBorrows_at_Carbon_FFI <= Defined_Carbon`, ensuring Carbon's
-        optimizer never treats a Tree-Borrows-valid cross-boundary execution as
-        undefined behavior (for example, respecting `Core.UnsafeCell` from
-        Gap #8).
-
 ## 47. Rust `&mut T` and by-value `T` allow safe bitwise relocation, breaking non-relocatable types
 
 **Affected docs:**
@@ -450,7 +407,8 @@ the safe or `unsafe` Rust projection for non-relocatable types.
 -   **Open choices:** Surface spelling of `Core.TrivialRelocate`, interaction
     with SBO `Core.Buf` and custom `Core.Move`, and whether non-relocatable
     types project to `Pin<&mut T>` or require `unsafe` initially. Related to
-    Gaps #6, #10, #13, #38, and #45.
+    Gaps #6, #10, #38, and #45 (and resolved Gap
+    [#13](resolved.md#13-tree-borrows-inclusion-direction)).
 
 ## 48. Rust unwinding and C++ exceptions violate Carbon's no-unwinding invariants
 
@@ -658,15 +616,16 @@ pub fn check_after_carbon_free(b: Box<i32>, other: *const i32) -> bool {
 ```
 
 When Carbon frees a Rust-allocated or Rust-observed allocation, poisoning `raw`
-makes safe Rust control flow UB -- directly violating Gap #13's second
-inclusion (`Defined_TreeBorrows_at_Carbon_FFI <= Defined_Carbon`) and turning
-idiomatic pointer-keyed caches in permissive Carbon into UB. A boundary-only
-LLVM `freeze` workaround fails under ownership transfer and LTO because Carbon
+makes safe Rust control flow UB -- colliding with the open Rust-to-Carbon
+operational compatibility question in resolved Gap
+[#13](resolved.md#13-tree-borrows-inclusion-direction) and turning idiomatic
+pointer-keyed caches in permissive Carbon into UB. A boundary-only LLVM
+`freeze` workaround fails under ownership transfer and LTO because Carbon
 cannot tell which allocations Rust previously observed as `*const T`, forcing
 non-poison semantics on every allocation in mixed programs anyway.
 
 **What to resolve:** Reconcile Carbon's runtime semantics for freed pointers
-with safe Rust raw-pointer operations and Gap #13's operational inclusion.
+with safe Rust raw-pointer operations and Rust operational compatibility.
 
 **Possible solution(s) [Needs deeper design]:**
 
@@ -682,5 +641,10 @@ with safe Rust raw-pointer operations and Gap #13's operational inclusion.
     preserve GVN pointer-replacement optimizations (`if (p == q) { *p = 1; }`
     to `*q = 1`), even though provenance-ignoring replacement across `icmp eq`
     is already unsound in LLVM for Rust, C++, and live one-past-the-end
-    pointers. Changing it requires revisiting that decision. Related to
-    Gaps #13 and #27.
+    pointers. Changing it requires revisiting that decision; on `2026-12-28`
+    (`josh11b`), noted that Rust interop stays deferred to `P20` (where earlier
+    decisions may be revisited), that this `poison` decision is not
+    load-bearing on the rest of Carbon's safety design and would be easy to
+    reverse later, and that it could potentially be raised as a non-blocking
+    leads question issue. Related to Gap #27 and resolved Gap
+    [#13](resolved.md#13-tree-borrows-inclusion-direction).

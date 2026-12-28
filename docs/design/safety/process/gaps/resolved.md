@@ -10,6 +10,7 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
 ## Table of contents
 
+-   [13. Tree Borrows inclusion direction](#13-tree-borrows-inclusion-direction)
 -   [19. Mutable adapter place-set compatibility strips `Core.MaybeUnformed` and C++ `const`](#19-mutable-adapter-place-set-compatibility-strips-coremaybeunformed-and-c-const)
 -   [28. Pointer parameters naming an enclosing const-preserving class parameter](#28-pointer-parameters-naming-an-enclosing-const-preserving-class-parameter)
 -   [29. Const-preserving parameters break covariant `const ref` and `const (`...`*)*` parameters](#29-const-preserving-parameters-break-covariant-const-ref-and-const--parameters)
@@ -28,6 +29,75 @@ Archive of soundness gaps resolved in the safety design documents, `decisions/`,
 and [test_cases.md](../../test_cases.md). Move resolved entries here from active
 topic files under `gaps/` to keep open-gap context compact. See
 [soundness_gaps.md](../soundness_gaps.md) for the active index.
+
+## 13. Tree Borrows inclusion direction
+
+**Status:** Resolved (`2026-12-28`, Option 2: inverted wording fixed in `P4`;
+Rust-interoperability operational commitment kept `open` until `P20`) --
+recorded in
+[decisions/alias_tracking.md](../../decisions/alias_tracking.md#aliasing-model-as-a-superset-of-tree-borrows)
+and
+[decisions/safety_effects.md](../../decisions/safety_effects.md#runtime-semantics-of-invalidated-pointers-poison-and-comparison).
+
+**Affected docs and units:**
+[alias_tracking.md](../../alias_tracking.md#goals),
+[rust_interop.md](../../rust_interop.md#overview),
+[rust_interop.md](../../rust_interop.md#future-work),
+[units/safety_54_rust_interop.md](../../units/safety_54_rust_interop.md),
+[decisions/alias_tracking.md](../../decisions/alias_tracking.md#aliasing-model-as-a-superset-of-tree-borrows).
+
+**Resolution (`2026-12-28`, `josh11b`):** Replaced the inverted "superset of
+Tree Borrows" wording in [alias_tracking.md](../../alias_tracking.md#goals) and
+[rust_interop.md](../../rust_interop.md#future-work) while keeping Rust
+interoperability decisions postponed (`Status: open`) until `P20`:
+
+-   Clarified in [alias_tracking.md](../../alias_tracking.md#goals) and
+    [rust_interop.md](../../rust_interop.md#future-work) that safe Carbon and
+    safe Rust are statically incomparable (each accepts safe patterns the other
+    rejects) and Carbon's compile-time place-set rules are erased before
+    lowering; at the boundary, safe cross-boundary executions observed by Rust
+    must stay defined under Rust's operational aliasing model (such as Tree
+    Borrows), while whether Carbon avoids Carbon-side aliasing or
+    pointer-validity undefined behavior across all boundary-valid executions
+    defined under Rust's operational model -- or instead restricts which APIs
+    may safely cross the boundary -- remains open.
+-   Recorded in [rust_interop.md](../../rust_interop.md#overview) and
+    [decisions/alias_tracking.md](../../decisions/alias_tracking.md#aliasing-model-as-a-superset-of-tree-borrows)
+    the overarching bidirectional safe-subset goal (identifying as large a
+    subset of Rust and Carbon APIs as practical that can safely call each
+    other, without over-indexing on a specific boundary mechanism before deep
+    investigation, keeping earlier decisions revisitable at `P20`).
+-   Kept Carbon's `2026-03-31` freed-pointer LLVM `poison` decision intact for
+    now (noting that it is not load-bearing on the rest of Carbon's safety
+    design and would be easy to reverse in the future) while recording in
+    [decisions/safety_effects.md](../../decisions/safety_effects.md#runtime-semantics-of-invalidated-pointers-poison-and-comparison)
+    and
+    [gaps/rust_interop.md](rust_interop.md#50-llvm-poison-semantics-for-freed-pointers-contradicts-safe-rust-raw-pointer-equality-and-gap-13)
+    that it could potentially be raised in a non-blocking leads question issue.
+
+Original gap description:
+
+[rust_interop.md](../../rust_interop.md#future-work) and
+[alias_tracking.md](../../alias_tracking.md#goals) state a goal of keeping
+Carbon's aliasing rules a _superset_ of Rust's Tree Borrows model ("accepting
+any aliasing Tree Borrows allows while still permitting safe Carbon patterns
+Tree Borrows rejects").
+
+For soundness when Rust observes Carbon pointers (Rust calling Carbon or Carbon
+passing references into Rust), any execution that _Tree Borrows itself_ rejects
+is undefined behavior under Rust's operational model. Interoperability needs
+two distinct inclusions:
+
+-   _Ergonomics:_ safe Carbon aliasing is a **superset** of safe Rust's borrow
+    checker.
+-   _Soundness at the boundary:_ cross-boundary executions observed by Rust stay
+    a **subset** of Tree Borrows's defined (non-UB) executions.
+
+**What to resolve:** Clarify whether the goal is Carbon's aliasing rules being a
+superset of safe Rust (with boundary checks keeping Rust-observed executions
+within Tree Borrows), or Carbon's own operational aliasing model being more
+permissive than Tree Borrows while Rust FFI enforces Tree Borrows preconditions
+at the boundary.
 
 ## 19. Mutable adapter place-set compatibility strips `Core.MaybeUnformed` and C++ `const`
 

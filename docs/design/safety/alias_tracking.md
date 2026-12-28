@@ -58,10 +58,16 @@ Alias tracking supports two core requirements:
     an effect (see [temporal safety](temporal_safety.md)), the compiler
     identifies every pointer or reference whose place set may overlap it.
 
-> **Open question:** Should safe Carbon's aliasing rules aim to stay a superset
-> of Rust's Tree Borrows model (allowing patterns Tree Borrows rejects while
-> accepting any aliasing Tree Borrows permits) to simplify
-> [Rust interoperability](rust_interop.md#future-work)?
+> **Open question:** How should Carbon's runtime semantics relate to Rust's
+> operational model (such as Tree Borrows) for
+> [Rust interoperability](rust_interop.md#future-work)? Safe Carbon and safe
+> Rust are statically incomparable (each accepts safe patterns the other
+> rejects), and Carbon's compile-time place-set rules are erased before
+> lowering. At the boundary, safe cross-boundary executions observed by Rust
+> must remain defined under Rust's aliasing model, while whether Carbon avoids
+> Carbon-side aliasing or pointer-validity undefined behavior across all
+> boundary-valid executions defined under Rust's operational model -- or
+> instead restricts which APIs may safely cross the boundary -- remains open.
 
 ## Overlap and default aliasing
 

@@ -773,7 +773,8 @@ justify its extra complexity over `Core.ExtType` ahead of alternative returns.
     [safety_40](../units/safety_40_catalog.md)
 -   **Related:**
     [2026-03-31 memory safety discussion](https://docs.google.com/document/d/1mjllGO3ZCL4qGt9uJHUtcxKoHAGEY7Y999ie4EtBWB8/edit?tab=t.0#heading=h.jsl7woy9s50g),
-    [#assignment-overwrite-contracts-and-operations-on-invalidated-pointers](#assignment-overwrite-contracts-and-operations-on-invalidated-pointers)
+    [#assignment-overwrite-contracts-and-operations-on-invalidated-pointers](#assignment-overwrite-contracts-and-operations-on-invalidated-pointers),
+    [alias_tracking.md#aliasing-model-as-a-superset-of-tree-borrows](alias_tracking.md#aliasing-model-as-a-superset-of-tree-borrows)
 
 ### Problem
 
@@ -817,6 +818,26 @@ invalidated pointers become LLVM `poison` (not immediate UB), comparing an
 invalid pointer is not UB, and control flow on the resulting boolean is UB. When
 lowering code backed by a quarantine allocator, freed pointers must avoid
 becoming LLVM `poison` so using them cannot trigger UB.
+
+On `2026-12-28` (`josh11b`), noting that Rust interoperability remains deferred
+for later deep investigation (where earlier decisions may be revisited) and
+that this LLVM `poison` decision is not load-bearing on the rest of Carbon's
+safety design (making it easy to reverse in the future), observed that if it
+proves problematic for Rust interoperability, it could potentially be raised in
+a non-blocking leads question issue without blocking early safety work.
+
+### Agent analysis
+
+Agent analysis (`2026-12-28`) flagged a runtime-semantics conflict with safe
+Rust: Rust defines raw-pointer equality, branching, and hashing on pointers
+after deallocation (for example, holding `raw: *const i32 = &*b`, freeing `b`
+in Carbon, and branching on `raw == other`). A boundary-only LLVM `freeze`
+cannot contain this under ownership transfer and LTO because Carbon cannot know
+which allocations Rust previously observed as raw pointers; reconciling it
+without restricting cross-boundary allocations would require avoiding `poison`
+on freed pointers (for example, keeping equality, branching, and hashing
+defined while retaining UB on operations such as dereference, `inbounds`
+arithmetic, and pointer subtraction, matching Rust and C++26 P2434).
 
 ## Ordering of user-supplied effects and implied return effects
 

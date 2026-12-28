@@ -8,14 +8,18 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
 ## Aliasing model as a superset of Tree Borrows
 
--   **Status:** open _(recorded as a goal in `safety_summit_2025_07` and tracked
-    as an open question in `safety_54`)_
+-   **Status:** open _(recorded as a goal in `safety_summit_2025_07`, tracked
+    as an open question in `safety_54`, and reframed on `2026-12-28` while
+    postponing Rust interoperability decisions until deep investigation)_
 -   **Units:** [safety_54](../units/safety_54_rust_interop.md),
     [safety_summit_2025_07](../units/safety_summit_2025_07.md)
+-   **Related:**
+    [safety_effects.md#runtime-semantics-of-invalidated-pointers-poison-and-comparison](safety_effects.md#runtime-semantics-of-invalidated-pointers-poison-and-comparison)
 
 ### Problem
 
-How Carbon's aliasing rules should relate to Rust's Tree Borrows model.
+How Carbon's aliasing rules and operational semantics should relate to Rust's
+operational aliasing model (such as Tree Borrows).
 
 ### Options considered
 
@@ -24,11 +28,56 @@ stated being a superset of Tree Borrows as a goal (noting Tree Borrows
 considers some things invalid that Carbon will allow, while aiming to avoid
 Carbon considering things invalid that Tree Borrows would allow).
 
+On `2026-12-28` (`josh11b`), weighed whether to commit immediately to
+operational Tree Borrows inclusions in core alias-tracking docs or to fix the
+inverted "superset of Tree Borrows" wording while keeping Rust-interoperability
+operational commitments open for later deep investigation.
+
 ### Decision and rationale
 
 Recorded rationale (`safety_summit_2025_07`, "Goals"): as long as safe Carbon
 aliasing is a superset of Rust's restrictions on unsafe/foreign code, Rust
 interop is more straightforward.
+
+On `2026-12-28` (`josh11b`), fixed the inverted "superset" wording in
+[alias_tracking.md](../alias_tracking.md#goals) and
+[rust_interop.md](../rust_interop.md#future-work) while keeping Rust
+interoperability decisions `Status: open` for later dedicated investigation. The
+goal of Rust interoperability is to safely use Rust libraries from Carbon -- at
+minimum identifying which Rust APIs can safely be called from Carbon and the
+other way around, and ideally making that safe subset as large as practical --
+without over-indexing on a specific boundary enforcement approach before deep
+investigation; earlier decisions can be revisited once Rust interoperability is
+investigated more seriously.
+
+### Agent analysis
+
+Agent analysis (`2026-12-28`) noted that the original "superset of Tree
+Borrows" phrasing conflated compile-time safe language rules with runtime
+operational undefined-behavior semantics:
+
+-   **Compile-time rules are incomparable:** Safe Carbon allows patterns safe
+    Rust forbids (such as aliased mutable pointers and holding invalidated
+    pointers until overwritten), while safe Rust allows patterns safe Carbon
+    forbids (such as `!Sync` `&Cell<i32>` and borrow-returning scoped unlocks
+    like `IdPool::find_unused_id`).
+-   **Opposite operational inclusions across the boundary:**
+    1.  _Carbon-to-Rust (`Rust_observed_executions <= Defined_TreeBorrows`):_
+        Safe cross-boundary executions observed by Rust must stay a _subset_ of
+        Rust's operational aliasing model (enforced by Rust FFI boundary
+        checks) so Rust does not encounter undefined behavior.
+    2.  _Rust-to-Carbon
+        (`Defined_TreeBorrows_at_Carbon_FFI <= Defined_Carbon`):_ Avoiding
+        Carbon-side aliasing or pointer-validity undefined behavior on
+        boundary-valid cross-boundary executions defined under Rust's
+        operational model (versus restricting which APIs may safely cross the
+        boundary). Erasing place-set parameters before lowering avoids
+        place-set-driven runtime provenance tags or monomorphized aliasing
+        contracts, whereas Carbon's `2026-03-31` freed-pointer LLVM `poison`
+        rule already conflicts with safe Rust raw-pointer equality and branching
+        after deallocation, and any future `noalias` or `readonly` lowering
+        would similarly need to respect Rust's operational model and
+        `UnsafeCell`.
 
 ## Default unconstrained parameter aliasing
 

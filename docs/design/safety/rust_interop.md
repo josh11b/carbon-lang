@@ -25,16 +25,19 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
 ## Overview
 
-This document captures exploratory design direction for Carbon calling Rust
-(including callbacks). Carbon relies on interoperability with Rust to reuse
-Rust's safe cross-platform library ecosystem, as set out in
+This document captures exploratory design direction for Rust interoperability
+(including Carbon calling Rust and callbacks). Carbon relies on
+interoperability with Rust to reuse Rust's safe cross-platform library
+ecosystem, as set out in
 [Safe library ecosystem](README.md#safe-library-ecosystem). Our goal is safe
 interoperability -- preserving soundness when no `unsafe` is written and
-avoiding `unsafe` boilerplate at the boundary -- without forcing Carbon to adopt
-Rust's internal borrowing rules everywhere, as long as call-boundary contracts
-prevent undefined behavior on both sides. Like Rust, which erases lifetime
-parameters before code generation, Carbon erases place-set parameters and safety
-annotations before lowering (see [erasure](erasure.md)).
+avoiding `unsafe` boilerplate at the boundary -- by identifying as large a
+subset of Rust and Carbon APIs as practical that can safely call each other,
+without forcing Carbon to adopt Rust's internal borrowing rules everywhere, as
+long as call-boundary contracts prevent undefined behavior on both sides. Like
+Rust, which erases lifetime parameters before code generation, Carbon erases
+place-set parameters and safety annotations before lowering (see
+[erasure](erasure.md)).
 
 The exploratory design rests on three mappings:
 
@@ -190,11 +193,15 @@ relocation semantics and callback effect contracts (see
 
 ## Future work
 
--   _Aliasing model as a superset of Rust's Tree Borrows._ Whether and how
-    Carbon's aliasing rules should stay a superset of Rust's Tree Borrows model
-    -- accepting any aliasing Tree Borrows allows while still permitting safe
-    Carbon patterns Tree Borrows rejects -- so Rust interoperability stays
-    straightforward remains open (see [alias tracking](alias_tracking.md)).
+-   _Operational aliasing compatibility with Rust._ Safe Carbon and safe Rust
+    are statically incomparable (each accepts safe patterns the other rejects).
+    How Carbon ensures that safe cross-boundary executions observed by Rust
+    remain defined under Rust's operational aliasing model (such as Tree
+    Borrows), and whether Carbon avoids Carbon-side aliasing or
+    pointer-validity undefined behavior across all boundary-valid executions
+    defined under Rust's operational model -- or instead restricts which APIs
+    may safely cross the boundary -- remain open (see
+    [alias tracking](alias_tracking.md#goals)).
 -   _Callbacks and higher-order signatures._ Representing full callback safety
     contracts -- including safety effects and capture constraints across the
     Rust boundary -- in function types, building on
