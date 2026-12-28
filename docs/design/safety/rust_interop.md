@@ -16,6 +16,7 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
     -   [`invalidate` effect on the passed place](#invalidate-effect-on-the-passed-place)
     -   [Disjoint parameters](#disjoint-parameters)
     -   [Disjoint from globals through `shared`](#disjoint-from-globals-through-shared)
+-   [Owned by-value parameters](#owned-by-value-parameters)
 -   [Future work](#future-work)
 -   [Alternatives considered](#alternatives-considered)
 -   [References](#references)
@@ -35,13 +36,16 @@ prevent undefined behavior on both sides. Like Rust, which erases lifetime
 parameters before code generation, Carbon erases place-set parameters and safety
 annotations before lowering (see [erasure](erasure.md)).
 
-The exploratory design rests on two mappings:
+The exploratory design rests on three mappings:
 
 -   We expect Rust shared references (`&T`) to map onto Carbon's
     [`shared` place sets](data_race_safety.md#shared-place-sets-and-the-shared-effect)
     for deep immutability across the boundary.
 -   We model Rust exclusive mutable references (`&mut T`) using three Carbon
     mechanisms: `invalidate` effects, disjoint parameters, and `shared` globals.
+-   We map Rust owned by-value parameters (`Box<T>`, `Vec<T>`, and similar
+    unique owners) onto deeply disjoint `^ var` parameters with
+    `shared`-globals exclusion and implied return invalidation.
 
 Throughout this document, `Core.Mutex`, `guarded(lock)`, and the lambda capture
 form `[ref c]` are provisional spellings.
@@ -139,6 +143,51 @@ Pointing a global pointer at an object also emits a `shared` effect and requires
 leaking the object and converting it with `unsafe as` (see
 [`^unsafe` and `Core.Box.Leak`](ownership.md#unsafe-and-coreboxleak)).
 
+## Owned by-value parameters
+
+Rust owned by-value parameters -- such as `Box<T>`, `Vec<T>`, `String`, and
+structs transitively owning unique heap allocations -- assume exclusive
+ownership of their heap storage (for example, LLVM `noalias` on `Box<T>`).
+Because Carbon's unannotated `var` parameters default to
+[shallow non-overlap](places.md#var-and-pointer-parameters), Rust owned
+by-value parameters map at the FFI boundary to deeply disjoint `^ var x: T`
+parameters:
+
+-   **Deep parameter non-overlap (`^ var`):** At the call site,
+    [transferred ownership tracking](alias_tracking.md#call-site-initialization-and-ownership-transfer-for-var-parameters)
+    checks `^x_tmp.any` (including transferred `disjoint owned` storage)
+    against all other parameters, including callback captures in either
+    argument order:
+
+    ```carbon
+    // Rust signature: fn rust_consume(b: Box<i32>, cb: impl FnMut());
+    // Mapped Carbon signature: fn RustConsume(^ var b: RustBox(i32), cb: ...);
+
+    fn CallWithCapturingCallback() {
+      var b: RustBox(i32) = .Make(1);
+      var p: i32* = &b.Ref();
+      var cb: auto = fn [p]() { Core.Print(*p); };
+      // ❌ Error: `~b` updates `cb`'s captured `p` to `^b_tmp.Elt`, which
+      // overlaps `^b_tmp.any` required disjoint by `^ var b`.
+      RustConsume(~b, cb);
+    }
+    ```
+
+-   **Global and thread-local exclusion:** Enforces the same `shared`-globals
+    boundary as [`&mut T`](#disjoint-from-globals-through-shared), and forbids
+    moving `^unsafe` or leaked storage into safe Rust owning parameters.
+
+-   **Caller-side invalidation across the call:** Implied `var` return
+    destruction invalidates transferred single-owned storage on return. Rust
+    FFI signatures returning owned values omit `move(^x, ^return)` unless
+    provenance preservation under Rust's aliasing model is separately
+    guaranteed, so pre-existing caller pointers into transferred heap storage
+    are invalidated across the Rust call.
+
+Safe by-value transfer across the Rust boundary also depends on compatible
+relocation semantics and callback effect contracts (see
+[Future work](#future-work)).
+
 ## Future work
 
 -   _Aliasing model as a superset of Rust's Tree Borrows._ Whether and how
@@ -156,12 +205,12 @@ leaking the object and converting it with `unsafe as` (see
     rather than one-way invalidation; see
     [preventing invalidation](temporal_safety.md#preventing-invalidation) and
     [first-class immutable borrows](mutability.md#future-work).
--   _Types containing references and ownership transfer._ Mapping Rust structs
-    with reference fields (for example, `struct S<'a> { f: &'a T }` to a
-    parameterized Carbon class such as
-    `class C(shared ^A) { var f: shared ^A T*; }`),
-    handling `&'a mut T` fields (where Rust enforces type-level global
-    invariants), and transferring ownership across the boundary.
+-   _Types containing references and compound ownership transfer._ Mapping Rust
+    structs with reference fields (for example, `struct S<'a> { f: &'a T }` to
+    a parameterized Carbon class such as
+    `class C(shared ^A) { var f: shared ^A T*; }`), handling `&'a mut T` fields
+    (where Rust enforces type-level global invariants), and handling bitwise
+    relocation and compound ownership transfer across the boundary.
 -   _Carbon types implementing Rust traits._ Supporting reverse generics and
     callbacks where Carbon types expose matching size and alignment and
     implement Rust traits, including monomorphization and build or

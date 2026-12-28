@@ -269,6 +269,15 @@ where `const` precedes the type it qualifies rather than following it):
     whitespace from `<id>`; ordinary value bindings cannot carry a named place
     set, while `fwd` parameters of extended type `exttype(^A val T)` bind
     `^<id> = ^A`)
+-   `var` parameter: `[^] var (<id> | _ | self)[: <type>]` (bare disjoint `^`
+    only in function parameter lists and `call(`...`)` facet types, separated by
+    whitespace from `var`, with canonical `unused ^ var x: T` ordering;
+    forbidden on destructuring `var` patterns, as `var ^ x: T`, with a named
+    place set `^A var x: T`, `const`, or `^any` in parameter lists, and on all
+    non-parameter `var` declarations and patterns such as local `var`, class
+    fields, `let var`, `match` `case var`, and `for` loops, whereas named
+    `^A var x: T` remains valid on local `var` and class fields per
+    [forward-declared member and local place sets](#forward-declared-member-and-local-place-sets))
 -   Non-pointer place-set argument (such as `Core.Rc(T, abstract ^MyGroup)` or
     `Core.Arc(T, abstract shared ^MyGroup)`):
     `[abstract] [const | shared] <place-expr>` (validating semantically that
@@ -347,8 +356,8 @@ ref x: const ^A i32*
 This layout separates safety annotations from the underlying type with minimal
 punctuation, reads naturally as "`const ref`", and reduces to familiar C++-like
 syntax (`const i32*`, `const ref x: i32`) whenever place-set arguments are
-omitted. Value bindings cannot carry a named place set, though bare `^` may
-appear on a value parameter for deep non-overlap.
+omitted. Value bindings and `var` parameters cannot carry a named place set,
+though bare `^` may appear on a value or `var` parameter for deep non-overlap.
 
 > **Open question:** Should a space be required between `const` and `^`
 > (`const ^A i32*` versus `const^A i32*`)?
@@ -723,8 +732,8 @@ produces an always-const place set:
         `const ref x: T` / `const ^B ref x: T` (whose outer binding is
         const-preserving per [`ref` parameters](#ref-parameters) and may be
         returned as a writable reference), `shared ref x: T` (which may be
-        returned as `shared ref` or allow interior mutation), and `var x: T`
-        start writable.
+        returned as `shared ref` or allow interior mutation), and `var x: T` /
+        `^ var x: T` start writable.
     -   Inside a non-writable context:
         -   Tuples, structs, and `array(T, N)` keep their member types
             non-writable.
@@ -850,13 +859,54 @@ fn F(x: C, ref y: C, const ref z: C);
 
 #### `var` and pointer parameters
 
-`var` parameters also take no named place set. `^x` names a fresh local
-allocation disjoint from all other parameter place sets and destroyed before
-return; `^x` belongs to `^default` for parameters, while returns exclude `^x`
-itself, its fields, and any non-transferred single-owned places in `^x.owned`,
-keeping `x`'s external place sets, erased external place sets,
-multiple-ownership (`Core.Rc`) owned place sets, and any transferred owned
-places.
+`var` parameters take no named place set, though bare `^` may be written
+(`^ var x: T`, `^ var self`) for deep non-overlap. `^x` is a singleton place
+naming a fresh local allocation destroyed before return (after any explicit
+`move(^x,` ...`)` effects).
+
+By default, an unannotated `var x: T` parameter is _shallowly_ disjoint from
+every other parameter place set:
+
+-   `^x` itself and all of `x`'s inline subobjects -- direct fields (including
+    private fields), tuple elements, `Core.Array(T, N).Elts`, `extend base:`
+    subobjects, and `x`'s own inline `may_overlap owned` places (such as
+    `Core.Optional.Elt`, `Core.MaybeUnformed.Elt`, `choice` payloads, and
+    small-buffer storage), stopping before any `disjoint owned` hop -- cannot
+    overlap any other parameter place set (including `^default`, named `^A`,
+    bare `^`, and `^any`).
+-   Transitively reachable `disjoint owned` storage in `^x.owned.any`
+    (including `disjoint owned` nested inside inline subobjects, concrete or
+    defaulted `abstract` `unsafe owned` place sets such as `^DefaultRcPlaceSet`,
+    and symbolic `T`'s `^x.owned.any`) and `x`'s erased external place sets
+    belong to `^default` and may overlap other parameters in `^default` (other
+    `var`, `ref`, `const ref`, and unannotated pointer or view parameters) as
+    well as `^any`, while remaining disjoint from distinct named place-set
+    parameters (`^A`) and bare `^` on other parameters. Explicitly named
+    `[abstract ^Q]` parameters stay distinct and disjoint from `^default`,
+    `shared` `Core.Arc` `^Q` belongs to `shared` overlap rather than
+    non-`shared` `^default`, and concrete external place sets follow ordinary
+    external place-set rules (`^default` when omitted, or their explicit `^A`).
+-   Mutable places reachable through `^x.any` cannot overlap an immutably
+    borrowed non-copying or symbolic value parameter's copy-depth places (`^v`
+    and single-owned `^v.owned.any`).
+-   For `^default` promotion, `^x` itself, its single-owned storage, and
+    symbolic erased external place sets count as neither mutable nor
+    const-preserving (while explicit external place sets and `Core.Rc`'s `^Q`
+    contribute according to their own mutability). Returns exclude `^x`, its
+    inline subobjects, and any non-transferred single-owned places in
+    `^x.owned`, keeping `x`'s external place sets, erased external place sets,
+    multiple-ownership (`Core.Rc`) owned place sets, and any owned places
+    transferred out by `move(^x, ^return)`.
+
+Writing bare `^` (`^ var x: T`) opts into deep non-overlap (`^x.any` disjoint
+from all other parameters except `^any`), enforced at call sites against
+transferred and retained owned and erased external place sets (see
+[call-site initialization and ownership transfer for `var` parameters](alias_tracking.md#call-site-initialization-and-ownership-transfer-for-var-parameters)).
+
+> **Open question:** Should `var` parameters default to shallow non-overlap
+> with opt-in `^ var` (favoring local body diagnostics and lightweight opt-in
+> over opting out of a deep default with `[[may_overlap]]` on generic container
+> insertions and `Core.Rc` functions), or default to deep non-overlap?
 
 For a pointer parameter (`p: T*`, `ref p: T*`, `const ref p: T*`, or
 `var p: T*`), `^*p` names the place set `p` points to on entry, with
@@ -1350,10 +1400,11 @@ always-const `const ^A`; write `impl forall [^A const] Core.Str(^A) as I` if the
     `Core.Slice(const T)`, `Core.Optional(const T*)`) contribute
     const-preserving; `Core.Str()`, other `const`-declared class parameters,
     and omitted `const` in writable parameter positions contribute always-const
-    (not blocking promotion); and a value or `var` parameter's own place `^x`
-    (and a symbolic value parameter's erased external place sets) counts as
-    neither mutable nor const-preserving (while explicit external place sets in
-    `x`'s type contribute according to their own mutability). Parameter
+    (not blocking promotion); and a value or `var` parameter's own place `^x`,
+    a `var` parameter's single-owned storage, and a symbolic value or `var`
+    parameter's erased external place sets count as neither mutable nor
+    const-preserving (while explicit external place sets in `x`'s type
+    contribute according to their own mutability). Parameter
     `^any` is excluded from `^default` (see
     [disjoint `^` and overlapping `^any` in parameters](#disjoint--and-overlapping-any-in-parameters)).
     Having at least one mutable contributor and zero const-preserving
@@ -1387,13 +1438,22 @@ Two anonymous forms adjust parameter aliasing without introducing a name:
     `p: ^ C*` from `p: ^C*`, and `^ (i32, i32)*` from `^(A, B)`) or immediately
     by a closing bracket or separator (`,`, `;`, `:`, `)`, `]`, `}` -- so
     `C(^)`, `Core.Str(^)`, `C(const ^)`, and `Pair(^, ^B)` need no trailing
-    space). Bare `^` may also appear on value parameters for deep non-overlap:
+    space). Bare `^` may also appear on value parameters (`^ v: C`) and single
+    `var` parameter bindings (`^ var x: C`, `^ var self`, `unused ^ var x: C`)
+    for deep non-overlap (`^x.any` disjoint from all other parameters except
+    `^any`, while staying in `^default` for return aliasing subject to `var`
+    return exclusions). On `call(`...`)` facet types, interface `impl`s, and
+    virtual `override`s, bare `^` is a contravariant input precondition: a
+    function requiring `^ var` cannot be passed where `call(var` ...`)` is
+    expected, and an `impl` or `override` cannot add `^` where its interface or
+    base omits it (`call[^ var](`...`)` and `^ fwd` remain future work).
 
     ```carbon
     // `^y` is deeply disjoint from `^x` and `^z`, yet included in `^default`.
     fn F(ref x: C, ^ ref y: C, ref z: C);
-    // Bare `^` on a value parameter requires deep non-overlap with `^x`.
+    // Bare `^` on a value or `var` parameter requires deep non-overlap with `^x`.
     fn G(ref x: C, ^ v: C);
+    fn H(p: i32*, ^ var b: Core.Box(i32));
     ```
 
 -   `^any` accepts any place set with compatible mutability, overlapping even
@@ -1851,7 +1911,7 @@ class ListNode {
 
   // Inserts `n` (and its tail) after `self`. Effect syntax for recursive
   // ownership transfer is open; `while let` is placeholder syntax.
-  fn InsertAfter(ref self, var n: box(ListNode)) {
+  fn InsertAfter(ref self, ^ var n: box(ListNode)) {
     var e: ListNode* = &*n;
     // `^*e` is `^n.Elt`.
 

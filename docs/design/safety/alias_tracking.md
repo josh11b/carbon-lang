@@ -14,6 +14,7 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 -   [Goals](#goals)
 -   [Overlap and default aliasing](#overlap-and-default-aliasing)
     -   [Deep versus shallow non-overlap](#deep-versus-shallow-non-overlap)
+    -   [Call-site initialization and ownership transfer for `var` parameters](#call-site-initialization-and-ownership-transfer-for-var-parameters)
     -   [Overlap constraints](#overlap-constraints)
 -   [Variance and implicit conversions](#variance-and-implicit-conversions)
 -   [Two-pass place-set deduction](#two-pass-place-set-deduction)
@@ -104,11 +105,26 @@ that definition cannot safely permit; adding only those constraints gives the
 function the widest contract its definition can accept.
 
 By default, `^A` and `^B` may overlap if one contains the other or both belong
-to a common place set `^C` (including `^default`). The main exception is value
-parameters: a value parameter's place `^x` is disjoint from mutable place-set
-parameters while still allowed to overlap non-mutable place sets in `^default`
-(its external place sets remain unrestricted; see
-[parameter binding categories](places.md#parameter-binding-categories)).
+to a common place set `^C` (including `^default`). Two parameter categories
+narrow this default:
+
+-   A value parameter's place `^x` (and its single-owned copy-depth storage) is
+    disjoint from mutable place-set parameters while still allowed to overlap
+    non-mutable place sets in `^default` (its external place sets remain
+    unrestricted; see
+    [parameter binding categories](places.md#parameter-binding-categories)).
+-   An unannotated `var x: T` parameter is _shallowly_ disjoint: `^x` itself
+    and its inline subobjects (direct fields, tuple elements,
+    `Core.Array(T, N).Elts`, `extend base:` subobjects, and inline
+    `may_overlap owned` places, stopping before any `disjoint owned` hop) are
+    disjoint from all other parameter place sets, whereas transitively
+    reachable `disjoint owned` storage in `^x.owned.any` (excluding explicitly
+    named `[abstract ^Q]` parameters, and with `shared` `Core.Arc` `^Q`
+    following `shared` overlap) and `x`'s erased external place sets belong to
+    `^default` and may overlap other parameters in `^default` (while mutable
+    places in `^x.any` remain disjoint from immutably borrowed value
+    parameters).
+
 Distinct place-set parameters default to being disjoint; explicit
 `[[may_overlap]]` and `[[^A <= ^B]]` constraints override this default.
 
@@ -118,12 +134,12 @@ Distinct place-set parameters (`^A` and `^B`) and
 [bare `^`](places.md#disjoint--and-overlapping-any-in-parameters) require _deep_
 non-overlap: `^A.any` is disjoint from `^B.any`, covering fields, `owned` place
 sets, and [erased external](places.md#erased-external-place-sets-and-xany) place
-sets while excluding external place sets separately named in that signature (at
-generic instantiation, erased external place sets in `^A.any` or `^B.any`
-substitute the concrete arguments' external place sets before checking
+sets while excluding external place sets separately named or defaulted in that
+signature (at generic instantiation, erased external place sets in `^A.any` or
+`^B.any` substitute the concrete arguments' external place sets before checking
 non-overlap). Defaulting parameter markings to deep non-overlap matches
 developers' usual intent and keeps common deep-exclusion signatures (including
-`^ f: FT` on value parameters) concise.
+`^ f: FT` on value parameters and `^ var x: T` on `var` parameters) concise.
 
 In contrast, an explicit `[[disjoint(^A, ^B)]]` constraint asserts _shallow_
 non-overlap between `^A` and `^B` themselves. Write
@@ -132,6 +148,76 @@ two place sets that would otherwise overlap. Keeping explicit `[[disjoint]]`
 shallow ensures the fallback annotation used when shorthand parameter markings
 are not expressive enough can still express every relationship, including
 shallow non-overlap.
+
+### Call-site initialization and ownership transfer for `var` parameters
+
+At a call site, evaluating an argument expression `expr` for a `var x: T`
+parameter initializes a fresh call-local temporary place `^x_tmp` (disjoint from
+all caller locals and other parameter slots, along with `^x_tmp`'s inline
+subobjects before any `disjoint owned` hop) before the compiler checks callee
+preconditions, aliasing and borrow constraints, and call effects:
+
+-   **Moves (`~src`, `Core.Move.Op`, or a call declaring `move(^src,
+    ^return`...`)`):** Relocating `src` invalidates `^src` and its inline
+    subobjects (direct fields, tuple elements, `Core.Array(T, N).Elts`,
+    `extend base:` subobjects, and inline `may_overlap owned` storage) while
+    transferring every transitively reachable `disjoint owned` subtree crossing
+    those inline subobjects (for example, `Core.Optional(Core.Box(i32))`'s
+    `^opt.Elt.Elt.any` and `Core.MaybeUnformed(Core.Box(i32))`'s
+    `^m.Elt.Elt.any`, and conservatively `^src.owned.any` for symbolic types)
+    into `^x_tmp` or its matching target subobject. This transfer updates
+    **all live bindings and all already-evaluated earlier argument temporaries
+    of the enclosing call**:
+    -   For every constituent `^p` in every
+        [permitted flow-sensitive slot](#permitted-flow-sensitive-place-set-positions)
+        (including local `ref`s, value aggregates, by-value closure captures,
+        and flow-sensitive earlier argument temporaries), replace `^p` with
+        `^x_tmp`'s matching target place set **if and only if** `^src` is a
+        statically known singleton and `^p <= ^src` is statically proven;
+        otherwise widen the slot with `^x_tmp`'s target.
+    -   Invalidate every live non-flow-sensitive unowned handle (fixed pointers,
+        static `ref`s, non-copying values, wrappers, views, or closures
+        carrying overlapping unowned external place-set arguments, and
+        non-flow-sensitive earlier argument temporaries) whose static place set
+        overlaps the transferred storage without covering `^x_tmp`.
+-   **Conditional transfers (`mix(^S, ^return`...`)`):** Widen every overlapping
+    permitted flow-sensitive slot (across live bindings and already-evaluated
+    earlier argument temporaries) to include `^x_tmp`'s corresponding owned
+    place set, and invalidate non-covering fixed handles.
+-   **Symbolic-`T` erased external and `unsafe owned` retention:** Whenever an
+    initializing expression, call return (including `Core.Copy.Op`, container
+    accessors, and constructors such as `Core.Box(T).Make`), or local `var`
+    produces a value whose type contains any symbolic type parameter or
+    associated type `T`, concrete single-owning layers allocate fresh storage
+    while erased external place sets and erased `unsafe owned` (`Core.Rc` /
+    `Core.Arc`) place sets are inherited from the producing call's return
+    place-set specification (retaining inputs' external, erased external, and
+    `Core.Rc` / `Core.Arc` sets per
+    [`^default.any` return rules](places.md#defaultany-and-return-exclusions),
+    plus `T`'s type-level erased sets for zero-argument operations such as
+    `Core.Default.Op()`) and retained on local variables across their lifetime.
+    Concrete `Core.Copy` deep-copies single-owning layers into fresh disjoint
+    storage while preserving any concrete `unsafe owned ^Q` and external place
+    sets from the type.
+-   **Aggregates, sum constructors, branches, and conversions:** Struct, tuple,
+    and array literals, sum constructors (`.Some(e)`), and built-in
+    `T -> Core.MaybeUnformed(T)` transfer subexpressions into `^x_tmp`'s
+    corresponding inline subobjects; `if`/`else` expressions union both
+    branches; explicit or implicit conversions propagate their declared `move`,
+    `mix`, or return place sets.
+-   **Call-entry checks and scoped implied return destruction:** Deep
+    non-overlap (`^ var x`, bare `^` or distinct `^A` on another parameter,
+    `[[disjoint]]`), immutable-borrow checks, and `[[uses]]` validity checks
+    evaluate against `^x_tmp.any` (substituting flow-sensitive pointer place
+    sets in the flow-check pass). User-supplied effects (such as
+    `move(^x, ^return)`) apply before `var x`'s implied return destruction,
+    which emits `invalidate` on `^x_tmp` (local slot and inline subobjects) and
+    unmoved single-owned `disjoint owned` storage -- excluding erased external
+    place sets. Callees that destroy external-owner `Core.DestroyPrimitive`
+    types or `Core.Rc` / `Core.Arc` `^Q` on return declare those effects
+    explicitly, so non-destroying constructors and containers (such as
+    `Core.Box.Make` and `Core.Buf.PushBack`) do not spuriously invalidate
+    caller-owned or `Core.Rc` storage.
 
 ### Overlap constraints
 

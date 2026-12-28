@@ -83,9 +83,15 @@ fn Trouble() {
 ```
 
 Because `p1` and `p2` both use `Core.Rc`'s default place set, the compiler
-assumes they may overlap and rejects `CallsF`. Developers who know two `Core.Rc`
-objects belong to disjoint groups can tell the compiler by passing distinct
-`abstract` place sets.
+assumes they may overlap and rejects `CallsF` because `c: C` is an immutably
+borrowed value parameter that cannot overlap mutable `^DefaultRcPlaceSet`. By
+contrast, because `var` parameters default to shallow non-overlap (see
+[`var` and pointer parameters](places.md#var-and-pointer-parameters)), a
+function taking multiple `Core.Rc` `var` parameters -- such as
+`fn Combine(var p1: Core.Rc(C), var p2: Core.Rc(C))` -- accepts default
+`Core.Rc` arguments without extra annotations. Developers who know two
+`Core.Rc` objects belong to disjoint groups can tell the compiler by passing
+distinct `abstract` place sets.
 
 ## `Core.Rc`
 
