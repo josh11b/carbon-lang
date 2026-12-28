@@ -89,6 +89,13 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
         -   [Case 33a: Parameter-only slot deduction, multi-level pointers, non-expandable _unknown_ invariance, and `Q_local` monotonicity](#case-33a-parameter-only-slot-deduction-multi-level-pointers-non-expandable-unknown-invariance-and-q_local-monotonicity)
         -   [Case 33b: Two-pass `<=` closure, widened `T` substitution into `^x.any`, and order-independent _const-bound_ / _const-eq_](#case-33b-two-pass--closure-widened-t-substitution-into-xany-and-order-independent-const-bound--const-eq)
         -   [Case 33c: Projected-cycle termination across static `<=`, pre-call re-deduction, multi-branch and mutual cycles, and parameterized associated place sets](#case-33c-projected-cycle-termination-across-static--pre-call-re-deduction-multi-branch-and-mutual-cycles-and-parameterized-associated-place-sets)
+-   [`var` parameter aliasing and call-site ownership transfer](#var-parameter-aliasing-and-call-site-ownership-transfer)
+    -   [34. Shallow `var` parameter default, opt-in `^ var`, call-site ownership transfer, and Rust owned by-value FFI](#34-shallow-var-parameter-default-opt-in--var-call-site-ownership-transfer-and-rust-owned-by-value-ffi)
+        -   [Rule](#rule-1)
+        -   [Case 34a: Shallow `var` default, opt-in `^ var`, return and body checks, `^any`, `^ var self`, and contravariant `call`](#case-34a-shallow-var-default-opt-in--var-return-and-body-checks-any--var-self-and-contravariant-call)
+        -   [Case 34b: Call-site `^x_tmp` transfer, reverse argument order, nested inline/`disjoint owned`, non-singleton `move`, `mix`, branches, and `ForwardBox`](#case-34b-call-site-x_tmp-transfer-reverse-argument-order-nested-inlinedisjoint-owned-non-singleton-move-mix-branches-and-forwardbox)
+        -   [Case 34c: Symbolic-`T` retention, scoped implied return destruction, `Core.Rc`, and `Core.Buf.PushBack`](#case-34c-symbolic-t-retention-scoped-implied-return-destruction-corerc-and-corebufpushback)
+        -   [Case 34d: Rust owned by-value FFI (`^ var`)](#case-34d-rust-owned-by-value-ffi--var)
 
 <!-- tocstop -->
 
@@ -5764,3 +5771,465 @@ cycles, pre-call re-deduction (`Loop2`, `Loop`, `BadParam`), multi-branch
 `TreeWalk`, mutual `MutA`/`MutB` cycles, and unexpanded parameterized associated
 place-set cycles (both direct `Linked(^E)` and type-argument
 `LinkedWith(^E i32*)`).
+
+## `var` parameter aliasing and call-site ownership transfer
+
+### 34. Shallow `var` parameter default, opt-in `^ var`, call-site ownership transfer, and Rust owned by-value FFI
+
+**Decisions and affected docs:**
+[decisions/places_and_place_sets.md](decisions/places_and_place_sets.md#var-parameter-aliasing-default-shallow-var-with-opt-in--var),
+[decisions/alias_tracking.md](decisions/alias_tracking.md#deep-versus-shallow-disjoint-rules-for-place-set-parameters-and-explicit-annotations),
+[places.md](places.md#var-and-pointer-parameters),
+[places.md](places.md#disjoint--and-overlapping-any-in-parameters),
+[alias_tracking.md](alias_tracking.md#call-site-initialization-and-ownership-transfer-for-var-parameters),
+[multiple_ownership.md](multiple_ownership.md#how-multiple-ownership-differs-from-single-ownership),
+[rust_interop.md](rust_interop.md#owned-by-value-parameters).
+
+#### Rule
+
+-   Unannotated `var x: T` is shallowly disjoint (`^x` and inline subobjects --
+    fields, tuples, `Core.Array.Elts`, `extend base:`, and inline `may_overlap
+    owned` before any `disjoint owned` hop -- cannot overlap other parameters),
+    while transitively reachable `disjoint owned` storage (excluding explicit
+    `[abstract ^Q]`, with `shared` `Core.Arc` `^Q` in `shared` overlap) and
+    erased external place sets belong to `^default`.
+-   Bare `^ var x: T` opts into deep non-overlap (`^x.any` disjoint from all
+    other parameters except `^any`), is contravariant on `call(`...`)` / `impl`
+    / `override`, and is checked at call sites against a fresh call-local
+    temporary `^x_tmp` initialized by `expr`.
+-   `move` and `mix` into `^x_tmp` apply to all live bindings and all
+    already-evaluated earlier argument temporaries of the enclosing call,
+    replacing a flow-sensitive constituent only on a proven singleton
+    containment (`^p <= ^src`) and invalidating non-covering fixed handles.
+-   Symbolic-`T` erased external and `unsafe owned` place sets are inherited
+    from the producing call's return specification and retained on local `var`
+    bindings; implied `var` return destruction invalidates `^x_tmp` and unmoved
+    single-owned storage while excluding erased external sets and leaving
+    external-owner `Core.DestroyPrimitive` / `Core.Rc` teardown explicit.
+-   Rust owned by-value FFI parameters (`Box<T>`, `Vec<T>`) map to `^ var`
+    without `move(^x, ^return)`.
+
+#### Case 34a: Shallow `var` default, opt-in `^ var`, return and body checks, `^any`, `^ var self`, and contravariant `call`
+
+```carbon
+fn TakeAndRead(var x: Core.Box(i32), p: i32*) -> i32 {
+  x = .Make(2);
+  // ❌ Error: unannotated `var x` is shallow, so `^x.Elt` overlaps `^*p` in
+  // `^default` and `x = .Make(2)` invalidates `p`.
+  return *p;
+}
+
+fn ReturnPtrAlongsideBox(var x: Core.Box(i32), p: i32*) -> i32* {
+  // ❌ Error: implied `var x` return destruction invalidates `^x.Elt`, which
+  // overlaps `^*p` in `^default`.
+  return p;
+}
+
+fn SneakyLocal(var x: Core.Box(i32), p: i32*) -> i32 {
+  if (true) {
+    // Moving `~x` into `local` invalidates fixed `p: ^default i32*` because
+    // `^x.Elt` overlaps `^default` and `^default` does not contain `^local.Elt`.
+    var local: Core.Box(i32) = ~x;
+  }
+  // ❌ Error: `p` was invalidated by `~x`.
+  return *p;
+}
+
+fn ReadThenDrop(var x: Core.Box(i32), p: i32*) -> i32 {
+  var v: i32 = *p;  // ✅ Read before `x` is modified or destroyed.
+  return v;
+}
+
+fn TestReadThenDropCaller() {
+  var b: Core.Box(i32) = .Make(1);
+  var p: i32* = &b.Ref();       // Flow-sensitive: `^b.Elt`.
+  // ✅ Allowed: `ReadThenDrop` allows `^x.Elt` and `^*p` to overlap.
+  let v: i32 = ReadThenDrop(~b, p);
+  Core.Print(v);
+  // ❌ Error: implied `var x` return destruction invalidated `p` (`^x_tmp.Elt`).
+  Core.Print(*p);
+}
+
+fn TakeAndReadDisjoint(^ var x: Core.Box(i32), p: i32*) -> i32 {
+  x = .Make(2);
+  return *p;  // ✅ `^ var x` makes `^x.any` disjoint from `^*p`.
+}
+
+fn TakeAndReadDisjointPtr(var x: Core.Box(i32), p: ^ i32*) -> i32 {
+  x = .Make(2);
+  return *p;  // ✅ `p: ^ i32*` makes `^*p` disjoint from `^default` (`^x.Elt`).
+}
+
+fn ReturnPtrDisjoint(^ var x: Core.Box(i32), p: i32*) -> i32* {
+  return p;   // ✅ `^x.any` is disjoint from `^*p`.
+}
+
+fn BreakVarWithAny(^ var x: Core.Box(i32), p: ^any i32*) -> i32 {
+  x = .Make(2);
+  // ❌ Error: `^any` may overlap `^x.Elt` even when `x` is marked `^ var`.
+  return *p;
+}
+
+class Holder {
+  var item: Core.Box(i32);
+  fn ConsumeDisjoint(^ var self, p: i32*) -> i32 {
+    self.item = .Make(2);
+    return *p;  // ✅ `^ var self` makes `^self.any` disjoint from `^*p`.
+  }
+}
+
+fn CallUnrestricted[FT: call(var x: Core.Box(i32), p: i32*) -> i32](
+    f: FT) -> i32 {
+  var b: Core.Box(i32) = .Make(1);
+  var p: i32* = &b.Ref();
+  // Passes overlapping box and flow-sensitive pointer into `call(var ..., p)`.
+  return f(~b, p);
+}
+
+fn TestSelfAndContravariance() {
+  var h: Holder = {.item = .Make(1)};
+  var p: i32* = &h.item.Ref();
+  // ❌ Error: `~h` moves `^h.item.Elt` into `^self_tmp.item.Elt`, overlapping `p`.
+  Core.Print((~h).ConsumeDisjoint(p));
+
+  // ✅ Positive control: `ReadThenDrop` matches `call(var ..., p: i32*)`.
+  Core.Print(CallUnrestricted(ReadThenDrop));
+
+  // ❌ Error: `^ var` is contravariant; `TakeAndReadDisjoint` cannot satisfy
+  // `call(var x: Core.Box(i32), p: i32*)`.
+  Core.Print(CallUnrestricted(TakeAndReadDisjoint));
+}
+```
+
+#### Case 34b: Call-site `^x_tmp` transfer, reverse argument order, nested inline/`disjoint owned`, non-singleton `move`, `mix`, branches, and `ForwardBox`
+
+```carbon
+class Cursor(^A of i32) {
+  var ptr: ^A i32*;
+  fn Read(self) -> i32 { return *self.ptr; }
+}
+
+fn ReverseDisjoint(p: i32*, ^ var x: Core.Box(i32)) -> i32 {
+  x = .Make(2);
+  return *p;
+}
+
+fn ReverseDisjointRef(ref r: i32, ^ var x: Core.Box(i32)) -> i32 {
+  x = .Make(2);
+  return r;
+}
+
+fn TakeBoxAndCursor[^A](^ var x: Core.Box(i32), c: Cursor(^A)) -> i32 {
+  x = .Make(2);
+  return c.Read();
+}
+
+fn TakeOptDisjoint(^ var x: Core.Optional(Core.Box(i32)), p: i32*) -> i32 {
+  x = .None;
+  return *p;
+}
+
+fn TakeBoxOptDisjoint(^ var x: Core.Box(Core.Optional(i32)), p: i32*) -> i32 {
+  x = .Make(.None);
+  return *p;
+}
+
+fn TakeMaybeDisjoint(
+    ^ var x: Core.MaybeUnformed(Core.Box(i32)), p: i32*) -> i32 {
+  return *p;
+}
+
+fn TakeBufDisjoint(^ var x: Core.Buf(i32), p: i32*) -> i32 {
+  x.Clear();
+  return *p;
+}
+
+fn ForwardBox(var b: Core.Box(i32)) -> Core.Box(i32) move(^b, ^return) {
+  return ~b;
+}
+
+fn TakeAndReplace(ref b: Core.Box(i32)) -> Core.Box(i32) move(^b, ^return);
+
+fn TestCallSiteTransferErrors(cond: bool) {
+  var b1: Core.Box(i32) = .Make(1);
+  var p1: i32* = &b1.Ref();
+  // ❌ Error: `~b1` rewrites `p1` to `^x_tmp.Elt`, overlapping `^x_tmp.any`.
+  Core.Print(TakeAndReadDisjoint(~b1, p1));
+
+  var b2: Core.Box(i32) = .Make(1);
+  var p2: i32* = &b2.Ref();
+  // ❌ Error: `~b2` updates already-evaluated Arg 1 temporary to `^x_tmp.Elt`.
+  Core.Print(ReverseDisjoint(p2, ~b2));
+
+  var b3: Core.Box(i32) = .Make(1);
+  // ❌ Error: `~b3` invalidates already-evaluated static Arg 1 `&b3.Ref()`.
+  Core.Print(ReverseDisjoint(&b3.Ref(), ~b3));
+
+  var b4: Core.Box(i32) = .Make(1);
+  // ❌ Error: `~b4` invalidates already-evaluated Arg 1 `ref b4.Ref()`.
+  Core.Print(ReverseDisjointRef(ref b4.Ref(), ~b4));
+
+  var b5: Core.Box(i32) = .Make(1);
+  var p_static: ^b5.Elt i32* = &b5.Ref();
+  // ❌ Error: `~b5` invalidates fixed `p_static` (`^b5.Elt` does not cover
+  // `^x_tmp.Elt`).
+  Core.Print(ReadThenDrop(~b5, p_static));
+
+  var b6: Core.Box(i32) = .Make(1);
+  var c: Cursor(^b6.Elt) = {.ptr = &b6.Ref()};
+  // ❌ Error: `~b6` invalidates non-flow-sensitive wrapper `c`.
+  Core.Print(TakeBoxAndCursor(~b6, c));
+
+  var b7: Core.Box(i32) = .Make(1);
+  let ref r7: i32 = b7.Ref();
+  // ❌ Error: `~b7` rewrites flow-sensitive `let ref r7` to `^x_tmp.Elt`.
+  Core.Print(TakeAndReadDisjoint(~b7, &r7));
+
+  var opt: Core.Optional(Core.Box(i32)) = .Some(Core.Box(i32).Make(1));
+  var p_opt: i32* = &opt.Ref().Ref();
+  // ❌ Error: `~opt` transfers nested `disjoint owned ^opt.Elt.Elt` across
+  // `may_overlap owned ^opt.Elt` to `^x_tmp.Elt.Elt`, overlapping `p_opt`.
+  Core.Print(TakeOptDisjoint(~opt, p_opt));
+
+  var b_opt: Core.Box(Core.Optional(i32)) = .Make(Core.Optional(i32).Some(1));
+  var p_bopt: i32* = &b_opt.Ref().Ref();
+  // ❌ Error: `~b_opt` transfers `^b_opt.Elt.Elt` inside `^b_opt.Elt.any`.
+  Core.Print(TakeBoxOptDisjoint(~b_opt, p_bopt));
+
+  var m: Core.MaybeUnformed(Core.Box(i32)) = Core.Box(i32).Make(1);
+  var p_m: i32* = &(m as Core.Box(i32)).Ref();
+  // ❌ Error: `~m` transfers nested `disjoint owned ^m.Elt.Elt` to
+  // `^x_tmp.Elt.Elt`.
+  Core.Print(TakeMaybeDisjoint(~m, p_m));
+
+  var buf: Core.Buf(i32) = (1, 2, 3);
+  var p_buf: i32* = &buf.Ref(0);
+  // ✅ Deep copy allocates fresh `^x_tmp.Elts`, disjoint from `^buf.Elts`.
+  Core.Print(TakeBufDisjoint(buf, p_buf));
+  // ❌ Error: `~buf` moves `^buf.Elts` to `^x_tmp.Elts`, overlapping `p_buf`.
+  Core.Print(TakeBufDisjoint(~buf, p_buf));
+
+  var boxes: Core.Buf(Core.Box(i32)) = .Make();
+  boxes.PushBack(.Make(1));
+  boxes.PushBack(.Make(2));
+  // ✅ `PushBack` takes shallow `var x: T`, allowing `b.PushBack(b.PopBack())`.
+  boxes.PushBack(boxes.PopBack());
+  var p_elem: i32* = &boxes.Ref(0).Ref();
+  // ❌ Error: `PopBack`'s `mix` widens `p_elem` to `^(boxes.Elts.Elt, x_tmp.Elt)`,
+  // overlapping `^x_tmp.any`.
+  Core.Print(TakeAndReadDisjoint(boxes.PopBack(), p_elem));
+
+  // Non-singleton `move` widens instead of replacing:
+  var ba: Core.Box(i32) = .Make(1);
+  var bb: Core.Box(i32) = .Make(2);
+  var p_pair: ^(ba, bb) Core.Box(i32)* = &bb;
+  var fsa: i32* = &ba.Ref();
+  var r_ns: Core.Box(i32) = ForwardBox(TakeAndReplace(ref *p_pair));
+  ba = .Make(99);
+  // ❌ Error: `fsa` widened to `^(ba.Elt, r_ns.Elt)`, invalidated by `ba =`.
+  Core.Print(*fsa);
+
+  // Conditional branch unions both arms:
+  var br1: Core.Box(i32) = .Make(1);
+  var br2: Core.Box(i32) = .Make(2);
+  var p_br1: i32* = &br1.Ref();
+  // ❌ Error: branch union overlaps `p_br1`.
+  Core.Print(TakeAndReadDisjoint(if cond then ~br1 else ~br2, p_br1));
+
+  var br3: Core.Box(i32) = .Make(1);
+  var br4: Core.Box(i32) = .Make(2);
+  var p_br3: i32* = &br3.Ref();
+  var r_br: Core.Box(i32) = ForwardBox(if cond then ~br3 else ~br4);
+  br3 = .Make(99);
+  // ❌ Error: `p_br3` widened to `^(br3.Elt, r_br.Elt)`, invalidated by `br3 =`.
+  Core.Print(*p_br3);
+}
+
+fn TestForwardBoxOkAndErrors() {
+  var b1: Core.Box(i32) = .Make(1);
+  var p1: i32* = &b1.Ref();
+  var r1: Core.Box(i32) = ForwardBox(~b1);
+  // ✅ `p1` rewrote `^b1.Elt -> ^x_tmp.Elt -> ^r1.Elt` and remains valid.
+  Core.Print(*p1);
+  r1 = .Make(99);
+  // ❌ Error: `r1 = .Make(99)` invalidated `^r1.Elt` (`p1`).
+  Core.Print(*p1);
+
+  var b2: Core.Box(i32) = .Make(1);
+  var p2: i32* = &b2.Ref();
+  // Discarding the return destroys the returned temporary, invalidating `p2`.
+  ForwardBox(~b2);
+  // ❌ Error: discarded `ForwardBox` return destroyed `^r_tmp.Elt` (`p2`).
+  Core.Print(*p2);
+}
+```
+
+#### Case 34c: Symbolic-`T` retention, scoped implied return destruction, `Core.Rc`, and `Core.Buf.PushBack`
+
+```carbon
+interface BufClearer {
+  fn ClearTarget(self) invalidate(^self.any);
+}
+
+impl forall [^A mutable of Core.Buf(i32)] ^A Core.Buf(i32)* as BufClearer {
+  fn ClearTarget(self) invalidate(^A.Elts.any) { self->Clear(); }
+}
+
+fn ClearAndRead[T: BufClearer & Core.TrivialDestroy](
+    ^ var x: T, p: i32*) -> i32 {
+  x.ClearTarget();
+  return *p;
+}
+
+fn ClearBoxAndRead[T: BufClearer & Core.TrivialDestroy](
+    ^ var x: Core.Box(T), p: i32*) -> i32 {
+  (*x).ClearTarget();
+  return *p;
+}
+
+fn CloneVal[T: Core.Copy & Core.Destroy](ref a: T) -> T { return a; }
+
+fn TestSymbolicRetentionErrors[
+    T: Core.Copy & Core.Move & BufClearer & Core.TrivialDestroy](
+    ref a: T, ref b: Core.Buf(T), p: i32*) {
+  // ❌ Error: direct symbolic `Core.Copy` retains `a`'s erased external and
+  // erased `unsafe owned` place sets, overlapping `p`.
+  Core.Print(ClearAndRead(a, p));
+
+  // ❌ Error: local `var copy: T = a;` retains `a`'s erased sets across `~copy`.
+  var copy: T = a;
+  Core.Print(ClearAndRead(~copy, p));
+
+  // ❌ Error: `CloneVal`'s return retains `a`'s erased sets.
+  Core.Print(ClearAndRead(CloneVal(ref a), p));
+
+  // ❌ Error: `b.Get(0)` retains `^b.Elts.(as T)`'s erased sets.
+  Core.Print(ClearAndRead(b.Get(0), p));
+
+  // ❌ Error: `Core.Box(T).Make(a)` retains `a`'s erased sets inside `^x.Elt`.
+  Core.Print(ClearBoxAndRead(Core.Box(T).Make(a), p));
+}
+
+fn TakeTrivial[T: Core.TrivialDestroy](var x: T) {}
+
+fn TestScopedImpliedDestructionOk() {
+  var items: Core.Buf(i32) = (1, 2, 3);
+  var elem_p: ^items.Elts i32* = &items.Ref(0);
+  var buf_p: ^items Core.Buf(i32)* = &items;
+  // ✅ Implied `var` return destruction excludes erased external `^items`.
+  TakeTrivial(buf_p);
+  Core.Print(*elem_p);
+
+  // ✅ `Core.Box.Make` moves `ClearOnDrop(^items)` without destroying it, so
+  // `elem_p` stays valid while `g` is in scope (reusing `ClearOnDrop` from
+  // Section 22).
+  if (true) {
+    var g: Core.Box(ClearOnDrop(^items)) = .Make({.target = &items});
+    Core.Print(*elem_p);
+  }
+}
+
+fn TwoRc(var r1: Core.Rc(i32), var r2: Core.Rc(i32));
+
+// ❌ Error: concrete `^ var` on two default `Core.Rc`s is statically
+// unsatisfiable because both contain `^DefaultRcPlaceSet`.
+fn TwoRcDisjointBad(^ var r1: Core.Rc(i32), var r2: Core.Rc(i32));
+
+fn TwoRcDisjointGen[abstract ^Q1, abstract ^Q2](
+    ^ var r1: Core.Rc(i32, abstract ^Q1),
+    var r2: Core.Rc(i32, abstract ^Q2)) invalidate(^(Q1, Q2).any) {}
+
+fn ExplicitAbstractVar[abstract ^Q](
+    var r: Core.Rc(i32, abstract ^Q), p: i32*) -> i32 invalidate(^Q.any) {
+  // ✅ Explicit `[abstract ^Q]` stays distinct and disjoint from `^default`.
+  r = .Make(2);
+  return *p;
+}
+
+fn TestRcAndPushBack[^A](
+    ref ptr_buf: Core.Buf(^A i32*), p: ^A i32*,
+    ref str_buf: Core.Buf(Core.Str(^A)), s: Core.Str(^A),
+    ref rc_buf: Core.Buf(Core.Rc(i32))) {
+  var r: Core.Rc(i32) = .Make(1);
+  // ✅ Shallow default `var` accepts overlapping and distinct default `Core.Rc`.
+  TwoRc(r, r);
+  TwoRc(.Make(1), .Make(2));
+
+  // ✅ Generic `Core.Buf.PushBack` works unannotated for pointers, views, and `Core.Rc`.
+  ptr_buf.PushBack(p);
+  str_buf.PushBack(s);
+  rc_buf.PushBack(r);
+
+  abstract ^G1;
+  abstract ^G2;
+  var g1: Core.Rc(i32, abstract ^G1) = .Make(1);
+  var g2: Core.Rc(i32, abstract ^G2) = .Make(2);
+  var local_i: i32 = 3;
+  // ✅ Distinct custom `abstract` place sets satisfy `TwoRcDisjointGen`.
+  TwoRcDisjointGen(g1, g2);
+  // ❌ Error: both arguments use `^DefaultRcPlaceSet`, violating distinct
+  // `^Q1`/`^Q2` and `^ var`.
+  TwoRcDisjointGen(r, r);
+
+  // ✅ `^local_i` is disjoint from explicit `[abstract ^Q]` = `^G1`.
+  Core.Print(ExplicitAbstractVar(g1, &local_i));
+  // ❌ Error: `&*g1` overlaps explicit `[abstract ^Q]` = `^G1`.
+  Core.Print(ExplicitAbstractVar(g1, &*g1));
+}
+```
+
+#### Case 34d: Rust owned by-value FFI (`^ var`)
+
+```carbon
+// Rust signatures:
+//   fn rust_consume(b: Box<i32>, cb: impl FnMut());
+//   fn rust_consume_rev(cb: impl FnMut(), b: Box<i32>);
+//   fn rust_passthrough(b: Box<i32>) -> Box<i32>;
+fn RustConsume[FT: call()](^ var b: RustBox(i32), cb: FT);
+fn RustConsumeRev[FT: call()](cb: FT, ^ var b: RustBox(i32));
+// Omits `move(^b, ^return)` so pre-existing caller pointers are invalidated.
+fn RustPassthrough(^ var b: RustBox(i32)) -> RustBox(i32);
+
+fn TestRustOwnedByValueFfi() {
+  var b1: RustBox(i32) = .Make(1);
+  var p1: i32* = &b1.Ref();
+  var cb: auto = fn [p1]() { Core.Print(*p1); };
+  // ❌ Error: `~b1` updates `cb`'s capture slot to `^b1_tmp.Elt`, overlapping `^b1_tmp.any`.
+  RustConsume(~b1, cb);
+
+  var b2: RustBox(i32) = .Make(1);
+  var p2: i32* = &b2.Ref();
+  // ❌ Error: `~b2` updates already-evaluated Arg 1 callback temporary's capture.
+  RustConsumeRev(fn [p2]() { Core.Print(*p2); }, ~b2);
+
+  var b3: RustBox(i32) = .Make(1);
+  var p3: i32* = &b3.Ref();
+  var b3_out: RustBox(i32) = RustPassthrough(~b3);
+  // ❌ Error: `RustPassthrough` omits `move(^b, ^return)`, so implied `var`
+  // return destruction invalidates pre-existing `p3` across the Rust call.
+  Core.Print(*p3);
+
+  var b4: RustBox(i32) = .Make(1);
+  var other: i32 = 2;
+  // ✅ Positive control: `cb` captures disjoint `other`.
+  RustConsume(~b4, fn [ref other]() { other += 1; });
+}
+```
+
+**Explanation:** Case 34a verifies shallow `var` parameter aliasing (catching
+`TakeAndRead`, `ReturnPtrAlongsideBox`, and `SneakyLocal` inside the body while
+permitting `ReadThenDrop`), opt-in `^ var` (including `^ var self`, `^any`
+overlap Boundary 3, and contravariant `call` checks). Case 34b verifies
+call-site `^x_tmp` transferred-ownership checks across both argument orders
+(including already-evaluated earlier pointer, `ref`, and wrapper temporaries),
+static pointer/wrapper invalidation, flow-sensitive `let ref`, nested
+`may_overlap owned` / `disjoint owned` layers (`Core.Optional`,
+`Core.MaybeUnformed`), concrete deep copy versus move, `mix` (`PopBack`),
+non-singleton `move` widening, conditional branches, and `ForwardBox` positive
+and negative paths. Case 34c verifies symbolic-`T` erased external and `unsafe
+owned` retention across direct `Core.Copy`, local `var` copies, helper calls,
+and constructors, scoped implied `var` return destruction (`TakeTrivial`,
+`Core.Box(ClearOnDrop)`), multi-`Core.Rc` `var` parameters, explicit
+`[abstract ^Q]` isolation, and unannotated `Core.Buf.PushBack`. Case 34d
+verifies Rust owned by-value FFI mapping to `^ var` across both argument orders
+and invalidating pre-existing pointers across Rust passthrough calls.
