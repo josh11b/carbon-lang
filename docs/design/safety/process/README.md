@@ -140,12 +140,13 @@ Landing-target specification docs (`docs/design/safety/*.md`, excluding
     `## Alternatives considered` as `TODO` (or links to accepted proposal
     alternatives) until proposals are drafted.
 -   **BLUF structure and elided-versus-complete examples:** Use bottom-line up
-    first (`Overview -> Detailed rules -> Future work -> Alternatives considered
-    -> References`), adding a minimal `Walkthrough` before detailed rules in
-    safety-category docs (`mutability.md`, `temporal_safety.md`,
-    `initialization.md`, `data_race_safety.md`). Place open questions inline in
-    detail sections and save future work for `## Future work` near the end.
-    Complete standard-library class declarations belong in
+    first (`## Overview`, then detailed rules, then `## Future work`,
+    `## Alternatives considered`, and `## References`), adding a minimal
+    `## Walkthrough` before detailed rules in safety-category docs
+    (`mutability.md`, `temporal_safety.md`, `initialization.md`,
+    `data_race_safety.md`). Place open questions inline in detail sections and
+    save future work for `## Future work` near the end. Complete
+    standard-library class declarations belong in
     [library_examples.md](../library_examples.md) (while staging updates to
     standard `Core` interfaces that land outside `docs/design/safety/` live in
     [core_interfaces.md](core_interfaces.md)); topic docs elide everything
@@ -153,18 +154,24 @@ Landing-target specification docs (`docs/design/safety/*.md`, excluding
     preferring multiple small focused examples over one crowded multi-concept
     example, while keeping cases bundled when side-by-side layout clarifies
     parallels, contrasts, or linear progressions.
--   **Style precedent, language-level wording, and conciseness:** Verify
-    formatting, tone, and reference conventions against `/docs/design/` on
-    `trunk` and this checklist rather than mirroring recent working-branch
-    diffs. State rules in language terms (never toolchain-internal names such as
-    `DestroyImpl`, `TrivialDestroyImpl`, `TypePrefix`/`TypePostfix`,
-    `IntLiteral` tokens, or "canonical constant IDs"; use _typecheck pass_ and
-    _flow-check pass_ rather than `Pass 1`/`Pass 2`), write mutable,
-    always-const, and const-preserving without backticks (never `maybe_const`;
-    reserve backticks for literal source text and keep prose ellipses outside
-    backticks), and apply Strunk's rules (active voice, positive form, concrete
-    language, omit needless words; break up dense multi-clause parenthetical
-    bullets).
+-   **Style precedent and Carbon typography:** Verify formatting, tone, and
+    reference conventions against `/docs/design/` on `trunk`,
+    [CONTRIBUTING.md](/CONTRIBUTING.md#google-docs-and-markdown), and this
+    checklist rather than mirroring recent working-branch diffs. Use spaced
+    double-hyphens (` -- `) instead of Unicode em dashes, plain prose words
+    instead of Unicode arrows or non-literal `` `->` `` in backticks,
+    "developers" over "users" outside established compounds such as
+    "user-defined types", and avoid words flagged by `check-google-doc-style`.
+-   **Language-level wording, backticks, and conciseness:** State rules in
+    language terms (never toolchain-internal names such as `DestroyImpl`,
+    `TrivialDestroyImpl`, `TypePrefix`/`TypePostfix`, `IntLiteral` tokens, or
+    "canonical constant IDs"; use _typecheck pass_ and _flow-check pass_ rather
+    than `Pass 1`/`Pass 2`). Write mutable, always-const, and const-preserving
+    without backticks (never `maybe_const`); reserve backticks for literal
+    source text, and keep prose ellipses outside backticks in inline prose
+    only -- never inside fenced code blocks. Apply Strunk's rules (active
+    voice, positive form, concrete language, omit needless words; break up
+    dense multi-clause parenthetical bullets).
 
 ## Authority hierarchy
 

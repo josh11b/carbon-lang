@@ -258,9 +258,15 @@ a design rule, library signature, or gap fix:
         consistency, closed-world roadmap boundaries, and
         [Design-doc authoring standard](README.md#design-doc-authoring-standard)),
         verifying every finding -- including incidental side-notes -- directly
-        against primary files before acting or surfacing. Skip full re-reviews
-        for purely mechanical follow-up fixups; run one focused soundness check
-        if a follow-up adds a new semantic mechanism.
+        against primary files before acting or surfacing. On standalone
+        editorial or bullet-splitting passes, verify `-` versus `+` clauses in
+        a fresh context (ideally a different model than the drafter) for
+        semantic preservation -- checking existing heading anchors, dropped
+        quantifiers or modifiers (such as `.any`), silently narrowed scope,
+        broken "If" / "Otherwise" chains, list nesting, and accurate list
+        lead-ins. Skip full re-reviews for purely mechanical follow-up fixups;
+        run one focused soundness check if a follow-up adds a new semantic
+        mechanism.
     -   **Landing and in-flight squashing:** Fix single-commit review findings
         in `@` before advancing. On a multi-commit unpushed, unsubmitted
         in-flight stack (above the last reviewed checkpoint), fold verified
