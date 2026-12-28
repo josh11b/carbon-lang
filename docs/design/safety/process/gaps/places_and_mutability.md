@@ -54,7 +54,7 @@ and
 -   Generalized `Core.IndexValWith`, `Core.IndexRefWith`, conjunctive
     `Core.IndexWith`, `Core.IndirectIndexWith`, `Core.BindToVal`, and
     `Core.BindToRef` using safety-local `require forall` over erased place sets
-    (`P6b`), non-defaulting `exttype(`...`)` with uniform `exttype(val T) ==
+    (`P6c`), non-defaulting `exttype(`...`)` with uniform `exttype(val T) ==
     exttype(^none val T)`, type-level `^Target`/`^Elts` on `val Self`
     constraints, and direct `*Primitive` `impl`s on standard-library owners and
     views (landing straight on `P11b`'s `ResultExtReturn` in `P11c`).

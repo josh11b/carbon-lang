@@ -963,7 +963,7 @@ choose between two `impl`s (Gap `#66`).
 ### Decision and rationale
 
 Adopted option 1 (`2026-12-27`, `josh11b`), landing directly on `P11b`'s
-`ResultExtReturn: Core.ExtReturn` in `P11c` (after `P6b` establishes
+`ResultExtReturn: Core.ExtReturn` in `P11c` (after `P6c` establishes
 `Core.ExtType` place-set rules and safety-local erased place-set
 `require forall`), while leaving `shared` return-qualifier parameterization to
 `P17` / `danakj`. Everyday generic code uses `Core.Deref`, `Core.ConstDeref`,

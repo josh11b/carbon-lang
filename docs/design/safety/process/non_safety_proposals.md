@@ -41,7 +41,7 @@ constructor. Similarly, `Core.ExtReturn` is part of the safety series (`P11b`,
 where concrete safety effects justify separating call outcomes from
 `Core.ExtType`) rather than a pre-safety core proposal. Likewise,
 `require forall` over erased place-set parameters in named constraints is
-safety-local in `P6b` (zero runtime witness overhead) rather than a separate
+safety-local in `P6c` (zero runtime witness overhead) rather than a separate
 non-safety generics prerequisite.
 
 ## Prerequisites to the safety DAG
@@ -51,7 +51,7 @@ non-safety generics prerequisite.
 | ID | Status | Depends on | Safety users | What it supplies |
 | :--- | :--- | :--- | :--- | :--- |
 | `#8133` | Open PR | None | `P1` | Tripled bitwise operators (`&&&`, `\|\|\|`, `^^^`, `~~~`, `<<<`, `>>>`), freeing prefix `^` for place sets |
-| `#5389` | Open PR (splitting into draft `#8183`–`#8189`, `#8210`) | None | `P6b`, `P10` (by way of `P6b` and `RefImplicitAs`), `P11b`, `P11c` (by way of `Deref`), `P12a`, `P16`, `P17`, `P21a` | First-class `Core.ExtType`, `fwd`, `implicit_into`/`implicit_from`, extended-type operator/conversion/indexing/member-bind/`call` primitives |
+| `#5389` | Open PR (splitting into draft `#8183`–`#8189`, `#8210`) | None | `P6c`, `P10` (by way of `P6c` and `RefImplicitAs`), `P11b`, `P11c` (by way of `Deref`), `P12a`, `P16`, `P17`, `P21a` | First-class `Core.ExtType`, `fwd`, `implicit_into`/`implicit_from`, extended-type operator/conversion/indexing/member-bind/`call` primitives |
 | `Deref` | Unauthored | `#5389` | `P11c`, `P17` | `Core.DerefPrimitive` (on `ResultExtType: Core.ExtType`) and `Core.Deref` (`val Self`), replacing `interface Pointer` and `Core.CppUnsafeDeref` |
 | `#7640` | Open PR | None | `P7` (by way of `#8363`), `P12a`, `P12b`, `P19` | `Core.MaybeUnformed(T)`, `Core.UnformedInit`, `Core.IsUnformed`, `Core.DefaultOrUnformed`, `Core.AssignToUnformedWith`, `unsafe as`, `unsafe adapt`, `unsafe interface`, `unsafe impl` |
 | `#8363` | Open PR (leads question `#8365`) | `#7640` | `P7`, `P11b`, `P12a`, `P12b`, `P16` | `unsafe fn`, prefix `unsafe` calls, `.unsafe`/`->unsafe` member calls, `Core.UnsafeCall`, `unsafe fn` on `Core.UnsafeAs.Op` |
@@ -71,7 +71,7 @@ non-safety generics prerequisite.
     (`Open PR`, also being split into draft stack
     [#8183](https://github.com/carbon-language/carbon-lang/pull/8183)–[#8189](https://github.com/carbon-language/carbon-lang/pull/8189)
     and [#8210](https://github.com/carbon-language/carbon-lang/pull/8210);
-    blocks `Deref`, `RefImplicitAs`, `P6b`, `P10`, `P11b`, `P11c`, `P12a`,
+    blocks `Deref`, `RefImplicitAs`, `P6c`, `P10`, `P11b`, `P11c`, `P12a`,
     `P16`, `P17`, `P21a`): Supplies first-class `Core.ExtType`,
     `exttype(`...`)`, `fwd`, `implicit_into`/`implicit_from` interface variance,
     `Core.IndexWithPrimitive` / `Core.IndexValWith` / `Core.IndexRefWith` /
@@ -79,9 +79,9 @@ non-safety generics prerequisite.
     `Core.BindToRef`, `Core.AsPrimitive` / `Core.ImplicitAsPrimitive`,
     `Core.AssignWithPrimitive`, `Core.CallPrimitive` / `call(`...`)`, and the
     `*Primitive` arithmetic, bitwise, comparison, and compound-assignment
-    interfaces. Stays scoped to `Core.ExtType` (`ResultExtType`); `P6b`
+    interfaces. Stays scoped to `Core.ExtType` (`ResultExtType`); `P6c`
     integrates place sets, `const`, and safety-local erased place-set
-    `require forall`, leaving `P1`–`P6a` and `P7`–`P9` unblocked from `#5389`,
+    `require forall`, leaving `P1`–`P6b` and `P7`–`P9` unblocked from `#5389`,
     and `P11b` later introduces `Core.ExtReturn` alongside `Core.Effect`.
 -   **`Deref` (`Core.DerefPrimitive` and `Core.Deref`)**
     (`Unauthored`, after `#5389` / `#8188`, blocks `P11c`): Replaces the early

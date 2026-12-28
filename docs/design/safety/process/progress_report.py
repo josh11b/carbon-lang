@@ -329,7 +329,7 @@ def parse_gaps_by_layer() -> list[tuple[str, list[int], list[int], list[int]]]:
         buckets[bucket][st].append(gnum)
 
     ordered = [
-        ("Layer 1 (P1-P6b)", "L1"),
+        ("Layer 1 (P1-P6c)", "L1"),
         ("Layer 2 (P7-P14)", "L2"),
         ("Layer 3 (P15-P18, P21a)", "L3"),
         ("Layer 4 (P19-P20, P21b)", "L4"),

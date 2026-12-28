@@ -392,7 +392,7 @@ and
 [cpp_interop.md](../../cpp_interop.md#calling-c-functions-and-tracking-captures).
 
 **Resolution (`2026-12-27`):** Formalized the `2026-12-13` multi-level pointer
-direction (`T2.261`) and extended it uniformly across Layer 1 (`P1`-`P6b`):
+direction (`T2.261`) and extended it uniformly across Layer 1 (`P1`-`P6c`):
 
 -   Omitted flow-sensitive place sets are permitted only inside function bodies
     on local declarations (`var`, `let`, `let ref`), `auto`-deduced local
@@ -761,7 +761,7 @@ A.Next)` and union-free `<=` cycles such as `Loop2(ref p, ref p)`, static
     bodies and substituting concrete `.any` sets at instantiation, preserving
     path qualifiers and falling back to `^p.any` when no member suffix,
     interface place-set argument, or type argument applies), guaranteeing a
-    finite-height lattice and strict termination in both passes (with `P6a`
+    finite-height lattice and strict termination in both passes (with `P6b`
     using `^p.any` and interface-argument `.any` unions, and `P9` refining
     concrete cycles to `^p.any.(as C_tail).M`).
 -   Defers compound parameter expressions (`ref q: ^(A, A.Next)`, `ref q:

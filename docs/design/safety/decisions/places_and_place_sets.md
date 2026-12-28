@@ -1622,7 +1622,7 @@ parameters are resolved from constraints, and where overlap constraints live.
 
 Adopted the rules above (`safety_33`). Reaffirmed on `2026-12-22` and
 `2026-12-27` (`josh11b`): non-pointer parameterized classes and containers stay
-invariant through Layer 1 (`P1`-`P6b`, preserving the `2026-07-14`
+invariant through Layer 1 (`P1`-`P6c`, preserving the `2026-07-14`
 invariance-first rollout and keeping class/container variance out of Layer 1).
 Opt-in, compiler-checked place-set covariance on both external class place-set
 parameters (candidate syntax:
@@ -2499,7 +2499,7 @@ Agent adversarial review (`2026-12-23`) additionally noted:
     `-> ref i32 { return a; }` widens the return place set from `^a` to
     `^default.any`, and editing a public `=>` expression directly changes its
     inferred API contract.
--   Under `P1`-`P6a` class place-set invariance, `=>` improves view ergonomics
+-   Under `P1`-`P6c` class place-set invariance, `=>` improves view ergonomics
     (for example,
     `fn SliceStr(s: Core.Str(), start: i64, count: i64) => s.SubStr(start, count);`
     infers `Core.Str(^_1)` matching `s`'s fresh parameter rather than widening
@@ -2807,7 +2807,7 @@ requiring general higher-ranked `type` witness tables.
 Adopted option 1 (`2026-12-27`, `josh11b`): keep `exttype(`...`)` strictly
 non-defaulting and context-independent, define `exttype(val T)` uniformly as
 `exttype(^none val T)` (collapsing only for copying value representations), and
-introduce `require forall [`...`]` safety-locally in `P6b` strictly for erased
+introduce `require forall [`...`]` safety-locally in `P6c` strictly for erased
 place-set parameters so `Core.ExtType` integration lands cleanly with zero
 runtime witness overhead.
 

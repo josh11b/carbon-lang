@@ -725,7 +725,7 @@ standard `Core` `*Primitive` interfaces (see the packet below).
 
 -   **Status:** decided _(2026-12-24, `josh11b` -- coordinated safety-interface
     design across standard `Core` interfaces, landing incrementally across
-    `P6a`, `P6b`, `P7`, `P10`, `P11b`, `P11c`, `P12a`, `P12b`, `P13`,
+    `P6a`, `P6c`, `P7`, `P10`, `P11b`, `P11c`, `P12a`, `P12b`, `P13`,
     `P15`-`P17`, and `P21a`)_
 -   **Units:** [safety_53](../units/safety_53_higher-order_functions.md),
     [safety_14](../units/safety_14_interface_effects.md)
