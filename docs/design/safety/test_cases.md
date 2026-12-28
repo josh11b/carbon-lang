@@ -4397,13 +4397,29 @@ fn BadExtTypes(ref a: Big) {
   let bad_const_val: Core.ExtType = exttype(const ^a val Big);
 }
 
+fn MakeBig() -> Big { return {.x = 42}; }
 fn Id(generic E: Core.NoVarExtType, fwd x: E) -> fwd E { return x; }
+fn ForwardFromVar[T: Core.Move](
+    generic E: Core.ConvertsFrom(exttype(var T)), var x: T) -> fwd E {
+  return ~x;
+}
 
 fn TestSymmetricExtType() {
   var n: i32 = 1;
   // ✅ `i32` copies shallowly, so `exttype(^n val i32)` collapses to `exttype(val i32)`.
   let n2: i32 = Id(exttype(val i32), n);
   n = 2;  // ✅ No borrow of `n`.
+  // ✅ Copying `i32` allows `exttype(var i32) -> exttype(val i32)`.
+  let _: i32 = ForwardFromVar(exttype(val i32), n);
+
+  // ✅ Regular `val` parameter materializes a caller-scoped temporary `^tmp`.
+  UseBig(MakeBig());
+  // ❌ Error: non-copying `Big` forbids `exttype(var Big) -> exttype(val Big)`
+  // (failing `Core.ConvertsFrom(exttype(var Big))`).
+  let _: Big = ForwardFromVar(exttype(val Big), MakeBig());
+  // ❌ Error: `MakeBig()` materializes `exttype(^tmp val Big)`, which does not
+  // convert to `exttype(val Big)` (`^none val Big`).
+  let _: Big = Id(exttype(val Big), MakeBig());
 
   var b: Core.Box(Big) = .Make({.x = 1});
   // ❌ Error: `^b val Core.Box(Big)` does not convert into `exttype(val Core.Box(Big))`
@@ -4509,6 +4525,11 @@ fn ClobberIdx[C: Core.IndexRefWith(i32) where .ElementType = i32](ref c: C) {
   c[0] = 99;
 }
 
+fn ClobberCharIdx[C: Core.IndexRefWith(i64) where .ElementType = char](
+    ref c: C, ch: char) {
+  c[0] = ch;
+}
+
 fn ReadTwoWith[C: Core.IndexWith(i32) where .ElementType = Big](const ref c: C) -> i32 {
   return c[0].x + c[1].x;
 }
@@ -4524,7 +4545,8 @@ fn BindRefGeneric[T: type, F: Core.BindToRef(T)](const ref x: T, f: F) {
 
 fn TestIndexingAndMemberBind(
     var mbuf: Core.Buf(i32), var bbuf: Core.Buf(Big),
-    r: ComputedBigRange, const ref cblob: Blob) {
+    r: ComputedBigRange, const ref cblob: Blob,
+    var str_view: Core.Str(), ch: char) {
   var ms: Core.Slice(^mbuf.Elts i32) = mbuf.AsSlice();
   var cs: Core.Slice(const ^mbuf.Elts i32) = ms.AsConst();
   var mbs: Core.Slice(^bbuf.Elts Big) = bbuf.AsSlice();
@@ -4537,6 +4559,11 @@ fn TestIndexingAndMemberBind(
   ClobberIdx(ref mbuf);   // ✅ `Core.Buf` satisfies `Core.IndexRefWith`.
   ClobberIdx(ref ms);     // ✅ Mutable `Core.Slice` satisfies `Core.IndexRefWith`.
   ClobberIdx(ref cs);     // ❌ Error: `const` slice fails `forall [^S of Self]`.
+  // ❌ Error: checking `require forall [^S of Core.Str]` at mutable `^S`
+  // narrows `^S.any` to target qualifier mutable and drops always-const `^Elt`,
+  // preventing `Core.Str` from satisfying `Core.IndexRefWith` and mutating
+  // read-only string storage.
+  ClobberCharIdx(ref str_view, ch);
 
   let _ = ReadTwoWith(ref bbuf);  // ✅ Satisfies both `IndexRefWith` and `IndexValWith`.
   let _ = ReadTwoWith(ref mbs);   // ✅ Mutable slice satisfies `Core.IndexWith`.
@@ -5698,6 +5725,18 @@ fn SelfCycleTypeArg[^E, T: LinkedWith(^E i32*), ^A of T](
     [[^A.(LinkedWith(^E i32*).Next) <= ^A, may_overlap(^A, ^E)]] -> ^A T* {
   return p->NextPtr();
 }
+class MyRcHolder {
+  var r: Core.Rc(i32);
+}
+
+fn SelfCycleSymbolic[U: type, T: LinkedWith(U), ^A of T](p: ^A T*, _: U)
+    [[^A.(LinkedWith(U).Next) <= ^A]] -> ^A T* {
+  return p->NextPtr();
+}
+fn SelfCycleHolder[T: LinkedWith(MyRcHolder), ^A of T](p: ^A T*)
+    [[^A.(LinkedWith(MyRcHolder).Next) <= ^A]] -> ^A T* {
+  return p->NextPtr();
+}
 fn RequireDisjoint[T: type, U: type, ^P, ^Q](p: ^P T*, ^Q ref q: U);
 
 fn TestCycleTerminationOk(ref n: ListNode, ref t: TreeNode, ref m: MutA) {
@@ -5756,6 +5795,28 @@ fn TestCycleTerminationErrors[^E, T: Linked(^E) & LinkedWith(^E i32*)](
   let r2: auto = SelfCycleTypeArg(&x, &e_int as ^E i32*);
   RequireDisjoint(r2, ref e_int);
 }
+
+fn TestSymbolicCycleError[U: type, T: LinkedWith(U)](
+    ref x: T, u: U, ^ ref other: i32) {
+  // ❌ Error (typecheck pass): `^ ref other` is deeply disjoint from both
+  // `^x.any` and `^u.any`, and unexpanded `LinkedWith(U)` widens with `U`'s
+  // type-level erased external and `unsafe owned` place sets (conservatively
+  // overlapping `^any` inside a checked generic body), blocking
+  // `RequireDisjoint` and preventing zero-`unsafe` heap UAF when `U` is
+  // instantiated with a pointer or `Core.Rc`.
+  let r: auto = SelfCycleSymbolic(&x, u);
+  RequireDisjoint(r, ref other);
+}
+
+fn TestConcreteUnsafeOwnedCycleError[T: LinkedWith(MyRcHolder)](
+    ^ ref x: T, var h: MyRcHolder) {
+  // ❌ Error (typecheck pass): `^ ref x` is disjoint from `^DefaultRcPlaceSet`,
+  // and unexpanded `LinkedWith(MyRcHolder)` widens with `MyRcHolder`'s
+  // type-level `unsafe owned ^DefaultRcPlaceSet`, so `r` overlaps `*h.r` and
+  // fails `RequireDisjoint`.
+  let r: auto = SelfCycleHolder(&x);
+  RequireDisjoint(r, ref *h.r);
+}
 ```
 
 **Explanation:** Case 33a exercises parameter-only covariant pointer-slot
@@ -5804,8 +5865,9 @@ place-set cycles (both direct `Linked(^E)` and type-argument
     temporary `^x_tmp` initialized by `expr`.
 -   `move` and `mix` into `^x_tmp` apply to all live bindings and all
     already-evaluated earlier argument temporaries of the enclosing call,
-    replacing a flow-sensitive constituent only on a proven singleton
-    containment (`^p <= ^src`) and invalidating non-covering fixed handles.
+    replacing a flow-sensitive constituent overlapping a transferred
+    `disjoint owned` subtree `^src_sub` of `^src` only on a proven singleton
+    containment (`^p <= ^src_sub`) and invalidating non-covering fixed handles.
 -   Symbolic-`T` erased external and `unsafe owned` place sets are inherited
     from the producing call's return specification and retained on local `var`
     bindings; implied `var` return destruction invalidates `^x_tmp` and unmoved
@@ -6263,6 +6325,11 @@ while keeping the slot frozen at `^S`:
 
 ```carbon
 fn Assign[^X](y: ^X i32*, ref z: ^X i32*) { z = y; }
+fn AssignAndReturn[^X](ref dst: ^X i32*, rhs: ^X i32*) -> ^X i32*
+    [[overwrites(dst)]] {
+  dst = rhs;
+  return dst;
+}
 fn OutPtr[^P mutable, ^A](pp: ^P (^A i32*)*, q: ^A i32*) { *pp = q; }
 fn ReadConstPtrPtr[^P const, ^A](pp: ^P (^A i32*)*, q: ^A i32*) -> i32 {
   return **pp + *q;
@@ -6315,6 +6382,17 @@ fn TestFreezeCoreOk(ref a: i32, ref b: i32) {
   let _: ^p Core.CppCompat.VoidBase* = vp;  // Last use of `vp`.
   p = &a;
   Core.Print(*p);
+
+  // ✅ Unfrozen always-const local seeds `const ^none` and clamps replacing
+  // assignment (`&b`) to always-const (`const ^b`), keeping both `&p_const`
+  // and the return value `r_const` always-const.
+  var p_const: const i32* = &a;
+  p_const = &b;
+  var pp_c: ^p_const (const ^b i32*)* = &p_const;
+  Core.Print(**pp_c);
+  var r_const: auto = AssignAndReturn(ref p_const, &b);
+  var pr_c: ^r_const (const ^b i32*)* = &r_const;
+  Core.Print(**pr_c);
 }
 
 fn TestForwardUafError() {
@@ -6396,6 +6474,20 @@ fn TestOptionARejectionsAndAlwaysConstFreezeErrors(ref a: i32, ref b: i32) {
   // ❌ Error (flow-check pass): live `VoidBase*` alias keeps `p7` frozen at `^a`.
   p7 = &b;
   let _: ^p7 Core.CppCompat.VoidBase* = vp;
+
+  var p8: const i32* = &a;
+  p8 = &b;  // Clamped to always-const `const ^b`.
+  // ❌ Error (typecheck pass): `p8` stays always-const (`const ^b`), rejecting
+  // mutable inner `^b i32*`.
+  var bad_pp_mut: ^p8 (^b i32*)* = &p8;
+  Core.Print(**bad_pp_mut);
+
+  var p9: const i32* = &a;
+  var r_bad: auto = AssignAndReturn(ref p9, &b);
+  // ❌ Error (typecheck pass): `AssignAndReturn` stays always-const (`const ^b`),
+  // rejecting mutable inner `^b i32*`.
+  var bad_pr_mut: ^r_bad (^b i32*)* = &r_bad;
+  Core.Print(**bad_pr_mut);
 }
 ```
 

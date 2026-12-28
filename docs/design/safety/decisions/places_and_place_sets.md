@@ -2811,6 +2811,31 @@ introduce `require forall [`...`]` safety-locally in `P6b` strictly for erased
 place-set parameters so `Core.ExtType` integration lands cleanly with zero
 runtime witness overhead.
 
+### Agent analysis
+
+Agent verification (`2026-12-28`) recorded two soundness boundaries needed to
+keep `Core.ExtType` conversions and `require forall` checks aligned with
+[places.md](../places.md#prefix-const-and--syntax) and
+[test_cases.md](../test_cases.md#30-extended-type-literals-corederef--coreindex--corememberbind-and-safety_35-q2-substitution):
+
+-   **No `exttype(var T) -> exttype(^B val T)` conversion for non-copying or
+    symbolic `T`:** `Core.ConvertsInto` and `Core.ConvertsFrom` convert
+    `exttype(var T)` to `exttype(^B val T)` only when `T` is statically known
+    to have a copying value representation (where `exttype(^B val T)` collapses
+    to `exttype(val T)`). Evaluating an initializing `var T` argument for a
+    `val` parameter materializes a caller-scoped temporary
+    `exttype(^tmp val T)` rather than `exttype(^none val T)` or a
+    callee-bounded `^S.any val T` (preventing dangling `var Big` returns in
+    `ComputedBigRange` and symmetric `Core.ExtType` forwarders).
+-   **Two-polarity checking of const-preserving `require forall [^S of T]`:**
+    Checking a const-preserving `require forall [^S of T]` against a concrete
+    type `T` verifies both concrete non-`shared` polarities of `^S`: mutable
+    `^S` (where `^S.any` narrows to target qualifier mutable and drops
+    always-const external sets such as `Core.Str`'s `const ^Elt`, preventing
+    always-const views from satisfying mutable-capable constraints such as
+    `Core.IndexRefWith`) and always-const `^S` (rejecting `impl`s that require
+    mutable `^S`).
+
 ## `var` parameter aliasing default (shallow `var` with opt-in `^ var`)
 
 -   **Status:** decided _(`2026-12-28`, `josh11b` -- flagged to revisit during
@@ -2927,9 +2952,10 @@ requirements reflected in the specs:
     bindings and all already-evaluated earlier argument temporaries** (blocking
     left-to-right reverse-order exploits such as `ReverseDisjoint(p, ~b)` and
     non-pointer wrapper bypasses such as `Cursor(^b.Elt)`), replacing a
-    flow-sensitive constituent only when `^src` is a statically known singleton
-    with `^p <= ^src` (widening otherwise) and invalidating non-covering fixed
-    handles.
+    flow-sensitive constituent overlapping a transferred `disjoint owned`
+    subtree `^src_sub` of `^src` only when `^src` is a statically known
+    singleton with `^p <= ^src_sub` (widening otherwise) and invalidating
+    non-covering fixed handles.
 -   **Symbolic-`T` erased external and `unsafe owned` retention:** Every
     initializing expression, call return (`Core.Copy.Op`, `Clone`,
     `Core.Buf.Get`, `Core.Box(T).Make`), or local `var` containing a symbolic

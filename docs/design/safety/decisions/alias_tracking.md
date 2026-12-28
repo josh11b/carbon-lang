@@ -333,7 +333,11 @@ Recorded in `safety_30` and the
 ### Decision and rationale
 
 Adopted option 2 (`safety_30`, `2025-12-17`) for the soundness and `disjoint`
-reasons recorded above.
+reasons recorded above. (Later soundness hardening under
+[parameter-only covariant slot deduction](#parameter-only-covariant-slot-deduction-without-impl-head-back-propagation)
+added deduction-driving `<=` closure iteration with cyclic projection widening
+in the typecheck pass while keeping direct argument accumulation and iterative
+flow-check re-deduction.)
 
 ## Preferring specialized impl by way of widening versus blanket impl
 
@@ -811,9 +815,15 @@ deduction and `<=` closure must enforce:
     (retaining the trailing receiver type `C_tail` and member/alias suffix `M`,
     collapsing intermediate segments after `.any`, and widening unexpanded
     parameterized associated place-set cycles to `^p.any` unioned with `.any`
-    of every place-set argument in the interface including external place sets
-    inside its type arguments) to prevent `O(k!)` multi-branch blowup and
-    guarantee termination in both passes.
+    of every direct place-set argument and every type-level external and
+    `unsafe owned` place set of every type argument of the interface --
+    covering concrete external arguments, concrete `unsafe owned` sets
+    including `Core.Rc` / `Core.Arc` defaults, explicit `[abstract ^Q]`, and
+    concrete wrapper types carrying `unsafe owned` fields, plus the type-level
+    erased external and `unsafe owned` place sets of every symbolic type
+    parameter or unexpanded associated type in its type arguments, such as `U`
+    in `LinkedWith(U)`) to prevent `O(k!)` multi-branch blowup and guarantee
+    termination in both passes.
 
 ## Freezing flow-sensitive locals while aliased (forward flow)
 
@@ -937,7 +947,13 @@ invariants and rejected alternatives for spec and test propagation:
         `[[overwrites(self)]]` non-seeding and flow-sensitive place-set
         replacement strictly on _unfrozen_ slots (blocking
         `FrozenOverwriteBypassUAF` while still letting singleton
-        `[[overwrites(self)]]` clear `Invalidated`). Treat frozen slots as
+        `[[overwrites(self)]]` clear `Invalidated`), seeding `const ^none` when
+        `Q_local` is always-const (so deduced parameters and return values such
+        as `AssignAndReturn(ref p_const, &b)` stay always-const by way of
+        `^(b, const none) == const ^b`) and clamping replaced `local_ps` to
+        `const eval(param_ps)` when `Q_local` is always-const (preserving
+        always-const across `var p_const: const i32* = &a; p_const = &b;`
+        before `&p_const`). Treat frozen slots as
         fixed at `^S` for invariant `ref` calls, unformed direct-init /
         `Core.AssignToUnformedWith` / `init(^p)`, and `move` / `mix` / `var`
         call-site transfers (invalidating instead of rewriting or widening).
