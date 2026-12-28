@@ -45,11 +45,18 @@ case failing for its intended reason, and auditing provenance -- rather than
 summarizing what reads well.
 
 Whenever an edit addresses adversarial findings, re-run every gate affected by
-that edit before finishing. Never claim a verification you did not run directly;
-verify every subagent finding -- both blockers and incidental side-notes (such
-as alleged broken anchors, missing links, or parser conflicts) -- against
-primary files and commands before acting on it or surfacing it to a human, or
-attribute it explicitly as unverified.
+that edit before finishing. Give each fresh-context reviewer an explicit target
+scope (the rule sketch or a unified diff patch saved in the conversation scratch
+directory outside the repository, plus directly referenced spec or parser files
+rather than open-ended repository scans) so reviewers do not spin on unrelated
+files. When a multi-shard audit leads directly into multi-file edits in the same
+session, persist the synthesized findings checklist in that scratch directory
+(never inside the repository) so a mid-session compaction cannot drop line-level
+findings; skip checklist persistence for small single-reviewer checks. Never
+claim a verification you did not run directly; verify every subagent finding --
+both blockers and incidental side-notes (such as alleged broken anchors, missing
+links, or parser conflicts) -- against primary files and commands before acting
+on it or surfacing it to a human, or attribute it explicitly as unverified.
 
 ## Soundness attack checklist
 
@@ -271,15 +278,20 @@ a design rule, library signature, or gap fix:
         in `@` before advancing. On a multi-commit unpushed, unsubmitted
         in-flight stack (above the last reviewed checkpoint), fold verified
         defect fixes directly into the introducing commit with
-        `jj --no-pager squash --into <change-id>` instead of appending trailing
-        fixup commits (isolate in a fresh commit if `@` also modifies the file,
-        preserve destination descriptions and attribution trailers, confirm zero
-        rebase conflicts, and report amended change IDs). Never rewrite pushed,
-        PR-submitted, or previously reviewed commits; ask before `abandon`,
-        reordering, merging, description edits, or resolving rebase conflicts.
+        `jj --no-pager squash --into <change-id> [path]` instead of appending
+        trailing fixup commits (isolate in a fresh commit if `@` also modifies
+        the file, preserve destination descriptions and attribution trailers,
+        confirm zero rebase conflicts, and report amended change IDs). Never
+        rewrite pushed, PR-submitted, or previously reviewed commits; ask before
+        `abandon`, reordering, merging, description edits, or resolving rebase
+        conflicts.
     -   **`prek`:** Run `./scripts/jj_prek.sh --files <modified files>` until
         clean (wrap Markdown `<= 78` chars, avoid starting wrapped lines with
-        `+`/`-` or wrapped `||`, follow Google doc style).
+        `+`/`-` or wrapped `||`, follow Google doc style). Whenever a
+        content-rewriting hook such as `check-google-doc-style` reports modified
+        files (as distinct from plain `rumdl` line-wrapping), inspect `jj diff`
+        before re-running or committing so auto-replacements do not invert
+        quoted rules or alter link text.
 
 ## Workflow 2: Audit cross-document consistency and soundness
 
@@ -310,6 +322,23 @@ a design rule, library signature, or gap fix:
     approval. If an audit uncovers a semantic open question, present it using
     Workflow 1 Step 3's compact self-contained format rather than burying it as
     a compressed bullet.
+4.  **Stage pre-proposal layer-readiness reviews (soundness before editorial):**
+    Before drafting proposals for a completed roadmap layer (not for routine
+    single-gap fixes), run two sequential stages so prose edits never mask or
+    churn over semantic fixes:
+    -   _Stage 1 (soundness, syntax, and closed-world):_ Shard orthogonal audits
+        across distinct models when available (soundness, lexer/parser syntax
+        plus `decisions/` provenance, and closed-world roadmap boundaries), fix
+        verified settled or mechanical defects (escalating open semantic,
+        syntax, or human-decision conflicts per Step 3 and Workflow 1), and pass
+        a fresh-context verifier over the Stage 1 diff before starting editorial
+        work.
+    -   _Stage 2 (editorial pass with cross-model verification):_ Apply
+        editorial improvements in focused commits (isolating pure moves from
+        prose edits), then verify the unified diff in a fresh context using a
+        different model than the edit's author (or a fresh context on the same
+        model when only one is available), checking `-` versus `+` clauses per
+        Workflow 1 Step 6.
 
 ## Workflow 3: Design the proposal dependency DAG
 
