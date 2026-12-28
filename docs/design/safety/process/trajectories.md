@@ -45,6 +45,7 @@ explicit request) using
 | 8. Gap `#52` local flow-sensitivity, lost-decisions audit, and post-`P13` variance deferral | `4b8645fb-49fc-4bc0-90ca-82633c5f76d0` | `2026-12-27` | 12 | `342` | `zmnvskru..umrnqksp` |
 | 9. Gap `#75` Option 2 decision and Gap `#64` `^Used` analysis | `a0125b00-9cdb-4a06-9797-47ce73edef91` | `2026-12-27` | 4 | `80` | `xrvyrulp` (checkpoint; `#75` decision staged above) |
 | 10. Gap `#64` unification (`[[uses]]` + `^Used` + `Core.Box` Option B) and Gap `#80` | `6c1d53d1-d384-437b-a8af-b86d7eb8e00f` | `2026-12-27` | 9 | `281` | `lmswmops..xuzooqrz` |
+| 11. Gaps `#75`/`#69`/`#70` (Tier 1 cleared) and Gap `#61` Option 1 | `16d47de6-c042-4e4e-8ed9-4a81611af88b` | `2026-12-28` | 7 | `470` | `qwornlxw..osotrozk` |
 
 ## Cross-session lessons learned
 
@@ -209,6 +210,17 @@ explicit request) using
     sibling-pointer exit hole, member-wise `Core.IsUnformed` gaps, and 4
     `test_cases.md` bugs) let every fix fold cleanly into its introducing commit
     in a 5-commit stack (`lmswmops..xuzooqrz`) with zero trailing fixup commits.
+-   **Toolchain C++ interop/parser verification plus paired Step 4 / Step 6
+    adversarial gates (`T11.001`–`T11.006`):** Grounding Gap `#61` in
+    `toolchain/check/cpp/` (`overload_resolution.cpp`, `import.cpp`,
+    `export.cpp`) and `toolchain/parse/` (`handle_pattern.cpp`,
+    `handle_var.cpp`, `testdata/var/unused.carbon`) alongside fresh-context
+    Step 4 sketch attacks (catching 9 blockers on `#75`/`#69`/`#70` and 6
+    blockers on `#61`, including symbolic-`T` laundering, earlier argument
+    temporaries, and scoped implied `var` return destruction) and Step 6 diff
+    reviews (catching 4 + 5 verified defects) cleared Tier 1 completely
+    (`qwornlxw..swuromxx`) and landed Gap `#61` Option 1 (`vlotxquv..osotrozk`)
+    in two clean 4-commit stacks with zero trailing fixup commits.
 
 ### Recurring agent failure modes
 
@@ -406,6 +418,14 @@ explicit request) using
     `Core.Box` deduction mismatch, an early `Core.DerefPrimitive` failure on an
     invalidated selector, and a non-discriminating overwrite test until Step 6
     diff review caught them.
+-   **Asserting concrete-versus-erased `.any` behavior without re-checking the
+    exact spec definition (`T11.003`–`T11.004`):** Claiming deep `var`
+    (`^x.any` disjoint) would reject aliasing on concrete virtual
+    `std::string_view`, `int*`, and concrete pointer fields missed that
+    `places.md` keeps explicit/defaulted concrete external place sets outside
+    `^x.any` (whereas `Core.Rc`/`std::shared_ptr` `^DefaultRcPlaceSet` and
+    generic `T` erased external sets sit inside `^x.any`), requiring correction
+    when challenged on the C++ body-permissiveness principle.
 
 ### Room for improvement
 
@@ -509,3 +529,4 @@ index compact:
 -   [Trajectory 8: Gap `#52` local flow-sensitivity, lost-decisions audit, and post-`P13` variance deferral (`2026-12-27`)](trajectories/trajectory_8.md)
 -   [Trajectory 9: Gap `#75` Option 2 decision and Gap `#64` `^Used` analysis (`2026-12-27`)](trajectories/trajectory_9.md)
 -   [Trajectory 10: Gap `#64` unification (`[[uses]]` + `^Used` + `Core.Box` Option B) and Layer 2 Gap `#80` (`2026-12-27`)](trajectories/trajectory_10.md)
+-   [Trajectory 11: Gaps `#75`/`#69`/`#70` (Tier 1 cleared) and Gap `#61` Option 1 (`2026-12-28`)](trajectories/trajectory_11.md)
