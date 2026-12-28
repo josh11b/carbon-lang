@@ -1265,7 +1265,10 @@ function signatures explicit about which places become formed or unformed:
     `Core.MaybeUnformed` value), leaving tracked places in `^A` maybe unformed
     and invalidating overlapping unowned pointers, references, non-copying
     values, and external-place-set wrappers (leaving valid only built-in
-    `Core.MaybeUnformed(T)*` pointers and `Core.MaybeUnformed(T)` references).
+    `Core.MaybeUnformed(T)*` pointers and `Core.MaybeUnformed(T)` references;
+    any live overlapping `Core.MaybeUnformed` handle keeps a
+    [frozen flow-sensitive local](alias_tracking.md#freezing-flow-sensitive-locals-while-aliased)
+    frozen across `~` / `move_from` and subsequent re-initialization).
     At a call site, passing a non-`Core.MaybeUnformed` mutable `ref T` argument
     to a callee declaring `move_from` requires a tracked singleton underlying
     place (excluding untracked `*p` or container elements such as

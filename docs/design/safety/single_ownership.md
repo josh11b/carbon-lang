@@ -61,15 +61,16 @@ ownership transfers among places in `^A`. For any pair of places `a1.a2` and
 `a2` (including cyclic transfers such as swaps). Transfers need not occur on
 every path.
 
-After the call, any flow-sensitive local pointer into `^A` widens to include all
-of `^A` (subject to the
+After the call, any _unfrozen_ flow-sensitive local pointer into `^A` widens to
+include all of `^A` (subject to the
 [acyclicity restriction](places.md#destruction-order-globals-and-acyclicity)),
-while any pointer with a fixed place set into `^A` becomes invalid
-unless its static place set already covers all of `^A`. Unowned external
-pointers held inside the objects being mixed keep their own place sets and take
-no part in the ownership transfer. Any `invalidate` effect covering a superset
-of `^A` subsumes `mix(^A)` at a loss of precision. A multi-argument form
-`mix(^A,` ...`, ^Z)` is shorthand for `mix(^(A,` ...`, Z))`.
+while any pointer with a fixed or
+[frozen](alias_tracking.md#freezing-flow-sensitive-locals-while-aliased) place
+set into `^A` becomes invalid unless its place set already covers all of `^A`.
+Unowned external pointers held inside the objects being mixed keep their own
+place sets and take no part in the ownership transfer. Any `invalidate` effect
+covering a superset of `^A` subsumes `mix(^A)` at a loss of precision. A
+multi-argument form `mix(^A,` ...`, ^Z)` is shorthand for `mix(^(A,` ...`, Z))`.
 
 ```carbon
 fn SwapBoxes(^ ref b1: box(i32), ref b2: box(i32))
@@ -147,13 +148,15 @@ same-typed place `b` in `^B` whose `b.xi` takes ownership of `a.xi`. Because
 `move` requires every place in `^A` to move, it is generally used with singleton
 place sets.
 
--   Flow-sensitive pointers to `^A.xi` update to `^B.xi` rather than widening
-    (subject to the
+-   Unfrozen flow-sensitive pointers to `^A.xi` update to `^B.xi` rather than
+    widening (subject to the
     [acyclicity restriction](places.md#destruction-order-globals-and-acyclicity),
     rejecting rewrites that place a variable's own descendant into its own
     external place-set argument).
--   Fixed pointers overlapping `^A.xi` become invalid unless their static place
-    set also contains `^B.xi`.
+-   Fixed and
+    [frozen](alias_tracking.md#freezing-flow-sensitive-locals-while-aliased)
+    pointers overlapping `^A.xi` become invalid unless their place set also
+    contains `^B.xi`.
 -   `move(^A, ^B)` adds `^A`'s owned places to `^B` without removing existing
     contents of `^B` unless paired with another `move(^B,` ...`)` effect.
 -   `mix(^(A, B).owned)` subsumes `move(^A, ^B)` at a loss of precision.

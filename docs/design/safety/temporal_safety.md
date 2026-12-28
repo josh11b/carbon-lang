@@ -316,9 +316,11 @@ provisional):
     invalidated on exit. At call sites, `[[overwrites(x)]]` clears
     `Invalidated(arg)` only when `^arg` is a statically known singleton place
     (non-singleton `ref` targets such as `^(p1, p2) ref` stay invalidated). On
-    flow-sensitive locals,
-    it replaces rather than widens the local's place set only when `^arg` is a
-    singleton disjoint from every other writable parameter in the call (see
+    flow-sensitive locals, it replaces rather than widens the local's place set
+    only when the slot is _unfrozen_ and `^arg` is a singleton disjoint from
+    every other writable parameter in the call (a
+    [frozen slot](alias_tracking.md#freezing-flow-sensitive-locals-while-aliased)
+    clears `Invalidated(arg)` while keeping its frozen place set; see
     [flow-sensitive local assignment and overwrite contracts](alias_tracking.md#flow-sensitive-local-assignment-and-overwrite-contracts)).
 
 Composing `[[uses]]` and `[[overwrites]]` orthogonally handles both built-in

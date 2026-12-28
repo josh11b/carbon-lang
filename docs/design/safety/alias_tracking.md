@@ -21,6 +21,7 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
     -   [Permitted flow-sensitive place-set positions](#permitted-flow-sensitive-place-set-positions)
     -   [Typecheck pass](#typecheck-pass)
     -   [Flow-check pass](#flow-check-pass)
+    -   [Freezing flow-sensitive locals while aliased](#freezing-flow-sensitive-locals-while-aliased)
     -   [Forbidden unions in parameters](#forbidden-unions-in-parameters)
 -   [`impl` selection and `Core.ImplicitAs`](#impl-selection-and-coreimplicitas)
 -   [Assignment rules](#assignment-rules)
@@ -174,22 +175,24 @@ preconditions, aliasing and borrow constraints, and call effects:
     into `^x_tmp` or its matching target subobject. This transfer updates
     **all live bindings and all already-evaluated earlier argument temporaries
     of the enclosing call**:
-    -   For every constituent `^p` in every
+    -   For every constituent `^p` in every _unfrozen_
         [permitted flow-sensitive slot](#permitted-flow-sensitive-place-set-positions)
         (including local `ref`s, value aggregates, by-value closure captures,
         and flow-sensitive earlier argument temporaries), replace `^p` with
         `^x_tmp`'s matching target place set **if and only if** `^src` is a
         statically known singleton and `^p <= ^src` is statically proven;
         otherwise widen the slot with `^x_tmp`'s target.
-    -   Invalidate every live non-flow-sensitive unowned handle (fixed pointers,
+    -   Invalidate every live fixed or _frozen_ unowned handle (fixed pointers,
+        [frozen flow-sensitive slots](#freezing-flow-sensitive-locals-while-aliased),
         static `ref`s, non-copying values, wrappers, views, or closures
         carrying overlapping unowned external place-set arguments, and
-        non-flow-sensitive earlier argument temporaries) whose static place set
+        non-flow-sensitive earlier argument temporaries) whose place set
         overlaps the transferred storage without covering `^x_tmp`.
 -   **Conditional transfers (`mix(^S, ^return`...`)`):** Widen every overlapping
-    permitted flow-sensitive slot (across live bindings and already-evaluated
-    earlier argument temporaries) to include `^x_tmp`'s corresponding owned
-    place set, and invalidate non-covering fixed handles.
+    unfrozen permitted flow-sensitive slot (across live bindings and
+    already-evaluated earlier argument temporaries) to include `^x_tmp`'s
+    corresponding owned place set, and invalidate non-covering fixed and frozen
+    handles.
 -   **Symbolic-`T` erased external and `unsafe owned` retention:** Whenever an
     initializing expression, call return (including `Core.Copy.Op`, container
     accessors, and constructors such as `Core.Box(T).Make`), or local `var`
@@ -294,8 +297,9 @@ target type or parameter binding at every nesting depth:
     parameter, or member of a tuple, struct, or `array(T, N)` where
     component-wise implicit conversion is legal) or an **always-const** pointer
     or `ref` indirection (`[^M const]`, an enclosing `^M const` parameter,
-    pointer `const ^M (`...`*)*` for an explicitly declared `[^M]`, or an
-    always-const local or return pointer `const ^x (`...`)*`).
+    pointer `const ^M (`...`*)*` for an explicitly declared `[^M]`, an
+    always-const local or return pointer `const ^x (`...`)*`, or a local
+    `let const ref` binding).
 -   Whenever any enclosing layer is mutable, **const-preserving** (`const ref`,
     `const ^M ref` for non-`const` `^M`, omitted `const (`...`*)*`, implicit
     `const ^M (`...`*)*`, `const ^any (`...`*)*`, or explicit const-preserving
@@ -432,9 +436,10 @@ Every omitted slot fixes its static qualifier during the typecheck pass:
 mutable for bare `T*` or `let ref`, always-const for `const T*` or
 `let const ref`, `shared` for `shared T*` or `let shared ref`, and
 const-preserving when deduced by `auto` from mixed mutable and const-preserving
-arguments. Flow-check widening never changes a slot's static qualifier, and
-omitted slots reject `^unsafe` (requiring explicit `^unsafe T*` or static
-`auto`).
+arguments. Unformed flow-sensitive pointer slots start at `^none` (or
+`const ^none` / `shared ^none`, matching empty `array(T, 0)`). Flow-check
+widening never changes a slot's static qualifier, and omitted slots reject
+`^unsafe` (requiring explicit `^unsafe T*` or static `auto`).
 
 The typecheck pass rejects omitted flow-sensitive place sets in every other
 position inside a function body (as well as on file-scope globals and `static`
@@ -528,11 +533,15 @@ invariant case):
     -   Mixing `shared` with non-`shared`, or passing `^unsafe` to a
         non-`maybe_unsafe` parameter, fails immediately.
     -   In a non-`const` invariant position, also record the argument's fixed
-        static qualifier `Q_local`. Reject immediately if any static input or
-        sibling contributor forces a qualifier incompatible with `Q_local`
-        (greater than `Q_local` under mutable `<=` const-preserving `<=`
-        always-const, or mismatched `shared`), because flow-check expansion
-        cannot change a local's static qualifier.
+        static qualifier `Q_local`. Reject immediately if any variant sibling
+        contributor (or `<=` contributor) forces a qualifier greater than
+        `Q_local` (under mutable `<=` const-preserving `<=` always-const) or
+        mismatched `shared`, or if any other non-`const` invariant argument
+        (whether a static argument fixing `^F` or another flow-sensitive
+        _unknown_ sibling recording `Q_local_2`) has a different static
+        qualifier (`qual != Q_local` or mismatched `shared`), because
+        flow-check expansion cannot change a local's static qualifier and
+        invariant matching requires exact qualifier equality.
 -   _Invariant case:_ Otherwise, for an invariant `const`-wrapped position
     (`Core.Str(^A)`, `Core.View(^A T)`, or `Core.Slice(const ^A T)`), check
     `arg_ps == const ^F` if `^A` is _fixed_ to `^F`, and otherwise add `arg_ps`
@@ -540,8 +549,8 @@ invariant case):
     parameter or slot to `^F = arg_ps` and mark it _fixed_. Fail if an existing
     _fixed_ value differs, the lower bound is not `<= ^F`, any _const-eq_ entry
     fails `entry == const ^F`, any _const-bound_ entry fails
-    `entry <= const ^F`, or `^F`'s qualifier conflicts with any recorded
-    `Q_local`.
+    `entry <= const ^F`, or `^F`'s qualifier does not exactly match any
+    recorded `Q_local` (including `shared`).
 -   _Variant case:_ Otherwise, for a covariant `const ^A` position, check
     `arg_ps <= const ^F` if `^A` is _fixed_ to `^F`, and otherwise add `arg_ps`
     to `^A`'s _const-bound_ set. For a non-`const` variant position, check
@@ -666,8 +675,10 @@ Once typechecking completes, the flow-check pass computes flow-sensitive local
 place sets across the function body:
 
 -   At control-flow joins where a local place set is valid on every incoming
-    path, its value is the union of the incoming place sets (applying cyclic
-    projection widening on loop back edges).
+    path, two unfrozen states union their incoming place sets (applying cyclic
+    projection widening on loop back edges); joins involving a
+    [frozen slot](#freezing-flow-sensitive-locals-while-aliased) follow the
+    freeze-join rules below.
 -   `impl` selections made in the typecheck pass stay fixed; the flow-check pass
     validates those selected `impl`s against the computed flow-sensitive place
     sets.
@@ -678,17 +689,22 @@ place sets across the function body:
         flow-sensitive pointer slots inside deduced generic `type` parameters
         `T`, resolved outer-to-inner before `<=` closure) is treated like the
         variant case.
-    -   In an invariant position, **only** an expandable flow-sensitive local
-        slot (a local pointer or a direct field or element of a local built-in
-        aggregate, including `pair.0`, `s.p`, and `arr[i]` on local
-        `array(T, N)` -- not an arbitrary `ref`-returning call or temporary
-        wrapper) is treated like the variant case. Any other expression
-        carrying a typecheck-pass _unknown_ place set in an invariant position
-        becomes _fixed_ to its concrete flow-check place set so non-expandable
-        aliases cannot widen silently.
-    -   On a replacing `[[overwrites(self)]]` call (such as direct pointer
-        assignment), deduction does not seed the target parameter from the
-        local's stale pre-call value.
+    -   In an invariant position, **only** an _unfrozen_ expandable
+        flow-sensitive local slot passed as a direct `ref` or `const ref`
+        argument (a local pointer or a direct field or element of a local
+        built-in aggregate, including `pair.0`, `s.p`, and `arr[i]` on local
+        `array(T, N)` -- not a
+        [frozen slot](#freezing-flow-sensitive-locals-while-aliased), an
+        address-of expression `&p`, an arbitrary `ref`-returning call, or a
+        temporary wrapper) is treated like the variant case. Any frozen slot or
+        other expression carrying a typecheck-pass _unknown_ place set in an
+        invariant position becomes _fixed_ to its concrete flow-check place set
+        so aliased or non-expandable handles cannot widen silently.
+    -   On a replacing `[[overwrites(self)]]` call targeting an _unfrozen_
+        expandable slot (such as direct pointer assignment), deduction does not
+        seed the target parameter from the local's stale pre-call value. On a
+        _frozen_ slot, `[[overwrites(self)]]` still seeds and fixes the
+        parameter to the frozen place set `^S`.
     -   Close over `<=`, resolve lockstep _const-bound_ and _const-eq_ to a
         fixed point, and apply the same cyclic projection widening as in the
         typecheck pass. Any contributing always-const flow-sensitive slot
@@ -710,23 +726,26 @@ var p2: i32* = &b;  // flow-sensitive, initially `^b`
 TwoRef(ref p1, ref p2);
 ```
 
--   **Pre-call invariant expansion and re-deduction:** For every expandable
-    flow-sensitive local slot passed in an invariant position (whether bound to
-    a bare deduced parameter `^X`, an invariant occurrence of a generic `type`
-    parameter `T`, or a compound parameter expression built from deduced
-    parameters such as `^(A, A.Next)` -- including `ref p2`, const-preserving
-    `const ref p2`, and const-preserving `const (`...`*)*`), verify that the
-    evaluated qualifier satisfies `qual(eval(param_ps)) <= Q_local` (with
-    `shared` exact and `^unsafe` forbidden -- rejecting widening a statically
-    mutable local to const-preserving or always-const, or a const-preserving
-    local to always-const). On a replacing `[[overwrites(self)]]` call, skip
-    the inclusion check and replace `local_ps` with `eval(param_ps)`.
-    Otherwise, verify `local_ps <= eval(param_ps)` and expand `local_ps` to
-    `eval(param_ps)` (taking the union if the same local appears in multiple
-    invariant arguments of the same call, and applying cyclic projection
-    widening if a projected path grows across iterations). Always-const
-    covariant positions (`F2c`, `F3c`) widen the argument without expanding the
-    local:
+-   **Pre-call invariant expansion and re-deduction:** For every _unfrozen_
+    expandable flow-sensitive local slot passed as a direct `ref` or
+    const-preserving `const ref` argument in an invariant position (whether
+    bound to a bare deduced parameter `^X`, an invariant occurrence of a
+    generic `type` parameter `T`, or a compound parameter expression built from
+    deduced parameters such as `^(A, A.Next)`), verify that the evaluated
+    qualifier satisfies `qual(eval(param_ps)) <= Q_local` (with `shared` exact
+    and `^unsafe` forbidden -- rejecting widening a statically mutable local to
+    const-preserving or always-const, or a const-preserving local to
+    always-const). On a replacing `[[overwrites(self)]]` call targeting an
+    unfrozen slot, skip the inclusion check and replace `local_ps` with
+    `eval(param_ps)`. Otherwise, verify `local_ps <= eval(param_ps)` and expand
+    `local_ps` to `eval(param_ps)` (taking the union if the same local appears
+    in multiple invariant arguments of the same call, and applying cyclic
+    projection widening if a projected path grows across iterations). Taking
+    `&p` for an invariant pointer parameter freezes `p` instead of expanding it
+    (see
+    [freezing flow-sensitive locals while aliased](#freezing-flow-sensitive-locals-while-aliased)),
+    while always-const covariant positions (`F2c`, `F3c`) widen the argument
+    without expanding the local:
 
 ```carbon
 fn Assign[^X](y: ^X i32*, ref z: ^X i32*) {
@@ -770,6 +789,142 @@ an alias of `*a`.
     unowned or forward-declared edge (such as expanding a local aggregate
     `var o: {.p: const i32*, .x: buf(i32)}` to `^o.x.Elts`, or rewriting
     `o2: Outer(^o1.x.Elts)` into `Outer(^o2.x.Elts)` through `Swap`).
+
+### Freezing flow-sensitive locals while aliased
+
+Even though omitted inner place sets behind `*` and `ref` are forbidden, code
+can still form an alias with an explicit static inner place set targeting a
+flow-sensitive local (for example, `var pp: ^p (^a i32*)* = &p;`,
+`let ref r: ^a i32* = p;`, `&s` on `var s: {.p: i32*}`, or an alias-returning
+call). Allowing strong updates or flow-check widening on `p` while `pp` is live
+would let `p` point outside `pp`'s static inner type, causing a use-after-free.
+
+To keep aliases sound without whole-function inference, each omitted
+flow-sensitive slot `^slot` (an outermost local pointer, a recursive field or
+element slot inside a local tuple, struct, or `array(T, N)` /
+`Core.Array(T, N)`, or a by-value closure capture slot) tracks whether it is
+_unfrozen_ or _frozen_ at a static place set `^S`:
+
+-   **Forward-flow freeze (`^S = ^P_in`):** A slot freezes at the flow-sensitive
+    place set `^P_in` it already holds whenever any live handle other than the
+    owning local binding itself carries a place set overlapping `^slot` --
+    directly as a pointer or `ref` place set, as a non-copying value borrow of
+    an enclosing aggregate, or nested anywhere in its type, closure captures,
+    container elements, local-class captured fields (`^handle.any`), erased
+    external place sets, or `.any` of a carried place set.
+    -   **Freezing operations:**
+        -   Address-of (`&p`, `&s`, `&s.p`, `&pair.0`, `&arr`, `&arr[i]`) and
+            local `let ref` / `let const ref` bindings.
+        -   Alias-returning calls (such as `ref`-returning forwarding helpers
+            or slice views over local arrays): if the slot enters a direct
+            `ref` call unfrozen with no overlapping live handle or sibling
+            alias temporary, pre-call expansion runs first, and the slot
+            freezes at the post-expansion set if the returned alias stays live.
+        -   Calls storing an alias into an existing or widened handle (such as
+            a `[[^x <= ^P]]` call widening a flow-sensitive out-parameter `out`
+            to `^(p, q)`), or declaring/initializing overlap with a live handle
+            whose place set already overlaps `^slot`.
+        -   Transitive aliases carrying `^slot` inside their types or captures
+            (`var ppp: ^pp (^p (^a i32*)*)* = &pp;`, `fn [pp] => **pp`, or
+            `Core.Box(^p (^a i32*)*)`).
+        -   Sibling argument temporaries evaluated before an enclosing call
+            (such as passing `&p` or a `ref`-returning call result alongside
+            `ref p` in any argument order).
+    -   **Non-aliasing operations:** Copying a pointer by value
+        (`var q: ^(a, b) i32* = p;`), capturing a pointer by value in a closure
+        (`fn [p] => *p`), aliasing a disjoint sibling field (`&s.other`,
+        `&pair.1`, or `&arr[0].p` leaving `arr[0].q` unfrozen), and direct
+        expandable `ref` call arguments (`Assign(&b, ref p)`,
+        `TwoRef(ref p, ref p)`) with no overlapping live handle or sibling
+        alias temporary do not freeze the slot.
+-   **Entry checking and explicit pre-widening:**
+    -   In an **invariant** target position (behind mutable `*`,
+        const-preserving `*`, `shared *`, mutable `let ref`, or an invariant
+        class such as `Core.Slice`), the typecheck pass checks exact static
+        qualifier equality (`qual(slot) == qual(^T)` and exact `shared`) and
+        the flow-check pass checks `^S == ^T`. Passing `&p` to an invariant
+        pointer parameter fixes that parameter to `^S` rather than widening
+        `p`. When code needs a wider frozen set, pre-widen explicitly
+        (`p = p as ^S i32*;`, `s.p = s.p as ^S i32*;`, or
+        `arr[0] = arr[0] as ^S i32*;`) or declare the local with a static place
+        set (`var p: ^S i32* = &a;`).
+    -   In a **covariant** target position (every enclosing layer is by-value
+        or always-const, such as `var cp: const ^p (^(a, b) i32*)* = &p;`,
+        `let const ref cr: ^(a, b) i32* = p;`,
+        `var cs: const ^s {.p: ^(a, b) i32*}* = &s;`, or
+        `fn Read[^P const, ^A](pp: ^P (^A i32*)*, q: ^A i32*)`), the typecheck
+        pass checks `qual(slot) <= qual(^T)` (with exact `shared`) and the
+        flow-check pass checks `^S <= ^T`, keeping the slot frozen at
+        `^S = ^P_in` without widening it to `^T`.
+    -   Widening `&p` to `^p Core.CppCompat.VoidBase*` erases the inner pointer
+        slot while still freezing `p` at `^P_in` for the handle's lifetime.
+-   **Behavior while frozen at `^S`:** The slot behaves identically to a static
+    _fixed_ place set `^S` in the flow-check pass:
+    -   Direct assignment (`p = rhs;`, whole-aggregate assignment,
+        `arr[i] = rhs;`) and unformed re-initialization (direct initialization,
+        `Core.AssignToUnformedWith`, and `init(^p)`) require `rhs_ps <= ^S` and
+        keep the slot frozen at `^S` -- disabling `[[overwrites(self)]]`
+        non-seeding and place-set replacement (so neither narrowing nor widening
+        occurs, while singleton `[[overwrites(self)]]` still clears
+        `Invalidated(p)`).
+    -   Invariant `ref` calls treat the slot as _fixed_ at `^S`, rejecting any
+        call that would widen past `^S`.
+    -   A second invariant alias while frozen must match `^S` exactly
+        (`^S == ^T`); an always-const covariant outer alias requires `^S <= ^T`
+        and keeps the slot frozen at `^S`.
+    -   Ownership transfers (`move`, `mix`, and `var` call-site transfers)
+        treat a frozen slot as a fixed handle at `^S`, invalidating it when the
+        transfer leaves `^S` uncovered instead of rewriting or widening it.
+-   **Unfreezing by last-use liveness:** Matching
+    [immutable borrows](mutability.md#immutable-borrows-and-value-acquisition),
+    an alias handle remains live until its last use along control flow
+    (including loop back edges and destruction validity:
+    `Core.DestroyPrimitive.TotalUsed`, `Core.DynamicDestroyPrimitive.TotalUsed`,
+    and any `Core.IsUnformed.Used` invoked when destroying a _maybe unformed_
+    or `Core.MaybeUnformed` binding). Moving from `p` (`~p` or `move_from(^p)`)
+    does not unfreeze `p` while a live `Core.MaybeUnformed(T)*` or
+    `const ref Core.MaybeUnformed(T)` handle overlaps `^p`. An _unfrozen_
+    flow-sensitive outer pointer strong-updated to a disjoint place (`pp = &q;`)
+    ceases overlapping `^slot`. Once no live handle overlaps `^slot`, the slot
+    unfreezes while **retaining `^S`** (never reverting to an earlier place set,
+    because writes through a mutable alias may have stored any place in `^S`)
+    and regains strong updates, flow-check expansion, and `move`/`mix` updates.
+-   **Control-flow joins and loops:** If all overlapping aliases die before a
+    join, a frozen branch unfreezes to _unfrozen(`^S`)_ before joining. At a
+    join where an overlapping alias remains live, joining _frozen(`^S`)_ with
+    _unfrozen(`^P`)_ requires `^P <= ^S` and yields _frozen(`^S`)_, and joining
+    _frozen(`^S1`)_ with _frozen(`^S2`)_ requires `^S1 == ^S2` and yields
+    _frozen(`^S1`)_. Because a frozen state never widens, loop fixed-point
+    iteration terminates in finite height.
+
+```carbon
+fn OutPtr[^P mutable, ^A](pp: ^P (^A i32*)*, q: ^A i32*) { *pp = q; }
+
+fn FreezeForwardFlow(ref a: i32, ref b: i32) {
+  var p: i32* = &a;  // Flow-sensitive, initially `^a`.
+
+  // ❌ Error (flow-check pass): `&p` freezes `p` at `^a`, not `^(a, b)`.
+  var bad_pp: ^p (^(a, b) i32*)* = &p;
+  OutPtr(&p, &b);
+
+  // ✅ Always-const outer alias widens covariantly while keeping `p` frozen at `^a`.
+  var cp: const ^p (^(a, b) i32*)* = &p;
+  // ❌ Error: `p` is frozen at `^a` while `cp` is live.
+  p = &b;
+  Core.Print(**cp);  // Last use of `cp`; `p` unfreezes, retaining `^a`.
+
+  // ✅ Explicit pre-widening before freezing at `^(a, b)`.
+  p = p as ^(a, b) i32*;
+  var pp: ^p (^(a, b) i32*)* = &p;  // `p` frozen at `^(a, b)`.
+  p = &a;                           // ✅ Within `^(a, b)`; does not narrow `p`.
+  OutPtr(pp, &b);                   // Last use of `pp`; `p` unfreezes, retaining `^(a, b)`.
+
+  // ❌ Error: `p` retained `^(a, b)` after unfreezing (may hold `&b`).
+  var only_a: ^a i32* = p;
+  p = &a;                           // ✅ Strong update now allowed after unfreezing.
+  var ok_a: ^a i32* = p;            // ✅
+}
+```
 
 ### Forbidden unions in parameters
 
@@ -949,10 +1104,12 @@ provisional contracts (detailed in
 
 -   `[[overwrites(self)]]` guarantees that every normal return path overwrites
     `self` with valid values. When `^self` is a statically known singleton
-    place, it clears `Invalidated(self)`; when `^self` is additionally disjoint
-    from every other writable parameter in the call (as in
-    `Core.AssignWithPrimitive`), it also replaces rather than widens a
-    flow-sensitive local's place set.
+    place, it clears `Invalidated(self)`; when `^self` is additionally an
+    _unfrozen_ flow-sensitive slot disjoint from every other writable parameter
+    in the call (as in `Core.AssignWithPrimitive`), it also replaces rather
+    than widens the local's place set. On a
+    [frozen slot](#freezing-flow-sensitive-locals-while-aliased), it clears
+    `Invalidated(self)` without replacing or narrowing the frozen place set.
 -   `[[uses(self, ^U)]]` narrows what must be valid in `self` on entry:
     trivially destructible built-in pointers write `[[uses(self, ^none)]]
     [[overwrites(self)]]` so code can reassign an invalidated pointer without
@@ -1000,6 +1157,14 @@ cannot remove any place from the set.
     returning views from narrower sources name the return place set explicitly
     (for example, `-> Core.Slice(^b.Elts i32)`) or call explicit widening
     helpers such as `Core.Slice.AsConst`.
+-   Inferring a frozen local's place set from an immediate invariant consumer
+    at alias creation -- such as typed initializers
+    (`var pp: ^p (^(a, b) i32*)* = &p;`) and `&p` call-site deduction
+    (`OutPtr(&p, &b)`), checking `^P_in <= ^S` and exact static qualifier match
+    with forward-flow fallback -- remains a strictly additive future option
+    provided widening applies strictly in invariant positions (never widening
+    on covariant always-const outer targets such as
+    `var cp: const ^p (^(a, b) i32*)* = &p;`).
 -   Allowing omitted inner pointer place sets behind always-const built-in
     pointers (`var pp: const (i32*)* = &p1;`) and `Core.View(i32*)` remains a
     strictly additive future option matching settled inner-pointer covariance.
