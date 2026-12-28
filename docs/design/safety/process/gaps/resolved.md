@@ -14,6 +14,7 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 -   [19. Mutable adapter place-set compatibility strips `Core.MaybeUnformed` and C++ `const`](#19-mutable-adapter-place-set-compatibility-strips-coremaybeunformed-and-c-const)
 -   [28. Pointer parameters naming an enclosing const-preserving class parameter](#28-pointer-parameters-naming-an-enclosing-const-preserving-class-parameter)
 -   [29. Const-preserving parameters break covariant `const ref` and `const (`...`*)*` parameters](#29-const-preserving-parameters-break-covariant-const-ref-and-const--parameters)
+-   [30. Persistent aliases to flow-sensitive locals break strong updates](#30-persistent-aliases-to-flow-sensitive-locals-break-strong-updates)
 -   [52. Flow-sensitive omitted inner place sets behind pointers, views, and `Core.Rc` violate invariance](#52-flow-sensitive-omitted-inner-place-sets-behind-pointers-views-and-corerc-violate-invariance)
 -   [61. `var` parameter callee non-overlap lacks call-site ownership checks and contradicts multi-`Core.Rc` `var` parameters](#61-var-parameter-callee-non-overlap-lacks-call-site-ownership-checks-and-contradicts-multi-corerc-var-parameters)
 -   [64. `[[ignores(^A)]]` permits laundering invalidated pointers and lacks conditional container-destructor propagation](#64-ignoresa-permits-laundering-invalidated-pointers-and-lacks-conditional-container-destructor-propagation)
@@ -309,6 +310,64 @@ non-pointer parameterized classes keep inner pointer place sets invariant (so
 flow-sensitive locals in Pass 2 and rejecting always-const expansion, while
 always-const `F2c`/`F3c`/`F3d`, one-step `p2 as const ^p1 (^(a, b) i32*)*`,
 and non-null imported C++ `const T* _Nonnull const* _Nonnull` stay covariant).
+
+## 30. Persistent aliases to flow-sensitive locals break strong updates
+
+**Status:** Resolved (`2026-12-13` freeze-while-aliased direction; `2026-12-28`
+Option A forward flow `^S = ^P_in`, deferring Option B to future work) --
+recorded in
+[alias_tracking.md](../../alias_tracking.md#freezing-flow-sensitive-locals-while-aliased),
+[temporal_safety.md](../../temporal_safety.md#operations-on-objects-with-invalidated-pointers),
+[single_ownership.md](../../single_ownership.md#ownership-transfer-mix-and-move),
+[initialization.md](../../initialization.md#initialization-and-move-from-effects),
+[decisions/alias_tracking.md](../../decisions/alias_tracking.md#freezing-flow-sensitive-locals-while-aliased-forward-flow),
+and
+[test_cases.md](../../test_cases.md#35-freezing-flow-sensitive-locals-while-aliased-forward-flow).
+
+**Affected docs:**
+[alias_tracking.md](../../alias_tracking.md#two-pass-place-set-deduction),
+[alias_tracking.md](../../alias_tracking.md#flow-sensitive-local-assignment-and-overwrite-contracts),
+[alias_tracking.md](../../alias_tracking.md#assignment-rules),
+[temporal_safety.md](../../temporal_safety.md#operations-on-objects-with-invalidated-pointers),
+[single_ownership.md](../../single_ownership.md#ownership-transfer-mix-and-move),
+[initialization.md](../../initialization.md#initialization-and-move-from-effects).
+
+**Resolution (`2026-12-28`, `josh11b`):** Adopted per-slot freezing of omitted
+flow-sensitive place sets while any overlapping alias handle is live, using
+Option A (forward flow `^S = ^P_in` with explicit pre-widening
+`p = p as ^S i32*;` or static declaration when a wider frozen set is needed,
+and deferring immediate-consumer Option B to `Future work` as strictly additive
+when restricted to invariant positions):
+
+-   **Per-slot forward-flow freeze:** Each omitted flow-sensitive slot
+    (outermost local pointers, recursive fields and elements inside local
+    built-in value aggregates, and by-value closure captures, with unformed
+    pointer slots starting at `^none` / `const ^none` / `shared ^none`) freezes
+    at `^S = ^P_in` whenever any live handle other than the owning local itself
+    carries a place set overlapping `^slot` (including `&p`, `&s`/`&arr[i]`,
+    `let ref`/`let const ref`, alias-returning calls, out-parameters widened by
+    `<=`, transitive aliases `ppp`, closure captures, local-class captures
+    `^handle.any`, non-copying aggregate value borrows,
+    `Core.CppCompat.VoidBase*`, and sibling argument temporaries in any order).
+-   **Entry checking and typecheck-pass `Q_local` exactness:** Invariant
+    targets check exact static qualifier equality (`qual(slot) == qual(^T)` and
+    exact `shared`) and `^S == ^T` (and all non-`const` invariant arguments for
+    the same parameter or slot -- both static _fixed_ `^F` and _unknown_
+    `Q_local` siblings -- require exact qualifier equality in the typecheck
+    pass); covariant always-const outer aliases (`const ^p (^(a, b) i32*)*`,
+    `let const ref`, `[^P const]`) check `qual(slot) <= qual(^T)` and
+    `^S <= ^T` while keeping the slot frozen at `^S = ^P_in`.
+-   **Fixed-at-`^S` behavior, full-destruction unfreezing, and joins:** While
+    frozen, slots behave as _fixed_ at `^S` (forbidding strong updates,
+    narrowing, flow-check widening, `[[overwrites(self)]]` non-seeding and
+    place-set replacement, unformed re-init outside `^S`, and `move`/`mix`/`var`
+    flow updates). Unfreezing follows last-use liveness matching immutable
+    borrows (including loop back edges, `Core.DestroyPrimitive.TotalUsed`,
+    `Core.DynamicDestroyPrimitive.TotalUsed`, invoked `Core.IsUnformed.Used`,
+    keeping `p` frozen across `~p` while `Core.MaybeUnformed` handles remain
+    live, and unfrozen outer-pointer strong updates) while retaining `^S`.
+    Control-flow joins require `^P <= ^S` (frozen + unfrozen) and `^S1 == ^S2`
+    (two frozen branches), guaranteeing finite-height loop termination.
 
 ## 52. Flow-sensitive omitted inner place sets behind pointers, views, and `Core.Rc` violate invariance
 

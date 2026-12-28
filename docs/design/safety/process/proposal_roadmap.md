@@ -213,8 +213,8 @@ focused, incremental upstream proposals (plus one post-proposal plain PR for
     are flagged in both the proposal cards and coverage map to support
     [Workflow 4's Provenance and grounding gate](workflows.md#workflow-4-draft-and-verify-an-incremental-proposal))
     plus 7 non-packet cross-reference stubs, and all 80 entries (`#1`-`#80`,
-    with `#13`, `#19`, `#28`, `#29`, `#52`, `#61`, `#64`, `#67`, `#68`, `#69`,
-    `#70`, and `#75` resolved in design docs) in
+    with `#13`, `#19`, `#28`, `#29`, `#30`, `#52`, `#61`, `#64`, `#67`, `#68`,
+    `#69`, `#70`, and `#75` resolved in design docs) in
     [soundness_gaps.md](soundness_gaps.md) map explicitly below.
 -   **Parallel workstreams:** Non-safety prerequisites (`#5389`,
     `RefImplicitAs`, `Deref`, `#7640` -> `#8363`, `Move`, `Storage`) advance
@@ -416,9 +416,9 @@ phase's retroactive-risk tier before drafting the proposals it unlocks:
     `Core.AssignWithPrimitive`) in parallel with `P7`-`P9`. Resolve remaining
     [Tier 1 retroactive-risk gaps](#tier-1-settle-before-drafting-layer-1-p1-p6b)
     (all 6 Tier 1 gaps cleared: `#19`, `#29`, `#52`, `#64`, `#67`, and `#75`
-    are resolved, along with `#14`'s `const` half) and remaining Layer 1
-    non-retroactive blocker (`#30`; `#13`, `#28`, `#61`, `#69`, and `#70`
-    resolved in design docs),
+    are resolved, along with `#14`'s `const` half) and all Layer 1
+    non-retroactive blockers (`#13`, `#28`, `#30`, `#61`, `#69`, and `#70` all
+    resolved in design docs -- 12/12 Layer 1 gaps cleared),
     tightening any newly hardened prose against
     [Design-doc authoring standard](README.md#design-doc-authoring-standard),
     then draft `P1` through `P6a` sequentially (and `P6b` once `#5389` merges).
@@ -487,7 +487,7 @@ phase's retroactive-risk tier before drafting the proposals it unlocks:
 | `P3` | L1 | `P2` | Return place sets, const-preserving APIs, and checked generics | 6+0/0 | None (8 secondary) |
 | `P4` | L1 | `P3` | Alias tracking, overlap constraints, and parameter shortcuts | 4+1/1 | None (#13 resolved) |
 | `P5` | L1 | `P4` | Two-pass flow sensitivity, auto deduction, and erasure | 2+3/1 | #74 (open) |
-| `P6a` | L1 | `P5` | Variance, two-pass place-set deduction, and pointer assignment | 8+1/0+1s | #30 (#29, #52, #69, #70, #75 resolved) |
+| `P6a` | L1 | `P5` | Variance, two-pass place-set deduction, and pointer assignment | 8+1/0+1s | None (#29, #30, #52, #69, #70, #75 resolved) |
 | `P6b` | L1 | `P6a`, `#5389` | `Core.ExtType` place-set integration, `require forall`, conversions, and assignment | 2+0/0 | None (2 secondary) |
 | `P7` | L2 | `P6a`, `#8363` (transitively `#7640`) | Ownership foundations | 6+1/1+1s | #27, #43, #76 |
 | `P8` | L2 | `P7` | Forward-declared place sets and acyclicity | 2+0/0 | #53 |
@@ -1038,8 +1038,9 @@ DAG-tracked non-safety prerequisites supply the core-Carbon foundations below:
     `Call-site initialization and ownership transfer for var parameters` lands
     its fresh-temporary `^x_tmp` model, symbolic-`T` erased external retention,
     and static-handle call-entry checks here while deferring flow-sensitive
-    slot/temporary updates and the
-    `#permitted-flow-sensitive-place-set-positions` intra-doc link to
+    slot/temporary updates, frozen-slot invalidation, and the
+    `#permitted-flow-sensitive-place-set-positions` and
+    `#freezing-flow-sensitive-locals-while-aliased` intra-doc links to
     `P5`/`P6a`, `disjoint owned` / `may_overlap owned` / `Core.Box` /
     `Core.Optional` transfer rules to `P7`, immutable-borrow checks to `P10`,
     `invalidate` / `[[uses]]` to `P11a`, `Core.DestroyPrimitive` to `P11b`,
@@ -1083,8 +1084,8 @@ DAG-tracked non-safety prerequisites supply the core-Carbon foundations below:
         `alias_tracking.md#goals` and `rust_interop.md#future-work` while
         keeping Rust-interop operational commitments `open` until `P20` (also
         touches `P20`).
--   **Secondary gap touches (owned elsewhere):** #10, #23, #34, #41, #43, #53,
-    #61, #67
+-   **Secondary gap touches (owned elsewhere):** #10, #23, #30, #34, #41, #43,
+    #53, #61, #67
 
 #### P5: Two-pass flow sensitivity, auto deduction, and erasure
 
@@ -1187,6 +1188,7 @@ DAG-tracked non-safety prerequisites supply the core-Carbon foundations below:
         [Permitted flow-sensitive place-set positions](../alias_tracking.md#permitted-flow-sensitive-place-set-positions);
         [Typecheck pass](../alias_tracking.md#typecheck-pass);
         [Flow-check pass](../alias_tracking.md#flow-check-pass);
+        [Freezing flow-sensitive locals while aliased](../alias_tracking.md#freezing-flow-sensitive-locals-while-aliased);
         [Forbidden unions in parameters](../alias_tracking.md#forbidden-unions-in-parameters);
         [`impl` selection and `Core.ImplicitAs`](../alias_tracking.md#impl-selection-and-coreimplicitas);
         [Assignment rules](../alias_tracking.md#assignment-rules);
@@ -1197,7 +1199,10 @@ DAG-tracked non-safety prerequisites supply the core-Carbon foundations below:
 -   **Incremental updates to earlier docs:** Complete `alias_tracking.md` (Part
     2: `Variance and implicit conversions`, `Two-pass place-set deduction`,
     `impl selection and Core.ImplicitAs` core, `Assignment rules`,
-    `Future work`), and update `flow_sensitivity.md`
+    `Future work`, plus updating `Call-site initialization and ownership
+    transfer for var parameters` with _unfrozen_ / frozen-slot handling and
+    the `#freezing-flow-sensitive-locals-while-aliased` link), and update
+    `flow_sensitivity.md`
     (`alias_tracking.md#two-pass-place-set-deduction` link and Gap `#52`'s
     widenable-position / invariant-class / by-`ref`-capture rules in
     `auto deduction`), `places.md` (covariant union deduction in
@@ -1226,15 +1231,30 @@ DAG-tracked non-safety prerequisites supply the core-Carbon foundations below:
     slot deduction to deduced `E: Core.ExtType` parameters (`fwd x: E`) to `P6b`
     (keeping `P1`-`P6a` and `P7`-`P9` independent of `#5389`), `^unsafe`,
     `Core.Optional`, and `Core.Box` mentions in
-    `Permitted flow-sensitive place-set positions` to `P7`, the `Acyclicity`
+    `Permitted flow-sensitive place-set positions` and
+    `Freezing flow-sensitive locals while aliased` to `P7`, the `Acyclicity`
     bullet (`Flow-check pass`) to `P8`, `Infinite regular place sets` links and
     `^p.any.(as C_tail).M` cyclic widening refinement to `P9`,
-    `Two-type checking` link (`Variance`) to `P10`, `[[uses]]` /
-    `[[overwrites(self)]]` syntax and `temporal_safety.md` link (under
-    `Flow-sensitive local assignment and overwrite contracts`) to `P11a`,
-    `Core.Rc` (`Core.Rc(^A T*)` invariance, `Core.Rc(C())` /
-    `^DefaultRcPlaceSet` static-default note, `Core.Rc.owned`, and acyclicity)
-    to `P14`, `Core.CallPrimitive` and `call(`...`)` invariance to `P16`,
+    `Two-type checking` link (`Variance`) and `immutable borrows` /
+    non-copying value-borrow notes (`Freezing flow-sensitive locals while
+    aliased`) to `P10`, `[[uses]]` / `[[overwrites(self)]]` syntax and
+    `temporal_safety.md` link (under
+    `Flow-sensitive local assignment and overwrite contracts` and
+    `Freezing flow-sensitive locals while aliased`) to `P11a`,
+    `Core.DestroyPrimitive.TotalUsed` (under
+    `Freezing flow-sensitive locals while aliased`) to `P11b`,
+    `Core.MaybeUnformed` / `~` / `move_from` / `init` / `Core.IsUnformed.Used`
+    (under `Freezing flow-sensitive locals while aliased`) to `P12a`,
+    `Core.AssignToUnformedWith` (under
+    `Freezing flow-sensitive locals while aliased`) to `P12b`,
+    `mix`/`move` frozen-slot rules to `P13`, `Core.Rc` (`Core.Rc(^A T*)`
+    invariance, `Core.Rc(C())` / `^DefaultRcPlaceSet` static-default note,
+    `Core.Rc.owned`, and acyclicity) to `P14`,
+    `Core.DynamicDestroyPrimitive.TotalUsed` and local-class captures (under
+    `Freezing flow-sensitive locals while aliased`) to `P15`,
+    `Core.CallPrimitive`, `call(`...`)` invariance, and closure-capture slots
+    and examples (`Permitted flow-sensitive place-set positions` and
+    `Freezing flow-sensitive locals while aliased`) to `P16`,
     `shared` invariance, `shared` omitted slots, `Core.Arc.owned`, and
     typecheck-pass `shared` mixing to `P17`, and `Core.CppCompat.Const`
     member-qualifier propagation in `<=` closure to `P19` (and trimming
@@ -1285,13 +1305,19 @@ DAG-tracked non-safety prerequisites supply the core-Carbon foundations below:
     -   `safety_effects.md`:
         [Dropping `<-` and `smoosh` pointer-assignment effects](../decisions/safety_effects.md#dropping---and-smoosh-pointer-assignment-effects)
         (_decided_)
--   **Primary soundness gaps (1 blocking, 5 resolved):**
+-   **Primary soundness gaps (0 blocking, 6 resolved):**
     -   **#29 [Resolved]** (`2026-12-26`, Option 4A): Restricted inner-pointer
         covariance strictly to always-const outer indirections at every nesting
         depth (also touches `P2`, `P3`).
-    -   **#30 [Blocking]** (Clear direction with open choices): Persistent
-        aliases to flow-sensitive locals break strong updates (Option A
-        ratified `2026-12-28`; spec and test propagation pending).
+    -   **#30 [Resolved]** (`2026-12-28`, Option A): Froze omitted
+        flow-sensitive slots at forward-flow `^S = ^P_in` while any overlapping
+        alias handle is live (retaining `^S` after last-use unfreezing, keeping
+        always-const outer aliases covariant without widening, checking exact
+        `qual(^F) == Q_local` and sibling `Q_local` equality on invariant
+        arguments, gating `[[overwrites]]` non-seeding/replacement on unfrozen
+        slots, and treating frozen slots as fixed under `move`/`mix`/`var` and
+        unformed re-init; also touches `P4`, `P11a`, `P12a`, `P13`; defers
+        Option B to `Future work`).
     -   **#52 [Resolved]** (`2026-12-27`, Option A + `3A`): Restricted local
         omitted flow-sensitive place sets to outermost pointers, local `ref`
         outer place sets, built-in value aggregates, and by-value closure
@@ -1724,8 +1750,8 @@ DAG-tracked non-safety prerequisites supply the core-Carbon foundations below:
         qualifier-agnostic `^Used`/`^TotalUsed` + `Core.Box` Option B; also
         touches `P3`, `P6a`, `P7`, `P11b`, `P21b`). **Retroactive risk
         cleared.**
--   **Secondary gap touches (owned elsewhere):** #1, #5, #10, #17, #33, #43,
-    #44, #50, #55, #58, #60, #63, #65, #73, #76
+-   **Secondary gap touches (owned elsewhere):** #1, #5, #10, #17, #30, #33,
+    #43, #44, #50, #55, #58, #60, #63, #65, #73, #76
 
 #### P11b: `Core.Effect`, `Core.ExtReturn`, and associated interface effects
 
@@ -2000,7 +2026,7 @@ DAG-tracked non-safety prerequisites supply the core-Carbon foundations below:
         touches `P18`; toolchain `handle_let_and_var.cpp` follow-up tracked
         separately).
 -   **Secondary gap touches (owned
-    elsewhere):** #5, #17, #19, #27, #42, #48, #54, #56
+    elsewhere):** #5, #17, #19, #27, #30, #42, #48, #54, #56
 
 #### P12b: Initialization safety II: unformed interfaces, assignment, `Core.Storage`, and moves
 
@@ -2154,8 +2180,8 @@ DAG-tracked non-safety prerequisites supply the core-Carbon foundations below:
         container and array teardown allows one element's `TotalEffect` to
         invalidate a sibling element's `TotalUsed` (also touches `P11b`,
         `P21b`). **Retroactive risk.**
--   **Secondary gap touches (owned elsewhere):** #18, #23, #34, #47, #53, #55,
-    #57, #62, #63, #66
+-   **Secondary gap touches (owned elsewhere):** #18, #23, #30, #34, #47, #53,
+    #55, #57, #62, #63, #66
 
 #### P14: Multiple ownership
 
@@ -3109,7 +3135,7 @@ proposal because none of that proposal's own decisions depend on it):
 | #27 | Clear direction with open choices | `P7` | Blocking | `P1`, `P2`, `P12a`, `P17`, `P18`, `P20`, `P21b` | Yes | `^unsafe` cross-thread sends and nested lifetimes (sub-item 3 `Core.MaybeUnformed` resolved) |
 | #28 | Resolved | `P2` | Resolved | `P6a`, `P11b`, `P12b`, `P21b` | No | Pointer parameters naming an enclosing const-preserving class parameter (resolved `2026-12-24`, Design 2c) |
 | #29 | Resolved | `P6a` | Resolved | `P2`, `P3` | Yes | Const-preserving parameters break covariant `const ref` and `const (`...`*)*` parameters (resolved `2026-12-26`, Option 4A) |
-| #30 | Clear direction with open choices | `P6a` | Blocking | None | No | Persistent aliases to flow-sensitive locals break strong updates |
+| #30 | Resolved | `P6a` | Resolved | `P4`, `P11a`, `P12a`, `P13` | No | Persistent aliases to flow-sensitive locals break strong updates (resolved `2026-12-28`, Option A forward-flow freezing `^S = ^P_in`, deferring Option B to `Future work`) |
 | #31 | Clear direction with open choices | `P15` | Blocking | `P1`, `P5` | Yes | Erased place sets make dynamic downcasts (`^A.(as T)`) unsound |
 | #32 | Clear solution | `P13` | Blocking | `P7`, `P21b` | No | `move` and `mix` miss nested `disjoint owned` paths |
 | #33 | Clear solution | `P13` | Blocking | `P11a`, `P15` | Yes | `move(^A, ^B)` contradicts binary interface and virtual effect polarity |
