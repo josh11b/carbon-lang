@@ -44,14 +44,16 @@ references an object instead of copying it, forbids writes to that object
 through any overlapping path until the value's last use (introduced in
 [the safety overview](README.md#protecting-immutable-borrows-from-mutation)).
 
-We implement these rules by placing mutability (mutable, always-const, and
-const-preserving) on place sets rather than on object types, linking input and
-return mutability in const-preserving functions, tracking immutable borrows
-flow-sensitively with copy-depth immutability, using a two-type model for static
-`impl` selection, and providing `Core.CppCompat.Const(T)` for C++ `const` fields
-and template arguments. Placing `const` on place sets supersedes the earlier
-design of
-[`const`-qualified object types](/docs/design/values.md#const-qualified-types).
+Carbon implements these rules with five mechanisms:
+
+-   Placing mutability (mutable, always-const, and const-preserving) on place
+    sets rather than on object types, superseding the earlier design of
+    [`const`-qualified object types](/docs/design/values.md#const-qualified-types).
+-   Linking input and return mutability in const-preserving functions.
+-   Tracking immutable borrows flow-sensitively with copy-depth immutability.
+-   Using a two-type model for static `impl` selection.
+-   Providing `Core.CppCompat.Const(T)` for C++ `const` fields and template
+    arguments.
 
 ## Walkthrough
 
@@ -259,11 +261,11 @@ redundant `let x: T` versus `let x: const T` bindings, simplifies `impl` lookup
 for ordinary type interfaces, connects input and return mutability for
 const-preserving functions, and links an object to its fields when borrowed.
 
-Place sets have three model-level mutability states -- _mutable_,
-_always-const_, and _const-preserving_ (only `const` and `mutable` appear as
-surface keywords) -- written with prefix `const` syntax on arguments
-(`[const] [^A] T*`, `[const] [^A] ref x: T`) and `[const | mutable]` on
-introduced place-set parameter declarations (specified in
+Place sets have three model-level mutability states: _mutable_, _always-const_,
+and _const-preserving_. Only `const` and `mutable` appear as surface keywords,
+written as prefix `const` on arguments (`[const] [^A] T*`,
+`[const] [^A] ref x: T`) and `[const | mutable]` on introduced place-set
+parameter declarations (see
 [place-set parameter declarations](places.md#place-set-parameter-declarations)).
 A local pointer that omits its place set (`var q: const C* = &x;`) tracks its
 target place set flow-sensitively while keeping `const` static.
@@ -281,16 +283,17 @@ and
     Otherwise, omitting `const` makes `^x` mutable, while writing `const` makes
     `^x` const-preserving (`^x <= ^A`).
 -   For **explicitly declared** place-set parameters (`fn F[^A](`...`)`,
-    `impl forall [^A]` ..., `class C(^Elt of T)` and its methods/members),
-    every named place-set argument in any type expression (top-level pointers
-    `p: ^A T*`, nested pointers, `Core.Slice(^A T)`, `Core.Optional(^A T*)`,
-    `call(^A T*)`, fields, locals, returns) follows one uniform rule: bare `^A`
-    carries `^A`'s own mutability, and `const ^A` is always-const. An
-    explicitly declared deduced `[^A]` (and implicit `^A` in `impl` headers)
-    promotes to mutable across the signature and body when it appears directly
-    in a mutable-constrained position (such as `RingQueue(^A u8)`) or when its
-    contributing parameters have at least one mutable `^A ref` contributor and
-    zero const-preserving contributors.
+    `impl forall [^A]` ..., `class C(^Elt of T)` and its methods/members):
+    -   Every named place-set argument in any type expression (top-level
+        pointers `p: ^A T*`, nested pointers, `Core.Slice(^A T)`,
+        `Core.Optional(^A T*)`, `call(^A T*)`, fields, locals, returns) follows
+        one uniform rule: bare `^A` carries `^A`'s own mutability, and
+        `const ^A` is always-const.
+    -   An explicitly declared deduced `[^A]` (and implicit `^A` in `impl`
+        headers) promotes to mutable across the signature and body when it
+        appears directly in a mutable-constrained position (such as
+        `RingQueue(^A u8)`) or when its contributing parameters have at least
+        one mutable `^A ref` contributor and zero const-preserving contributors.
 -   For **implicitly introduced** `^A` in `fn` parameter lists (without
     `[^A]`), `^A` mirrors omitted place-set defaults:
     -   Any bare `^A` in a non-always-const parameter type expression or direct
@@ -305,25 +308,27 @@ and
         `call(`...`)` facet types, returns, and locals stays always-const.
     -   Otherwise, any mutable `^A ref x: T` use makes `^A` mutable.
     -   Otherwise (every parameter use is always-const), `^A` is always-const.
--   For **omitted** place sets in function signatures, non-return bare uses
-    (`p: T*`, `Core.Slice(T)`, `Core.Optional(T*)`) default to mutable unless
-    the class parameter is declared `const` (`Core.Str()`), omitted `const` in
-    a non-writable parameter position (`p: const T*`, `s: Core.Slice(const T)`,
-    `opt: Core.Optional(const T*)`) introduces a fresh const-preserving
-    `^_1 <= ^default`, and omitted `const` in a writable parameter position
-    (`ref a: const T*`, `ref s: Core.Slice(const T)`, `var a: const T*`,
-    `const ref p: const T*`, `pp: (const T*)*`, `s: Core.Slice(const T*)`,
-    `r: Core.Rc(const T*)`) introduces a fresh always-const
-    `^_1 const <= ^default` (not blocking promotion). Local variables omit
-    place sets only on outermost pointers, local `ref` bindings' own outer
-    place sets, built-in value aggregates, and by-value closure captures (not
-    behind `*`/`ref` or on invariant parameterized classes). When `^default`
-    has at least one mutable contributor and no const-preserving contributor
-    (excluding value and `var` parameters' own places, erased external sets,
-    and parameter `^any`), unannotated non-`const`, non-`val` uses of
-    `^default.any` select
-    target qualifier _mutable_ and drop statically always-const and `shared`
-    constituents.
+-   For **omitted** place sets in function signatures:
+    -   Non-return bare uses (`p: T*`, `Core.Slice(T)`, `Core.Optional(T*)`)
+        default to mutable unless the class parameter is declared `const`
+        (`Core.Str()`).
+    -   Omitted `const` in a non-writable parameter position (`p: const T*`,
+        `s: Core.Slice(const T)`, `opt: Core.Optional(const T*)`) introduces a
+        fresh const-preserving `^_1 <= ^default`.
+    -   Omitted `const` in a writable parameter position (`ref a: const T*`,
+        `ref s: Core.Slice(const T)`, `var a: const T*`, `const ref p: const
+        T*`, `pp: (const T*)*`, `s: Core.Slice(const T*)`,
+        `r: Core.Rc(const T*)`) introduces a fresh always-const
+        `^_1 const <= ^default`, which does not block promotion.
+    -   When `^default` has at least one mutable contributor and no
+        const-preserving contributor (excluding value and `var` parameters' own
+        places, erased external sets, and parameter `^any`), unannotated
+        non-`const`, non-`val` uses of `^default.any` select target qualifier
+        _mutable_ and drop statically always-const and `shared` constituents.
+-   For **omitted** place sets on local variables, omission is allowed only on
+    outermost pointers, local `ref` bindings' own outer place sets, built-in
+    value aggregates, and by-value closure captures (never behind `*`/`ref` or
+    on invariant parameterized classes).
 -   On returns, writing `const` (or targeting a class parameter declared
     `const` such as `Core.Str()`) yields an always-const place set, while
     omitting `const` preserves the caller's mutability (or stays mutable when
@@ -363,20 +368,22 @@ class Wrapper {
 Const-preserving functions avoid C++-style `const` overloading -- which
 duplicates method bodies and interacts poorly with static `impl` selection --
 and scale to fine-grained field mutability without multiplying overloads across
-fields (when exported to C++, Carbon synthesizes inline C++17 forwarding
-overloads delegating to the single erased Carbon symbol; see
-[calling Carbon from C++](cpp_interop.md#calling-carbon-from-c)). At C++
-boundaries, unannotated `const&` parameters on functions not returning `const&`
-or `const*` translate to Carbon value parameters, while
-`[[clang::lifetimebound]]` `const&` parameters translate to `const ref` (mapping
-C++ `const` methods and `const&`-returning functions remains open; see
+fields. When exported to C++, Carbon synthesizes inline C++17 forwarding
+overloads that delegate to the single erased Carbon symbol (see
+[calling Carbon from C++](cpp_interop.md#calling-carbon-from-c)).
+
+At incoming C++ boundaries, unannotated `const&` parameters on functions that
+do not return `const&` or `const*` translate to Carbon value parameters, while
+`[[clang::lifetimebound]]` `const&` parameters translate to `const ref`.
+Mapping C++ `const` methods and `const&`-returning functions remains open (see
 [C++ interoperability and permissive mode](cpp_interop.md#translating-c-types-and-signatures)).
 
 ### Always-const returns and class invariants
 
 Developers also use `const` to protect class invariants independent of immutable
-borrows. Using a forward-declared member place set (`let ^Sum of i32;` in `Row`
-from [the walkthrough](#const-preserving-versus-always-const-apis)),
+borrows. In `Row` from
+[the walkthrough](#const-preserving-versus-always-const-apis), adding a
+forward-declared member place set (`let ^Sum of i32;`) and declaring
 `fn CachedSum(const ref self) -> const ^self.Sum ref i32` lets callers observe
 updates to `sum_` without ever mutating it directly, even through a mutable
 `Row`. Any forwarding function -- such as
@@ -743,9 +750,10 @@ sees the instantiated type):
 -   _Fine-grained `const` (view types) and named field groups._ Per-field
     mutability exceptions (placeholder `const\{.x}`, where `\` is set
     difference) would let developers factor code that mutates one field while
-    another is immutably borrowed into helper methods, so ordinary code never
-    needs to write them. This pairs with public names for groups of private
-    fields (`alias ^M = ^(m1_, m2_);` or forward-declared `let ^M;`, see
+    another is immutably borrowed into helper methods, avoiding the need to
+    write those exceptions in ordinary code. This pairs with public names for
+    groups of private fields (`alias ^M = ^(m1_, m2_);` or forward-declared
+    `let ^M;`, see
     [forward-declared member place sets](places.md#forward-declared-member-and-local-place-sets))
     and would require `impl` lookup to match const-superset `impl`s.
 -   _Type-filtered immutable borrows (`^x.(as T)`)._ Restricting an immutable

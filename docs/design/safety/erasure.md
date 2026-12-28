@@ -60,22 +60,29 @@ Only static type information participates in `impl` selection (see
 [flow sensitivity](flow_sensitivity.md)). Carbon initially does not allow
 overloading or specializing `impl`s or functions on place-set properties (such
 as `shared`), because those properties may be absent during typechecking due to
-flow sensitivity or unavailable when called from C++. Likewise, although
-place-set annotations and qualifiers on `ref`/`val` bindings and expressions are
-part of `Core.ExtType`, and safety effects on function returns belong to
-`Core.ExtReturn` ([safety effects](safety_effects.md#overview)), those safety
-components are erased before lowering and do not participate in typecheck-pass
-`impl` selection, coherence, or specialization: `impl` selection, coherence,
-and lowering see only the non-safety core (object type, `val`/`ref`/`var`
-category, and any return-alternative structure). Once an `impl` is selected,
-the typecheck pass deduces and validates static place sets, qualifiers, and
-safety effects from its parameters and associated `ResultExtType` /
-`ResultExtReturn`, and the flow-check pass re-validates flow-sensitive local
-place sets and borrows inside function definitions. Likewise, `require forall`
-over erased place-set parameters in a named constraint lowers to a single
-unquantified witness while checking the quantified static place-set and
-qualifier bounds in the typecheck pass (including declaration-only API files)
-and re-validating flow-sensitive state in the flow-check pass.
+flow sensitivity or unavailable when called from C++.
+
+This erasure boundary applies across `impl` selection, validation, and named
+constraints:
+
+-   **Erased `Core.ExtType` and `Core.ExtReturn` safety components.**
+    Place-set annotations and qualifiers on `ref`/`val` bindings and expressions
+    belong to `Core.ExtType`, and safety effects on function returns belong to
+    `Core.ExtReturn` ([safety effects](safety_effects.md#overview)). Those
+    safety components are erased before lowering and excluded from
+    typecheck-pass `impl` selection, coherence, and specialization, which --
+    along with lowering -- see only the non-safety core (object type,
+    `val`/`ref`/`var` category, and any return-alternative structure).
+-   **Post-selection checking.** Once an `impl` is selected, the typecheck pass
+    deduces and validates static place sets, qualifiers, and safety effects from
+    its parameters and associated `ResultExtType` / `ResultExtReturn`. The
+    flow-check pass then re-validates flow-sensitive local place sets and
+    borrows inside function definitions.
+-   **`require forall` over erased place-set parameters.** In a named
+    constraint, `require forall` over erased place-set parameters lowers to a
+    single unquantified witness. The typecheck pass checks the quantified static
+    place-set and qualifier bounds (including in declaration-only API files),
+    and the flow-check pass re-validates flow-sensitive state.
 
 > **Open question:** Should a function be able to opt into specialization on
 > whether a const-preserving place-set parameter is instantiated as mutable or

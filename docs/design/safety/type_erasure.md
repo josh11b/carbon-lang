@@ -27,8 +27,8 @@ In Carbon, [type erasure](/docs/design/generics/terminology.md#type-erasure)
 hides a concrete type's definition behind an abstract boundary -- a symbolic
 type parameter in checked generics, a base class, a `dyn` interface, or a future
 type-erased container such as `Core.Any`. (This is distinct from
-[erasing safety annotations before lowering](erasure.md), which drops place-set
-parameters and effects during code generation.)
+[erasure](erasure.md), which drops place-set parameters and safety effects
+before lowering.)
 
 Because hiding a concrete type also hides the external place sets of any unowned
 pointers inside it, Carbon preserves safety across type erasure in two ways:
@@ -57,20 +57,24 @@ carried by a symbolic binding `x: T` as its
 [erased external place sets](places.md#erased-external-place-sets-and-xany),
 which are included in `^x.any`. At concrete instantiation, each erased external
 place set in `^x.any` substitutes the concrete argument's external place sets
-with their `(mutability, shared)` qualifiers before evaluating returns, deep
+with their mutability and `shared` qualifiers before evaluating returns, deep
 non-overlap, value borrows, or invalidation.
 
-Interface
-[associated place-set constants](places.md#associated-place-set-constants) (each
-bounded by `^self.any` or the interface's own arguments) pair with `^x.any`'s
-erased external place sets so checked generic code can return pointers obtained
-from interface methods soundly. Bounding what a generic callee can mutate or
-invalidate through static types, `const` capabilities, non-owning views, and
-ownership lets callers retain precision without exposing concrete
-implementations (see [compile-time mechanisms](mechanisms.md)). Checking generic
-definitions against static types alone -- without depending on flow-sensitive
-state -- also keeps checked generic code free of monomorphization failures (see
-[flow sensitivity](flow_sensitivity.md)).
+Three rules keep checked generic bodies sound and precise across type erasure:
+
+-   **Interface returns.** Interface
+    [associated place-set constants](places.md#associated-place-set-constants)
+    (each bounded by `^self.any` or the interface's own arguments) pair with
+    `^x.any`'s erased external place sets so checked generic code can return
+    pointers obtained from interface methods soundly.
+-   **Caller precision.** Static types, `const` capabilities, non-owning views,
+    and ownership bound what a generic callee can mutate or invalidate, letting
+    callers retain precision without exposing concrete implementations (see
+    [compile-time mechanisms](mechanisms.md)).
+-   **No monomorphization failures.** Checking generic definitions against
+    static types alone -- without depending on flow-sensitive state -- keeps
+    checked generic code free of monomorphization failures (see
+    [flow sensitivity](flow_sensitivity.md)).
 
 ## Inheritance and dynamic polymorphism
 

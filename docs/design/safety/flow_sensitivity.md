@@ -40,12 +40,12 @@ passes:
 
 1.  The _typecheck pass_ resolves types, static place sets, and `impl`
     selections using only static information written in source.
-2.  The _flow-check pass_ runs right at the end of each function definition --
-    while the function's intermediate representation is still warm in CPU cache
-    and all information for complete flow analysis is available -- to compute
-    and verify flow-sensitive state across branches, joins, and loops, taking
-    the `impl`s selected in the typecheck pass and their
-    [safety effects](safety_effects.md) as inputs.
+2.  The _flow-check pass_ computes and verifies flow-sensitive state across
+    branches, joins, and loops, taking the `impl`s selected in the typecheck
+    pass and their [safety effects](safety_effects.md) as inputs. It runs right
+    at the end of each function definition, when all information for complete
+    flow analysis is available and the function's intermediate representation is
+    still warm in CPU cache.
 
 Information flows strictly in one direction:
 
@@ -54,13 +54,17 @@ static type -> impl selection -> flow-sensitive state
 ```
 
 The flow-check pass tracks a small set of local properties whose flow-sensitive
-state has no source-level name: 3-state initialization state (_definitely
-initialized_, _definitely unformed_, or _maybe unformed_, plus static-only
-_uninitialized_ for `Core.DefaultOrUnformed` generics, bridging `T` and
-`Core.MaybeUnformed(T)`), reaching unformed-initialization sets (for
-[initialization hardening sites](initialization.md#initialization-hardening-sites)),
-omitted place-set arguments on local variables, active immutable borrows,
-`shared` state on local unnamed place sets, and held locks.
+state has no source-level name:
+
+-   Three-state initialization state (_definitely initialized_, _definitely
+    unformed_, or _maybe unformed_), bridging `T` and `Core.MaybeUnformed(T)`
+    alongside static-only _uninitialized_ for `Core.DefaultOrUnformed` generics.
+-   Reaching unformed-initialization sets (for
+    [initialization hardening sites](initialization.md#initialization-hardening-sites)).
+-   Omitted place-set arguments on local variables.
+-   Active immutable borrows.
+-   `shared` state on local unnamed place sets.
+-   Held locks.
 
 ```carbon
 fn PickTarget(cond: bool, ref a: i32, ref b: i32) {
@@ -227,8 +231,8 @@ type `i32*`. Each choice has a drawback: the static type rejects later
 reassignments such as `p = &j;`, while the flow-sensitive type hides place-set
 information from `impl` selection.
 
-We tentatively propose that `auto` deduce the static type (`^i i32*`) whenever
-the static type is available during the typecheck pass, for four reasons:
+`auto` deduces the static type (`^i i32*`) whenever it is available during the
+typecheck pass, for four reasons:
 
 -   Writing `var p: i32* = &i;` is concise whenever a developer wants a
     flow-sensitive pointer.
@@ -241,14 +245,19 @@ the static type is available during the typecheck pass, for four reasons:
     type is clearer than diagnosing an unexpected `impl` selection caused by
     omitted state.
 
-When the initializer's static type cannot be determined during the typecheck
-pass because it depends on flow-sensitive state, `auto` falls back to an omitted
-place-set argument tracked in the flow-check pass whenever every unknown
-place-set slot sits in a permitted widenable position (top-level pointers, a
-local `ref` binding's own outer place set, built-in value aggregates, or
-by-value closure captures), preserving the expression's typecheck-pass static
-qualifier (mutable, always-const, `shared`, or const-preserving when combining
-mutable flow-sensitive and const-preserving inputs):
+When the initializer's static type depends on flow-sensitive state and cannot
+be determined during the typecheck pass, `auto` falls back to an omitted
+place-set argument tracked in the flow-check pass as follows:
+
+-   **Permitted widenable positions:** Fallback applies only when every unknown
+    place-set slot sits in a top-level pointer, a local `ref` binding's own
+    outer place set, a built-in value aggregate, or a by-value closure capture.
+-   **Preserved static qualifier:** The fallback keeps the expression's
+    typecheck-pass static qualifier: mutable, always-const, `shared`, or
+    const-preserving (when combining mutable flow-sensitive and const-preserving
+    inputs).
+
+For example:
 
 ```carbon
 fn F[^A](p: ^A i32*) -> ^A i32*;
@@ -272,15 +281,18 @@ the developer writes an explicit static type instead.
 
 Terse `=>` functions (both named local functions and lambdas) follow the same
 two-pass split when inferring their return extended type
-([terse `=>` returns](places.md#terse--returns)): if a local `=>` function
-captures a flow-sensitive local pointer by value (such as `var p: i32* = &i; fn
-DerefP[p]() => *p;` or `let f: auto = fn [p] => *p;`), the capture allocates an
-independent flow-sensitive slot, the typecheck pass infers the non-safety core
-of `Core.ExtType` (`ref i32`), and the flow-check pass tracks the captured
-return place set (`^i`) flow-sensitively. By-`ref` captures (`[ref p]`,
-`[const ref p]`) of a local whose type carries an omitted place set are rejected
-in the typecheck pass (capturing a `let ref` binding whose referent type has no
-omitted place sets forwards only its outer `ref` place set).
+([terse `=>` returns](places.md#terse--returns)):
+
+-   **By-value captures:** Capturing a flow-sensitive local pointer by value
+    (such as `var p: i32* = &i; fn DerefP[p]() => *p;` or
+    `let f: auto = fn [p] => *p;`) allocates an independent flow-sensitive
+    slot. The typecheck pass infers the non-safety core of `Core.ExtType`
+    (`ref i32`), and the flow-check pass tracks the captured return place set
+    (`^i`) flow-sensitively.
+-   **By-`ref` captures:** The typecheck pass rejects capturing a local whose
+    type carries an omitted place set by `ref` (`[ref p]`, `[const ref p]`).
+    Capturing a `let ref` binding whose referent type has no omitted place sets
+    is allowed and forwards only its outer `ref` place set.
 
 > **Open question:** If overloading on optional safety components proves rare,
 > should `auto` deduce a flow-sensitive type instead? Alternatively, Carbon
