@@ -527,12 +527,15 @@ incorporated into
     top level (while `var` starts writable for omitted `const` mutability).
 -   `call(`...`)` facet types are explicitly listed as invariant so
     contravariant callback pointer parameters are never treated as covariant.
--   Making `const ref p: ^A i32*` and `const (`...`*)*` invariant causes the
-    flow-check pass to expand mutable flow-sensitive locals `var p: i32* = &a;`
-    on widening calls (and reject always-const expansion), closing Gap `#29`
-    for flow-sensitive locals as well as static pointers. Unannotated nullable
-    C++ `const T* const*` maps through invariant `Core.Optional` until opt-in
-    by-value class variance is designed.
+-   Making `const ref p: ^A i32*` and `const (`...`*)*` invariant closes Gap
+    `#29` for flow-sensitive locals as well as static pointers: direct unfrozen
+    `const ref p` expands mutable flow-sensitive locals `var p: i32* = &a;` on
+    widening calls (rejecting always-const expansion), while under the
+    `2026-12-28` Option A forward-flow freezing decision
+    ([#freezing-flow-sensitive-locals-while-aliased-forward-flow](#freezing-flow-sensitive-locals-while-aliased-forward-flow)),
+    passing `&p` to invariant `const (`...`*)*` freezes `p` at `^P_in` without
+    expanding it. Unannotated nullable C++ `const T* const*` maps through
+    invariant `Core.Optional` until opt-in by-value class variance is designed.
 
 ## Restricting local flow-sensitive omitted place sets to widenable positions
 
@@ -815,10 +818,11 @@ deduction and `<=` closure must enforce:
 ## Freezing flow-sensitive locals while aliased (forward flow)
 
 -   **Status:** decided _(`2026-12-13` freeze-while-aliased direction;
-    `2026-12-28` Option A forward flow; spec and test propagation pending)_
+    `2026-12-28` Option A forward flow)_
 -   **Units:** [safety_30](../units/safety_30_points-to_and_aliasing.md)
 -   **Related:**
     [#restricting-local-flow-sensitive-omitted-place-sets-to-widenable-positions](#restricting-local-flow-sensitive-omitted-place-sets-to-widenable-positions),
+    [alias_tracking.md#freezing-flow-sensitive-locals-while-aliased](../alias_tracking.md#freezing-flow-sensitive-locals-while-aliased),
     [alias_tracking.md#flow-check-pass](../alias_tracking.md#flow-check-pass),
     [alias_tracking.md#flow-sensitive-local-assignment-and-overwrite-contracts](../alias_tracking.md#flow-sensitive-local-assignment-and-overwrite-contracts)
 
@@ -899,27 +903,62 @@ invariants and rejected alternatives for spec and test propagation:
     sets behind `*`, causes non-local diagnostics on earlier `[[disjoint]]` or
     acyclicity checks, and turns single-direction Pass-2 dataflow into a
     whole-function constraint solver on `if (Cond()) { pp = &p2; }`.
--   **Five soundness invariants to verify during propagation:**
-    1.  _Entry check:_ Exact typecheck-pass static qualifier match
-        (mutable/const-preserving/always-const/`shared`) with `^S == ^P_in` on
-        invariant targets and `^P_in <= ^T` on covariant always-const outer
-        aliases (`var cp: const ^p (^(a, b) i32*)* = &p;`, keeping `p` frozen
-        at `^P_in` without widening).
-    2.  _Immediate freeze across all overlapping aliases of `^root.any`:_
-        Forbids strong updates, Pass-2 widening past `^S`, and assignments
-        outside `^S` while any overlapping live pointer, reference, value
-        borrow, or object (by last-use liveness, excluding `root` itself and a
-        call's single non-escaping `ref root` argument with no overlapping
-        sibling argument) exists.
-    3.  _Retain `^S` after unfreezing:_ Once every overlapping alias passes its
-        last use, `root` regains strong updates starting from `^S` (never
-        reverting to an earlier place set).
-    4.  _Exact match on a second mutable alias while frozen:_ Always-const
-        outer aliases remain covariant (`^S <= ^T`).
-    5.  _Subobjects and control-flow joins:_ Aliasing an enclosing local or
-        subobject freezes every reachable omitted slot; joining frozen `^S`
-        with unfrozen `^P` requires `^P <= ^S` and yields frozen `^S`, while
-        joining two frozen states requires `^S1 == ^S2`.
+-   **Five core invariants and Step 4 adversarial hardenings incorporated
+    during propagation (`2026-12-28`):**
+    1.  _Entry check and typecheck-pass `Q_local` exactness:_ Require exact
+        typecheck-pass static qualifier equality (`qual(slot) == qual(^T)` and
+        exact `shared`) and `^S == ^T` on invariant targets -- and require
+        exact qualifier equality across all non-`const` invariant arguments for
+        the same parameter or slot (both static arguments fixing `^F` and
+        flow-sensitive _unknown_ siblings recording `Q_local`, while variant
+        and `<=` contributors satisfy `qual <= Q_local`, preventing
+        `Pass1Return(&p_cp, ref pa)` and `Pass1Return(&p_cp, ref p)` from
+        minting mutable `^p_cp (^a i32*)*` or selecting mutable `impl`s for
+        always-const `pc`).
+        On covariant always-const outer aliases
+        (`var cp: const ^p (^(a, b) i32*)* = &p;`, `let const ref cr`), check
+        `qual(slot) <= qual(^T)` and `^S <= ^T` while keeping the slot frozen
+        at `^S = ^P_in` without widening. Widening `&p` to
+        `^p Core.CppCompat.VoidBase*` erases the inner slot while still
+        freezing at `^P_in`.
+    2.  _Per-slot freeze across all overlapping live handles:_ Cover recursive
+        omitted slots inside built-in value aggregates (with unformed pointer
+        slots starting at `^none` / `const ^none` / `shared ^none`) and
+        by-value closure captures, freezing `^slot` whenever any live handle
+        carries an overlapping place set (including transitive aliases such as
+        `ppp`, closure captures, containers, local-class captured fields
+        `^handle.any`, non-copying aggregate value borrows, pre-declared or
+        widened out-parameters such as `Stash`, and sibling argument
+        temporaries regardless of argument order), while excluding copying
+        values, by-value `[p]` captures, disjoint sibling fields, and unfrozen
+        direct expandable `ref` arguments.
+    3.  _Fixed-at-`^S` behavior while frozen (including `[[overwrites]]`,
+        unformed re-init, and `move`/`mix`/`var` transfers):_ Gate
+        `[[overwrites(self)]]` non-seeding and flow-sensitive place-set
+        replacement strictly on _unfrozen_ slots (blocking
+        `FrozenOverwriteBypassUAF` while still letting singleton
+        `[[overwrites(self)]]` clear `Invalidated`). Treat frozen slots as
+        fixed at `^S` for invariant `ref` calls, unformed direct-init /
+        `Core.AssignToUnformedWith` / `init(^p)`, and `move` / `mix` / `var`
+        call-site transfers (invalidating instead of rewriting or widening).
+    4.  _Unfreezing by full last-use liveness and retaining `^S`:_ Account for
+        loop back edges and full destruction validity
+        (`Core.DestroyPrimitive.TotalUsed`,
+        `Core.DynamicDestroyPrimitive.TotalUsed`, and invoked
+        `Core.IsUnformed.Used` on _maybe unformed_ / `Core.MaybeUnformed`
+        bindings, blocking `CustomIsUnformedUAF`). Keep `p` frozen across
+        `~p` / `move_from(^p)` while a live `Core.MaybeUnformed(T)*` or
+        `const ref Core.MaybeUnformed(T)` handle overlaps `^p` (blocking
+        `MaybeUnformedConstPtrPoisonUB`), and only allow strong updates on an
+        _unfrozen_ outer pointer (`pp = &q;`) to cease overlap. Retain `^S`
+        after unfreezing.
+    5.  _Control-flow joins and termination:_ Unfreeze branches whose aliases
+        died before joining; otherwise require `^P <= ^S` when joining frozen
+        `^S` with unfrozen `^P` (yielding frozen `^S`) and `^S1 == ^S2` when
+        joining two frozen states, guaranteeing finite-height loop termination.
+        Also updated `test_cases.md` Case 9c (`TieElem`) to form `&arr[0]`
+        inside `TieElem`'s body so `ArrayDescendantSelfCycle` continues testing
+        acyclicity rather than sibling-temporary freezing.
 -   **Additivity boundary for future Option B:** Option B stays strictly
     additive over Option A only if it widens strictly in invariant positions
     (never widening `p` on covariant always-const targets such as
