@@ -748,14 +748,22 @@ A.Next)` and union-free `<=` cycles such as `Loop2(ref p, ref p)`, static
     on multi-branch structures such as `TreeWalk` and typing mutual cycles
     cleanly.
 -   Widens unexpanded parameterized associated place-set cycles
-    `^p.`...`.(I(`...`).M)`... to `^p.any` unioned with `.any` of every
-    place-set argument occurring in `I`'s arguments (both direct place-set
-    arguments such as `Linked(^E)` and external place sets nested inside `I`'s
-    type arguments such as `LinkedWith(^E i32*)`, preserving path qualifiers
-    and falling back to `^p.any` when no member suffix or interface argument
-    applies), guaranteeing a finite-height lattice and strict termination in
-    both passes (with `P6a` using `^p.any` and interface-argument `.any`
-    unions, and `P9` refining concrete cycles to `^p.any.(as C_tail).M`).
+    `^p.`...`.(I(`...`).M)`... to `^p.any` unioned with `.any` of every direct
+    place-set argument of `I` (such as `Linked(^E)`) and every type-level
+    external and `unsafe owned` place set of every type argument of `I` --
+    covering concrete external arguments (such as `LinkedWith(^E i32*)`),
+    concrete `unsafe owned` place sets (including `Core.Rc` / `Core.Arc`
+    defaults, explicit `[abstract ^Q]`, and concrete wrapper types carrying
+    `unsafe owned` fields), and the type-level erased external and
+    `unsafe owned` place sets of every symbolic type parameter or unexpanded
+    associated type occurring in `I`'s type arguments (such as `U` in
+    `LinkedWith(U)` -- conservatively overlapping `^any` inside checked generic
+    bodies and substituting concrete `.any` sets at instantiation, preserving
+    path qualifiers and falling back to `^p.any` when no member suffix,
+    interface place-set argument, or type argument applies), guaranteeing a
+    finite-height lattice and strict termination in both passes (with `P6a`
+    using `^p.any` and interface-argument `.any` unions, and `P9` refining
+    concrete cycles to `^p.any.(as C_tail).M`).
 -   Defers compound parameter expressions (`ref q: ^(A, A.Next)`, `ref q:
     ^A.Next`) to check-only in the typecheck pass and verifies
     `local_ps <= eval(param_ps)` before flow-check pre-call expansion (rejecting

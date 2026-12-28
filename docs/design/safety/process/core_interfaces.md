@@ -884,11 +884,14 @@ Four additional standard `Core` interface groups live in `/docs/design/` and
     erased place-set, `const`, and `shared` qualifiers carried by
     `Core.ExtType`: `Core.ConvertsInto` and `Core.ConvertsFrom` enforce
     place-set containment (`<=`), mutability monotonicity, `^unsafe` exclusion
-    unless `maybe_unsafe`, and no `shared ^A ref T -> non-shared ^B val T`
-    conversion; `Core.ValSelf(I)` requires
-    `forall [^S const of Self] exttype(^S val Self) impls I`, `Core.RefSelf(I)`
-    requires `forall [^S of Self] exttype(^S ref Self) impls I`, and
-    `Core.VarSelf(I)` requires `exttype(var Self) impls I` (under uniform
+    unless `maybe_unsafe`, no `shared ^A ref T -> non-shared ^B val T`
+    conversion, and no `exttype(var T) -> exttype(^B val T)` conversion unless
+    `T` is statically known to have a copying value representation (where
+    `exttype(^B val T)` collapses to `exttype(val T)`); `Core.ValSelf(I)`
+    requires `forall [^S const of Self] exttype(^S val Self) impls I`,
+    `Core.RefSelf(I)` requires `forall [^S of Self] exttype(^S ref Self) impls
+    I` (checked at both mutable and always-const concrete polarities of `^S`),
+    and `Core.VarSelf(I)` requires `exttype(var Self) impls I` (under uniform
     `exttype(val T) == exttype(^none val T)` and non-defaulting
     `exttype(`...`)`; see
     [places.md](../places.md#place-set-argument-syntax)).
