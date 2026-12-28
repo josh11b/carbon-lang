@@ -24,7 +24,6 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 -   [43. Symmetric overlap in `invalidate` falsely self-invalidates `may_overlap owned` owners](#43-symmetric-overlap-in-invalidate-falsely-self-invalidates-may_overlap-owned-owners)
 -   [58. Safe `Core.Storage(T)` `init(ref storage)` causes sum-type overwrite type confusion and contradicts `Core.Destroy`](#58-safe-corestoraget-initref-storage-causes-sum-type-overwrite-type-confusion-and-contradicts-coredestroy)
 -   [60. Shallow `invalidate(^A)` subsuming `mix(^A)` causes nested single-owner use-after-free](#60-shallow-invalidatea-subsuming-mixa-causes-nested-single-owner-use-after-free)
--   [61. `var` parameter callee non-overlap lacks call-site ownership checks and contradicts multi-`Core.Rc` `var` parameters](#61-var-parameter-callee-non-overlap-lacks-call-site-ownership-checks-and-contradicts-multi-corerc-var-parameters)
 -   [63. `Core.AssignWith` restrictive `ref self`, 2-state initialization tracking, and unordered `invalidate` plus `move`](#63-coreassignwith-restrictive-ref-self-2-state-initialization-tracking-and-unordered-invalidate-plus-move)
 -   [73. Body verification for `mix` and `move` through temporaries is unspecified](#73-body-verification-for-mix-and-move-through-temporaries-is-unspecified)
 -   [76. Multi-alternative `choice` types need ownership, pattern-binding, and invalidation rules](#76-multi-alternative-choice-types-need-ownership-pattern-binding-and-invalidation-rules)
@@ -969,98 +968,6 @@ covering the owned descendants of every non-`^return` constituent of `^A`.
     aligning with Gap #33's deep subsumption rule for `move`. Related to
     Gaps #21, #32, and #33.
 
-## 61. `var` parameter callee non-overlap lacks call-site ownership checks and contradicts multi-`Core.Rc` `var` parameters
-
-**Affected docs:**
-[places.md](../../places.md#var-and-pointer-parameters),
-[alias_tracking.md](../../alias_tracking.md#overlap-and-default-aliasing),
-[multiple_ownership.md](../../multiple_ownership.md#how-multiple-ownership-differs-from-single-ownership),
-[rust_interop.md](../../rust_interop.md#future-work).
-
-[places.md](../../places.md#var-and-pointer-parameters) is internally
-contradictory and exposes three soundness and consistency conflicts:
-
-1.  **Self-contradictory `var` parameter aliasing:**
-    [places.md](../../places.md#var-and-pointer-parameters) declares that `^x`
-    on a `var` parameter names a fresh local allocation disjoint from all other
-    parameter place sets, yet also puts `^x` in `^default` for parameters (where
-    everything may overlap per
-    [alias_tracking.md](../../alias_tracking.md#overlap-and-default-aliasing)).
-
-2.  **Missing call-site ownership overlap check causes heap UAF:** Because
-    `~b` preserves `disjoint owned` storage (`^b.Elt`) and call sites check no
-    overlap on `^b.owned.any`, a callee assuming `^x` is deeply disjoint from
-    `p` frees `*p` without invalidating `p`:
-
-    ```carbon
-    fn TakeAndRead(var x: Core.Box(i32), p: i32*) -> i32 {
-      x = .Make(2);  // Callee assumes `^x.Elt` is disjoint from `^*p`.
-      return *p;     // Zero-`unsafe` heap use-after-free!
-    }
-
-    fn CallTakeAndRead() {
-      var b: Core.Box(i32) = .Make(1);
-      var p: i32* = &b.Ref();
-      TakeAndRead(~b, p);
-    }
-    ```
-
-    The same boundary check is missing for Rust owned by-value FFI parameters
-    (`Box<T>`, `Vec<T>`, deferred in
-    [rust_interop.md](../../rust_interop.md#future-work)), which carry LLVM
-    `noalias`.
-
-3.  **Deep non-overlap contradicts multiple-ownership `var` parameters:**
-    `fn F(var r1: Core.Rc(i32), var r2: Core.Rc(i32))` and
-    `fn F(c: C, var p: Core.Rc(C))`
-    ([multiple_ownership.md](../../multiple_ownership.md#how-multiple-ownership-differs-from-single-ownership))
-    share `^DefaultRcPlaceSet` across `var` parameters, which deep non-overlap
-    would reject.
-
-**What to resolve:** Define whether `var` parameters default to shallow or deep
-non-overlap, specify call-site overlap checking for transferred owned storage,
-and define owned by-value transfer at the Rust FFI boundary.
-
-**Possible solution(s) [Clear direction with open choices]:**
-
--   **Why a single-owner-only call-site check fails:** Checking `^arg.owned.any`
-    only for single owners while excluding `unsafe owned` multi-owners breaks in
-    four cases:
-    1.  _Checked generics:_
-        `fn GenericDrop[T: Core.Deref & Core.Destroy](var x: T, var y: T)`
-        cannot know inside the generic body whether `T` is `Core.Box` or
-        `Core.Rc`; assuming `^x.owned` disjoint from `^y.owned` while exempting
-        `Core.Rc` at the call site causes zero-`unsafe` UAF on
-        `GenericDrop(r, r)`.
-    2.  _Nested `Core.Box(Core.Rc(i32)):`_ Both single-owner arguments reach
-        `^DefaultRcPlaceSet` inside `^b.owned.any`, falsely rejecting
-        `F(~b1, ~b2)`.
-    3.  _`DropAndRead(var r: Core.Rc(i32), p: i32*)`:_ Under Gap #41(1),
-        `^DefaultRcPlaceSet` does not overlap `^default`, so exempting
-        `unsafe owned` still allows UAF on `DropAndRead(~rc, &*rc)`.
-    4.  _Non-`~arg` arguments:_ `b.PushBack(b.PopBack())` transfers ownership
-        from `^b.Elts.owned` without a `~arg` variable (overlapping
-        `^b.Elts.owned`), whereas deep-copying `F(b, &b.Ref())` allocates fresh
-        storage and must not conflict.
--   **Make `var x` shallowly disjoint by default with opt-in `^ var x`:** Align
-    `var x` with Carbon's default-may-alias model: the fresh stack slot `^x`
-    and inline subobjects (`x`'s fields and `may_overlap owned`) are disjoint
-    from other parameters, while `^x.disjoint_owned` and `x`'s erased external
-    place sets belong to `^default` and may alias other parameters (fixing
-    `TakeAndRead`,
-    `GenericDrop`, `Core.Rc`, and `b.PushBack(b.PopBack())`). Provide opt-in
-    `^ var x` when a callee requires deep non-overlap of transferred owned
-    storage (checking transferred-ownership initializers such as `~b` and
-    `b.PopBack()`, not deep copies).
--   **Enforce deep non-overlap at the Rust owned-by-value FFI boundary:** For
-    Rust by-value owning types (`Box<T>`, `Vec<T>`), enforce deep non-overlap
-    against all other parameters and globals/thread-locals (Gap #11) and emit
-    caller `invalidate(^arg.owned.any)` unless returned with `move`.
--   **Open choices:** Shallow-by-default versus single-owner-deep-by-default
-    ergonomics, and transferred-owned-set extraction rules for arbitrary
-    initializing expressions. Related to Gaps #10, #11, #16, #17, #21, #36,
-    and #41(1).
-
 ## 63. `Core.AssignWith` restrictive `ref self`, 2-state initialization tracking, and unordered `invalidate` plus `move`
 
 **Affected docs and decisions:**
@@ -1159,8 +1066,11 @@ resolved).
     `^S.disjoint_owned.any` and every `mix` set's `^M.any`** (closing both
     aliased `ReplaceRef(ref b, ref b)` and nested-owner
     `invalidate(^a.Elt.Elt.any) move(^b, ^a)` UAFs) while permitting `^I` to
-    overlap `move` destination `^D` (satisfied automatically when `other` is a
-    fresh `var` parameter).
+    overlap `move` destination `^D` (under Gap #61 Option 1's shallow default
+    `var`, `Core.Box.AssignWithPrimitive`'s `var other: Self` needs shallow
+    `[[disjoint(^self.Elt, ^other.Elt)]]` paired with Gap #17 rather than deep
+    `^ var other`, so `Core.Box(Core.Rc(i32))` assignment continues to allow
+    shared `^DefaultRcPlaceSet`).
 -   **Open choices:** Handling `maybe unformed` assignment (built-in `=` versus
     `Core.AssignWith` overloading, aligned with PR #7640). Related to Gaps #5,
     #18, #21, #22, #24, #28, #32, #36, and #37.

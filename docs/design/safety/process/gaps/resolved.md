@@ -14,6 +14,7 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 -   [28. Pointer parameters naming an enclosing const-preserving class parameter](#28-pointer-parameters-naming-an-enclosing-const-preserving-class-parameter)
 -   [29. Const-preserving parameters break covariant `const ref` and `const (`...`*)*` parameters](#29-const-preserving-parameters-break-covariant-const-ref-and-const--parameters)
 -   [52. Flow-sensitive omitted inner place sets behind pointers, views, and `Core.Rc` violate invariance](#52-flow-sensitive-omitted-inner-place-sets-behind-pointers-views-and-corerc-violate-invariance)
+-   [61. `var` parameter callee non-overlap lacks call-site ownership checks and contradicts multi-`Core.Rc` `var` parameters](#61-var-parameter-callee-non-overlap-lacks-call-site-ownership-checks-and-contradicts-multi-corerc-var-parameters)
 -   [64. `[[ignores(^A)]]` permits laundering invalidated pointers and lacks conditional container-destructor propagation](#64-ignoresa-permits-laundering-invalidated-pointers-and-lacks-conditional-container-destructor-propagation)
 -   [67. Place-set mutability, const-preserving C++ reverse interop, and parameter `^any` contradictions](#67-place-set-mutability-const-preserving-c-reverse-interop-and-parameter-any-contradictions)
 -   [68. Uninitialized non-local `var` declarations fall back to `Core.UnformedInit`](#68-uninitialized-non-local-var-declarations-fall-back-to-coreunformedinit)
@@ -293,6 +294,64 @@ direction (`T2.261`) and extended it uniformly across Layer 1 (`P1`-`P6b`):
     `owned` declarations with `disjoint owned` widening-move invalidation
     (`BoxMoveHeapUaf`) and `base`/`abstract`/`dyn` soundness guards
     (`BaseClassVarianceUaf`).
+
+## 61. `var` parameter callee non-overlap lacks call-site ownership checks and contradicts multi-`Core.Rc` `var` parameters
+
+**Status:** Resolved (`2026-12-28` -- Option 1: shallow `var x` default with
+opt-in `^ var x`, flagged to revisit in proposal `P2`) -- recorded in
+[places.md](../../places.md#var-and-pointer-parameters),
+[places.md](../../places.md#disjoint--and-overlapping-any-in-parameters),
+[alias_tracking.md](../../alias_tracking.md#call-site-initialization-and-ownership-transfer-for-var-parameters),
+[multiple_ownership.md](../../multiple_ownership.md#how-multiple-ownership-differs-from-single-ownership),
+[rust_interop.md](../../rust_interop.md#owned-by-value-parameters),
+[decisions/places_and_place_sets.md](../../decisions/places_and_place_sets.md#var-parameter-aliasing-default-shallow-var-with-opt-in--var),
+[decisions/alias_tracking.md](../../decisions/alias_tracking.md#deep-versus-shallow-disjoint-rules-for-place-set-parameters-and-explicit-annotations),
+and
+[test_cases.md](../../test_cases.md#34-shallow-var-parameter-default-opt-in--var-call-site-ownership-transfer-and-rust-owned-by-value-ffi).
+
+**Affected docs:**
+[places.md](../../places.md#var-and-pointer-parameters),
+[alias_tracking.md](../../alias_tracking.md#overlap-and-default-aliasing),
+[multiple_ownership.md](../../multiple_ownership.md#how-multiple-ownership-differs-from-single-ownership),
+[rust_interop.md](../../rust_interop.md#owned-by-value-parameters).
+
+**Resolution (`2026-12-28`):** Adopted Option 1 (`josh11b`):
+
+-   **Shallow `var x` default with opt-in `^ var x`:** Unannotated `var x: T`
+    is shallowly disjoint (`^x` and all inline subobjects -- fields, tuple
+    elements, `Core.Array.Elts`, `extend base:`, and inline `may_overlap owned`
+    layers before any `disjoint owned` hop -- cannot overlap other parameters),
+    while transitively reachable `disjoint owned` storage (excluding explicitly
+    named `[abstract ^Q]`, with `shared` `Core.Arc` `^Q` following `shared`
+    overlap) and erased external place sets belong to `^default` (keeping
+    mutable places in `^x.any` disjoint from immutably borrowed value
+    parameters). Bare `^` on single `var` parameter bindings
+    (`[^] var (<id> | _ | self)[: <type>]`, canonical `unused ^ var x: T`,
+    contravariant on `call(`...`)` / `impl` / `override`, excluded from
+    `exttype(var T)` and non-parameter `var` patterns) opts into deep
+    non-overlap (`^x.any` disjoint from all other parameters except `^any`).
+    Updated `ListNode.InsertAfter` in `places.md` to `^ var n: box(ListNode)`
+    and reconciled Gap `#63`'s `AssignWithPrimitive` note.
+-   **Call-site `^x_tmp` transferred-ownership checking:** Evaluating a `var`
+    argument initializes a fresh call-local temporary `^x_tmp` before call-entry
+    checks. `move` and `mix` apply across all live bindings and all
+    already-evaluated earlier argument temporaries of the enclosing call,
+    transferring nested `disjoint owned` across inline subobjects, replacing a
+    flow-sensitive constituent only on a proven singleton containment
+    (`^p <= ^src`, widening otherwise), and invalidating non-covering fixed
+    handles (including non-pointer wrappers). Symbolic-`T` erased external and
+    `unsafe owned` place sets are inherited from producing call return
+    specifications and retained on local variables across their lifetime.
+    Implied `var` return destruction invalidates `^x_tmp` and unmoved
+    single-owned storage while excluding erased external sets and leaving
+    external-owner `Core.DestroyPrimitive` / `Core.Rc` teardown explicit.
+-   **Rust owned by-value FFI:** Mapped Rust owned by-value parameters
+    (`Box<T>`, `Vec<T>`, `String`, structs transitively owning heap
+    allocations) to `^ var x: T` with `shared`-globals exclusion and implied
+    `var` return destruction (omitting `move(^x, ^return)` unless Tree Borrows
+    provenance preservation is separately established under Gaps `#10`/`#13`;
+    relocation and callback contracts remain tracked in Gaps `#11`, `#12`, and
+    `#47`).
 
 ## 64. `[[ignores(^A)]]` permits laundering invalidated pointers and lacks conditional container-destructor propagation
 
