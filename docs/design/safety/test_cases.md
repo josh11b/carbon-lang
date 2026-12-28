@@ -96,6 +96,11 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
         -   [Case 34b: Call-site `^x_tmp` transfer, reverse argument order, nested inline/`disjoint owned`, non-singleton `move`, `mix`, branches, and `ForwardBox`](#case-34b-call-site-x_tmp-transfer-reverse-argument-order-nested-inlinedisjoint-owned-non-singleton-move-mix-branches-and-forwardbox)
         -   [Case 34c: Symbolic-`T` retention, scoped implied return destruction, `Core.Rc`, and `Core.Buf.PushBack`](#case-34c-symbolic-t-retention-scoped-implied-return-destruction-corerc-and-corebufpushback)
         -   [Case 34d: Rust owned by-value FFI (`^ var`)](#case-34d-rust-owned-by-value-ffi--var)
+-   [Freezing flow-sensitive locals while aliased](#freezing-flow-sensitive-locals-while-aliased)
+    -   [35. Freezing flow-sensitive locals while aliased (forward flow)](#35-freezing-flow-sensitive-locals-while-aliased-forward-flow)
+        -   [Case 35a: Forward-flow freezing, pre-widening, no narrowing while frozen, retain-`^S`, always-const covariance, and `VoidBase*`](#case-35a-forward-flow-freezing-pre-widening-no-narrowing-while-frozen-retain-s-always-const-covariance-and-voidbase)
+        -   [Case 35b: Sibling temporaries, `Stash` out-parameters, recursive aggregates and arrays, transitive/closure/local-class aliases, and destruction liveness](#case-35b-sibling-temporaries-stash-out-parameters-recursive-aggregates-and-arrays-transitiveclosurelocal-class-aliases-and-destruction-liveness)
+        -   [Case 35c: Frozen `[[overwrites]]`, `~p` / `Core.MaybeUnformed` aliases, typecheck `Q_local` exactness, `mix` while frozen, and control-flow joins/loops](#case-35c-frozen-overwrites-p--coremaybeunformed-aliases-typecheck-q_local-exactness-mix-while-frozen-and-control-flow-joinsloops)
 
 <!-- tocstop -->
 
@@ -834,18 +839,18 @@ fn ArrayContainerSelfCycle() {
   TieArr(ref arr);
 }
 
-fn TieElem[^B](ref arr: array(^B Core.CppCompat.VoidBase*, 2),
-               p: ^B Core.CppCompat.VoidBase*)
-    [[may_overlap(^arr, ^B)]] {
-  arr[0] = p;
+fn TieElem[^B mutable](ref arr: array(^B Core.CppCompat.VoidBase*, 2))
+    [[^arr.Elts <= ^B]] {
+  arr[0] = &arr[0];
 }
 
 fn ArrayDescendantSelfCycle() {
   var dummy: i32 = 0;
   var arr: array(Core.CppCompat.VoidBase*, 2) = (&dummy, &dummy);
-  // ❌ Error: `&arr[0]` has place set `^arr.Elts`; expanding `arr`'s element
-  // place set to `^arr.Elts` creates self-cycle `arr.Elts -> arr.Elts`.
-  TieElem(ref arr, &arr[0]);
+  // ❌ Error: expanding `arr`'s element place set to `^arr.Elts` through
+  // `[[^arr.Elts <= ^B]]` creates self-cycle `arr.Elts -> arr.Elts` (without
+  // taking a sibling `&arr[0]` alias at the call site).
+  TieElem(ref arr);
 }
 ```
 
@@ -6233,3 +6238,499 @@ and constructors, scoped implied `var` return destruction (`TakeTrivial`,
 `[abstract ^Q]` isolation, and unannotated `Core.Buf.PushBack`. Case 34d
 verifies Rust owned by-value FFI mapping to `^ var` across both argument orders
 and invalidating pre-existing pointers across Rust passthrough calls.
+
+## Freezing flow-sensitive locals while aliased
+
+### 35. Freezing flow-sensitive locals while aliased (forward flow)
+
+**Decisions and affected docs:**
+[decisions/alias_tracking.md](decisions/alias_tracking.md#freezing-flow-sensitive-locals-while-aliased-forward-flow),
+[alias_tracking.md](alias_tracking.md#freezing-flow-sensitive-locals-while-aliased),
+[alias_tracking.md](alias_tracking.md#flow-check-pass),
+[alias_tracking.md](alias_tracking.md#flow-sensitive-local-assignment-and-overwrite-contracts),
+[temporal_safety.md](temporal_safety.md#operations-on-objects-with-invalidated-pointers),
+[single_ownership.md](single_ownership.md#ownership-transfer-mix-and-move),
+[initialization.md](initialization.md#initialization-and-move-from-effects).
+
+#### Case 35a: Forward-flow freezing, pre-widening, no narrowing while frozen, retain-`^S`, always-const covariance, and `VoidBase*`
+
+Taking an alias to a flow-sensitive local freezes each overlapping omitted slot
+at its current forward-flow place set `^S = ^P_in` until every overlapping
+handle passes its last use. While frozen, the slot forbids strong updates,
+narrowing, flow-check widening, and assignments outside `^S`, and retains `^S`
+after unfreezing. Always-const outer aliases widen covariantly (`^S <= ^T`)
+while keeping the slot frozen at `^S`:
+
+```carbon
+fn Assign[^X](y: ^X i32*, ref z: ^X i32*) { z = y; }
+fn OutPtr[^P mutable, ^A](pp: ^P (^A i32*)*, q: ^A i32*) { *pp = q; }
+fn ReadConstPtrPtr[^P const, ^A](pp: ^P (^A i32*)*, q: ^A i32*) -> i32 {
+  return **pp + *q;
+}
+fn WidenPtr[^A](p: const (^A i32*)*, _: ^A i32*) -> ^*p (^A i32*)* { return p; }
+
+fn TestFreezeCoreOk(ref a: i32, ref b: i32) {
+  var p: i32* = &a;
+
+  // ✅ Always-const outer aliases (`const ^p *` and `let const ref`) widen
+  // covariantly (`^a <= ^(a, b)` and `^a <= const ^(a, b)`) while keeping `p`
+  // frozen at `^a`.
+  var cp: const ^p (^(a, b) i32*)* = &p;
+  var cp2: const ^p (const ^(a, b) i32*)* = &p;
+  let const ref cr: ^(a, b) i32* = p;
+  // ✅ Second mutable alias matching exact `^a` alongside `cp` is allowed.
+  var pp_exact: ^p (^a i32*)* = &p;
+  p = &a;          // ✅ Within frozen `^a`.
+  *pp_exact = &a;  // ✅ Last use of `pp_exact`.
+  Core.Print(**cp + **cp2 + *cr);  // Last use of `cp`, `cp2`, `cr`; `p` unfreezes at `^a`.
+
+  // ✅ Covariant always-const call does not expand `p`; temporary `&p` dies on return.
+  if (true) {
+    var local_b: i32 = 2;
+    Core.Print(ReadConstPtrPtr(&p, &local_b));
+  }
+  Core.Print(*p);  // ✅ `p` stayed `^a`.
+
+  // ✅ Explicit pre-widening before invariant alias and `OutPtr`.
+  p = p as ^(a, b) i32*;
+  var pp: ^p (^(a, b) i32*)* = &p;
+  p = &a;            // ✅ Within frozen `^(a, b)`; does not narrow `p`.
+  Assign(&a, ref p); // ✅ Within frozen `^(a, b)`.
+  OutPtr(pp, &b);    // Last use of `pp`; `p` unfreezes, retaining `^(a, b)`.
+
+  // ✅ Strong update regains precision after unfreezing.
+  p = &a;
+  var pa: ^a i32* = p;
+  Core.Print(*pa);
+
+  // ✅ `OutPtr(&p, &a)` matches `^a` directly under forward flow.
+  OutPtr(&p, &a);
+  // ✅ Direct unfrozen `p` strong update after non-escaping `OutPtr` returns.
+  p = &b;
+  Core.Print(*p);
+
+  // ✅ `VoidBase*` erases inner slot while freezing `p` at `^b`; after last
+  // use, `p` unfreezes and can strong-update again.
+  var vp: ^p Core.CppCompat.VoidBase* = &p;
+  let _: ^p Core.CppCompat.VoidBase* = vp;  // Last use of `vp`.
+  p = &a;
+  Core.Print(*p);
+}
+
+fn TestForwardUafError() {
+  var a: i32 = 1;
+  var p: i32* = &a;
+  var pp: ^p (^a i32*)* = &p;
+  if (true) {
+    var b: i32 = 2;
+    // ❌ Error (flow-check pass): `p` is frozen at `^a` while `pp` is live.
+    p = &b;
+  }
+  Core.Print(**pp);
+}
+
+fn TestRetainAfterUnfreezeError(ref a: i32, ref b: i32) {
+  var p: i32* = &a;
+  p = p as ^(a, b) i32*;
+  var pp: ^p (^(a, b) i32*)* = &p;
+  *pp = &b;  // Last use of `pp`; `p` unfreezes, retaining `^(a, b)`.
+  // ❌ Error (flow-check pass): `p` retained `^(a, b)` and did not revert to `^a`.
+  var pa: ^a i32* = p;
+  Core.Print(*pa);
+}
+
+fn TestNoNarrowingWhileFrozenError(ref a: i32, ref b: i32) {
+  var p: i32* = &a;
+  p = p as ^(a, b) i32*;
+  var pp: ^p (^(a, b) i32*)* = &p;
+  p = &a;  // ✅ Within `^(a, b)`, but keeps `p` frozen at `^(a, b)`.
+  // ❌ Error (flow-check pass): `p` did not narrow to `^a` while frozen.
+  var pa: ^a i32* = p;
+  *pp = &b;
+  Core.Print(*pa);
+}
+
+fn TestWidenWhileFrozenError(ref a: i32, ref b: i32) {
+  var p: i32* = &a;
+  var pp: ^p (^a i32*)* = &p;
+  // ❌ Error (flow-check pass): `p` is frozen at `^a`, blocking `Assign` widening.
+  Assign(&b, ref p);
+  Core.Print(**pp);
+}
+
+fn TestOptionARejectionsAndAlwaysConstFreezeErrors(ref a: i32, ref b: i32) {
+  var p1: i32* = &a;
+  // ❌ Error (flow-check pass): Option A freezes `p1` at `^a`, not `^(a, b)`.
+  var bad_pp: ^p1 (^(a, b) i32*)* = &p1;
+  Core.Print(**bad_pp);
+
+  var p2: i32* = &a;
+  // ❌ Error (flow-check pass): Option A does not widen `p2` from `&p2` call deduction.
+  OutPtr(&p2, &b);
+
+  var p3: i32* = &a;
+  // ❌ Error (flow-check pass): `&p3` to invariant `const (...*)*` freezes at `^a`
+  // instead of expanding `p3`.
+  WidenPtr(&p3, &b);
+
+  var p4: i32* = &a;
+  var cp: const ^p4 (^(a, b) i32*)* = &p4;
+  // ❌ Error (flow-check pass): `cp` keeps `p4` frozen at `^a` (not `^(a, b)`).
+  p4 = &b;
+  Core.Print(**cp);
+
+  var p5: i32* = &a;
+  var cp5: const ^p5 (^(a, b) i32*)* = &p5;
+  // ❌ Error (flow-check pass): second mutable alias must match frozen `^a` exactly.
+  var bad_wide: ^p5 (^(a, b) i32*)* = &p5;
+  Core.Print(**cp5 + **bad_wide);
+
+  var p6: i32* = &a;
+  let const ref cr: ^(a, b) i32* = p6;
+  // ❌ Error (flow-check pass): `let const ref` keeps `p6` frozen at `^a`.
+  p6 = &b;
+  Core.Print(*cr);
+
+  var p7: i32* = &a;
+  var vp: ^p7 Core.CppCompat.VoidBase* = &p7;
+  // ❌ Error (flow-check pass): live `VoidBase*` alias keeps `p7` frozen at `^a`.
+  p7 = &b;
+  let _: ^p7 Core.CppCompat.VoidBase* = vp;
+}
+```
+
+#### Case 35b: Sibling temporaries, `Stash` out-parameters, recursive aggregates and arrays, transitive/closure/local-class aliases, and destruction liveness
+
+Any live handle carrying an overlapping place set -- including sibling argument
+temporaries in any order, out-parameters widened by `[[^x <= ^P]]`, recursive
+built-in aggregate or array aliases, transitive aliases (`ppp`, closure
+captures, local-class captured fields), and bindings whose destruction validity
+(`Core.DestroyPrimitive.TotalUsed` or `Core.IsUnformed.Used`) overlaps `^slot`
+-- keeps the slot frozen:
+
+```carbon
+fn IdRef[^A](ref x: ^A i32*) -> ^x ref ^A i32* { return x; }
+fn Stash[^P mutable, ^A](ref x: ^A i32*, ref out: ^P (^A i32*)*) [[^x <= ^P]] {
+  out = &x;
+}
+fn SneakyCall[^P, ^X, ^Y](pp: ^P (^X i32*)*, ref q: ^Y i32*, y: ^Y i32*)
+    [[may_overlap(^P, ^q), may_overlap(^X, ^Y)]] -> ^X i32* {
+  q = y;
+  return *pp;
+}
+fn SneakyCallRev[^P, ^X, ^Y](ref q: ^Y i32*, y: ^Y i32*, pp: ^P (^X i32*)*)
+    [[may_overlap(^P, ^q), may_overlap(^X, ^Y)]] -> ^X i32* {
+  q = y;
+  return *pp;
+}
+fn AliasRefs[^X, ^Y](ref r1: ^X i32*, ref r2: ^Y i32*, y: ^Y i32*)
+    [[may_overlap(^r1, ^r2), may_overlap(^X, ^Y)]] -> ^X i32* {
+  r2 = y;
+  return r1;
+}
+fn ArrAsSlice[T: type, N: Core.IntLiteral](const ref a: array(T, N))
+    -> Core.Slice(^a.Elts T);
+
+class Reader(^P, ^A) {
+  var pp: ^P (^A i32*)*;
+  impl as Core.DestroyPrimitive {
+    fn Op(ref self) { Core.Print(**self.pp); }
+  }
+}
+
+class CustomSentinel(^P, ^A) {
+  private var pp: ^P (^A i32*)*;
+  fn Make(pp: ^P (^A i32*)*) -> Self { return {.pp = pp}; }
+  final unsafe impl as Core.IsUnformed;
+  final unsafe impl as Core.UnformedInvalid {
+    where StructT = {.pp: Core.MaybeUnformed(^P (^A i32*)*)};
+    where Value = {.pp = (^P (^A i32*)*).impl(Core.UnformedInit.Op)()};
+  }
+  impl as Core.DestroyPrimitive {
+    where ^Used = ^none;
+    fn Op(ref self) {}
+  }
+  final unsafe impl as Core.IsUnformed {
+    where ^Used = ^(P, A);
+    fn Op(self: Core.MaybeUnformed(Self)) -> bool [[uses(self, ^Used)]] {
+      return self.pp.((^P (^A i32*)*).impl(Core.IsUnformed.Op))();
+    }
+  }
+}
+
+fn TestAggregatesAndUnfreezeOk(ref a: i32, ref b: i32) {
+  // ✅ Disjoint sibling field alias does not freeze `s.p`.
+  var s: {.p: i32*, .other: i32} = {.p = &a, .other = 0};
+  var q_other: ^s.other i32* = &s.other;
+  s.p = &b;
+  Core.Print(*q_other + *s.p);
+
+  // ✅ Recursive array-of-struct slot: `&arr[0].p` freezes only `^arr.Elts.p`,
+  // leaving `^arr.Elts.q` unfrozen.
+  var arr: array({.p: i32*, .q: i32*}, 2) = (
+      {.p = &a, .q = &a}, {.p = &a, .q = &a});
+  var ep: ^arr.Elts.p (^a i32*)* = &arr[0].p;
+  arr[1].q = &b;
+  Core.Print(**ep + *arr[1].q);
+
+  // ✅ Strong-updating an unfrozen flow-sensitive outer pointer `pp` to a
+  // disjoint place `&qa` unfreezes `p`.
+  var p: i32* = &a;
+  var qa: ^a i32* = &a;
+  var pp: (^a i32*)* = &p;  // `p` frozen at `^a`.
+  pp = &qa;                 // `pp` now holds `^qa` (disjoint from `^p`).
+  p = &b;                   // ✅ `p` unfroze.
+  Core.Print(**pp + *p);
+}
+
+fn TestSiblingAndOutParamErrors(ref a: i32, ref b: i32) {
+  var p1: i32* = &a;
+  // ❌ Error (flow-check pass): sibling `&p1` freezes `p1` at `^a` for the call.
+  let _: auto = SneakyCall(&p1, ref p1, &b);
+
+  var p2: i32* = &a;
+  // ❌ Error (flow-check pass): reverse argument order still freezes `p2` at `^a`.
+  let _: auto = SneakyCallRev(ref p2, &b, &p2);
+
+  var p3: i32* = &a;
+  // ❌ Error (flow-check pass): `IdRef(ref p3)` temporary freezes `p3` at `^a`.
+  let _: auto = AliasRefs(ref IdRef(ref p3), ref p3, &b);
+
+  var p4: i32* = &a;
+  var qa: ^a i32* = &a;
+  var out: (^a i32*)* = &qa;
+  Stash(ref p4, ref out);  // Widens `out` to `^(p4, qa)`, freezing `p4` at `^a`.
+  // ❌ Error (flow-check pass): live `out` overlaps `^p4`.
+  p4 = &b;
+  Core.Print(**out);
+}
+
+fn TestAggregateAndArrayFreezeErrors(ref a: i32, ref b: i32) {
+  var s: {.p: i32*, .other: i32} = {.p = &a, .other = 0};
+  var sp: ^s {.p: ^a i32*, .other: i32}* = &s;
+  // ❌ Error (flow-check pass): `&s` overlaps `^s.p`, freezing `s.p` at `^a`.
+  s.p = &b;
+  Core.Print(*sp->p);
+
+  var arr: array(i32*, 2) = (&a, &a);
+  let sl: Core.Slice(^arr.Elts (^a i32*)) = ArrAsSlice(ref arr);
+  // ❌ Error (flow-check pass): `sl` overlaps `^arr.Elts`, freezing element slot at `^a`.
+  arr[1] = &b;
+  Core.Print(**sl.Ref(0));
+}
+
+fn TestTransitiveAndDestructionLivenessErrors(cond: bool, ref a: i32, ref b: i32) {
+  // ❌ Error (flow-check pass): transitive `ppp` carries `^p1` even after `pp1`'s last use.
+  var p1: i32* = &a;
+  var pp1: ^p1 (^a i32*)* = &p1;
+  var ppp1: ^pp1 (^p1 (^a i32*)*)* = &pp1;
+  p1 = &b;
+  Core.Print(***ppp1);
+
+  // ❌ Error (flow-check pass): closure capturing `pp2` carries `^p2`.
+  var p2: i32* = &a;
+  var pp2: ^p2 (^a i32*)* = &p2;
+  let f: auto = fn [pp2] => **pp2;
+  p2 = &b;
+  Core.Print(f());
+
+  // ❌ Error (flow-check pass): zero-parameter local class captures `^p3` in `^task.any`.
+  var p3: i32* = &a;
+  class AliasTask {
+    var pp: ^p3 (^a i32*)*;
+    fn Read(self) -> i32 { return **self.pp; }
+  }
+  var task: AliasTask = {.pp = &p3};
+  p3 = &b;
+  Core.Print(task.Read());
+
+  // ❌ Error (flow-check pass): `Reader` custom destructor `TotalUsed` keeps `p4`
+  // frozen until scope exit even with no later explicit use of `r`.
+  var p4: i32* = &a;
+  var r: Reader(^p4, ^a) = {.pp = &p4};
+  p4 = &b;
+
+  // ❌ Error (flow-check pass): maybe-unformed `CustomSentinel` runs
+  // `Core.IsUnformed.Op` at scope exit (`IsUnformed.Used = ^(p5, a)`), keeping
+  // `p5` frozen even though `DestroyPrimitive.TotalUsed = ^none`.
+  var p5: i32* = &a;
+  var g: CustomSentinel(^p5, ^a);
+  if (cond) {
+    g = CustomSentinel(^p5, ^a).Make(&p5);
+  }
+  p5 = &b;
+
+  // ❌ Error (flow-check pass): `pp6` itself is frozen by `vp6` (`VoidBase*`
+  // erases `^(p6, qa)` from `vp6` to isolate frozen `pp6` non-narrowing), so
+  // `pp6 = &qa` does not narrow `pp6` or unfreeze `p6`.
+  var p6: i32* = &a;
+  var qa: ^a i32* = &a;
+  var pp6: (^a i32*)* = &p6;
+  pp6 = pp6 as ^(p6, qa) (^a i32*)*;
+  var vp6: ^pp6 Core.CppCompat.VoidBase* = &pp6;
+  pp6 = &qa;
+  p6 = &b;
+  let _: ^pp6 Core.CppCompat.VoidBase* = vp6;
+  Core.Print(**pp6);
+}
+```
+
+#### Case 35c: Frozen `[[overwrites]]`, `~p` / `Core.MaybeUnformed` aliases, typecheck `Q_local` exactness, `mix` while frozen, and control-flow joins/loops
+
+Frozen slots disable `[[overwrites]]` non-seeding and replacement, remain
+frozen across `~p` while `Core.MaybeUnformed` handles stay live, require exact
+typecheck-pass `qual(^F) == Q_local` on invariant static fixes, behave as fixed
+handles under `mix`/`move`, and obey freeze-join and loop back-edge rules:
+
+```carbon
+fn OverwriteAndReturnAlias[^A](ref dst: ^A i32*, src: ^A i32*)
+    [[overwrites(dst)]] -> ^dst ref ^A i32* {
+  dst = src;
+  return dst;
+}
+fn Pass1Return[^P, ^A](pp: ^P (^A i32*)*, ref anchor: ^A i32*) -> ^P (^A i32*)* {
+  return pp;
+}
+fn PairPtr[^A](p: ^A i32*, q: ^A i32*) -> ^A i32* { return p; }
+fn SwapBoxes(^ ref b1: box(i32), ref b2: box(i32)) mix(^(b1, b2).Elt);
+fn Cond() -> bool;
+
+fn TestFreezeJoinsOk(cond: bool, ref a: i32, ref b: i32) {
+  // ✅ Joining frozen `^(a, b)` with unfrozen `^b` succeeds (`^b <= ^(a, b)`)
+  // and yields frozen `^(a, b)`.
+  var p: i32* = &a;
+  var qab: ^(a, b) i32* = &a;
+  var pp: (^(a, b) i32*)* = &qab;
+  if (cond) {
+    p = p as ^(a, b) i32*;
+    pp = &p;
+  } else {
+    p = &b;
+  }
+  Core.Print(**pp + *p);  // Last use of `pp`; `p` unfreezes at `^(a, b)`.
+  p = &a;                 // ✅ Strong update allowed after unfreezing.
+  Core.Print(*p);
+}
+
+fn TestFrozenOverwriteBypassError() {
+  var a: i32 = 1;
+  var p: i32* = &a;
+  if (true) {
+    var b: i32 = 2;
+    p = p as ^(a, b) i32*;
+    var pp: ^p (^(a, b) i32*)* = &p;
+    // ❌ Error (flow-check pass): `p` is frozen at `^(a, b)`, so `[[overwrites]]`
+    // does not skip seeding `^A`; `^A` fixes to `^(a, b)` and cannot bind `^a`.
+    let ref narrow_r: ^a i32* = OverwriteAndReturnAlias(ref p, &a);
+    *pp = &b;
+    Core.Print(*narrow_r);
+  }
+}
+
+fn TestMaybeUnformedAliasAcrossMoveError(ref a: i32, ref b: i32) {
+  var p: i32* = &a;
+  var pm: const ^p Core.MaybeUnformed(^a i32*)* = &p;
+  let _: ^a i32* = ~p;  // `p` is unformed; `pm` stays valid and keeps `p` frozen at `^a`.
+  // ❌ Error (flow-check pass): re-initializing frozen unformed `p` with `&b`
+  // violates frozen `^a` (preventing LLVM `poison` UB in `Core.IsUnformed`).
+  p = &b;
+  let _: bool = (*pm).((^a i32*).impl(Core.IsUnformed.Op))();
+}
+
+fn TestTypecheckQualifierExactnessErrors[^M](ref a: i32, pm: ^M i32*) {
+  var p: i32* = &a;
+  var pc: const i32* = &a;
+  var pa: ^a i32* = &a;
+
+  // ❌ Error (typecheck pass): mutable `p` != always-const inner `const ^a`.
+  var bad1: ^p (const ^a i32*)* = &p;
+  // ❌ Error (typecheck pass): always-const `pc` != mutable inner `^a`.
+  var bad2: ^pc (^a i32*)* = &pc;
+
+  // ❌ Error (typecheck pass): const-preserving `p_cp` strongly updated to `&a`
+  // still has `Q_local = const-preserving`, rejecting both mutable `^a` and
+  // always-const `const ^a` invariant targets -- directly and through `Pass1Return`.
+  var p_cp: auto = PairPtr(p, pm);
+  p_cp = &a;
+  var bad3: ^p_cp (^a i32*)* = &p_cp;
+  var bad4: ^p_cp (const ^a i32*)* = &p_cp;
+  var bad5: ^p_cp (^a i32*)* = Pass1Return(&p_cp, ref pa);
+
+  // ❌ Error (typecheck pass): static invariant `ref pa` (mutable) rejects
+  // always-const `pc` (`qual(^F) != Q_local`) in the typecheck pass.
+  let _: ^pc (^a i32*)* = Pass1Return(&pc, ref pa);
+
+  // ❌ Error (typecheck pass): two flow-sensitive invariant siblings with
+  // mismatched `Q_local`s (`const-preserving` vs `mutable`, and `always-const`
+  // vs `mutable`) are rejected in the typecheck pass.
+  let _: ^p_cp (^a i32*)* = Pass1Return(&p_cp, ref p);
+  let _: ^pc (^a i32*)* = Pass1Return(&pc, ref p);
+}
+
+fn TestMixWhileFrozenError() {
+  var b1: box(i32) = .Make(1);
+  var b2: box(i32) = .Make(2);
+  var p: i32* = &b1.Ref();
+  // Covariant always-const alias covers both boxes so `cp` itself stays valid
+  // and live across `SwapBoxes`, isolating frozen `p`'s invalidation:
+  var cp: const ^p (^(b1, b2).Elt i32*)* = &p;
+  SwapBoxes(ref b1, ref b2);
+  // ❌ Error (flow-check pass): frozen `p` behaves as fixed `^b1.Elt` under
+  // `mix` and is invalidated rather than widened.
+  Core.Print(*p);
+  let _: const ^p (^(b1, b2).Elt i32*)* = cp;
+}
+
+fn TestFreezeJoinAndLoopErrors(cond: bool, ref a: i32, ref b: i32) {
+  // ❌ Error (flow-check pass): joining frozen `^a` with unfrozen `^b` fails `^b <= ^a`.
+  var p1: i32* = &a;
+  var qa: ^a i32* = &a;
+  var pp1: (^a i32*)* = &qa;
+  if (cond) {
+    pp1 = &p1;
+  } else {
+    p1 = &b;
+  }
+  Core.Print(**pp1);
+
+  // ❌ Error (flow-check pass): joining frozen `^a` with frozen `^b` fails `^a == ^b`.
+  var p2: i32* = &a;
+  var qb: ^b i32* = &b;
+  var pp2a: (^a i32*)* = &qa;
+  var pp2b: (^b i32*)* = &qb;
+  if (cond) {
+    pp2a = &p2;
+  } else {
+    p2 = &b;
+    pp2b = &p2;
+  }
+  Core.Print(**pp2a + **pp2b);
+
+  // ❌ Error (flow-check pass): loop back-edge keeps `pp3` live after `Core.Print(**pp3)`.
+  var p3: i32* = &a;
+  var pp3: ^p3 (^a i32*)* = &p3;
+  while (Cond()) {
+    Core.Print(**pp3);
+    p3 = &b;
+  }
+}
+```
+
+**Explanation:** Case 35a verifies forward-flow freezing (`^S = ^P_in`),
+blocking forward UAF, reverse UAF / retaining `^S` after unfreezing, no
+narrowing while frozen, blocking flow-check widening while frozen, Option A's
+rejection of widening `&p` initializers and `&p` call deduction (`OutPtr`,
+`WidenPtr`) paired with explicit pre-widening (`p = p as ^(a, b) i32*;`),
+always-const outer covariance (`const ^p *`, `let const ref`,
+`ReadConstPtrPtr`) without widening `p`, and `Core.CppCompat.VoidBase*`
+freezing. Case 35b verifies sibling argument temporaries in both orders,
+`Stash` widening flow-sensitive `out`, recursive aggregate and array-slice
+freezing versus disjoint sibling fields, transitive aliases (`ppp`, closure
+capture `[pp]`, local-class capture `AliasTask`), custom-destructor `TotalUsed`
+and maybe-unformed `Core.IsUnformed.Used` liveness, and unfrozen-versus-frozen
+outer-pointer strong updates. Case 35c verifies that frozen slots disable
+`[[overwrites]]` non-seeding (`FrozenOverwriteBypassUAF`), stay frozen across
+`~p` while `Core.MaybeUnformed` handles remain live, enforce exact
+typecheck-pass `qual(^F) == Q_local` on static invariant fixes (`Pass1Return`),
+invalidate as fixed handles under `mix` (`SwapBoxes`), and enforce control-flow
+join and loop back-edge freezing rules.
