@@ -46,6 +46,7 @@ explicit request) using
 | 9. Gap `#75` Option 2 decision and Gap `#64` `^Used` analysis | `a0125b00-9cdb-4a06-9797-47ce73edef91` | `2026-12-27` | 4 | `80` | `xrvyrulp` (checkpoint; `#75` decision staged above) |
 | 10. Gap `#64` unification (`[[uses]]` + `^Used` + `Core.Box` Option B) and Gap `#80` | `6c1d53d1-d384-437b-a8af-b86d7eb8e00f` | `2026-12-27` | 9 | `281` | `lmswmops..xuzooqrz` |
 | 11. Gaps `#75`/`#69`/`#70` (Tier 1 cleared) and Gap `#61` Option 1 | `16d47de6-c042-4e4e-8ed9-4a81611af88b` | `2026-12-28` | 7 | `470` | `qwornlxw..osotrozk` |
+| 12. Gap `#13` (Tree Borrows wording) and Gap `#30` Option A decision | `b3d9d828-f11b-482a-bc78-129a91aed60c` | `2026-12-28` | 11 | `207` | `krovmqmz`, `kpopxvnt..nyxnslwx` |
 
 ## Cross-session lessons learned
 
@@ -426,6 +427,17 @@ explicit request) using
     `^x.any` (whereas `Core.Rc`/`std::shared_ptr` `^DefaultRcPlaceSet` and
     generic `T` erased external sets sit inside `^x.any`), requiring correction
     when challenged on the C++ body-permissiveness principle.
+-   **Narrow `trajectories/` keyword searches and casual `@` caching
+    (`T12.005`, `T12.009`):** Searching `trajectories/` with a narrow regex
+    missed `T2.261`'s `"fixing the flow-sensitive place set"` wording (even
+    though Gap `#30` linked `Related to resolved Gap #52`), re-opening an
+    already-settled direction until `jj show oumukztu` recovered the exact
+    `2026-12-13` split; separately, referencing `krovmqmz` as uncommitted
+    without a live `jj` check missed that `krovmqmz` had already been committed
+    and a parallel edit occupied `@`. Updated [workflows.md](workflows.md) to
+    follow `Related to` resolved-gap links into their resolving trajectories
+    and added explicit session-splitting guidance to [README.md](README.md) and
+    [workflows.md](workflows.md) (`nyxnslwx`).
 
 ### Room for improvement
 
@@ -530,3 +542,4 @@ index compact:
 -   [Trajectory 9: Gap `#75` Option 2 decision and Gap `#64` `^Used` analysis (`2026-12-27`)](trajectories/trajectory_9.md)
 -   [Trajectory 10: Gap `#64` unification (`[[uses]]` + `^Used` + `Core.Box` Option B) and Layer 2 Gap `#80` (`2026-12-27`)](trajectories/trajectory_10.md)
 -   [Trajectory 11: Gaps `#75`/`#69`/`#70` (Tier 1 cleared) and Gap `#61` Option 1 (`2026-12-28`)](trajectories/trajectory_11.md)
+-   [Trajectory 12: Gap `#13` (Tree Borrows wording) and Gap `#30` Option A decision (`2026-12-28`)](trajectories/trajectory_12.md)
