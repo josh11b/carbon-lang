@@ -1124,7 +1124,9 @@ place set (for example, calling `fn F(const ref x: i32, ref y: i32)` with one
         const-preserving (or always-const if `^A` itself is declared `const`).
     -   `val` parameters enter `^default` (always-const, disjoint from mutable,
         may overlap non-mutable); `var` parameters enter `^default` (disjoint
-        from all other parameter place sets).
+        from all other parameter place sets in `safety_33`, later refined on
+        `2026-12-28` to shallow non-overlap with opt-in `^ var`; see
+        [`var` parameter aliasing default](#var-parameter-aliasing-default-shallow-var-with-opt-in--var)).
     -   **Pluses:** Eliminates `^mutable_default` and `maybe_const` syntax;
         adding `^A` across parameters and returns preserves meaning
         (`2026-02-04`); the extra indirection (`^x ref x` with `^x <= ^default`
@@ -2808,6 +2810,154 @@ non-defaulting and context-independent, define `exttype(val T)` uniformly as
 introduce `require forall [`...`]` safety-locally in `P6b` strictly for erased
 place-set parameters so `Core.ExtType` integration lands cleanly with zero
 runtime witness overhead.
+
+## `var` parameter aliasing default (shallow `var` with opt-in `^ var`)
+
+-   **Status:** decided _(`2026-12-28`, `josh11b` -- flagged to revisit during
+    proposal review given differing opinions on the team)_
+-   **Units:**
+    [safety_33](../units/safety_33_place_set_parameter_declarations.md),
+    [safety_34](../units/safety_34_place_set_shortcuts.md),
+    [safety_52](../units/safety_52_rc_ref-counted_ownership.md),
+    [safety_54](../units/safety_54_rust_interop.md)
+-   **Related:**
+    [places.md#var-and-pointer-parameters](../places.md#var-and-pointer-parameters),
+    [alias_tracking.md#call-site-initialization-and-ownership-transfer-for-var-parameters](../alias_tracking.md#call-site-initialization-and-ownership-transfer-for-var-parameters),
+    [rust_interop.md#owned-by-value-parameters](../rust_interop.md#owned-by-value-parameters),
+    [alias_tracking.md#deep-versus-shallow-disjoint-rules-for-place-set-parameters-and-explicit-annotations](alias_tracking.md#deep-versus-shallow-disjoint-rules-for-place-set-parameters-and-explicit-annotations)
+
+### Problem
+
+`safety_33` described a `var` parameter's place `^x` both as a fresh local
+allocation disjoint from all other parameter place sets and as a member of
+`^default` (where parameters may overlap). Treating `var` as deeply disjoint
+inside callees without call-site transferred-ownership checking allowed
+zero-`unsafe` heap use-after-free (`TakeAndRead(~b, p)`), conflicted with
+multiple `Core.Rc` / `std::shared_ptr` `var` parameters sharing
+`^DefaultRcPlaceSet` and generic container insertions (`Core.Buf.PushBack`), and
+left owned by-value Rust FFI parameters (`Box<T>`, `Vec<T>`) unspecified.
+
+### Options considered
+
+1.  **Shallow `var x` by default with opt-in `^ var x` for deep non-overlap**
+    (`2026-12-28`, `josh11b`, adopted)
+    -   `^x` and `x`'s inline subobjects (fields, tuple elements,
+        `Core.Array.Elts`, `extend base:`, and inline `may_overlap owned`
+        layers before any `disjoint owned` hop) are disjoint from all other
+        parameter place sets; transitively reachable `disjoint owned` storage
+        (excluding explicitly named `[abstract ^Q]`, with `shared` `Core.Arc`
+        `^Q` following `shared` overlap) and erased external place sets belong
+        to `^default` (while mutable places in `^x.any` remain disjoint from
+        immutably borrowed value parameters). Bare `^` (`^ var x: T`) opts into
+        deep non-overlap (`^x.any` disjoint from all other parameters except
+        `^any`).
+    -   **Pluses:** Matches `ref`/`^ ref` and `val`/`^ v` uniformly; local
+        safety checking immediately tells a function author when a body needs
+        `^ var`, rather than silently imposing caller restrictions discovered
+        much later at call sites; opting in with `^ var` is much lighter than
+        opting out of a deep default with `[[may_overlap]]`; `Core.Rc` /
+        `std::shared_ptr`, `Core.Buf.PushBack`, generic `MakePair[T]`, and
+        `b.PushBack(b.PopBack())` all work unannotated; C++ import heuristics
+        can still add `^ var` selectively (just as `cpp_interop.md` adds
+        `^ ref` to C++ mutable `T&` while pure Carbon `ref` stays `^default`).
+    -   **Minuses:** Pure Carbon functions mutating or destroying a single-owner
+        `var` parameter alongside an unannotated pointer or `ref` parameter
+        (such as `TakeAndRead(var x: Core.Box(i32), p: i32*)`) must write
+        `^ var x` (or `p: ^ i32*`), and pure Carbon `var` differs from what
+        unannotated C++ single-owner by-value bodies assume.
+2.  **Full deep `var x` by default (`^x.any` disjoint from all other parameter
+    place sets, opt-out `[[may_overlap]]`)** (`2026-12-28`, not adopted)
+    -   **Pluses:** Concrete single-owner functions (`TakeAndRead`) and C++
+        single-owner by-value bodies (`std::unique_ptr`, `std::vector`,
+        `std::string`, and owned fields of concrete structs) work unannotated
+        without adding a third non-overlap granularity; concrete external place
+        sets (`std::string_view`, `int*`, concrete pointer fields) stay outside
+        `^x.any` and remain unaffected.
+    -   **Minuses:** Rejects every call passing two default `Core.Rc` /
+        `std::shared_ptr` `var` parameters -- even completely distinct
+        allocations (`Core.Rc.Make(1)`, `Core.Rc.Make(2)`) sharing
+        `^DefaultRcPlaceSet`; rejects every generic container insertion
+        (`Core.Buf.PushBack`, `RingBuffer.PushBack`, `Core.Map.Insert`) and
+        multi-`var` generic (`MakePair[T]`) instantiated with pointers,
+        `Core.Str`, `Core.Slice`, or `Core.Rc` (whose erased external or
+        `unsafe owned` sets sit inside `^x.any`) unless each signature
+        explicitly opts out with `[[may_overlap]]`; and forces caller rejections
+        to surface late instead of locally at the callee definition.
+3.  **Statically single-owned deep `var x` (excluding `unsafe owned` and
+    `erased_external`) with opt-in `^ var x`** (`2026-12-28`, not adopted)
+    -   **Pluses:** Concrete single-owner functions work unannotated while
+        `Core.Rc` / `std::shared_ptr` and generic `Core.Buf.PushBack` /
+        `MakePair[T]` also work unannotated.
+    -   **Minuses:** Introduces a third non-overlap granularity specifically
+        for `var`; creates concrete-versus-generic cliffs (`Push[T]` versus
+        concrete `Push(Core.Box(i32))` on `b.PopBack()`, and `TakeBox[T]`
+        versus `TakeBox(Core.Box(i32))`); and couples whether an external
+        callee's body compiles to whether a parameter type privately contains
+        any `Core.Rc` or generic field.
+
+### Decision and rationale
+
+Adopted option 1 (`2026-12-28`, `josh11b`): `var` parameters default to shallow
+non-overlap with opt-in `^ var` for deep non-overlap. Two considerations drove
+the choice despite real tradeoffs: (1) a preference for being restrictive on
+function bodies rather than callers when there is no C++ continuity concern,
+because safety checking locally reports when a signature is too restrictive on
+the body whereas overly restrictive caller contracts surface only later when a
+call is rejected, and (2) opting into deep non-overlap with `^ var` is lighter
+and easier than opting out of a deep default with `[[may_overlap]]`. Because
+other team members hold differing opinions on this tradeoff, flag this decision
+as a question that may need to be revisited when drafting the proposal.
+
+### Agent analysis
+
+Agent verification (`2026-12-28`) checked `toolchain/check/cpp/`
+(`overload_resolution.cpp`, `import.cpp`, `export.cpp`), `toolchain/parse/`
+(`handle_pattern.cpp`, `handle_var.cpp`, `handle_binding_pattern.cpp`), and
+fresh-context adversarial soundness attacks, establishing five supporting
+requirements reflected in the specs:
+
+-   **Call-site `^x_tmp` transferred-ownership model:** Initializing a `var`
+    parameter materializes a fresh call-local temporary `^x_tmp` before
+    checking call-entry constraints. `move` (`~src`, `Core.Move.Op`,
+    `move(^src, ^return`...`)`) relocates `^src` and inline subobjects while
+    transferring every transitively reachable `disjoint owned` subtree
+    (crossing fields, tuples, `Core.Array.Elts`, `extend base:`, and
+    `may_overlap owned` layers such as `Core.Optional(Core.Box(i32))` and
+    `Core.MaybeUnformed(Core.Box(i32))`). `move` and `mix` apply to **all live
+    bindings and all already-evaluated earlier argument temporaries** (blocking
+    left-to-right reverse-order exploits such as `ReverseDisjoint(p, ~b)` and
+    non-pointer wrapper bypasses such as `Cursor(^b.Elt)`), replacing a
+    flow-sensitive constituent only when `^src` is a statically known singleton
+    with `^p <= ^src` (widening otherwise) and invalidating non-covering fixed
+    handles.
+-   **Symbolic-`T` erased external and `unsafe owned` retention:** Every
+    initializing expression, call return (`Core.Copy.Op`, `Clone`,
+    `Core.Buf.Get`, `Core.Box(T).Make`), or local `var` containing a symbolic
+    `T` inherits erased external and erased `unsafe owned` place sets from the
+    producing call's return place-set specification (or `T`'s type-level sets
+    for zero-arg calls) and retains them on local variables so `var copy: T =
+    a; ClearAndRead(~copy, p);` cannot launder them.
+-   **Scoped implied `var` return destruction:** Implied `var x` return
+    destruction emits `invalidate` on `^x_tmp` (local slot and inline
+    subobjects) and unmoved single-owned `disjoint owned` storage, excluding
+    erased external place sets (avoiding spurious invalidation on
+    `Core.TrivialDestroy` pointer generics) and requiring callees that destroy
+    external-owner `Core.DestroyPrimitive` types or `Core.Rc` / `Core.Arc` `^Q`
+    on return to declare those effects explicitly (keeping `Core.Box.Make` and
+    `Core.Buf.PushBack` non-invalidating on `ClearOnDrop` and `Core.Rc`).
+-   **Grammar and signature boundaries:** `[^] var (<id> | _ | self)[: <type>]`
+    has no token or grammar ambiguity in `toolchain/parse/` (canonical
+    `unused ^ var x: T`; forbidden on destructuring `var` patterns, `var ^ x`,
+    non-parameter `var` patterns/declarations, and `exttype(var T)`); bare `^`
+    is contravariant on `call(`...`)`, `impl`, and `override`; explicit
+    `[abstract ^Q]` stays disjoint from `^default`; and `shared` `Core.Arc`
+    `^Q` stays in `shared` overlap.
+-   **Rust owned by-value FFI:** Rust owned by-value parameters (`Box<T>`,
+    `Vec<T>`, `String`, structs transitively owning heap allocations) map to
+    `^ var x: T` with `shared`-globals exclusion and implied `var` return
+    destruction (omitting `move(^x, ^return)` unless Tree Borrows provenance
+    preservation is separately established; relocation and callback contracts
+    remain coupled to Rust FFI follow-on work).
 
 ## Related decisions in other topic files
 

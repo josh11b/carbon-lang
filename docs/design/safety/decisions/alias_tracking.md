@@ -221,8 +221,11 @@ sets), and how bare `^` applies to `val` parameters.
 ### Decision and rationale
 
 Adopted option 1 (`safety_33`): disjoint place-set parameters and bare `^`
-(including on `val` parameters) mean deep non-overlap (`^A.any` disjoint from
-`^B.any`, excluding separately named external place sets), matching
+(including on `val` parameters, and extended on `2026-12-28` to `var`
+parameters as `^ var x: T` per
+[places_and_place_sets.md#var-parameter-aliasing-default-shallow-var-with-opt-in--var](places_and_place_sets.md#var-parameter-aliasing-default-shallow-var-with-opt-in--var))
+mean deep non-overlap (`^A.any` disjoint from `^B.any`, excluding separately
+named or defaulted concrete external place sets), matching
 [2025-11-24](https://docs.google.com/document/d/1Yt-i5AmF76LSvD4TrWRIAE_92kii6j5yFiW-S7ahzlg/edit?tab=t.1ji9ixn9bbnn#heading=h.ebos4sja4bqe).
 The explicit `[[disjoint(^A, ^B)]]` annotation applies literally (shallowly) to
 `^A` and `^B` -- write `[[disjoint(^A.any, ^B.any)]]` when deep non-overlap is
