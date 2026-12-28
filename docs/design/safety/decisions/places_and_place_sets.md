@@ -261,8 +261,9 @@ flow-sensitive facts can equate them.
         syntactic equivalences (`^p->f` and `^(*p).f`, class-member shorthand
         `^Elts` and `^self.Elts`, projection-list expansion `^pair.(a, b)` and
         `^(pair.a, pair.b)`), set-union and qualifier identities (order,
-        grouping, duplicates, empty elements `^(A, none)` and `^(A, const none)`
-        in non-empty unions, and union qualifier normalization), projection
+        grouping, duplicates, empty elements `^(A, none) == ^A` and
+        `^(A, const none) == const ^A` in non-empty unions, and union qualifier
+        normalization), projection
         distribution over unions (`^(A, B).f` and `^(A.f, B.f)`), `.any`
         idempotence (`^A.any.any` and `^A.any`), `alias` and associated
         place-set expansion, and any future `[[^A == ^B]]` equality rewrite
@@ -305,7 +306,11 @@ framing. That review proposed canonicalizing set-union identities, `alias`
 expansion, and future `[[^A == ^B]]` rewrites while excluding mutual `[[<=]]`,
 `[[may_overlap]]`, and flow facts; human review adopted those rules and replaced
 the toolchain-specific "canonical constant ID" wording with language-level
-simplification rules.
+simplification rules. A Step 6 audit (`2026-12-28`) corrected the algebraic
+contradiction in `^(A, const none)` (previously listed as simplifying to `^A`
+despite `const ^(A, B) == ^(const A, B)`) so `^(A, const none)` simplifies to
+`const ^A`, keeping covariant `array(const (^a i32*)*, 0)` deduction aligned
+between the typecheck pass and flow-check pass.
 
 ## Implicit class `PlaceSet` parameter versus explicit class place-set parameters
 

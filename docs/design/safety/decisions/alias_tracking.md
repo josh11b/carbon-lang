@@ -635,7 +635,7 @@ post-`P13` variance plan:
 
 ## Parameter-only covariant slot deduction without `impl`-head back-propagation
 
--   **Status:** decided _(`2026-12-27`, awaiting specification propagation)_
+-   **Status:** decided _(`2026-12-27`)_
 -   **Units:** [safety_30](../units/safety_30_points-to_and_aliasing.md),
     [safety_33](../units/safety_33_place_set_parameter_declarations.md)
 -   **Related:**
@@ -681,7 +681,7 @@ constraints?
         write explicit widening casts, or signatures unify `T` as
         `[T: SwapWith(T)](p: T, q: T)` or use two-parameter `impl`s like
         `KeepWith`), and does not expand a flow-sensitive `ref dst` through a
-        two-parameter wrapper `[T: Core.AssignWith(U), U: type](ref dst: T,
+        two-parameter wrapper `[U: type, T: Core.AssignWith(U)](ref dst: T,
         src: U)` (direct `p_flow = pb` and single-parameter `Core.AssignWith(T)`
         still work).
 2.  **Unified constraint-based two-pass deduction with `impl`-head
@@ -712,23 +712,53 @@ additive.
 
 ### Agent analysis
 
-Counterexamples constructed during Gap `#75` triage (`2026-12-27`) confirm that
-even for direct parameter unification (`DeduceSame`, `AssignGeneric`) — and any
-future `impl`-head back-propagation — pointer-slot deduction must enforce:
+Counterexamples constructed during Gap `#75` triage (`2026-12-27`) and Step 4
+adversarial verification of coupled Gaps `#75`, `#69`, and `#70` (`2026-12-28`)
+confirm that even for direct parameter unification (`DeduceSame`,
+`AssignGeneric`) — and any future `impl`-head back-propagation — pointer-slot
+deduction and `<=` closure must enforce:
 
--   **Invariant guards (`FSwapRef` / `MutFirst` stack UAF):** Never widen static
-    slots when `T` appears in an invariant parameter position (`ref`,
-    const-preserving `const ref` / `const *`, mutable `*`, non-pointer classes)
-    or when an inner pointer sits behind a mutable or const-preserving outer
-    pointer (do not invent spurious `const` downgrades on two mutable outer
-    pointers).
--   **Static-qualifier preservation for flow-sensitive locals:** Invariant
-    flow-sensitive `ref` arguments expand their place set in the flow-check pass
-    while keeping their static qualifier fixed in the typecheck pass (rejecting
-    always-const widening into a statically mutable `p_flow`), and covariant
-    mixed mutable/always-const calls propagate always-const through _unknown_
-    slots in the typecheck pass before `auto` widenability and `[^A mutable]`
-    validation.
+-   **Invariant guards and outer-to-inner slot resolution (`FSwapRef` /
+    `MutFirst` stack UAF):** Resolve pointer slots inside deduced `T`
+    outer-to-inner by nesting depth before `<=` closure (substituting `T`'s
+    widened slots into `^x.any` and `^default.any`, blocking `DerefBoth` UAF),
+    never widen static slots when `T` appears in an invariant parameter
+    position (`ref`, const-preserving `const ref` / `const *`, mutable `*`,
+    non-pointer classes, `call(`...`)`), and never widen an inner pointer
+    behind a mutable or const-preserving outer pointer (do not invent spurious
+    `const` downgrades on two mutable outer pointers).
+-   **Non-expandable _unknown_ expressions in invariant positions:** In the
+    flow-check pass, only expandable flow-sensitive local slots (locals and
+    direct built-in aggregate members/elements) behave like the variant case in
+    invariant positions; arbitrary `ref`-returning calls or temporary wrappers
+    (`DerefRef(ref p_flow)`, `WrapInvar(p_flow)`) become _fixed_ to their
+    concrete flow-check place set so they cannot widen silently without
+    updating the underlying local.
+-   **Static-qualifier monotonicity and `const ^none` preservation:** Invariant
+    flow-sensitive arguments require `qual(eval(param_ps)) <= Q_local` (with
+    `shared` exact and `^unsafe` forbidden, allowing mutable strong updates on
+    const-preserving `auto` locals while rejecting widening a mutable local to
+    const-preserving or always-const, and carving out replacing
+    `[[overwrites(self)]]` calls). Any always-const slot holding `const ^none`
+    (covariant or invariant, such as `array(const i32*, 0)` in `Sneaky2Level`
+    or `PickArr`) preserves `const` under `^(A, const none) == const ^A`,
+    keeping the typecheck pass and flow-check pass aligned.
+-   **Order-independent `<=` closure (`#69`) and cyclic widening (`#70`):**
+    Keep desugared `<= ^default` on `^default`'s per-constituent path, clamp
+    `[^B const]` to always-const, reject non-mutable (always-const or
+    const-preserving) uncovered entries into `[^A mutable]`, treat unknown
+    covariant `const ^X` arguments and `[[^LHS <= const ^X]]` sources
+    symmetrically with static _const-bound_ entries for typecheck-pass
+    qualifier upgrades, alternate `<=` closure with lockstep _const-bound_
+    snapshots before _const-eq_ (preserving `TwoConst` order-independence), and
+    widen cyclic projections on repeated enclosing concrete type `C_rep`
+    (detected after concrete `alias` expansion) to `^p.any.(as C_tail).M`
+    (retaining the trailing receiver type `C_tail` and member/alias suffix `M`,
+    collapsing intermediate segments after `.any`, and widening unexpanded
+    parameterized associated place-set cycles to `^p.any` unioned with `.any`
+    of every place-set argument in the interface including external place sets
+    inside its type arguments) to prevent `O(k!)` multi-branch blowup and
+    guarantee termination in both passes.
 
 ## Cross-topic references
 
