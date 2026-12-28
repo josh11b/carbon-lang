@@ -148,15 +148,18 @@ same-typed place `b` in `^B` whose `b.xi` takes ownership of `a.xi`. Because
 `move` requires every place in `^A` to move, it is generally used with singleton
 place sets.
 
--   Unfrozen flow-sensitive pointers to `^A.xi` update to `^B.xi` rather than
-    widening (subject to the
+-   Unfrozen flow-sensitive pointers overlapping a transferred `disjoint owned`
+    subtree `^A.xi.any` replace prefix `^A.xi` with `^B.xi` when `^A` is a
+    statically known singleton and the pointer constituent is statically
+    `<= ^A.xi.any` (otherwise they widen to include `^B`'s matching subtree),
+    subject to the
     [acyclicity restriction](places.md#destruction-order-globals-and-acyclicity),
     rejecting rewrites that place a variable's own descendant into its own
-    external place-set argument).
+    external place-set argument.
 -   Fixed and
     [frozen](alias_tracking.md#freezing-flow-sensitive-locals-while-aliased)
-    pointers overlapping `^A.xi` become invalid unless their place set also
-    contains `^B.xi`.
+    pointers overlapping `^A.xi.any` become invalid unless their place set also
+    contains `^B`'s matching subtree.
 -   `move(^A, ^B)` adds `^A`'s owned places to `^B` without removing existing
     contents of `^B` unless paired with another `move(^B,` ...`)` effect.
 -   `mix(^(A, B).owned)` subsumes `move(^A, ^B)` at a loss of precision.

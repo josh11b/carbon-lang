@@ -64,16 +64,18 @@ flow sensitivity or unavailable when called from C++. Likewise, although
 place-set annotations and qualifiers on `ref`/`val` bindings and expressions are
 part of `Core.ExtType`, and safety effects on function returns belong to
 `Core.ExtReturn` ([safety effects](safety_effects.md#overview)), those safety
-components
-are erased before lowering and do not participate in typecheck-pass `impl`
-selection, coherence, or specialization: the typecheck pass and lowering see
-only the non-safety core (object type, `val`/`ref`/`var` category, and any
-return-alternative structure), and the flow-check pass then validates or deduces
-place sets and safety effects from the selected `impl`'s parameters and
-associated `ResultExtType` / `ResultExtReturn`. Likewise, `require forall` over
-erased place-set parameters in a named constraint lowers to a single
-unquantified witness in the typecheck pass and checks the quantified place-set
-and qualifier bounds in the flow-check pass.
+components are erased before lowering and do not participate in typecheck-pass
+`impl` selection, coherence, or specialization: `impl` selection, coherence,
+and lowering see only the non-safety core (object type, `val`/`ref`/`var`
+category, and any return-alternative structure). Once an `impl` is selected,
+the typecheck pass deduces and validates static place sets, qualifiers, and
+safety effects from its parameters and associated `ResultExtType` /
+`ResultExtReturn`, and the flow-check pass re-validates flow-sensitive local
+place sets and borrows inside function definitions. Likewise, `require forall`
+over erased place-set parameters in a named constraint lowers to a single
+unquantified witness while checking the quantified static place-set and
+qualifier bounds in the typecheck pass (including declaration-only API files)
+and re-validating flow-sensitive state in the flow-check pass.
 
 > **Open question:** Should a function be able to opt into specialization on
 > whether a const-preserving place-set parameter is instantiated as mutable or

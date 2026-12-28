@@ -323,22 +323,37 @@ rules so identical tokens always denote the same `Core.ExtType` value:
 -   **Conversions (`Core.ConvertsInto` / `Core.ConvertsFrom`):** Enforce
     place-set containment (`<=`) and mutability monotonicity (never stripping
     `const` or `shared`), reject `^unsafe` unless the target is `maybe_unsafe`,
-    and do not convert `shared ^A ref T` into non-`shared` `^B val T`.
+    do not convert `shared ^A ref T` into non-`shared` `^B val T`, and do not
+    convert `exttype(var T)` into `exttype(^B val T)` unless `T` is statically
+    known to have a copying value representation (where `exttype(^B val T)`
+    collapses to `exttype(val T)`). Evaluating an initializing `var T` argument
+    for a `val` parameter materializes a caller-scoped temporary
+    `exttype(^tmp val T)` rather than `exttype(^none val T)` or a
+    callee-bounded `^S.any val T`.
 -   **Quantifying erased place sets in constraints:** Named constraints may
     write `require forall [^S` ...`]` over erased place-set parameters (such as
     `require forall [^S of Self] exttype(^S ref Self) impls` ... or
     `require forall [^S const of Self] exttype(^S val Self) impls` ...) with
     zero runtime witness overhead, because place sets and `const` are erased
-    before lowering so the typecheck pass sees a single unquantified witness.
+    before lowering so `impl` selection and lowering see a single unquantified
+    witness. Checking a const-preserving `require forall [^S of T]` against a
+    concrete type `T` verifies both concrete non-`shared` polarities of `^S` --
+    mutable `^S` (where `^S.any` uses target qualifier mutable and drops
+    always-const external sets such as `Core.Str`'s `const ^e`, preventing
+    always-const views from satisfying mutable-capable `ref` constraints) and
+    always-const `^S` (rejecting `impl`s requiring mutable `^S`).
 
 Because `shared` and `const` are mutually exclusive
 ([data-race safety](data_race_safety.md#shared-place-sets-and-the-shared-effect)),
 only one may appear in a prefix. Because Carbon's prefix type modifiers
 (`const`, `partial`) are non-associative (to reject `const const T`) and bind
-tighter than postfix pointer `*`, `[shared | const] [<place-expr>]` (or `[shared |
-const] ^` in parameter positions, which requires an explicit pointee type before
-`*`) parses as an ordered prefix sequence binding tighter than postfix `*`
-rather than making prefix type modifiers right-associative.
+tighter than postfix pointer `*`, `[shared | const] [<place-expr>]` (or
+`[shared | const] ^` in parameter positions, which requires an explicit pointee
+type before `*`) parses as an ordered prefix sequence binding tighter than
+postfix `*` rather than making prefix type modifiers right-associative.
+Likewise, `[shared | const] [<place-expr>] (ref | val)` parses as a dedicated
+ordered prefix sequence in return forms, `exttype(`...`)`, and binding patterns
+rather than through ordinary expression precedence between `const` and `ref`.
 
 ```carbon
 x: const ^A i32*
@@ -487,11 +502,11 @@ local with the same name) and introduces a notional `A` representing an
 arbitrary object in `^A`; referencing notional `A` outside `^` expressions
 (including in `typeof(A)`) is an error.
 
-Syntactically, `^` takes a Carbon unary expression (the `unary` circle in
-Carbon's
+Syntactically, `^` takes a dedicated `place-unary-expr` operand sharing
+Carbon's unary and postfix precedence (the `unary` circle in Carbon's
 [expression precedence diagram](/docs/design/expressions/README.md#precedence)
 and above, excluding postfix pointer `*`) with **no top-level whitespace**
-anywhere in `place-expr`. Requiring a whitespace-free unary expression prevents
+anywhere in `place-expr`. Requiring a whitespace-free operand prevents
 adjacent parenthesized or tuple types (`^B (const ^A i32*)*`, `^A (i32, i32)*`)
 from parsing as calls and prevents whitespace-preceded leading `.` designators
 (`^A .T*`, naming `.Self.T` in a `where` requirement, including across line
@@ -502,10 +517,10 @@ Top-level whitespace means whitespace outside grouping delimiters `(`...`)` and
 scope. Inside `(`...`)` and `[`...`]`, Carbon's ordinary whitespace and
 operator-fixity rules apply (`^(each x)`, `^(A . B)`, and `^(const A, B)` allow
 whitespace, while `^(* p)` remains a parse error under Carbon's symbolic
-prefix-operator fixity rule). Other syntactically valid unary expressions (such
-as `^&x`, `^-x`, `^a[i]`, or non-place-set calls such as `^A(i32, i32)`) parse
-inside `^` and are rejected during semantic checking. The semantically valid
-place-expression forms are:
+prefix-operator fixity rule). Syntactic unary expressions outside the
+`place-unary-expr` grammar below (such as `^&x`, `^-x`, `^a[i]`, or
+non-place-set calls such as `^A(i32, i32)`) are rejected during parsing or
+semantic checking. The valid place-expression forms are:
 
 ```ebnf
 place-expr           ::= '^' place-unary-expr            // no top-level whitespace anywhere in place-expr
@@ -581,8 +596,9 @@ projection-path      ::= word-segment (('.' | '->') path-segment)*
     while accessing a member or projection on a pointee writes `^p->any` or
     `^p->Elts` (equivalent to `^(*p).any` or `^(*p).Elts`).
 -   **Global keywords (no contextual keywords):** Special roots (`any`, `none`,
-    alongside existing `default`, `return`, `unsafe`) and special projections
-    (`any`, `owned`) are global keywords, preserving
+    alongside existing `default`, `return`, `unsafe`), special projections
+    (`any`, `owned`), and safety keywords (`mutable`, `of`, `shared`, `each`)
+    are global keywords, preserving
     [raw identifiers](/docs/design/lexical_conventions/words.md#raw-identifiers)
     uniformly. Special projections resolve only inside `^` expressions,
     preventing local variables or struct fields from silently shadowing `^any`
@@ -1026,7 +1042,8 @@ fn GetInt[T: I](const ref x: T) -> ^x.any i32* {
   return x.Get();
 }
 
-// Placeholder `where` binding syntax; see Associated place-set constants.
+// Placeholder `impl`-binding syntax; see Associated place-set constants
+// (Open question 2).
 impl Core.Slice(^A i32) as I {
   where ^B = ^A;
   fn Get(const ref self) -> ^self.B i32* { return &self.Ref(0); }
@@ -1897,10 +1914,14 @@ simple and predictable for developers to understand:
     suffix.
 
 The compiler uses this same repeated-type widening (alongside unioning `^p.any`
-with `.any` of each place-set argument occurring in an unexpanded parameterized
-interface, including external place sets inside its type arguments) to
-guarantee termination during cyclic `[[^A <= ^B]]` closure and pre-call
-re-deduction (see
+with `.any` of each direct place-set argument and each type-level external and
+`unsafe owned` place set of every type argument of an unexpanded parameterized
+interface -- covering concrete external arguments, concrete `unsafe owned` sets
+including `Core.Rc` / `Core.Arc` defaults, explicit `[abstract ^Q]`, and
+wrapper types carrying `unsafe owned` fields, plus the type-level erased
+external and `unsafe owned` sets of symbolic type parameters and unexpanded
+associated types) to guarantee termination during cyclic `[[^A <= ^B]]` closure
+and pre-call re-deduction (see
 [two-pass place-set deduction](alias_tracking.md#two-pass-place-set-deduction)).
 
 ```carbon

@@ -175,13 +175,16 @@ preconditions, aliasing and borrow constraints, and call effects:
     into `^x_tmp` or its matching target subobject. This transfer updates
     **all live bindings and all already-evaluated earlier argument temporaries
     of the enclosing call**:
-    -   For every constituent `^p` in every _unfrozen_
+    -   For every constituent `^p` overlapping a transferred `disjoint owned`
+        subtree `^src_sub` of `^src` in any _unfrozen_
         [permitted flow-sensitive slot](#permitted-flow-sensitive-place-set-positions)
         (including local `ref`s, value aggregates, by-value closure captures,
         and flow-sensitive earlier argument temporaries), replace `^p` with
-        `^x_tmp`'s matching target place set **if and only if** `^src` is a
-        statically known singleton and `^p <= ^src` is statically proven;
-        otherwise widen the slot with `^x_tmp`'s target.
+        `^x_tmp`'s matching target subtree **if and only if** `^src` is a
+        statically known singleton and `^p <= ^src_sub` is statically proven;
+        otherwise widen the slot with `^x_tmp`'s matching target subtree.
+        (Unrelated slots are unchanged; pointers into `^src` itself or its
+        inline subobjects are invalidated.)
     -   Invalidate every live fixed or _frozen_ unowned handle (fixed pointers,
         [frozen flow-sensitive slots](#freezing-flow-sensitive-locals-while-aliased),
         static `ref`s, non-copying values, wrappers, views, or closures
@@ -625,13 +628,22 @@ per-constituent set (see
     and collapsing `^p.any.`...`.(as C2).M2` to `^p.any.(as C2).M2`. For
     unexpanded parameterized associated place-set cycles
     `^p.`...`.(I(`...`).M)`..., widen to `^p.any` unioned with `.any` of every
-    place-set argument occurring in `I`'s arguments (both direct place-set
-    arguments such as `Linked(^E)` and external place sets nested inside `I`'s
-    type arguments such as `LinkedWith(^E T*)`, falling back to `^p.any` when
-    no member suffix or interface place-set argument applies, and preserving
-    the repeating path's qualifier). Because each call introduces finitely many
-    roots, concrete types, and projection suffixes, this yields a finite-height
-    lattice guaranteeing termination.
+    direct place-set argument of `I` (such as `Linked(^E)`) and every
+    type-level external and `unsafe owned` place set of every type argument of
+    `I` -- covering concrete external arguments (such as `LinkedWith(^E T*)`),
+    concrete `unsafe owned` place sets (including `Core.Rc` / `Core.Arc`
+    defaults, explicit `[abstract ^Q]`, and concrete wrapper types carrying
+    `unsafe owned` fields), and the type-level erased external and
+    `unsafe owned` place sets of every symbolic type parameter or unexpanded
+    associated type occurring in `I`'s type arguments (such as `U` in
+    `LinkedWith(U)` -- conservatively overlapping `^any` inside checked generic
+    bodies and substituting the concrete type's external and `unsafe owned`
+    `.any` sets at instantiation), falling back to `^p.any` when no member
+    suffix, interface place-set argument, or type argument applies, and
+    preserving the repeating path's qualifier. Because each call
+    introduces finitely many roots, concrete types, symbolic type parameters,
+    and projection suffixes, this yields a finite-height lattice guaranteeing
+    termination.
 
 Finally, lock all remaining _at least_ parameters to _fixed_, validate
 interface constraints on the finalized generic `type` parameters, and check
@@ -702,9 +714,12 @@ place sets across the function body:
         so aliased or non-expandable handles cannot widen silently.
     -   On a replacing `[[overwrites(self)]]` call targeting an _unfrozen_
         expandable slot (such as direct pointer assignment), deduction does not
-        seed the target parameter from the local's stale pre-call value. On a
-        _frozen_ slot, `[[overwrites(self)]]` still seeds and fixes the
-        parameter to the frozen place set `^S`.
+        seed the target parameter from the local's stale pre-call places; when
+        `Q_local` is always-const, it seeds `const ^none` so the deduced
+        parameter stays always-const across other parameter and return uses
+        (by way of `^(A, const none) == const ^A`). On a _frozen_ slot,
+        `[[overwrites(self)]]` still seeds and fixes the parameter to the
+        frozen place set `^S`.
     -   Close over `<=`, resolve lockstep _const-bound_ and _const-eq_ to a
         fixed point, and apply the same cyclic projection widening as in the
         typecheck pass. Any contributing always-const flow-sensitive slot
@@ -737,7 +752,10 @@ TwoRef(ref p1, ref p2);
     const-preserving or always-const, or a const-preserving local to
     always-const). On a replacing `[[overwrites(self)]]` call targeting an
     unfrozen slot, skip the inclusion check and replace `local_ps` with
-    `eval(param_ps)`. Otherwise, verify `local_ps <= eval(param_ps)` and expand
+    `eval(param_ps)`, clamping to always-const (`const eval(param_ps)`) when
+    `Q_local` is always-const (preserving mutable `eval(param_ps)` when
+    `Q_local` is mutable or const-preserving). Otherwise, verify
+    `local_ps <= eval(param_ps)` and expand
     `local_ps` to `eval(param_ps)` (taking the union if the same local appears
     in multiple invariant arguments of the same call, and applying cyclic
     projection widening if a projected path grows across iterations). Taking
@@ -1166,8 +1184,8 @@ cannot remove any place from the set.
     on covariant always-const outer targets such as
     `var cp: const ^p (^(a, b) i32*)* = &p;`).
 -   Allowing omitted inner pointer place sets behind always-const built-in
-    pointers (`var pp: const (i32*)* = &p1;`) and `Core.View(i32*)` remains a
-    strictly additive future option matching settled inner-pointer covariance.
+    pointers (`var pp: const (i32*)* = &p1;`) remains a strictly additive future
+    option matching settled inner-pointer covariance.
 -   Pushing covariant pointer-slot widening from selected `impl` headers back
     into distinct generic type parameters (such as `FSwap(pa, pb)` above)
     remains a strictly additive future option if real generic code later

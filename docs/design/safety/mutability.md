@@ -630,7 +630,7 @@ fn CallsMutCallback
 fn CallsCallbackThatCanMutate
     [T: type, ^A, FT: call(_: ^A T*)]
     (p: ^A T*, ^ f: FT) {
-  f(p);  // ✅ Allowed when `^A` is not immutably borrowed; rejected during `let v = *p;`.
+  f(p);  // ✅ Allowed when `^A` is not immutably borrowed; rejected during `let v: T = *p;`.
 }
 ```
 
@@ -706,11 +706,11 @@ sees the instantiated type):
     **always-const** place set (`const ^X`), regardless of `^X`'s input
     mutability (value conversion `Core.CppCompat.Const(T) -> T` stays safe for
     copyable `T`). This allows `let ok: const ^s.k i32* = &s.k;`, reading
-    `s.m.a` as always-const, and `let const ref ok = Id(ref s.k);`, while
-    rejecting mutable `^s.k i32*`, `let ref bad = Id(ref s.k);`, and returning
-    const-preserving `^A ref i32` from `const ^A ref Core.CppCompat.Const(i32)`.
-    Obtaining a mutable or const-preserving reference or pointer to `T` requires
-    `unsafe as`.
+    `s.m.a` as always-const, and `let const ref ok: i32 = Id(ref s.k);`, while
+    rejecting mutable `^s.k i32*`, `let ref bad: i32 = Id(ref s.k);`, and
+    returning const-preserving `^A ref i32` from
+    `const ^A ref Core.CppCompat.Const(i32)`. Obtaining a mutable or
+    const-preserving reference or pointer to `T` requires `unsafe as`.
 
 -   **C++ interoperability:** `Core.CppCompat.Const(T)*` maps back to C++
     `const T*`.
