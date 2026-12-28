@@ -67,12 +67,17 @@ Work proceeds in three stages:
 
 ## Reading order for new agent sessions
 
-Pivots within a session are common and expected: prefer finishing work in
-progress -- especially once a newly identified problem, approach, or partial
-solution has been built up in conversation -- over prematurely splitting
-mid-problem. At a natural handoff boundary once in-progress work is landed or
-persisted in docs, `gaps/`, or `decisions/` (so no newly identified problem,
-approach, or partial solution exists only in chat), run the
+Prefer starting a fresh session at clean boundaries between independent
+substantive gaps or PR reviews once in-progress work and human decisions are
+landed or persisted (avoiding mega-sessions and mid-task compaction, while
+still allowing lightweight follow-ups to stay in-session when context is
+small). Conversely, pivots within a session are common and expected: prefer
+finishing work in progress -- especially once a newly identified problem,
+approach, or partial solution has been built up in conversation -- over
+prematurely splitting mid-problem. At a natural handoff boundary once
+in-progress work is landed or persisted in docs, `gaps/`, or `decisions/` (so
+no newly identified problem, approach, or partial solution exists only in
+chat), run the
 [end-of-conversation routine](workflows.md#end-of-conversation-routine)
 (reflect, apply warranted process updates in a separate commit, checkpoint
 [trajectories.md](trajectories.md), draft a next-session kickoff prompt, and

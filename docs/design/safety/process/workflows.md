@@ -141,10 +141,13 @@ a design rule, library signature, or gap fix:
     [vision_and_invariants.md](vision_and_invariants.md), the originating frozen
     `units/` files (listed in `decisions/` `**Units:**` or
     [units/index.md](../units/index.md)), and -- for open gaps or contradictions
-    only, by way of targeted search on the gap number or construct -- `gaps/`,
-    [trajectories.md](trajectories.md), and `trajectories/` for unpromoted human
-    leans or earlier direction before inventing a solution or framing an
-    apparent contradiction as competing design options. Classify the issue as:
+    only, by way of targeted search on the gap number, construct, and any
+    `Related to` resolved gaps (following linked resolved gaps into their
+    resolving trajectories, without scanning unrelated trajectory archives) --
+    `gaps/`, [trajectories.md](trajectories.md), and `trajectories/` for
+    unpromoted human leans or earlier direction before inventing a solution or
+    framing an apparent contradiction as competing design options. Classify the
+    issue as:
     -   _Doc drift_ against an existing human decision in `decisions/`.
     -   _Distillation omission or unratified agent tightening_ (original intent
         dropped when distilling `units/` or tightened in `### Agent analysis`,
@@ -456,12 +459,14 @@ fresh reviewer context** and record each gate's required output:
 
 ## Workflow 5: Update the trajectory log
 
-Pivots within a session are common and expected; prefer finishing work in
-progress (so built-up context around a newly identified problem, approach, or
-partial solution is not dropped) over splitting mid-problem. Run this workflow
-at natural checkpoints or session handoffs once in-progress problems,
-approaches, and partial solutions are landed or persisted in docs, `gaps/`, or
-`decisions/` (not on every commit or after trivial one-off lookups).
+Prefer starting a fresh session at clean boundaries between independent
+substantive gaps or PR reviews once in-progress work and decisions are landed
+or persisted, while keeping lightweight follow-ups in-session when context is
+small and never splitting mid-problem while unpersisted context is built up.
+Run this workflow at natural checkpoints or session handoffs once in-progress
+problems, approaches, and partial solutions are landed or persisted in docs,
+`gaps/`, or `decisions/` (not on every commit or after trivial one-off
+lookups).
 
 ### End-of-conversation routine
 
