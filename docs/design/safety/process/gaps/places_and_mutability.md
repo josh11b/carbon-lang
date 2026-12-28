@@ -16,10 +16,7 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 -   [30. Persistent aliases to flow-sensitive locals break strong updates](#30-persistent-aliases-to-flow-sensitive-locals-break-strong-updates)
 -   [53. Non-singleton projection on `^self`-dependent fields causes cross-instance pointer contamination](#53-non-singleton-projection-on-self-dependent-fields-causes-cross-instance-pointer-contamination)
 -   [54. Two-type `impl` lookup matches restrictive queries against uncertain `impl`s in covariant and invariant `Self` positions](#54-two-type-impl-lookup-matches-restrictive-queries-against-uncertain-impls-in-covariant-and-invariant-self-positions)
--   [69. Two-pass deduction omits subset constraints (`<=`)](#69-two-pass-deduction-omits-subset-constraints-)
--   [70. Pre-call re-deduction can fail to terminate on projected invariant references](#70-pre-call-re-deduction-can-fail-to-terminate-on-projected-invariant-references)
 -   [72. Infinite regular place sets lack containment-aware overlap, multi-branch, and canonical-form rules](#72-infinite-regular-place-sets-lack-containment-aware-overlap-multi-branch-and-canonical-form-rules)
--   [75. `SwapWith` needs covariant widening back-propagation into generic type parameters](#75-swapwith-needs-covariant-widening-back-propagation-into-generic-type-parameters)
 -   [78. `.any` unions `const` and `shared` owned or external place sets into mutable places](#78-any-unions-const-and-shared-owned-or-external-place-sets-into-mutable-places)
 
 <!-- tocstop -->
@@ -593,53 +590,6 @@ opt-in), and separate always-const from const-preserving in `impl` lookup.
     interface-opt-in, `ref self` handling, and `match_first` prioritization.
     Related to Gaps #14, #19, and #28.
 
-## 69. Two-pass deduction omits subset constraints (`<=`)
-
-**Affected docs:**
-[alias_tracking.md](../../alias_tracking.md#overlap-constraints),
-[alias_tracking.md](../../alias_tracking.md#two-pass-place-set-deduction).
-
-[alias_tracking.md](../../alias_tracking.md#overlap-constraints) states that
-`[[^A <= ^B]]` participates in deducing `^B`, yet the two-pass deduction
-algorithm omits subset constraints. In
-`fn Widen[^A, ^B](p: ^A i32*) -> ^B i32* [[^A <= ^B]]` called with a
-flow-sensitive pointer, the typecheck pass leaves `^A` unknown and locks `^B` to
-the empty set, causing the flow-check pass to reject `^x <= {}`.
-
-**What to resolve:** Incorporate `<=` subset constraints into both passes of
-place-set deduction.
-
-**Possible solution(s) [Clear solution]:**
-
--   In the typecheck pass, close over the `<=` constraint graph -- handling
-    compound constraints (`[[^A.Next <= ^B]]`), mutability propagation, cycles
-    (with regular-set widening), and immediate diagnosis of known violations
-    against fixed `^B` -- carrying known lower bounds and `unknown` from `^A`
-    into any unfixed `^B` before locking `at least` parameters. In the
-    flow-check pass, propagate widening along `<=`.
-
-## 70. Pre-call re-deduction can fail to terminate on projected invariant references
-
-**Affected docs:**
-[alias_tracking.md](../../alias_tracking.md#flow-check-pass),
-[places.md](../../places.md#infinite-regular-place-sets).
-
-Re-running call deduction whenever an invariant flow-sensitive argument grows
-can loop indefinitely within a single call, both with union parameters (`fn
-Loop[^A mutable of Node](ref p: ^A Node*, ref q: ^(A, A.Next) Node*)` called as
-`Loop(ref p, ref p)`) and without union parameters paired with Gap #69's `<=`
-closure (`fn Loop2[^A mutable of Node, ^B mutable of Node](ref p: ^A Node*, ref
-q: ^B Node*) [[^A.Next <= ^B, may_overlap(^A, ^B)]]`).
-
-**What to resolve:** Specify a termination rule for single-call pre-call
-re-deduction.
-
-**Possible solution(s) [Clear solution]:**
-
--   Specify that pre-call re-deduction applies the same infinite regular
-    place-set widening (`^(n, n.any.(as Node).Next)`) as loop back edges
-    (coupled with Gap #72).
-
 ## 72. Infinite regular place sets lack containment-aware overlap, multi-branch, and canonical-form rules
 
 **Affected docs:**
@@ -674,47 +624,6 @@ canonicalization rules for infinite regular place sets.
     (conservatively assuming overlap on symbolic, untyped, or incomplete types).
     Specify a fallback to `^P.any.(as C)` or `^P.any` for multiple branches
     and a finite-height canonical form with a single `.any`.
-
-## 75. `SwapWith` needs covariant widening back-propagation into generic type parameters
-
-**Affected docs:**
-[alias_tracking.md](../../alias_tracking.md#impl-selection-and-coreimplicitas),
-[flow_sensitivity.md](../../flow_sensitivity.md#impl-lookup-rules).
-
-In
-[alias_tracking.md](../../alias_tracking.md#impl-selection-and-coreimplicitas),
-calling `FSwap(pa, pb)` widens `pa: ^a i32*` and `pb: ^b i32*` to `^(a, b) i32*`
-to match `impl forall [^A] ^A i32* as SwapWith(^A i32*)`, yet neither document
-specifies how `impl`-head unification pushes widening back into already-deduced
-generic type parameters `T`, `U`, and return `(T, U)` (unsound if `T` appears in
-an invariant parameter position such as `ref p: T`) or how it handles
-flow-sensitive locals unknown during Pass 1.
-
-**What to resolve:** Specify covariant pointer-slot deduction across both passes
-(coupled to Gap `#69`'s `<=` closure) and update
-[alias_tracking.md](../../alias_tracking.md#impl-selection-and-coreimplicitas)
-to reflect the settled Option 2 rule.
-
-**Progress (`2026-12-27`):** Settled on **Option 2** (`josh11b`, recorded in
-[decisions/alias_tracking.md](../../decisions/alias_tracking.md#parameter-only-covariant-slot-deduction-without-impl-head-back-propagation)):
-restrict covariant pointer-slot deduction and Gap `#69`'s `<=` closure strictly
-to the called function's own parameter list and constraints (`DeduceSame(pa,
-pb)`, `AssignGeneric(pb, ref p_flow)`), finalizing `T` and `U` before `impl`
-lookup and dropping `SwapWith` `impl`-head back-propagation (strictly additive
-to revisit later). Awaits Workflow 1 Steps 4–6 rule-sketch verification and
-specification propagation alongside Gap `#69` (and `#70` cycle-termination
-check).
-
-**Possible solution(s) [Decided — awaiting spec propagation]:**
-
--   **Adopted (Option 2, `2026-12-27`):** Represent pointer place-set slots of
-    deduced generic `type` parameters as covariant (_at least_ / _unknown_),
-    invariant static (_fixed_), or invariant flow-sensitive (_unknown_ with
-    fixed static qualifier) in the called function's own two-pass deduction
-    solver (sharing Gap `#69`'s `<=` closure), finalizing `T` and `U` before
-    checking `impl` constraints and updating `alias_tracking.md`'s `SwapWith`
-    example to show explicit widening casts or single-parameter
-    `[T: SwapWith(T)]` alongside `KeepWith`.
 
 ## 78. `.any` unions `const` and `shared` owned or external place sets into mutable places
 

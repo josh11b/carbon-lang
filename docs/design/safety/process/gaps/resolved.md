@@ -17,6 +17,9 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 -   [64. `[[ignores(^A)]]` permits laundering invalidated pointers and lacks conditional container-destructor propagation](#64-ignoresa-permits-laundering-invalidated-pointers-and-lacks-conditional-container-destructor-propagation)
 -   [67. Place-set mutability, const-preserving C++ reverse interop, and parameter `^any` contradictions](#67-place-set-mutability-const-preserving-c-reverse-interop-and-parameter-any-contradictions)
 -   [68. Uninitialized non-local `var` declarations fall back to `Core.UnformedInit`](#68-uninitialized-non-local-var-declarations-fall-back-to-coreunformedinit)
+-   [69. Two-pass deduction omits subset constraints (`<=`)](#69-two-pass-deduction-omits-subset-constraints-)
+-   [70. Pre-call re-deduction can fail to terminate on projected invariant references](#70-pre-call-re-deduction-can-fail-to-terminate-on-projected-invariant-references)
+-   [75. `SwapWith` needs covariant widening back-propagation into generic type parameters](#75-swapwith-needs-covariant-widening-back-propagation-into-generic-type-parameters)
 
 <!-- tocstop -->
 
@@ -498,3 +501,110 @@ explicitly declared as `Core.MaybeUnformed(T)` (for `T: Core.UnformedInit`) or
 `guarded` globals or synchronized wrappers such as `OnceCell`. Remaining work is
 implementation-only (`toolchain/check/handle_let_and_var.cpp`). Related to
 Gaps #27(3), #42, and #58.
+
+## 69. Two-pass deduction omits subset constraints (`<=`)
+
+**Status:** Resolved (`2026-12-28`, propagated alongside Gap `#75` Option 2 and
+Gap `#70`) -- recorded in
+[alias_tracking.md](../../alias_tracking.md#overlap-constraints),
+[alias_tracking.md](../../alias_tracking.md#two-pass-place-set-deduction),
+[decisions/alias_tracking.md](../../decisions/alias_tracking.md#parameter-only-covariant-slot-deduction-without-impl-head-back-propagation),
+and
+[test_cases.md](../../test_cases.md#33-parameter-only-covariant-slot-deduction-two-pass--closure-and-projected-cycle-termination).
+
+**Resolution (`2026-12-28`):** Integrated deduction-driving `[[^LHS <= ^B]]`
+and `[[^LHS <= const ^B]]` closure into both the typecheck pass and the
+flow-check pass (leaving non-deduced and compound right-hand sides check-only,
+and keeping desugared `<= ^default` on `^default`'s per-constituent path):
+
+-   Resolves deduced generic `type` parameters' pointer slots outer-to-inner
+    first and substitutes their widened slots into `^x.any` and `^default.any`
+    before `<=` closure (blocking `DerefBoth` UAF).
+-   Evaluates `^LHS` with member-qualifier rules and target-qualifier `.any`
+    narrowing (always-const for `<= const ^B`, `^B`'s resolved mutability for
+    `<= ^B`), clamps `[^B const]` to always-const, rejects non-mutable
+    (always-const or const-preserving) entries into `[^B mutable]` or
+    incompatible `Q_local`, immediately diagnoses statically known violations
+    and qualifier conflicts against _fixed_ right-hand sides, and propagates
+    _unknown_ and static qualifiers (including symmetric unknown covariant
+    `const ^X` and `[[^LHS <= const ^X]]` upgrades) into unfixed targets.
+-   Alternates `<=` closure with lockstep _const-bound_ snapshots across
+    _at least_ parameters before resolving _const-eq_ (preserving
+    order-independent `TwoConst` behavior while supporting `ChainEq`), allows
+    explicit `[^B]` to be deduced solely from `<=` constraints, and skips
+    seeding stale pre-call values (and skips `local_ps <= eval(param_ps)`
+    inclusion) on replacing `[[overwrites(self)]]` calls.
+
+## 70. Pre-call re-deduction can fail to terminate on projected invariant references
+
+**Status:** Resolved (`2026-12-28`, propagated alongside Gap `#75` Option 2 and
+Gap `#69`) -- recorded in
+[alias_tracking.md](../../alias_tracking.md#two-pass-place-set-deduction),
+[places.md](../../places.md#infinite-regular-place-sets),
+[decisions/alias_tracking.md](../../decisions/alias_tracking.md#parameter-only-covariant-slot-deduction-without-impl-head-back-propagation),
+and
+[test_cases.md](../../test_cases.md#33-parameter-only-covariant-slot-deduction-two-pass--closure-and-projected-cycle-termination).
+
+**Resolution (`2026-12-28`):** Unified cyclic projection termination across
+both passes' `<=` closure and flow-check pre-call re-deduction (covering both
+union/compound parameters such as `Loop(ref p, ref p)` with `ref q: ^(A,
+A.Next)` and union-free `<=` cycles such as `Loop2(ref p, ref p)`, static
+`SelfCycle(&n)`, multi-branch `TreeWalk`, and mutual `MutA`/`MutB` cycles):
+
+-   Expands concrete `alias` declarations to detect repeated enclosing concrete
+    types `C_rep` and widens to `^p.any.(as C_tail).M` (preserving the entry
+    prefix `^p` at the first occurrence of `C_rep` paired with the trailing
+    projection step's concrete receiver type `C_tail` and member or `alias`
+    suffix `M`, and collapsing intermediate segments after `.any` by way of
+    `^p.any.`...`.(as C2).M2 == ^p.any.(as C2).M2`), preventing `O(k!)` blowup
+    on multi-branch structures such as `TreeWalk` and typing mutual cycles
+    cleanly.
+-   Widens unexpanded parameterized associated place-set cycles
+    `^p.`...`.(I(`...`).M)`... to `^p.any` unioned with `.any` of every
+    place-set argument occurring in `I`'s arguments (both direct place-set
+    arguments such as `Linked(^E)` and external place sets nested inside `I`'s
+    type arguments such as `LinkedWith(^E i32*)`, preserving path qualifiers
+    and falling back to `^p.any` when no member suffix or interface argument
+    applies), guaranteeing a finite-height lattice and strict termination in
+    both passes (with `P6a` using `^p.any` and interface-argument `.any`
+    unions, and `P9` refining concrete cycles to `^p.any.(as C_tail).M`).
+-   Defers compound parameter expressions (`ref q: ^(A, A.Next)`, `ref q:
+    ^A.Next`) to check-only in the typecheck pass and verifies
+    `local_ps <= eval(param_ps)` before flow-check pre-call expansion (rejecting
+    `BadParam(ref p, ref p)` and `Loop(ref p_static, ref q_other)`).
+
+## 75. `SwapWith` needs covariant widening back-propagation into generic type parameters
+
+**Status:** Resolved (`2026-12-27` decision, `2026-12-28` propagated alongside
+Gaps `#69` and `#70`) -- recorded in
+[decisions/alias_tracking.md](../../decisions/alias_tracking.md#parameter-only-covariant-slot-deduction-without-impl-head-back-propagation),
+[alias_tracking.md](../../alias_tracking.md#two-pass-place-set-deduction),
+[alias_tracking.md](../../alias_tracking.md#impl-selection-and-coreimplicitas),
+and
+[test_cases.md](../../test_cases.md#33-parameter-only-covariant-slot-deduction-two-pass--closure-and-projected-cycle-termination).
+
+**Resolution (`2026-12-27`–`2026-12-28`, Option 2):** Adopted parameter-only
+covariant pointer-slot deduction without `impl`-head back-propagation:
+
+-   Deduced generic `type` parameters (`T`, `U`) allocate anonymous pointer
+    place-set slots resolved outer-to-inner strictly from the called function's
+    own parameter list (and `[[^LHS <= ^RHS]]` closure) and finalize before
+    checking interface constraints. Inner slots behind enclosing pointer slots
+    of `T` are covariant only when every enclosing pointer slot has finalized or
+    static qualifier always-const (never inventing a `const` downgrade on
+    mutable or const-preserving outer pointers).
+-   Updated
+    [alias_tracking.md](../../alias_tracking.md#impl-selection-and-coreimplicitas)
+    so `FSwap(pa, pb)` is rejected while explicit casts, single-parameter
+    `FSwapSame[T: SwapWith(T)](p: T, q: T)`, and two-parameter `FKeep(pa, pb)`
+    succeed (`impl`-head back-propagation remains a strictly additive future
+    option).
+-   Hardened flow-check invariant handling and `const ^none` algebra: only
+    expandable flow-sensitive local slots behave as variant in invariant
+    positions (other _unknown_ expressions such as `DerefRef(ref p_flow)`
+    become _fixed_ to their concrete flow-check place set), invariant locals
+    enforce `qual(eval(param_ps)) <= Q_local` (with `shared` exact and `^unsafe`
+    forbidden), and fixed `places.md#type-equality` so `^(A, const none)`
+    simplifies to `const ^A` (matching `const ^(A, B) == ^(const A, B)` and
+    preserving always-const across covariant and invariant
+    `array(const ..., 0)` calls).
