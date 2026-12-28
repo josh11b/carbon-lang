@@ -285,6 +285,40 @@ where `const` precedes the type it qualifies rather than following it):
     and `val` types; in parameter types, `<place-expr>` may also be bare
     disjoint `^`, as in `C(^)`, `Core.Str(^)`, and `Pair(^, ^B)`)
 
+Because `shared` and `const` are mutually exclusive
+([data-race safety](data_race_safety.md#shared-place-sets-and-the-shared-effect)),
+only one may appear in a prefix. Because Carbon's prefix type modifiers
+(`const`, `partial`) are non-associative (to reject `const const T`) and bind
+tighter than postfix pointer `*`, `[shared | const] [<place-expr>]` (or
+`[shared | const] ^` in parameter positions, which requires an explicit pointee
+type before `*`) parses as an ordered prefix sequence binding tighter than
+postfix `*` rather than making prefix type modifiers right-associative.
+Likewise, `[shared | const] [<place-expr>] (ref | val)` parses as a dedicated
+ordered prefix sequence in return forms, `exttype(`...`)`, and binding patterns
+rather than through ordinary expression precedence between `const` and `ref`.
+
+```carbon
+x: const ^A i32*
+x: ^B (const ^A i32*)*
+x: ^A (i32, i32)*
+x: const ^A*
+shared ^A ref x: i32
+const ^A ref x: i32
+ref x: const ^A i32*
+^B ref x: const ^A i32*
+-> const ^B ref const ^A i32*
+-> ^B val C
+```
+
+This layout separates safety annotations from the underlying type with minimal
+punctuation, reads naturally as "`const ref`", and reduces to familiar C++-like
+syntax (`const i32*`, `const ref x: i32`) whenever place-set arguments are
+omitted. Value bindings and `var` parameters cannot carry a named place set,
+though bare `^` may appear on a value or `var` parameter for deep non-overlap.
+
+> **Open question:** Should a space be required between `const` and `^`
+> (`const ^A i32*` versus `const^A i32*`)?
+
 For `ref` and `val` bindings and returns, the place set and its mutability
 (always-const, const-preserving, or mutable) and `shared` qualifiers are part of
 the binding's or return's [extended type](/docs/design/values.md#extended-types)
@@ -342,40 +376,6 @@ rules so identical tokens always denote the same `Core.ExtType` value:
     always-const external sets such as `Core.Str`'s `const ^e`, preventing
     always-const views from satisfying mutable-capable `ref` constraints) and
     always-const `^S` (rejecting `impl`s requiring mutable `^S`).
-
-Because `shared` and `const` are mutually exclusive
-([data-race safety](data_race_safety.md#shared-place-sets-and-the-shared-effect)),
-only one may appear in a prefix. Because Carbon's prefix type modifiers
-(`const`, `partial`) are non-associative (to reject `const const T`) and bind
-tighter than postfix pointer `*`, `[shared | const] [<place-expr>]` (or
-`[shared | const] ^` in parameter positions, which requires an explicit pointee
-type before `*`) parses as an ordered prefix sequence binding tighter than
-postfix `*` rather than making prefix type modifiers right-associative.
-Likewise, `[shared | const] [<place-expr>] (ref | val)` parses as a dedicated
-ordered prefix sequence in return forms, `exttype(`...`)`, and binding patterns
-rather than through ordinary expression precedence between `const` and `ref`.
-
-```carbon
-x: const ^A i32*
-x: ^B (const ^A i32*)*
-x: ^A (i32, i32)*
-x: const ^A*
-shared ^A ref x: i32
-const ^A ref x: i32
-ref x: const ^A i32*
-^B ref x: const ^A i32*
--> const ^B ref const ^A i32*
--> ^B val C
-```
-
-This layout separates safety annotations from the underlying type with minimal
-punctuation, reads naturally as "`const ref`", and reduces to familiar C++-like
-syntax (`const i32*`, `const ref x: i32`) whenever place-set arguments are
-omitted. Value bindings and `var` parameters cannot carry a named place set,
-though bare `^` may appear on a value or `var` parameter for deep non-overlap.
-
-> **Open question:** Should a space be required between `const` and `^`
-> (`const ^A i32*` versus `const^A i32*`)?
 
 ### Place-set expressions
 
