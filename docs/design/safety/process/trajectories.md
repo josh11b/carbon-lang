@@ -47,6 +47,7 @@ explicit request) using
 | 10. Gap `#64` unification (`[[uses]]` + `^Used` + `Core.Box` Option B) and Gap `#80` | `6c1d53d1-d384-437b-a8af-b86d7eb8e00f` | `2026-12-27` | 9 | `281` | `lmswmops..xuzooqrz` |
 | 11. Gaps `#75`/`#69`/`#70` (Tier 1 cleared) and Gap `#61` Option 1 | `16d47de6-c042-4e4e-8ed9-4a81611af88b` | `2026-12-28` | 7 | `470` | `qwornlxw..osotrozk` |
 | 12. Gap `#13` (Tree Borrows wording) and Gap `#30` Option A decision | `b3d9d828-f11b-482a-bc78-129a91aed60c` | `2026-12-28` | 11 | `207` | `krovmqmz`, `kpopxvnt..nyxnslwx` |
+| 13. Gap `#30` propagation, Layer 1 audit and editorial pass, writing skill, and `P6a`/`P6b`/`P6c` split | `11cb85d6-785b-459a-b616-7d25991a8256` | `2026-12-28` | 13 | `714` | `mllpotrk..nnzoqxuz` (+ `ntsszztt` in `skill`) |
 
 ## Cross-session lessons learned
 
@@ -222,6 +223,18 @@ explicit request) using
     reviews (catching 4 + 5 verified defects) cleared Tier 1 completely
     (`qwornlxw..swuromxx`) and landed Gap `#61` Option 1 (`vlotxquv..osotrozk`)
     in two clean 4-commit stacks with zero trailing fixup commits.
+-   **Two-stage multi-model layer-readiness review with cross-model
+    verification (`T13.002`–`T13.003`):** Running Stage 1 (4-model orthogonal
+    soundness/syntax/closed-world shards plus a fresh-context fix verifier)
+    strictly before Stage 2 (3-model editorial pass verified strictly by models
+    that did not draft the edited document, using bounded unified diff patches
+    in scratch) surfaced two zero-`unsafe` heap UAFs in cyclic associated
+    place-set widening (first symbolic `U`, then concrete `unsafe owned`/wrapper
+    arguments escaping the first fix), 13 editorial regressions (including two
+    soundness regressions from bullet splits), and 9 defects plus 9 boundary
+    counterexamples in the new `carbon-technical-writing` skill -- with all
+    verified fixes folded cleanly by way of `jj squash --into` and pure moves
+    isolated (`tlvlvrrp`).
 
 ### Recurring agent failure modes
 
@@ -438,6 +451,21 @@ explicit request) using
     follow `Related to` resolved-gap links into their resolving trajectories
     and added explicit session-splitting guidance to [README.md](README.md) and
     [workflows.md](workflows.md) (`nyxnslwx`).
+-   **Editorial bullet-splitting regressions, unpersisted multi-shard output
+    across compaction, and silent `check-google-doc-style` rewrites
+    (`T13.002`–`T13.006`):** Purely editorial bullet splits dropped trailing
+    `.any` quantifiers, silently inserted "concrete", broke "If" / "Otherwise"
+    chains, and emitted stray literal backticks inside a fenced Carbon comment
+    until caught by cross-model `-` versus `+` verification; running four heavy
+    phases in one session compacted twice (losing unpersisted Shard 1D chat
+    output when the sandbox blocked reading another conversation's log); an
+    unbounded Step 4 reviewer spun until nudged; and `check-google-doc-style`
+    silently rewrote a quoted Latin-preposition ban into `no "by way of"` in
+    [README.md](README.md) (inverting the rule) until caught by fresh-context
+    review. Codified bounded reviewer scoping, scratch checklist persistence for
+    multi-shard audits, content-rewriting hook diff inspection, and two-stage
+    pre-proposal layer-readiness reviews in [workflows.md](workflows.md)
+    (`wnrlxxpr..vkumrukx`).
 
 ### Room for improvement
 
@@ -523,6 +551,15 @@ explicit request) using
     counts in [proposal_roadmap.md](proposal_roadmap.md) (`130` / `42`) drifted
     silently past [validate_roadmap.py](validate_roadmap.py) until Step 6 diff
     review caught them and `umrnqksp` added prose-count checks to the validator.
+-   **Persist multi-shard audit checklists outside the repository and inspect
+    content-rewriting `prek` hooks:** Keep bounded diff patches and
+    synthesized multi-shard checklists in the conversation scratch directory
+    (never in the repository) so mid-session compaction cannot drop line-level
+    findings, bound fresh-context reviewers to explicit target files/patches so
+    they do not spin, inspect `jj diff` whenever `check-google-doc-style`
+    modifies files, and run two-stage multi-model layer-readiness audits
+    (soundness before editorial, cross-model `-` versus `+` verification) before
+    drafting each roadmap layer.
 
 ## Historical trajectory archives
 
@@ -543,3 +580,4 @@ index compact:
 -   [Trajectory 10: Gap `#64` unification (`[[uses]]` + `^Used` + `Core.Box` Option B) and Layer 2 Gap `#80` (`2026-12-27`)](trajectories/trajectory_10.md)
 -   [Trajectory 11: Gaps `#75`/`#69`/`#70` (Tier 1 cleared) and Gap `#61` Option 1 (`2026-12-28`)](trajectories/trajectory_11.md)
 -   [Trajectory 12: Gap `#13` (Tree Borrows wording) and Gap `#30` Option A decision (`2026-12-28`)](trajectories/trajectory_12.md)
+-   [Trajectory 13: Gap `#30` propagation, Layer 1 audit and editorial pass, writing skill, and `P6a`/`P6b`/`P6c` split (`2026-12-28`)](trajectories/trajectory_13.md)
