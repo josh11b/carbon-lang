@@ -345,26 +345,33 @@ constraints:
     language specifications), and land [test_cases.md](../test_cases.md) last as
     a **plain non-proposal PR** (stripping all `process/`, `decisions/`, and
     `units/` links first).
-3.  **Complete coverage:** Map every landing-target design-doc section, every
-    existing `/docs/design/` doc outside `docs/design/safety/` whose rules or
-    `Core` interfaces change, and every relevant packet in `decisions/` to an
-    owning proposal so no rationale, alternative, or `trunk` doc sync is
-    dropped. Keep late-layer boundaries (such as data-race safety
-    and interop while their major open design clusters remain unresolved)
-    appropriately coarse so early-layer proposals stay concrete without
-    over-specifying unsettled downstream splits. Prefer heading anchors or
-    section titles over exact `L###` line citations whenever creating or
-    updating entries in [proposal_roadmap.md](proposal_roadmap.md), and refresh
-    file/section line-count estimates at phase checkpoints (or by script right
-    before drafting a Layer) rather than on every individual gap commit.
+3.  **Complete coverage and declarative ownership:** Map every non-TOC
+    `##`/`###` section across landing-target design docs, every existing
+    `/docs/design/` doc outside `docs/design/safety/` whose rules or `Core`
+    interfaces change, and every packet in `decisions/` to an owning proposal so
+    no rationale, alternative, or `trunk` doc sync is dropped. Keep late-layer
+    boundaries (such as data-race safety and interop while their major open
+    design clusters remain unresolved) appropriately coarse so early-layer
+    proposals stay concrete without over-specifying unsettled downstream splits.
+    Keep [proposal_roadmap.md](proposal_roadmap.md) purely declarative — do not
+    store `L###` / `.md:NNN` line locators or hardcoded `NNNL` line counts in it
+    (outside `L0`-`L4` layer tags). Link owned sections and `decisions/` packets
+    by Markdown `#heading` anchors, identify sub-section edits by heading name
+    plus named construct or link target (never add HTML `<a id>` anchors or
+    proposal-slicing markers to landing-target `docs/design/safety/*.md` files),
+    and compute live per-proposal line counts and advisory size flags on demand
+    with `python3 docs/design/safety/process/validate_roadmap.py --sizes`
+    whenever evaluating splits or starting a layer.
 4.  **Explicit gap triage:** Tag every active entry in
     [soundness_gaps.md](soundness_gaps.md) with the proposal it blocks, or mark
     it explicitly as a documented open question deferred past that proposal.
 
-Run `python3 docs/design/safety/process/validate_roadmap.py` first to verify
-mechanical invariants (DAG acyclicity, transitive reduction, prerequisite
-alignment, `decisions/` coverage, soundness-gap symmetry, and card/table
-arithmetic), then adversarially check the DAG in a fresh context for
+Run `python3 docs/design/safety/process/validate_roadmap.py` (adding `--sizes`
+when reviewing proposal sizing) first to verify mechanical invariants (DAG
+acyclicity, transitive reduction, prerequisite alignment, exact 100% `##`/`###`
+heading ownership partition, `decisions/` title/anchor/`Agent analysis`
+coverage, absence of brittle line locators or hardcoded line counts, and
+soundness-gap symmetry), then adversarially check the DAG in a fresh context for
 unintroduced normative forward concepts or links, parallel-branch file
 conflicts, incoherent grab-bag slices or decision-density spikes (`>= 7` new
 decisions or multiple orthogonal topics in one PR), and late-stage gaps that
